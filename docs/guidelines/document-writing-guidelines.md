@@ -2,6 +2,7 @@
 
 ガイドライン・スキル（`SKILL.md`）・`AGENTS.md`・テンプレート・PRD・仕様書・ADRなど、リポジトリにコミットするドキュメントを書くときのルール。
 書き終えた後のチェック観点は `docs/guidelines/document-review-criteria.md` を参照する。
+PRD・仕様書に固有の書き方は `docs/guidelines/prd-spec-writing-guidelines.md` を参照する。
 
 ## 基本方針
 
