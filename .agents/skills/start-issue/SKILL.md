@@ -33,7 +33,7 @@ gh issue view <number>
 
 当てはまる場合は、ここで**ブランチを作成しない**。以下で次の作業を決める。
 
-- 関連PRDがあり、対応する仕様書（`docs/spec/`）がmainにマージされていない → 先に `specification` スキルで仕様定義を行う
+- 関連PRDがあり、対応するステータス `承認済` の仕様書（`docs/spec/`）がmainにない → 先に `specification` スキルで仕様定義を行う
 - 仕様書がマージ済み、または関連PRDがない → `create-sub-issue` スキルで分割する。sub-issueの起票が完了したら対応完了とする
 
 当てはまらない場合（すでに分割済みのsub-issue、または元々単一レイヤーで完結する小さいIssue）は次のステップへ進む。
