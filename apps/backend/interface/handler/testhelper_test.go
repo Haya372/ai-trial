@@ -15,6 +15,8 @@ const (
 	fieldPassword         = "password"
 	codeValidationError   = "VALIDATION_ERROR"
 	codeInvalidDateRange  = "INVALID_DATE_RANGE"
+	fieldScope            = "scope"
+	codeRequired          = "REQUIRED"
 
 	// Recurrence JSON field keys and common values used across handler tests.
 	keyRecurrence        = "recurrence"

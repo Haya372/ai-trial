@@ -791,22 +791,31 @@ func TestEventHandler_UpdateEvent_InternalError_Returns500(t *testing.T) {
 // --- DeleteEvent tests ---
 
 type stubDeleteEventExec struct {
-	fn func(context.Context, uuid.UUID, uuid.UUID) error
+	fn func(context.Context, uuid.UUID, eventuc.DeleteEventInput) error
 }
 
-func (s *stubDeleteEventExec) Execute(ctx context.Context, userID uuid.UUID, id uuid.UUID) error {
+func (s *stubDeleteEventExec) Execute(ctx context.Context, userID uuid.UUID, in eventuc.DeleteEventInput) error {
 	if s.fn == nil {
 		return nil
 	}
-	return s.fn(ctx, userID, id)
+	return s.fn(ctx, userID, in)
 }
 
 func deleteEventRequest(t *testing.T, id string) *http.Request {
 	t.Helper()
+	return deleteEventRequestWithQuery(t, id, "")
+}
+
+func deleteEventRequestWithQuery(t *testing.T, id, query string) *http.Request {
+	t.Helper()
+	target := "/events/" + id
+	if query != "" {
+		target += "?" + query
+	}
 	req, err := http.NewRequestWithContext(
 		context.Background(),
 		http.MethodDelete,
-		"/events/"+id,
+		target,
 		nil,
 	)
 	if err != nil {
@@ -829,12 +838,15 @@ func TestEventHandler_DeleteEvent_Success_Returns204(t *testing.T) {
 	eventID := uuid.New()
 
 	stub := &stubDeleteEventExec{
-		fn: func(_ context.Context, uid uuid.UUID, id uuid.UUID) error {
+		fn: func(_ context.Context, uid uuid.UUID, in eventuc.DeleteEventInput) error {
 			if uid != userID {
 				t.Errorf("userID mismatch: got %v, want %v", uid, userID)
 			}
-			if id != eventID {
-				t.Errorf("eventID mismatch: got %v, want %v", id, eventID)
+			if in.ID != eventID {
+				t.Errorf("eventID mismatch: got %v, want %v", in.ID, eventID)
+			}
+			if in.Scope != "" {
+				t.Errorf("scope: got %q, want empty when omitted", in.Scope)
 			}
 			return nil
 		},
@@ -887,7 +899,7 @@ func TestEventHandler_DeleteEvent_InvalidIDFormat_Returns400(t *testing.T) {
 
 func TestEventHandler_DeleteEvent_NotFound_Returns404(t *testing.T) {
 	stub := &stubDeleteEventExec{
-		fn: func(_ context.Context, _ uuid.UUID, _ uuid.UUID) error {
+		fn: func(_ context.Context, _ uuid.UUID, _ eventuc.DeleteEventInput) error {
 			return domainevent.ErrEventNotFound
 		},
 	}
@@ -905,7 +917,7 @@ func TestEventHandler_DeleteEvent_NotFound_Returns404(t *testing.T) {
 
 func TestEventHandler_DeleteEvent_OtherUsersEvent_Returns404(t *testing.T) {
 	stub := &stubDeleteEventExec{
-		fn: func(_ context.Context, _ uuid.UUID, _ uuid.UUID) error {
+		fn: func(_ context.Context, _ uuid.UUID, _ eventuc.DeleteEventInput) error {
 			// Ownership mismatches surface as ErrEventNotFound from the usecase,
 			// consistent with UpdateEvent's handling.
 			return domainevent.ErrEventNotFound
@@ -925,7 +937,7 @@ func TestEventHandler_DeleteEvent_OtherUsersEvent_Returns404(t *testing.T) {
 
 func TestEventHandler_DeleteEvent_InternalError_Returns500(t *testing.T) {
 	stub := &stubDeleteEventExec{
-		fn: func(_ context.Context, _ uuid.UUID, _ uuid.UUID) error {
+		fn: func(_ context.Context, _ uuid.UUID, _ eventuc.DeleteEventInput) error {
 			return errInternal
 		},
 	}
@@ -1388,5 +1400,64 @@ func TestEventHandler_UpdateEvent_UTCDateTimeWithMilliseconds_PassedToUseCase(t 
 	}
 	if !got.EndAt.Equal(mustParseTime(t, testBodyEndAtUTC)) {
 		t.Errorf("EndAt mismatch: got %v", got.EndAt)
+	}
+}
+
+func TestEventHandler_DeleteEvent_PassesScope(t *testing.T) {
+	var got string
+	stub := &stubDeleteEventExec{
+		fn: func(_ context.Context, _ uuid.UUID, in eventuc.DeleteEventInput) error {
+			got = in.Scope
+			return nil
+		},
+	}
+	h := handler.NewEventHandler(&stubListEventsExec{}, &stubCreateEventExec{}, &stubUpdateEventExec{}, stub, testLogger)
+
+	req := deleteEventRequestWithQuery(t, uuid.New().String(), "scope=future")
+	u := newStubUser(uuid.New(), "user@example.com", "User")
+	req = req.WithContext(context.WithValue(req.Context(), ctxkey.User, u))
+	w := httptest.NewRecorder()
+
+	h.DeleteEvent(w, req)
+
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("expected 204, got %d: %s", w.Code, w.Body.String())
+	}
+	if got != "future" {
+		t.Errorf("scope: got %q, want future", got)
+	}
+}
+
+func TestEventHandler_DeleteEvent_ValidationError_Returns400WithDetails(t *testing.T) {
+	stub := &stubDeleteEventExec{
+		fn: func(_ context.Context, _ uuid.UUID, _ eventuc.DeleteEventInput) error {
+			return &domain.ValidationError{Details: []domain.ValidationDetail{
+				{Field: fieldScope, Code: codeRequired, Message: "scope is required for an occurrence of a series"},
+			}}
+		},
+	}
+	h := handler.NewEventHandler(&stubListEventsExec{}, &stubCreateEventExec{}, &stubUpdateEventExec{}, stub, testLogger)
+
+	req := deleteEventRequestAsUser(t, uuid.New().String())
+	w := httptest.NewRecorder()
+
+	h.DeleteEvent(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		Code    string `json:"code"`
+		Details []struct {
+			Field string `json:"field"`
+			Code  string `json:"code"`
+		} `json:"details"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body.Code != codeValidationError || len(body.Details) != 1 ||
+		body.Details[0].Field != fieldScope || body.Details[0].Code != codeRequired {
+		t.Errorf("body: got %+v", body)
 	}
 }

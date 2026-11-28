@@ -79,7 +79,9 @@ func lockSeries(ctx context.Context, seriesRepo rs.Repository, id uuid.UUID) (rs
 // endSeriesBefore ends the series the day before the occurrence starting at
 // start and deletes the occurrences from it on. A change moves the target out
 // of the series first so that it survives; a delete leaves it to be deleted.
-func endSeriesBefore(ctx context.Context, seriesRepo rs.Repository, series rs.RecurringEventSeries, start time.Time) error {
+func endSeriesBefore(
+	ctx context.Context, seriesRepo rs.Repository, series rs.RecurringEventSeries, start time.Time,
+) error {
 	ended, _ := series.EndBefore(start)
 	if err := seriesRepo.Update(ctx, ended); err != nil {
 		return fmt.Errorf("end series: %w", err)

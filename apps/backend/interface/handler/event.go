@@ -66,12 +66,8 @@ type UpdateEventExecutor interface {
 	Execute(ctx context.Context, userID uuid.UUID, in eventuc.UpdateEventInput) (eventuc.UpdateEventOutput, error)
 }
 
-// DeleteEventExecutor is a port deliberately kept separate from
-// DeleteSubscriptionExecutor: different usecase, coincidentally same shape.
-//
-//nolint:iface // separate ports for separate usecases, see above
 type DeleteEventExecutor interface {
-	Execute(ctx context.Context, userID uuid.UUID, id uuid.UUID) error
+	Execute(ctx context.Context, userID uuid.UUID, in eventuc.DeleteEventInput) error
 }
 
 type EventHandler struct {
@@ -389,7 +385,9 @@ func (h *EventHandler) DeleteEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.deleteEvent.Execute(r.Context(), u.ID(), id); err != nil {
+	// The command validates scope, as it does for the PUT body.
+	in := eventuc.DeleteEventInput{ID: id, Scope: r.URL.Query().Get("scope")}
+	if err := h.deleteEvent.Execute(r.Context(), u.ID(), in); err != nil {
 		h.writeEventError(w, r, err)
 		return
 	}
