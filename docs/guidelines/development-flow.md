@@ -19,7 +19,7 @@ PRDと仕様書はそれぞれPRとしてmainにマージしてから次のス�
 - **担当Agent**: pdm
 - **成果物**: `docs/prd/` 配下のPRDドキュメント
 - PRDをPRとしてmainブランチにマージする
-- `docs/prd/template.md` に沿って記述する
+- `docs/prd/template.md` に沿い、`docs/guidelines/prd-spec-writing-guidelines.md` の「PRD」に従って記述する
 
 ### 2. Issue作成
 
@@ -33,7 +33,7 @@ PRDと仕様書はそれぞれPRとしてmainにマージしてから次のス�
 - **担当Agent**: pdm（詳細仕様）・designer（ドメインモデル・DB設計・API設計）
 - **成果物**: `docs/spec/` 配下の仕様書ドキュメント、`docs/domain/` 配下のドメインモデル
 - PRDをもとに詳細仕様とドメインモデル・DB設計・API設計を作成する
-- `docs/spec/template.md` に沿って記述する
+- `docs/spec/template.md` に沿い、`docs/guidelines/prd-spec-writing-guidelines.md` の「仕様書」に従って記述する
 - PDM合意後にステータスを `PDM合意済` に更新し、PRとしてmainブランチにマージする
 - 仕様変更時は仕様書を更新し、PDMの再合意を得る
 - 実装完了後はステータスを `アーカイブ` に更新する

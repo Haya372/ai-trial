@@ -72,6 +72,7 @@ git fetch origin <baseRefName> pull/<PR番号>/head
 | `apps/backend/`・`packages/schema/` | `docs/guidelines/backend-review-criteria.md` |
 | `apps/web/`・`packages/ui/` | `docs/guidelines/frontend-review-criteria.md` |
 | Markdownドキュメント・スキル | `docs/guidelines/document-review-criteria.md` |
+| `docs/prd/`・`docs/spec/` | `docs/guidelines/prd-spec-review-criteria.md` |
 | 拡張子が `.go`・`.sql`・`.ts`・`.tsx`・`.css`・`.html`・`.md` 以外のファイル | `docs/guidelines/tooling-review-criteria.md` |
 
 1つのファイルが複数の行に当たる場合（`apps/web/package.json` など）は、当たるすべての行の参照先で確認する。
