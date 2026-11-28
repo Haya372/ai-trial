@@ -527,3 +527,47 @@ func TestUpdateEventCommand_Execute_All_NewRule_RegeneratesFromTheFirstOccurrenc
 		t.Errorf("Series: got %v, want the regenerated series", out.Series)
 	}
 }
+
+func TestUpdateEventCommand_Execute_All_NewRule_FirstStartOnARemovedDate_ReturnsValidationError(t *testing.T) {
+	// Pacific/Apia skipped 2011-12-30 when it moved across the date line.
+	const apia = "Pacific/Apia"
+	loc, err := time.LoadLocation(apia)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tz, err := rs.NewSeriesTimezone(apia)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newScopeFixture(t)
+	rule := weeklyCount(t, 3)
+	rule.Timezone = tz
+	series := newSeries(t, f.userID, rule)
+	starts := []time.Time{
+		time.Date(2011, 12, 27, 10, 0, 0, 0, loc),
+		time.Date(2012, 1, 3, 10, 0, 0, 0, loc),
+	}
+	occs := make([]domainevent.Event, len(starts))
+	for i, start := range starts {
+		id := uuid.New()
+		if i == 1 {
+			id = f.eventID
+		}
+		ev, err := domainevent.New(id, f.userID, "Old title", "", start, start.Add(time.Hour), "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		occs[i] = ev.WithSeriesID(series.ID())
+	}
+	f.expectOccurrences(series, occs)
+
+	// Moving the target three days later moves the first occurrence to the
+	// removed 2011-12-30. No write is expected.
+	in := f.input(time.Date(2012, 1, 6, 10, 0, 0, 0, loc))
+	in.Scope = scopeAll
+	in.Recurrence = eventuc.RecurrenceUpdate{Present: true, Spec: &eventuc.RecurrenceInput{
+		PatternType: patternWeekly, EndType: endCount, Count: ptr(2), Timezone: apia,
+	}}
+	_, err = f.command().Execute(context.Background(), f.userID, in)
+	assertValidationDetail(t, err, "startAt", codeInvalidFormat)
+}

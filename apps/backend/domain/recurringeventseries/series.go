@@ -168,7 +168,7 @@ func (s *seriesEntity) MoveOccurrences(
 }
 
 // errDateRemoved is not a DomainError: a date that already has an occurrence
-// or a first occurrence exists, so reaching it means a bug or broken tzdata.
+// exists, so reaching it means a bug or broken tzdata.
 var errDateRemoved = errors.New("the date does not exist in the timezone")
 
 // excludedFrom returns the index of the first excluded date on or after the

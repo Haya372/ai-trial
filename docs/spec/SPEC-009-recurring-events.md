@@ -249,6 +249,7 @@ SPEC-003 のエラーに加えて以下を返す。`recurrence` 自体のバリ�
 | HTTPステータス | code | details[].code | 発生条件 |
 |---|---|---|---|
 | 400 | `VALIDATION_ERROR` | `INVALID_FORMAT` | `scope` が `single` / `future` / `all` のいずれでもない |
+| 400 | `VALIDATION_ERROR` | `INVALID_FORMAT` | `scope = all` でルールを変更するときに、作り直すシリーズの最初の回の日付が、`recurrence.timezone` で存在しない日付（タイムゾーンの変更で飛ばされた日）になった（`details[].field = "startAt"`） |
 | 400 | `VALIDATION_ERROR` | `REQUIRED` | 対象予定がシリーズに属するのに `scope` を省略した（`details[].field = "scope"`） |
 | 400 | `VALIDATION_ERROR` | `NOT_IN_SERIES` | 対象予定が単発なのに `scope = future` または `scope = all` を指定した（`details[].field = "scope"`） |
 | 400 | `VALIDATION_ERROR` | `DATE_CHANGE_NOT_ALLOWED` | 対象予定がシリーズに属し、`scope = future` / `scope = all` で `recurrence` のルールを変更しないときに、`startAt` を `recurringSeries.timezone` のローカル日付で対象予定と別の日付にした（`details[].field = "startAt"`） |

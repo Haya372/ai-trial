@@ -30,6 +30,8 @@ func (r RecurrenceRule) initialized() bool {
 // days target moved to newStart, at newStart's wall-clock time, all in tz.
 // Starting from the first occurrence keeps the earlier occurrences, which an
 // "all" change covers too. When firstStart is target, it returns newStart.
+// The date is computed, not stored, so a request can move it to a date the
+// timezone skipped; that returns ErrLocalDateInvalid.
 func RegeneratedFirstStart(firstStart, target, newStart time.Time, tz SeriesTimezone) (time.Time, error) {
 	if firstStart.Equal(target) {
 		return newStart.UTC(), nil
@@ -40,7 +42,7 @@ func RegeneratedFirstStart(firstStart, target, newStart time.Time, tz SeriesTime
 	d := LocalDateOf(firstStart.In(loc)).addDays(moved)
 	at, ok := atWallClock(d, clock, loc)
 	if !ok {
-		return time.Time{}, fmt.Errorf("%w: %s", errDateRemoved, d)
+		return time.Time{}, fmt.Errorf("%w: %s is skipped in %s", ErrLocalDateInvalid, d, tz.Name())
 	}
 	return at, nil
 }

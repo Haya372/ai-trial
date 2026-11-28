@@ -436,9 +436,9 @@ func (c *UpdateEventCommand) regenerateAll(
 	if err := checkNewRule(rule); err != nil {
 		return UpdateEventOutput{}, err
 	}
-	firstStart, err := rs.RegeneratedFirstStart(t.occs[0].StartAt(), t.existing.StartAt(), t.in.StartAt, rule.Timezone)
+	firstStart, err := regeneratedFirstStart(t, rule)
 	if err != nil {
-		return UpdateEventOutput{}, fmt.Errorf("regenerated first start: %w", err)
+		return UpdateEventOutput{}, err
 	}
 	occs, err := rs.ExpandOccurrences(firstStart, firstStart.Add(t.in.EndAt.Sub(t.in.StartAt)), rule, nil)
 	if err != nil {
@@ -466,6 +466,20 @@ func (c *UpdateEventCommand) regenerateAll(
 		return UpdateEventOutput{}, fmt.Errorf("create occurrences: %w", err)
 	}
 	return UpdateEventOutput{Event: events[0], Tags: views, Series: regenerated}, nil
+}
+
+// regeneratedFirstStart computes the date from the request, so a date the
+// timezone skipped is the request's fault.
+func regeneratedFirstStart(t occurrenceTarget, rule rs.RecurrenceRule) (time.Time, error) {
+	start, err := rs.RegeneratedFirstStart(t.occs[0].StartAt(), t.existing.StartAt(), t.in.StartAt, rule.Timezone)
+	if errors.Is(err, rs.ErrLocalDateInvalid) {
+		return time.Time{}, validationDetail("startAt", rs.CodeLocalDateInvalid,
+			"startAt moves the first occurrence to a date that does not exist in the timezone")
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("regenerated first start: %w", err)
+	}
+	return start, nil
 }
 
 func occurrenceStarts(events []domainevent.Event) []time.Time {

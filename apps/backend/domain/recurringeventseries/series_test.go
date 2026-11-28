@@ -496,3 +496,19 @@ func TestRegeneratedFirstStart_crossesMonthAndYear(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+func TestRegeneratedFirstStart_removedDate_returnsErrLocalDateInvalid(t *testing.T) {
+	// Pacific/Apia skipped 2011-12-30 when it moved across the date line.
+	const apia = "Pacific/Apia"
+	tz, err := res.NewSeriesTimezone(apia)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := localAt(t, apia, 2011, 12, 27, 10, 0)
+	target := localAt(t, apia, 2012, 1, 3, 10, 0)
+
+	_, err = res.RegeneratedFirstStart(first, target, localAt(t, apia, 2012, 1, 6, 10, 0), tz)
+	if !errors.Is(err, res.ErrLocalDateInvalid) {
+		t.Errorf("expected ErrLocalDateInvalid, got %v", err)
+	}
+}
