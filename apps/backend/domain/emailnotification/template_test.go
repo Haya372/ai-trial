@@ -16,6 +16,8 @@ const (
 	keyName  = "name"
 	keyURL   = "url"
 	bodyText = "body"
+	bodyURL  = "{{.url}}"
+	keyPlan  = "plan"
 )
 
 func mustTemplate(t *testing.T, subject, body string, keys ...string) emailnotification.EmailTemplate {
@@ -45,7 +47,7 @@ func TestErrors_areDomainErrorsWithCodes(t *testing.T) {
 }
 
 func TestNewEmailTemplate_exposesKeysSorted(t *testing.T) {
-	tmpl := mustTemplate(t, "Hi {{.name}}", "{{.url}}", keyURL, keyName)
+	tmpl := mustTemplate(t, "Hi {{.name}}", bodyURL, keyURL, keyName)
 	got := tmpl.Keys()
 	if len(got) != 2 || got[0] != keyName || got[1] != keyURL {
 		t.Errorf("Keys() = %v, want [name url]", got)
@@ -61,12 +63,12 @@ func TestNewEmailTemplate_rejectsInvalidDefinitions(t *testing.T) {
 		{"subject syntax error", "Hi {{.name", bodyText, []string{keyName}},
 		{"body syntax error", "Hi", "{{if}}", nil},
 		{"undeclared key in subject", "Hi {{.name}}", bodyText, nil},
-		{"undeclared key in body", "Hi", "{{.url}}", []string{keyName}},
+		{"undeclared key in body", "Hi", bodyURL, []string{keyName}},
 		{"duplicated key", "{{.name}}", bodyText, []string{keyName, keyName}},
 		{"empty key", "Hi", bodyText, []string{""}},
-		{"undeclared key in an untaken branch", "Hi", `{{if eq .plan "pro"}}{{.pro_url}}{{end}}`, []string{"plan"}},
+		{"undeclared key in an untaken branch", "Hi", `{{if eq .plan "pro"}}{{.pro_url}}{{end}}`, []string{keyPlan}},
 		{"undeclared key in an else branch", "Hi", `{{if .url}}a{{else}}{{.other}}{{end}}`, []string{keyURL}},
-		{"declared but unused key", "Hi", "{{.url}}", []string{keyName, keyURL}},
+		{"declared but unused key", "Hi", bodyURL, []string{keyName, keyURL}},
 		{"nested field", "Hi", "{{.url.host}}", []string{keyURL}},
 		{"range", "Hi", "{{range .url}}x{{end}}", []string{keyURL}},
 		{"with", "Hi", "{{with .url}}{{.}}{{end}}", []string{keyURL}},
@@ -76,6 +78,22 @@ func TestNewEmailTemplate_rejectsInvalidDefinitions(t *testing.T) {
 		{"define and template", "Hi", `{{define "x"}}{{.url}}{{end}}{{template "x" .}}`, []string{keyURL}},
 		{"define named like the body", "Hi", `{{define "body"}}{{.url}}{{end}}`, []string{keyURL}},
 		{"define named like the subject", `{{define "subject"}}Hi{{end}}`, bodyText, nil},
+		{"function error in an untaken branch", "Hi", `{{if eq .plan "pro"}}{{eq .plan}}{{end}}`, []string{keyPlan}},
+		{"function call in an action", "Hi", `{{printf "%s" .url}}`, []string{keyURL}},
+		{"string literal in an action", "Hi", `{{"x"}}{{.url}}`, []string{keyURL}},
+		{"pipeline", "Hi", `{{.url | printf "%s"}}`, []string{keyURL}},
+		{"unknown function in a condition", "Hi", `{{if len .url}}{{.url}}{{end}}`, []string{keyURL}},
+		{"eq with one argument", "Hi", `{{if eq .url}}{{.url}}{{end}}`, []string{keyURL}},
+		{"ne with three arguments", "Hi", `{{if ne .url "a" "b"}}{{.url}}{{end}}`, []string{keyURL}},
+		{"not with two arguments", "Hi", `{{if not .url .url}}{{.url}}{{end}}`, []string{keyURL}},
+		{"number literal in a condition", "Hi", `{{if eq .url 1}}{{.url}}{{end}}`, []string{keyURL}},
+		{"parenthesized call in a condition", "Hi", `{{if not (eq .url "a")}}{{.url}}{{end}}`, []string{keyURL}},
+		{"string literal as a condition", "Hi", `{{if "a"}}{{.url}}{{end}}`, []string{keyURL}},
+		{
+			"line break in subject text of an untaken branch",
+			`{{if eq .url "a"}}Hi{{else}}Hi` + "\n" + `there{{end}}`, bodyText, []string{keyURL},
+		},
+		{"carriage return in subject text", "Hi\r", bodyURL, []string{keyURL}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -86,14 +104,15 @@ func TestNewEmailTemplate_rejectsInvalidDefinitions(t *testing.T) {
 	}
 }
 
-func TestNewEmailTemplate_acceptsConditionalsAndFunctions(t *testing.T) {
+func TestNewEmailTemplate_acceptsConditions(t *testing.T) {
 	tmpl := mustTemplate(t,
-		`{{if eq .plan "pro"}}Pro{{else}}Free{{end}} notice`,
-		`{{if eq .plan "pro"}}{{.pro_url}}{{else if .name}}{{printf "%s" .name}}{{end}}`,
-		"plan", "pro_url", keyName,
+		`{{if eq .plan .name}}-{{else if eq .plan "pro" "team"}}Pro{{else if or .name}}Free{{end}} notice`,
+		`{{/* trim markers and comments */}}{{if ne .plan "pro"}}{{.name}}{{else if not .name}}-`+
+			`{{else if and .name .plan}}{{- .pro_url -}}{{end}}`,
+		keyPlan, "pro_url", keyName,
 	)
 	got, err := tmpl.Render(emailnotification.NewTemplateParams(map[string]string{
-		"plan": "pro", "pro_url": testURL, keyName: "taro",
+		keyPlan: "pro", "pro_url": testURL, keyName: "taro",
 	}))
 	if err != nil {
 		t.Fatalf("Render error = %v", err)
@@ -104,7 +123,7 @@ func TestNewEmailTemplate_acceptsConditionalsAndFunctions(t *testing.T) {
 }
 
 func TestEmailTemplate_CheckParams(t *testing.T) {
-	tmpl := mustTemplate(t, "Hi {{.name}}", "{{.url}}", keyName, keyURL)
+	tmpl := mustTemplate(t, "Hi {{.name}}", bodyURL, keyName, keyURL)
 	tests := []struct {
 		name    string
 		params  map[string]string
@@ -129,7 +148,7 @@ func TestEmailTemplate_CheckParams(t *testing.T) {
 }
 
 func TestEmailTemplate_CheckParams_errorOmitsValues(t *testing.T) {
-	tmpl := mustTemplate(t, "Hi", "{{.url}}", keyURL)
+	tmpl := mustTemplate(t, "Hi", bodyURL, keyURL)
 	err := tmpl.CheckParams(emailnotification.NewTemplateParams(map[string]string{"unknown": "https://x/reset?t=abc"}))
 	if err == nil || strings.Contains(err.Error(), "abc") {
 		t.Errorf("error = %v, want an error without the parameter value", err)
@@ -153,7 +172,7 @@ func TestEmailTemplate_Render_embedsParamsWithoutEscaping(t *testing.T) {
 }
 
 func TestEmailTemplate_Render_failsOnMismatchedParams(t *testing.T) {
-	tmpl := mustTemplate(t, "Hi", "{{.url}}", keyURL)
+	tmpl := mustTemplate(t, "Hi", bodyURL, keyURL)
 	_, err := tmpl.Render(emailnotification.NewTemplateParams(map[string]string{"other": "x"}))
 	if !errors.Is(err, emailnotification.ErrInvalidTemplateParams) {
 		t.Errorf("Render error = %v, want ErrInvalidTemplateParams", err)
@@ -182,7 +201,7 @@ func TestEmailTemplate_Render_zeroValueFails(t *testing.T) {
 }
 
 func TestTemplateRegistry_Template(t *testing.T) {
-	tmpl := mustTemplate(t, "Hi", "{{.url}}", keyURL)
+	tmpl := mustTemplate(t, "Hi", bodyURL, keyURL)
 	registry := emailnotification.NewTemplateRegistry(map[emailnotification.EmailKind]emailnotification.EmailTemplate{
 		kindReset: tmpl,
 	})
@@ -203,7 +222,7 @@ func TestTemplateRegistry_Template(t *testing.T) {
 
 func TestTemplateRegistry_CheckRequest(t *testing.T) {
 	registry := emailnotification.NewTemplateRegistry(map[emailnotification.EmailKind]emailnotification.EmailTemplate{
-		kindReset: mustTemplate(t, "Hi", "{{.url}}", keyURL),
+		kindReset: mustTemplate(t, "Hi", bodyURL, keyURL),
 	})
 	tests := []struct {
 		name    string

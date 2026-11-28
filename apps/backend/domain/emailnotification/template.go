@@ -31,10 +31,9 @@ var (
 )
 
 // NewEmailTemplate checks the templates at startup so that a mistake fails
-// there instead of failing each send with template_render_failed: the keys
-// referenced in every branch must equal keys, and a trial render catches
-// errors the tree does not show, such as a function given the wrong number
-// of arguments.
+// there instead of failing each send with template_render_failed: only
+// syntax that cannot fail at execution is allowed, the keys referenced in
+// every branch must equal keys, and the subject text has no line break.
 func NewEmailTemplate(subject, body string, keys []string) (EmailTemplate, error) {
 	sorted := slices.Sorted(slices.Values(keys))
 	for i, k := range sorted {
@@ -53,16 +52,10 @@ func NewEmailTemplate(subject, body string, keys []string) (EmailTemplate, error
 	if err := checkReferencedKeys(sorted, subjectTmpl, bodyTmpl); err != nil {
 		return EmailTemplate{}, err
 	}
-	t := EmailTemplate{subject: subjectTmpl, body: bodyTmpl, keys: sorted}
-
-	dummy := make(map[string]string, len(sorted))
-	for _, k := range sorted {
-		dummy[k] = "x"
+	if err := checkSubjectText(subjectTmpl.Root); err != nil {
+		return EmailTemplate{}, err
 	}
-	if _, err := t.Render(NewTemplateParams(dummy)); err != nil {
-		return EmailTemplate{}, fmt.Errorf("trial-render email template: %w", err)
-	}
-	return t, nil
+	return EmailTemplate{subject: subjectTmpl, body: bodyTmpl, keys: sorted}, nil
 }
 
 // Keys returns the parameter keys in ascending order.
