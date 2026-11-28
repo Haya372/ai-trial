@@ -34,7 +34,7 @@
 
 ## 不変条件
 
-- `failed_login_count >= 0`
+- `0 <= failed_login_count <= 4`（5以上になる加算ではロックして0に戻すため）
 - ロックを設定するとき、`locked_until` は設定した時刻の15分後
 
 ## エラー

@@ -143,7 +143,7 @@
 
 | テーブル | カラム | 型 | 制約 | 備考 |
 |---|---|---|---|---|
-| users | failed_login_count | INTEGER | NOT NULL, DEFAULT `0`, CHECK (`failed_login_count >= 0`) | 連続ログイン失敗回数。既存ユーザーは DEFAULT `0` で埋める |
+| users | failed_login_count | INTEGER | NOT NULL, DEFAULT `0`, CHECK (`failed_login_count BETWEEN 0 AND 4`) | 連続ログイン失敗回数。既存ユーザーは DEFAULT `0` で埋める |
 | users | locked_until | TIMESTAMPTZ | NULL 許容 | ロック解除時刻。NULL または `now` 以下は未ロック扱い |
 | password_reset_tokens | id | UUID | PRIMARY KEY, DEFAULT `uuid_generate_v4()` | 再設定トークンID |
 | password_reset_tokens | user_id | UUID | NOT NULL, REFERENCES `users(id)` ON DELETE CASCADE | 対象ユーザー。ユーザー削除でトークンも削除 |
