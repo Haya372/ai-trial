@@ -386,16 +386,12 @@ func (c *UpdateEventCommand) splitWithNewRule(
 	if err != nil {
 		return UpdateEventOutput{}, err
 	}
-	ended, _ := t.series.EndBefore(t.existing.StartAt())
-	if err := c.seriesRepo.Update(ctx, ended); err != nil {
-		return UpdateEventOutput{}, fmt.Errorf("end series: %w", err)
-	}
 	updated, saved, err := c.startSeries(ctx, userID, t.content(), updated, rule, occs)
 	if err != nil {
 		return UpdateEventOutput{}, err
 	}
-	if err := c.seriesRepo.DeleteOccurrencesFrom(ctx, t.series.ID(), t.existing.StartAt()); err != nil {
-		return UpdateEventOutput{}, fmt.Errorf("delete following occurrences: %w", err)
+	if err := c.endSeriesBefore(ctx, t); err != nil {
+		return UpdateEventOutput{}, err
 	}
 	return UpdateEventOutput{Event: updated, Tags: views, Series: saved}, nil
 }
