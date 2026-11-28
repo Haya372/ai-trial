@@ -115,6 +115,7 @@
 - 再設定中に別の端末でログインしていた → その端末のセッションも削除され、次の操作で未ログインとして扱われる
 - 旧パスワードでのログインの照合中に再設定が完了した → 照合に使ったパスワードハッシュが users 行の現在の値と異なるため、セッションを発行せずログインを拒否する
 - 再設定リンクを開いたままの状態で、同じアカウントのユーザーが削除された → リンクが無効な場合と同じ表示にする
+- ログイン・再設定の申請で、メールアドレスでユーザーを見つけた後、users 行をロックする前にユーザーが削除された → ログインは通常のログイン失敗と同じ表示（401）、申請は未登録の場合と同じ表示（202）にする
 - ロック通知メール・再設定メールの送信に失敗した → SPEC-010 の再送・送信失敗の扱いに従う。ログイン・申請の応答には影響しない
 
 ## 設計
@@ -248,8 +249,8 @@ sequenceDiagram
     else 登録済み
         UC->>DB: BEGIN
         UC->>DB: SELECT password_hash, failed_login_count, locked_until FROM users WHERE id=? FOR UPDATE
-        DB-->>UC: 現在の値
-        alt ロック中（locked_until > NOW）、または password_hash が照合に使った値と異なる
+        DB-->>UC: 現在の値（0行の場合あり）
+        alt users 行がない（FindByEmail の後にユーザーが削除された）、ロック中（locked_until > NOW）、または password_hash が照合に使った値と異なる
             Note over UC,DB: 失敗回数・ロック・通知メールのいずれも変更しない
             UC->>DB: COMMIT
             UC-->>API: ErrPasswordMismatch
@@ -298,12 +299,17 @@ sequenceDiagram
     else 登録済み
         UC->>DB: BEGIN
         UC->>DB: SELECT id FROM users WHERE id=? FOR UPDATE（同じアカウントへの同時の申請を直列化）
-        UC->>DB: DELETE FROM password_reset_tokens WHERE user_id=?（既存の未使用トークンを無効化）
-        UC->>UC: Token = base64url(crypto/rand.Read(32)); TokenHash = sha256(Token)
-        UC->>DB: INSERT password_reset_tokens (user_id, token_hash, expires_at=NOW+30min)
-        UC->>Send: Execute(UserID, password_reset, {resetUrl = WEB_APP_ORIGIN + "/password-reset#token=" + Token})
-        Send->>DB: INSERT email_notifications (pending, kind=password_reset, …)
-        UC->>DB: COMMIT
+        alt users 行がない（FindByEmail の後にユーザーが削除された）
+            UC->>DB: ROLLBACK
+            Note over UC,DB: 未登録と同じく何もしない
+        else users 行がある
+            UC->>DB: DELETE FROM password_reset_tokens WHERE user_id=?（既存の未使用トークンを無効化）
+            UC->>UC: Token = base64url(crypto/rand.Read(32)); TokenHash = sha256(Token)
+            UC->>DB: INSERT password_reset_tokens (user_id, token_hash, expires_at=NOW+30min)
+            UC->>Send: Execute(UserID, password_reset, {resetUrl = WEB_APP_ORIGIN + "/password-reset#token=" + Token})
+            Send->>DB: INSERT email_notifications (pending, kind=password_reset, …)
+            UC->>DB: COMMIT
+        end
     end
     API-->>UI: 202 Accepted（ボディなし）
     UI->>User: 「登録済みのメールアドレスであれば…」を表示
@@ -336,7 +342,7 @@ sequenceDiagram
         UC->>DB: SELECT id FROM users WHERE id=user_id FOR UPDATE（users 行を先にロックする）
         UC->>DB: SELECT id, expires_at FROM password_reset_tokens WHERE token_hash = sha256(token) FOR UPDATE
         Note over UC,DB: 同じトークンでの同時送信・同時の申請は行ロックで直列化され、後続は削除済みのため 410 になる
-        alt 存在しない or expires_at <= NOW
+        alt users 行がない（トークンの照会の後にユーザーが削除された）、トークンが存在しない、または expires_at <= NOW
             UC->>DB: ROLLBACK
             API-->>UI: 410 { code: "GONE", message: "..." }
         else 有効
