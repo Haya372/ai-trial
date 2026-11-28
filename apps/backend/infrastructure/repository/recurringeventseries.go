@@ -177,6 +177,27 @@ func (r *seriesRepository) FindOccurrences(ctx context.Context, seriesID uuid.UU
 	return occurrencesFromRows(rows)
 }
 
+func (r *seriesRepository) FindOccurrencesForUpdate(
+	ctx context.Context, seriesID uuid.UUID,
+) ([]domainevent.Event, error) {
+	if _, ok := db.GetTx(ctx); !ok {
+		return nil, fmt.Errorf("list occurrences for update: %w", errNoTransaction)
+	}
+	spanCtx, span := r.startDBSpan(ctx, "SELECT", eventsTable)
+	rows, err := r.querier(spanCtx).ListOccurrencesWithTagsBySeriesIDForUpdate(spanCtx, toPgUUID(seriesID))
+	endDBSpan(span, err)
+	if err != nil {
+		r.logger.Error("list occurrences for update query failed", "error", err)
+		return nil, fmt.Errorf("list occurrences for update: %w", err)
+	}
+	// sqlc generates a row type per query; both queries select the same columns.
+	converted := make([]query.ListOccurrencesWithTagsBySeriesIDRow, len(rows))
+	for i, row := range rows {
+		converted[i] = query.ListOccurrencesWithTagsBySeriesIDRow(row)
+	}
+	return occurrencesFromRows(converted)
+}
+
 func (r *seriesRepository) CountOccurrences(ctx context.Context, seriesID uuid.UUID) (int, error) {
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", eventsTable)
 	n, err := r.querier(spanCtx).CountOccurrencesBySeriesID(spanCtx, toPgUUID(seriesID))
@@ -209,14 +230,7 @@ func (r *seriesRepository) CreateOccurrences(ctx context.Context, occurrences []
 			Url:         textOrNull(e.URL()),
 			SeriesID:    toPgUUID(seriesID),
 		})
-		for _, t := range e.Tags() {
-			tags = append(tags, query.InsertOccurrenceTagsParams{
-				EventID: toPgUUID(e.ID()),
-				TagID:   toPgUUID(t.TagID()),
-				//nolint:gosec // position is validated to be 1..MaxTagsPerEvent by the domain
-				Position: int16(t.Position()),
-			})
-		}
+		tags = appendOccurrenceTags(tags, e)
 	}
 	if len(events) == 0 {
 		return nil
@@ -229,18 +243,59 @@ func (r *seriesRepository) CreateOccurrences(ctx context.Context, occurrences []
 		r.logger.Error("insert occurrences query failed", "error", err)
 		return fmt.Errorf("insert occurrences: %w", err)
 	}
-	if len(tags) == 0 {
+	return r.insertOccurrenceTags(ctx, tags)
+}
+
+// UpdateOccurrences writes every event in one UPDATE and replaces their tags
+// with one DELETE and a COPY, instead of a round trip per event.
+func (r *seriesRepository) UpdateOccurrences(ctx context.Context, occurrences []domainevent.Event) error {
+	if len(occurrences) == 0 {
 		return nil
 	}
+	n := len(occurrences)
+	params := query.UpdateOccurrencesParams{
+		Ids:          make([]pgtype.UUID, 0, n),
+		Titles:       make([]string, 0, n),
+		Descriptions: make([]string, 0, n),
+		StartAts:     make([]pgtype.Timestamptz, 0, n),
+		EndAts:       make([]pgtype.Timestamptz, 0, n),
+		Locations:    make([]string, 0, n),
+		Urls:         make([]string, 0, n),
+		SeriesIds:    make([]pgtype.UUID, 0, n),
+	}
+	var tags []query.InsertOccurrenceTagsParams
+	for _, e := range occurrences {
+		seriesID, ok := e.SeriesID()
+		if !ok {
+			return fmt.Errorf("update occurrences: event %v: %w", e.ID(), errOccurrenceWithoutSeries)
+		}
+		params.Ids = append(params.Ids, toPgUUID(e.ID()))
+		params.Titles = append(params.Titles, e.Title())
+		params.Descriptions = append(params.Descriptions, e.Description())
+		params.StartAts = append(params.StartAts, pgtype.Timestamptz{Time: e.StartAt(), Valid: true})
+		params.EndAts = append(params.EndAts, pgtype.Timestamptz{Time: e.EndAt(), Valid: true})
+		params.Locations = append(params.Locations, e.Location())
+		params.Urls = append(params.Urls, e.URL())
+		params.SeriesIds = append(params.SeriesIds, toPgUUID(seriesID))
+		tags = appendOccurrenceTags(tags, e)
+	}
 
-	spanCtx, span = r.startDBSpan(ctx, "INSERT", eventTagsTable)
-	_, err = r.querier(spanCtx).InsertOccurrenceTags(spanCtx, tags)
+	spanCtx, span := r.startDBSpan(ctx, "UPDATE", eventsTable)
+	err := r.querier(spanCtx).UpdateOccurrences(spanCtx, params)
 	endDBSpan(span, err)
 	if err != nil {
-		r.logger.Error("insert occurrence tags query failed", "error", err)
-		return fmt.Errorf("insert occurrence tags: %w", err)
+		r.logger.Error("update occurrences query failed", "error", err)
+		return fmt.Errorf("update occurrences: %w", err)
 	}
-	return nil
+
+	spanCtx, span = r.startDBSpan(ctx, "DELETE", eventTagsTable)
+	err = r.querier(spanCtx).DeleteEventTagsByEventIDs(spanCtx, params.Ids)
+	endDBSpan(span, err)
+	if err != nil {
+		r.logger.Error("delete occurrence tags query failed", "error", err)
+		return fmt.Errorf("delete occurrence tags: %w", err)
+	}
+	return r.insertOccurrenceTags(ctx, tags)
 }
 
 func (r *seriesRepository) DeleteOccurrencesFrom(
@@ -266,6 +321,34 @@ func (r *seriesRepository) DeleteOccurrences(ctx context.Context, seriesID uuid.
 	if err != nil {
 		r.logger.Error("delete occurrences query failed", "error", err)
 		return fmt.Errorf("delete occurrences: %w", err)
+	}
+	return nil
+}
+
+func appendOccurrenceTags(
+	tags []query.InsertOccurrenceTagsParams, e domainevent.Event,
+) []query.InsertOccurrenceTagsParams {
+	for _, t := range e.Tags() {
+		tags = append(tags, query.InsertOccurrenceTagsParams{
+			EventID: toPgUUID(e.ID()),
+			TagID:   toPgUUID(t.TagID()),
+			//nolint:gosec // position is validated to be 1..MaxTagsPerEvent by the domain
+			Position: int16(t.Position()),
+		})
+	}
+	return tags
+}
+
+func (r *seriesRepository) insertOccurrenceTags(ctx context.Context, tags []query.InsertOccurrenceTagsParams) error {
+	if len(tags) == 0 {
+		return nil
+	}
+	spanCtx, span := r.startDBSpan(ctx, "INSERT", eventTagsTable)
+	_, err := r.querier(spanCtx).InsertOccurrenceTags(spanCtx, tags)
+	endDBSpan(span, err)
+	if err != nil {
+		r.logger.Error("insert occurrence tags query failed", "error", err)
+		return fmt.Errorf("insert occurrence tags: %w", err)
 	}
 	return nil
 }
