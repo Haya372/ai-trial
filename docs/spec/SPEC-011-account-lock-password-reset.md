@@ -91,6 +91,7 @@
 - 同じアカウントで新しく再設定を申請したら、それ以前に発行した未使用のリンクを無効にする
 - 再設定リンクのトークンは、password_reset_tokens にはハッシュだけを保存する。平文のトークンを含む再設定リンクは、再設定メールが送信待ちの間だけ `email_notifications.template_params` に保持し、送信完了・送信失敗になった時点で削除する（SPEC-010・[ADR-039](../adr/ADR-039-email-template-params-storage.md)）
 - 同じアカウントへの再設定の申請は間引かない（申請のたびにメールを送る）
+- 再設定画面は、URLフラグメントからトークンを読み取ってメモリに保持した直後に、`history.replaceState` でURLから `#token=...` を消す（アドレスバー・ブラウザの履歴にトークンを残さないため）。画面を再読み込みしてトークンがない場合は、メールのリンクを開き直すよう表示する
 
 #### メール
 
@@ -329,7 +330,7 @@ sequenceDiagram
 
     User->>Mail: 再設定メールを開いてリンクをクリック
     Mail->>UI: GET WEB_APP_ORIGIN/password-reset#token=<token>
-    Note over UI: URLフラグメントから token を取り出す（Referer・アクセスログに乗らない）
+    Note over UI: URLフラグメントから token を取り出してメモリに保持し、history.replaceState で URL から #token=... を消す
     User->>UI: 新しいパスワードを入力して送信
     UI->>API: POST /auth/password-reset { token, password }
     API->>UC: Execute(token, password)
