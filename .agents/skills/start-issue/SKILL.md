@@ -33,7 +33,7 @@ gh issue view <number>
 
 当てはまる場合は、ここで**ブランチを作成しない**。以下で次の作業を決める。
 
-- 関連PRDがあり、対応する仕様書（`docs/spec/`）が `PDM合意済` でmainにマージされていない → 先に `specification` スキルで仕様定義を行う
+- 関連PRDがあり、対応する仕様書（`docs/spec/`）がmainにマージされていない → 先に `specification` スキルで仕様定義を行う
 - 仕様書がマージ済み、または関連PRDがない → `create-sub-issue` スキルで分割する。sub-issueの起票が完了したら対応完了とする
 
 当てはまらない場合（すでに分割済みのsub-issue、または元々単一レイヤーで完結する小さいIssue）は次のステップへ進む。
@@ -80,9 +80,9 @@ upstreamは初回pushの `git push -u origin <branch-name>` で設定する。
 判断手順:
 
 1. ステップ1で確認した「関連PRD」の有無を確認する（Issue自身、または親Issueが持つ関連PRDを含む）
-2. 関連PRDがある場合、`docs/spec/` にそのPRDに対応する仕様書が存在し、かつPDM合意済かを確認する
-   - 存在しない／未合意 → `specification` スキルで仕様定義を行う（このIssueの実装には着手しない。実装が技術的に単純であっても例外にしない）
-   - 存在し合意済み → sub-issueであれば `detailed-design` スキルへ進む。それ以外は以下の表で判断する
+2. 関連PRDがある場合、`docs/spec/` にそのPRDに対応するステータスが `承認済` の仕様書が存在するかを確認する
+   - 存在しない → `specification` スキルで仕様定義を行う（このIssueの実装には着手しない。実装が技術的に単純であっても例外にしない）
+   - 存在する → sub-issueであれば `detailed-design` スキルへ進む。それ以外は以下の表で判断する
 3. 関連PRDがない場合は以下の表で判断する
 
 | 作業の性質 | 次のスキル |
