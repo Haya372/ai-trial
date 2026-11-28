@@ -177,6 +177,27 @@ func (r *seriesRepository) FindOccurrences(ctx context.Context, seriesID uuid.UU
 	return occurrencesFromRows(rows)
 }
 
+func (r *seriesRepository) FindOccurrencesForUpdate(
+	ctx context.Context, seriesID uuid.UUID,
+) ([]domainevent.Event, error) {
+	if _, ok := db.GetTx(ctx); !ok {
+		return nil, fmt.Errorf("list occurrences for update: %w", errNoTransaction)
+	}
+	spanCtx, span := r.startDBSpan(ctx, "SELECT", eventsTable)
+	rows, err := r.querier(spanCtx).ListOccurrencesWithTagsBySeriesIDForUpdate(spanCtx, toPgUUID(seriesID))
+	endDBSpan(span, err)
+	if err != nil {
+		r.logger.Error("list occurrences for update query failed", "error", err)
+		return nil, fmt.Errorf("list occurrences for update: %w", err)
+	}
+	// sqlc generates a row type per query; both queries select the same columns.
+	converted := make([]query.ListOccurrencesWithTagsBySeriesIDRow, len(rows))
+	for i, row := range rows {
+		converted[i] = query.ListOccurrencesWithTagsBySeriesIDRow(row)
+	}
+	return occurrencesFromRows(converted)
+}
+
 func (r *seriesRepository) CountOccurrences(ctx context.Context, seriesID uuid.UUID) (int, error) {
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", eventsTable)
 	n, err := r.querier(spanCtx).CountOccurrencesBySeriesID(spanCtx, toPgUUID(seriesID))

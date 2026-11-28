@@ -68,7 +68,7 @@ func (f *scopeFixture) occurrences(
 // expectOccurrences stubs the lock of the target and the read of the series' occurrences.
 func (f *scopeFixture) expectOccurrences(series rs.RecurringEventSeries, occs []domainevent.Event) {
 	f.expectLockOccurrence(target(occs, f.eventID), series)
-	f.seriesRepo.EXPECT().FindOccurrences(gomock.Any(), series.ID()).Return(occs, nil)
+	f.seriesRepo.EXPECT().FindOccurrencesForUpdate(gomock.Any(), series.ID()).Return(occs, nil)
 }
 
 func target(events []domainevent.Event, id uuid.UUID) domainevent.Event {

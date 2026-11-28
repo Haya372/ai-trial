@@ -241,7 +241,7 @@ func (c *UpdateEventCommand) updateRange(
 	series rs.RecurringEventSeries,
 	rule *rs.RecurrenceRule,
 ) (UpdateEventOutput, error) {
-	occs, err := c.seriesRepo.FindOccurrences(ctx, series.ID())
+	occs, err := c.seriesRepo.FindOccurrencesForUpdate(ctx, series.ID())
 	if err != nil {
 		return UpdateEventOutput{}, fmt.Errorf("find occurrences: %w", err)
 	}

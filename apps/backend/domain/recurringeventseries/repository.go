@@ -39,6 +39,12 @@ type Repository interface {
 	// FindOccurrences returns the events of the series with their tags, in
 	// ascending order of start.
 	FindOccurrences(ctx context.Context, seriesID uuid.UUID) ([]event.Event, error)
+	// FindOccurrencesForUpdate behaves like FindOccurrences but locks the
+	// event rows (SELECT ... FOR UPDATE). The series row lock does not stop
+	// DELETE /events/{id}, so without it an occurrence could be deleted
+	// between the read and the bulk update of "all" and "this and following"
+	// changes. It must be called inside a transaction (ADR-024).
+	FindOccurrencesForUpdate(ctx context.Context, seriesID uuid.UUID) ([]event.Event, error)
 	// CountOccurrences returns how many events the series has, so a command
 	// can delete a series left with none.
 	CountOccurrences(ctx context.Context, seriesID uuid.UUID) (int, error)

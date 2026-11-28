@@ -75,6 +75,17 @@ LEFT JOIN event_tags et ON et.event_id = e.id
 WHERE e.series_id = $1
 ORDER BY e.start_at, e.id, et.position;
 
+-- name: ListOccurrencesWithTagsBySeriesIDForUpdate :many
+-- OF e locks only the events: FOR UPDATE cannot lock the nullable side of an
+-- outer join, and the event row lock already blocks a delete of its tags.
+SELECT e.id, e.user_id, e.title, e.description, e.start_at, e.end_at, e.location, e.url,
+       e.series_id, e.created_at, e.updated_at, et.tag_id, et.position
+FROM events e
+LEFT JOIN event_tags et ON et.event_id = e.id
+WHERE e.series_id = $1
+ORDER BY e.start_at, e.id, et.position
+FOR UPDATE OF e;
+
 -- name: CountOccurrencesBySeriesID :one
 SELECT COUNT(*)
 FROM events
