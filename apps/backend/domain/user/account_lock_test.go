@@ -99,3 +99,106 @@ func TestLockedUntil_returnsCopy(t *testing.T) {
 		t.Errorf("LockedUntil() = %v, want %v", u.LockedUntil(), lockTestNow.Add(time.Minute))
 	}
 }
+
+func TestIsLocked(t *testing.T) {
+	cases := []struct {
+		name        string
+		lockedUntil *time.Time
+		want        bool
+	}{
+		{"never locked", nil, false},
+		{"lock ends after now", ptr(lockTestNow.Add(time.Nanosecond)), true},
+		{"lock ends exactly now", ptr(lockTestNow), false},
+		{"lock ended before now", ptr(lockTestNow.Add(-time.Nanosecond)), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			u := restoreUser(t, 0, tc.lockedUntil)
+			if got := u.IsLocked(lockTestNow); got != tc.want {
+				t.Errorf("IsLocked() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRecordLoginFailure_belowThresholdIncrementsCount(t *testing.T) {
+	for _, before := range []int{0, 3} {
+		u := restoreUser(t, before, nil)
+
+		updated, locked := u.RecordLoginFailure(lockTestNow)
+
+		if locked {
+			t.Errorf("count %d: locked = true, want false", before)
+		}
+		if updated.FailedLoginCount() != before+1 {
+			t.Errorf("FailedLoginCount() = %d, want %d", updated.FailedLoginCount(), before+1)
+		}
+		if updated.LockedUntil() != nil {
+			t.Errorf("LockedUntil() = %v, want nil", updated.LockedUntil())
+		}
+	}
+}
+
+func TestRecordLoginFailure_fifthFailureLocksForFifteenMinutes(t *testing.T) {
+	u := restoreUser(t, 4, nil)
+
+	updated, locked := u.RecordLoginFailure(lockTestNow)
+
+	if !locked {
+		t.Error("locked = false, want true")
+	}
+	if updated.FailedLoginCount() != 0 {
+		t.Errorf("FailedLoginCount() = %d, want 0", updated.FailedLoginCount())
+	}
+	want := lockTestNow.Add(15 * time.Minute)
+	if updated.LockedUntil() == nil || !updated.LockedUntil().Equal(want) {
+		t.Errorf("LockedUntil() = %v, want %v", updated.LockedUntil(), want)
+	}
+	if !updated.IsLocked(lockTestNow) {
+		t.Error("IsLocked(now) = false, want true")
+	}
+	if updated.IsLocked(lockTestNow.Add(15 * time.Minute)) {
+		t.Error("IsLocked(now+15m) = true, want false")
+	}
+}
+
+func TestRecordLoginFailure_whileLockedChangesNothing(t *testing.T) {
+	lockedUntil := lockTestNow.Add(time.Minute)
+	u := restoreUser(t, 0, &lockedUntil)
+
+	updated, locked := u.RecordLoginFailure(lockTestNow)
+
+	if locked {
+		t.Error("locked = true, want false")
+	}
+	if updated.FailedLoginCount() != 0 {
+		t.Errorf("FailedLoginCount() = %d, want 0", updated.FailedLoginCount())
+	}
+	if updated.LockedUntil() == nil || !updated.LockedUntil().Equal(lockedUntil) {
+		t.Errorf("LockedUntil() = %v, want %v (not extended)", updated.LockedUntil(), lockedUntil)
+	}
+}
+
+func TestRecordLoginFailure_afterLockExpiredLocksAgain(t *testing.T) {
+	u := restoreUser(t, 4, ptr(lockTestNow))
+
+	updated, locked := u.RecordLoginFailure(lockTestNow)
+
+	if !locked {
+		t.Error("locked = false, want true")
+	}
+	want := lockTestNow.Add(15 * time.Minute)
+	if updated.LockedUntil() == nil || !updated.LockedUntil().Equal(want) {
+		t.Errorf("LockedUntil() = %v, want %v", updated.LockedUntil(), want)
+	}
+}
+
+func TestRecordLoginFailure_leavesReceiverUnchanged(t *testing.T) {
+	u := restoreUser(t, 4, nil)
+
+	u.RecordLoginFailure(lockTestNow)
+
+	if u.FailedLoginCount() != 4 || u.LockedUntil() != nil {
+		t.Errorf("receiver changed: count=%d lockedUntil=%v", u.FailedLoginCount(), u.LockedUntil())
+	}
+}

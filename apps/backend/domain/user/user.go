@@ -8,7 +8,15 @@ import (
 	"github.com/google/uuid"
 )
 
-const maxStoredFailedLoginCount = 4
+const (
+	// MaxFailedLoginAttempts is the number of consecutive failures, made
+	// while unlocked, that locks the account.
+	MaxFailedLoginAttempts = 5
+	// LockDuration is fixed: further failures while locked do not extend it.
+	LockDuration = 15 * time.Minute
+
+	maxStoredFailedLoginCount = MaxFailedLoginAttempts - 1
+)
 
 var errBrokenInvariant = errors.New("user invariant broken")
 
@@ -20,6 +28,10 @@ type User interface {
 	PasswordHash() string
 	FailedLoginCount() int
 	LockedUntil() *time.Time
+	IsLocked(now time.Time) bool
+	// RecordLoginFailure reports whether this failure locked the account, so
+	// the caller sends the lock notification once per lock.
+	RecordLoginFailure(now time.Time) (updated User, locked bool)
 }
 
 type userEntity struct {
@@ -67,6 +79,33 @@ func (u *userEntity) DisplayName() string     { return u.displayName }
 func (u *userEntity) PasswordHash() string    { return u.passwordHash }
 func (u *userEntity) FailedLoginCount() int   { return u.failedLoginCount }
 func (u *userEntity) LockedUntil() *time.Time { return copyTime(u.lockedUntil) }
+
+func (u *userEntity) IsLocked(now time.Time) bool {
+	return u.lockedUntil != nil && u.lockedUntil.After(now)
+}
+
+func (u *userEntity) RecordLoginFailure(now time.Time) (User, bool) {
+	c := u.clone()
+	if u.IsLocked(now) {
+		return c, false
+	}
+	c.failedLoginCount++
+	if c.failedLoginCount < MaxFailedLoginAttempts {
+		return c, false
+	}
+	// Counting restarts from zero after the lock expires because failures
+	// while locked are not counted.
+	lockedUntil := now.Add(LockDuration)
+	c.failedLoginCount = 0
+	c.lockedUntil = &lockedUntil
+	return c, true
+}
+
+func (u *userEntity) clone() *userEntity {
+	c := *u
+	c.lockedUntil = copyTime(u.lockedUntil)
+	return &c
+}
 
 func (u *userEntity) ComparePassword(password LoginPassword) error {
 	return compareHash(u.passwordHash, password.plain)
