@@ -82,6 +82,7 @@
 - IdP側でメールアドレスが確認済み（`email_verified` が `true`）のIdPアカウントだけを受け付ける（PRDの制約）。クレームがない場合も確認済みでないものとして扱う
 - IDトークンの `email` は、SPEC-001 のメールアドレスと同じ形式チェック（`user.NewEmail`）に通るものだけを受け付ける
 - アカウントの識別には、メールアドレスではなく、IdPとIdPアカウントID（`sub`）の組を使う。連携後にIdP側でメールアドレスが変わっても、連携済みのアカウントにログインする
+- 未連携のIdPアカウントのメールアドレスが登録済みかどうかは、大文字・小文字を区別せずに比較して判定する（IdPが返すメールアドレスの大文字・小文字は、登録時の入力と一致するとは限らないため）。SSOで作成するアカウントのメールアドレスは、IDトークンの `email` をそのまま保存する
 - 1つのアカウントに連携できるIdPアカウントは、IdPごとに1つまでとする。1つのIdPアカウントは1つのアカウントにだけ連携できる
 - 認可リクエスト（`state`・`nonce`・`code_verifier`）の有効期限は作成から10分とし、1回使ったら無効にする
 - `state` は、認可リクエストを作成したブラウザのCookieの値と一致する場合だけ受け付ける（ログインCSRFを防ぐため）
@@ -127,6 +128,8 @@
 - IdPのトークンエンドポイントがエラーを返した・2秒以内に応答しない、またはIDトークンの検証に失敗した → ログイン画面に「SSOでのログインに失敗しました。もう一度お試しください。」を表示する
 - `/sso/callback` を再読み込みした、またはブラウザの戻るで再表示した → URLからクエリを消しているため、サーバーには送らずログイン画面へ遷移する
 - IDトークンの `name` クレームがちょうど50文字 → そのまま表示名にする。51文字以上 → メールアドレスのローカルパートを表示名にする
+- IDトークンのメールアドレスが、登録済みのメールアドレスと大文字・小文字だけ異なる（例: 登録は `alice@example.com`、IdPは `Alice@Example.com`）→ 登録済みとして扱い、パスワードを持つアカウントなら連携画面へ進む
+- 大文字・小文字を区別せずに比較すると、IDトークンのメールアドレスに一致するアカウントが2件以上ある → 連携・作成せず、ログイン画面に「このメールアドレスのアカウントには、別の方法でログインしてください。」を表示する（どのアカウントに連携するかを決められないため）
 - IdPアカウントが未連携で、同じメールアドレスのアカウントがパスワードを持たない（別のIdPで作成した）→ 連携せず、ログイン画面に「このメールアドレスのアカウントには、別の方法でログインしてください。」を表示する（IdPアカウントの付け替えはPRDの非目標）
 - IdPアカウントが未連携で、同じメールアドレスのアカウントに、同じIdPの別のIdPアカウントが連携済み → 上と同じ表示にする
 - 未登録のメールアドレスでのSSO登録が同時に2件処理され、2件目の作成時にメールアドレスが登録済みになっていた → 2件目は「SSOでのログインに失敗しました。もう一度お試しください。」を表示する。再試行すると連携済みのアカウントとしてログインする（同じIdPアカウントの場合）か、連携画面へ進む（別のIdPアカウントの場合）
@@ -176,6 +179,7 @@
 
 | テーブル | カラム | 型 | 制約 | 備考 |
 |---|---|---|---|---|
+| users | （インデックス） | - | `idx_users_lower_email` on (`lower(email)`) | SSOでの登録済み判定（大文字・小文字を区別しない比較）に使う。既存データに大文字・小文字だけ異なるメールアドレスがありうるため UNIQUE にしない |
 | users | password_hash | TEXT | NULL 許容へ変更 | SSOで作成したアカウントは NULL。既存アカウントは NOT NULL だった値をそのまま保持する |
 | user_identities | id | UUID | PRIMARY KEY, DEFAULT `uuid_generate_v4()` | 行識別子 |
 | user_identities | user_id | UUID | NOT NULL, REFERENCES `users(id)` ON DELETE CASCADE | ユーザー削除で連携も削除 |
@@ -294,7 +298,7 @@
 | 400 | VALIDATION_ERROR | - | `provider` が許可リストにない、ボディの JSON デコードに失敗した、または `code`・`state` が空 |
 | 400 | VALIDATION_ERROR | SSO_STATE_INVALID | Cookie `sso_state` がない、body `state` と Cookie `sso_state` が不一致、`sha256(state)` が `sso_authorizations.state_hash` にない、`expires_at <= NOW()`、または処理中に別のリクエストが先に `state_hash` を削除した（使用済み） |
 | 400 | VALIDATION_ERROR | SSO_EMAIL_UNVERIFIED | IDトークンの `email_verified` クレームが `true` でない（クレームがない場合を含む） |
-| 409 | CONFLICT | SSO_EMAIL_ANOTHER_METHOD | IDトークンのIdPアカウントが未連携で、同じメールアドレスのアカウントに (A) 同じIdPの別のIdPアカウントが連携済み、または (B) パスワードを持たない（別のIdPで作成した）、のいずれか。別のIdPだけが連携済みでパスワードを持つアカウントは `link_required` にする（IdPごとに1つまで連携できるため） |
+| 409 | CONFLICT | SSO_EMAIL_ANOTHER_METHOD | IDトークンのIdPアカウントが未連携で、同じメールアドレスのアカウントに (A) 同じIdPの別のIdPアカウントが連携済み、または (B) パスワードを持たない（別のIdPで作成した）、のいずれか。または、大文字・小文字を区別せずに比較してIDトークンのメールアドレスに一致するアカウントが2件以上ある。別のIdPだけが連携済みでパスワードを持つアカウントは `link_required` にする（IdPごとに1つまで連携できるため） |
 | 502 | IDP_ERROR | - | IdPのトークンエンドポイントがエラー・タイムアウト（2秒）・接続失敗、IDトークンの署名・`iss`・`aud`・`exp`・`nonce` 検証に失敗、IDトークンの `email` クレームがドメイン形式（`user.NewEmail`）に通らない、またはサインアップ時のメールアドレスUNIQUE違反で2件目が失敗した（詳細仕様のエッジケース） |
 | 500 | INTERNAL_ERROR | - | DB障害・セッショントークン生成失敗・レスポンスのマーシャリング失敗など内部エラー |
 
@@ -481,7 +485,7 @@ sequenceDiagram
                     API-->>UI: 200 {status:"logged_in"} + Set-Cookie: session_id
                     UI->>User: カレンダー画面へ遷移
                 else 未連携
-                    UC->>DB: SELECT id, password_hash FROM users WHERE email=?
+                    UC->>DB: SELECT id, password_hash FROM users WHERE lower(email)=lower(?)
                     alt メールアドレス未登録（status=registered）
                         UC->>DB: BEGIN
                         UC->>DB: INSERT users (password_hash=NULL, display_name=サニタイズ後)
