@@ -44,7 +44,9 @@
     "countRequired": "Enter the number of occurrences",
     "countTooSmall": "Enter a whole number of 2 or more",
     "countTooLarge": "Use a number of occurrences that fits within 2 years of the start date",
-    "tooFewOccurrences": "These settings do not produce 2 or more occurrences"
+    "tooFewOccurrences": "These settings do not produce 2 or more occurrences",
+    "dateChangeNotAllowed": "The date can only be changed for this event alone.",
+    "scopeNotAllowed": "This change is not allowed for the selected events. Check the repeat settings."
   },
   "recurrence": {
     "pattern": {
@@ -95,5 +97,14 @@
     "editFallback": "Failed to update event",
     "deleteFallback": "Failed to delete event",
     "unsubscribeFallback": "Failed to remove from calendar"
+  },
+  "editScope": {
+    "title": "Edit recurring event",
+    "description": "Choose which events to change.",
+    "single": "This event",
+    "future": "This and following events",
+    "all": "All events",
+    "cancel": "Cancel",
+    "dateChangedNotice": "Only this event can be changed because its repeat date changes."
   }
 }

@@ -44,7 +44,9 @@
     "countRequired": "回数を入力してください",
     "countTooSmall": "回数は2以上の整数で入力してください",
     "countTooLarge": "開始日から2年以内に収まる回数にしてください",
-    "tooFewOccurrences": "この条件では繰り返しが2回以上になりません"
+    "tooFewOccurrences": "この条件では繰り返しが2回以上になりません",
+    "dateChangeNotAllowed": "この予定のみ変更するときだけ、日付を変更できます",
+    "scopeNotAllowed": "この範囲では変更できません。繰り返し設定を確認してください"
   },
   "recurrence": {
     "pattern": {
@@ -94,5 +96,14 @@
     "editFallback": "予定の更新に失敗しました",
     "deleteFallback": "予定の削除に失敗しました",
     "unsubscribeFallback": "カレンダーからの削除に失敗しました"
+  },
+  "editScope": {
+    "title": "繰り返し予定の変更",
+    "description": "変更する範囲を選んでください。",
+    "single": "この予定のみ変更",
+    "future": "以降すべて変更",
+    "all": "すべて変更",
+    "cancel": "キャンセル",
+    "dateChangedNotice": "繰り返しの日付が変わるため、この予定のみ変更できます"
   }
 }
