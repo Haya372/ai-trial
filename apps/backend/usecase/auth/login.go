@@ -59,21 +59,13 @@ func (c *LoginCommand) Execute(ctx context.Context, in LoginInput) (*AuthOutput,
 		return nil, fmt.Errorf("find user: %w", findErr)
 	}
 
-	password, pwErr := user.NewLoginPassword(in.Password)
-	if pwErr != nil {
-		return nil, fmt.Errorf("compare password: %w", user.RejectMalformedPassword(in.Password))
-	}
-
-	if notFound {
-		// The result is discarded: the comparison only spends the same cost
-		// as a known email, and unknown emails are never counted.
-		_ = user.CompareDummyPassword(password)
-		return nil, fmt.Errorf("find user: %w", findErr)
-	}
-
 	// bcrypt runs before the row lock so the lock is held only for the
 	// short read-judge-write below.
-	matchErr := u.ComparePassword(password)
+	matchErr := comparePassword(u, notFound, in.Password)
+	if notFound {
+		// Unknown emails are never counted (SPEC-011).
+		return nil, fmt.Errorf("find user: %w", findErr)
+	}
 
 	var out *AuthOutput
 	if err := c.tx.RunInTx(ctx, func(ctx context.Context) error {
@@ -87,6 +79,20 @@ func (c *LoginCommand) Execute(ctx context.Context, in LoginInput) (*AuthOutput,
 		return nil, fmt.Errorf("compare password: %w", user.ErrPasswordMismatch)
 	}
 	return out, nil
+}
+
+// comparePassword runs the single bcrypt comparison of a login. A malformed
+// password is compared against the dummy hash and counts as a mismatch, so
+// it pays the same cost as a wrong one and is counted like one (SPEC-011).
+func comparePassword(u user.User, notFound bool, plain string) error {
+	password, err := user.NewLoginPassword(plain)
+	if err != nil {
+		return user.RejectMalformedPassword(plain)
+	}
+	if notFound {
+		return user.CompareDummyPassword(password)
+	}
+	return u.ComparePassword(password)
 }
 
 // judge decides the login on the row it locks, so concurrent logins for the

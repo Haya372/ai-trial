@@ -370,30 +370,58 @@ func TestLoginCommand_Execute_UnknownEmail_ReturnsUserNotFound(t *testing.T) {
 	}
 }
 
-func TestLoginCommand_Execute_MalformedPassword_ReturnsPasswordMismatch(t *testing.T) {
-	tests := []struct {
-		name    string
-		findErr error
-	}{
-		{"unknown email", user.ErrUserNotFound},
-		{"known email", nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newLoginFixture(t)
-			var u user.User
-			if tt.findErr == nil {
-				u = f.user(t, uuid.New(), userState{})
-			}
-			f.users.EXPECT().FindByEmail(gomock.Any(), f.email).Return(u, tt.findErr)
+const malformedPassword = "short"
 
-			if _, err := f.login("short"); !errors.Is(err, user.ErrPasswordMismatch) {
-				t.Errorf("expected ErrPasswordMismatch, got %v", err)
-			}
-			if f.tx.calls != 0 {
-				t.Errorf("RunInTx called %d times, want 0", f.tx.calls)
-			}
-		})
+func TestLoginCommand_Execute_UnknownEmail_MalformedPassword_ReturnsUserNotFound(t *testing.T) {
+	f := newLoginFixture(t)
+	f.users.EXPECT().FindByEmail(gomock.Any(), f.email).Return(nil, user.ErrUserNotFound)
+
+	if _, err := f.login(malformedPassword); !errors.Is(err, user.ErrUserNotFound) {
+		t.Errorf("expected ErrUserNotFound, got %v", err)
+	}
+	if f.tx.calls != 0 {
+		t.Errorf("RunInTx called %d times, want 0 so unknown emails are not counted", f.tx.calls)
+	}
+}
+
+// SPEC-011 treats a malformed password as a wrong one, so it counts toward
+// the lock like any other failure.
+func TestLoginCommand_Execute_KnownEmail_MalformedPassword_CountsFailure(t *testing.T) {
+	f := newLoginFixture(t)
+	f.expectStored(t, userState{failedCount: 1})
+	updated := f.captureUpdate()
+
+	if _, err := f.login(malformedPassword); !errors.Is(err, user.ErrPasswordMismatch) {
+		t.Fatalf("expected ErrPasswordMismatch, got %v", err)
+	}
+	if (*updated).FailedLoginCount() != 2 {
+		t.Errorf("FailedLoginCount() = %d, want 2", (*updated).FailedLoginCount())
+	}
+}
+
+func TestLoginCommand_Execute_KnownEmail_FifthMalformedPassword_Locks(t *testing.T) {
+	f := newLoginFixture(t)
+	f.expectStored(t, userState{failedCount: 4})
+	updated := f.captureUpdate()
+	notification := f.captureNotification()
+
+	if _, err := f.login(malformedPassword); !errors.Is(err, user.ErrPasswordMismatch) {
+		t.Fatalf("expected ErrPasswordMismatch, got %v", err)
+	}
+	if (*updated).LockedUntil() == nil {
+		t.Error("LockedUntil() = nil, want the account locked")
+	}
+	if *notification == nil || (*notification).Kind() != emailnotification.EmailKindAccountLocked {
+		t.Errorf("notification = %v, want an account_locked email", *notification)
+	}
+}
+
+func TestLoginCommand_Execute_LockedAccount_MalformedPassword_RejectsWithoutChanges(t *testing.T) {
+	f := newLoginFixture(t)
+	f.expectStored(t, userState{failedCount: 2, lockedUntil: new(fixedNow.Add(time.Second))})
+
+	if _, err := f.login(malformedPassword); !errors.Is(err, user.ErrPasswordMismatch) {
+		t.Errorf("expected ErrPasswordMismatch, got %v", err)
 	}
 }
 
