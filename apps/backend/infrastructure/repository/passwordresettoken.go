@@ -34,6 +34,12 @@ func passwordResetTokenFromRow(row query.PasswordResetToken) (passwordresettoken
 }
 
 func (r *passwordResetTokenRepository) DeleteByUserID(ctx context.Context, userID uuid.UUID) error {
+	// The users-row lock that serializes reissues is held only until the
+	// transaction ends; outside one, concurrent requests for the same user
+	// would race between this delete and Create and hit the unique user_id.
+	if _, ok := db.GetTx(ctx); !ok {
+		return fmt.Errorf("delete password reset tokens by user: %w", errNoTransaction)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", passwordResetTokensTable)
 	err := r.querier(spanCtx).DeletePasswordResetTokensByUserID(spanCtx, toPgUUID(userID))
 	endDBSpan(span, err)

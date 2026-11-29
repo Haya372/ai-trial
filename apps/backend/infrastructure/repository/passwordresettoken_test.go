@@ -210,24 +210,26 @@ func TestPasswordResetTokenRepository_FindByTokenHashForUpdate_OutsideTx_Returns
 	}
 }
 
-func TestPasswordResetTokenRepository_DeleteByUserID_DeletesOnlyThatUsersTokens(t *testing.T) {
+func TestPasswordResetTokenRepository_DeleteByUserID_DeletesOnlyThatUsersToken(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
 	target := createResetTokenTestUser(t)
 	other := createResetTokenTestUser(t)
-	for _, userID := range []uuid.UUID{target.ID(), target.ID(), other.ID()} {
+	for _, userID := range []uuid.UUID{target.ID(), other.ID()} {
 		tok, _ := issueResetToken(t, userID, time.Now())
 		if err := repo.Create(context.Background(), tok); err != nil {
 			t.Fatalf("create: %v", err)
 		}
 	}
 
-	if err := repo.DeleteByUserID(context.Background(), target.ID()); err != nil {
-		t.Fatalf("delete by user: %v", err)
-	}
+	runInTestTx(t, func(ctx context.Context) {
+		if err := repo.DeleteByUserID(ctx, target.ID()); err != nil {
+			t.Fatalf("delete by user: %v", err)
+		}
+	})
 
 	if n := countResetTokens(t, "user_id = $1", target.ID()); n != 0 {
-		t.Errorf("expected target user's tokens deleted, %d remain", n)
+		t.Errorf("expected target user's token deleted, %d remain", n)
 	}
 	if n := countResetTokens(t, "user_id = $1", other.ID()); n != 1 {
 		t.Errorf("expected other user's token kept, got %d", n)
@@ -238,17 +240,69 @@ func TestPasswordResetTokenRepository_DeleteByUserID_NoTokens_Succeeds(t *testin
 	setupTest(t)
 	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
 
-	if err := repo.DeleteByUserID(context.Background(), uuid.New()); err != nil {
-		t.Errorf("unexpected error: %v", err)
+	runInTestTx(t, func(ctx context.Context) {
+		if err := repo.DeleteByUserID(ctx, uuid.New()); err != nil {
+			t.Errorf("unexpected error: %v", err)
+		}
+	})
+}
+
+func TestPasswordResetTokenRepository_DeleteByUserID_OutsideTx_ReturnsErrorAndKeepsToken(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
+	u := createResetTokenTestUser(t)
+	tok, _ := issueResetToken(t, u.ID(), time.Now())
+	if err := repo.Create(context.Background(), tok); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	if err := repo.DeleteByUserID(context.Background(), u.ID()); err == nil {
+		t.Error("expected an error outside a transaction")
+	}
+	if n := countResetTokens(t, "id = $1", tok.ID()); n != 1 {
+		t.Errorf("expected the token kept, got %d rows", n)
+	}
+}
+
+func TestPasswordResetTokenRepository_Create_SecondTokenForSameUser_RejectedByUniqueConstraint(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
+	u := createResetTokenTestUser(t)
+	first, _ := issueResetToken(t, u.ID(), time.Now())
+	if err := repo.Create(context.Background(), first); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	second, _ := issueResetToken(t, u.ID(), time.Now())
+	err := repo.Create(context.Background(), second)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+		t.Errorf("expected unique violation, got %v", err)
+	}
+}
+
+func TestPasswordResetTokenTable_ExpiresAtNotAfterCreatedAt_RejectedByCheckConstraint(t *testing.T) {
+	setupTest(t)
+	u := createResetTokenTestUser(t)
+	now := time.Now()
+
+	for _, expiresAt := range []time.Time{now, now.Add(-time.Second)} {
+		_, err := testPool.Exec(context.Background(),
+			`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, created_at)
+			 VALUES ($1, $2, $3, $4)`,
+			u.ID(), uuid.NewString(), expiresAt, now)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
+			t.Errorf("expires_at %v: expected check violation, got %v", expiresAt.Sub(now), err)
+		}
 	}
 }
 
 func TestPasswordResetTokenRepository_Delete_DeletesOnlyThatToken(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
-	u := createResetTokenTestUser(t)
-	target, _ := issueResetToken(t, u.ID(), time.Now())
-	kept, _ := issueResetToken(t, u.ID(), time.Now())
+	target, _ := issueResetToken(t, createResetTokenTestUser(t).ID(), time.Now())
+	kept, _ := issueResetToken(t, createResetTokenTestUser(t).ID(), time.Now())
 	for _, tok := range []passwordresettoken.PasswordResetToken{target, kept} {
 		if err := repo.Create(context.Background(), tok); err != nil {
 			t.Fatalf("create: %v", err)
@@ -286,18 +340,18 @@ func TestPasswordResetTokenRepository_DeletingUser_CascadesToTokens(t *testing.T
 	}
 }
 
-func TestPasswordResetTokenTable_HasUserIDIndex(t *testing.T) {
+func TestPasswordResetTokenTable_HasUniqueUserIDIndex(t *testing.T) {
 	setupTest(t)
 	var n int
 	err := testPool.QueryRow(context.Background(),
 		`SELECT COUNT(*) FROM pg_indexes
 		 WHERE tablename = 'password_reset_tokens'
 		   AND indexname = 'idx_password_reset_tokens_user_id'
-		   AND indexdef LIKE '%(user_id)'`).Scan(&n)
+		   AND indexdef LIKE 'CREATE UNIQUE INDEX %(user_id)'`).Scan(&n)
 	if err != nil {
 		t.Fatalf("query: %v", err)
 	}
 	if n != 1 {
-		t.Errorf("expected idx_password_reset_tokens_user_id on (user_id), found %d", n)
+		t.Errorf("expected unique idx_password_reset_tokens_user_id on (user_id), found %d", n)
 	}
 }
