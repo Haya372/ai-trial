@@ -1,4 +1,3 @@
-//nolint:testpackage // checks the unexported bcrypt input truncation
 package user
 
 import (
