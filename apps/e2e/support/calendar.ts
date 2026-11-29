@@ -12,10 +12,11 @@ export async function openWeekViewOfFixedDay(page: Page): Promise<void> {
 
 /**
  * 月ビューで、FIXED_NOW の日付からの日数を指定した日のセルを返す。
- * 週ビューは終日枠と時間枠に同じ data-date のセルがあり1つに絞れないため、月ビューで使う
+ * 週ビューは終日枠と時間枠に同じ data-date のセルがあり1つに絞れないため、月ビューで使う。
+ * FullCalendar は画面表示では日付セルを td ではなく role="cell" の div で描画する
  */
 export function monthDayCell(page: Page, dayOffset: number): Locator {
   return page
     .getByRole('table')
-    .locator(`td[data-date="${fixedDayDateString(dayOffset)}"]`)
+    .locator(`[role="cell"][data-date="${fixedDayDateString(dayOffset)}"]`)
 }
