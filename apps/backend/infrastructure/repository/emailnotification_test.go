@@ -500,3 +500,67 @@ func TestEmailNotificationTable_RejectsTerminalRowWithParams(t *testing.T) {
 		t.Errorf("expected a check violation, got %v", err)
 	}
 }
+
+func TestEmailNotificationRepository_MarkInvalidRecord_FailsAnUnrestorableRowAndUnblocksTheQueue(t *testing.T) {
+	setupTest(t)
+	u := createTestUser(t)
+	now := dbNow()
+	// A failure code removed by a later deploy makes the row unrestorable.
+	var brokenID uuid.UUID
+	err := testPool.QueryRow(context.Background(), `
+		INSERT INTO email_notifications (
+			user_id, recipient_email, kind, status, template_params, next_attempt_at, last_failure_code
+		) VALUES ($1, 'to@example.com', 'password_reset', 'pending', '{"reset_url":"x"}', $2, 'removed_code')
+		RETURNING id`, u.ID(), now.Add(-time.Second),
+	).Scan(&brokenID)
+	if err != nil {
+		t.Fatalf("insert broken row: %v", err)
+	}
+	healthy := createTestNotification(t, u.ID(), now)
+
+	repo := newEmailNotificationRepo()
+	runInTestTx(t, func(ctx context.Context) {
+		_, err := repo.FindDueForUpdate(ctx, now)
+		var unrestorable *en.UnrestorableRecordError
+		if !errors.As(err, &unrestorable) || unrestorable.ID != brokenID || unrestorable.UserID != u.ID() {
+			t.Fatalf("find due error = %v, want UnrestorableRecordError for %s", err, brokenID)
+		}
+		ok, err := repo.MarkInvalidRecord(ctx, brokenID)
+		if err != nil || !ok {
+			t.Fatalf("mark invalid record = (%v, %v), want (true, nil)", ok, err)
+		}
+	})
+
+	r := readStoredRow(t, brokenID)
+	if r.status != "failed" || r.lastFailureCode == nil || *r.lastFailureCode != "invalid_record" ||
+		r.nextAttemptAt != nil || r.templateParams != "{}" || r.attemptCount != 0 {
+		t.Errorf("stored row = %+v, want failed with invalid_record, cleared params and no attempt", r)
+	}
+	if claimed := claimInTx(t, now); claimed.ID() != healthy.ID() {
+		t.Errorf("claimed %s, want the healthy notification %s", claimed.ID(), healthy.ID())
+	}
+}
+
+func TestEmailNotificationRepository_MarkInvalidRecord_SkipsATerminalRow(t *testing.T) {
+	setupTest(t)
+	u := createTestUser(t)
+	now := dbNow()
+	createTestNotification(t, u.ID(), now)
+	sent, err := claimInTx(t, now).MarkSent(now)
+	if err != nil {
+		t.Fatalf("mark sent: %v", err)
+	}
+	if _, err := newEmailNotificationRepo().RecordResult(context.Background(), sent); err != nil {
+		t.Fatalf("record result: %v", err)
+	}
+
+	runInTestTx(t, func(ctx context.Context) {
+		ok, err := newEmailNotificationRepo().MarkInvalidRecord(ctx, sent.ID())
+		if err != nil || ok {
+			t.Errorf("mark invalid record = (%v, %v), want (false, nil)", ok, err)
+		}
+	})
+	if r := readStoredRow(t, sent.ID()); r.status != "sent" {
+		t.Errorf("status = %s, want sent", r.status)
+	}
+}
