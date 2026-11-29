@@ -11,4 +11,11 @@ export interface CalendarEvent {
   // Colors of the attached tags in insertion order. The first one becomes the
   // event background; the rest are shown as dots. Omitted/empty → default color.
   tagColors?: TagColorKey[]
+  // True for an occurrence of a recurring series; shows the recurrence icon.
+  isRecurring?: boolean
+}
+
+export interface CalendarLabels {
+  // Accessible name of the recurrence icon. Omitted → the icon is aria-hidden.
+  recurring: string
 }

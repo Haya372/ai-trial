@@ -14,7 +14,7 @@ import { eventClassNames } from './eventClassNames'
 import { eventColorProps } from './eventColorProps'
 import { renderEventContent } from './renderEventContent'
 import { shouldNotifyDateChange } from './shouldNotifyDateChange'
-import type { CalendarEvent } from './types'
+import type { CalendarEvent, CalendarLabels } from './types'
 
 import '@fullcalendar/react/skeleton.css'
 import '@fullcalendar/react/themes/classic/theme.css'
@@ -26,6 +26,7 @@ interface WeekCalendarProps {
   onEventClick: (event: CalendarEvent) => void
   onTimeSlotClick: (date: Date, anchor: { x: number; y: number }) => void
   onDateChange: (date: Date) => void
+  labels?: CalendarLabels
 }
 
 export function WeekCalendar({
@@ -34,6 +35,7 @@ export function WeekCalendar({
   onEventClick,
   onTimeSlotClick,
   onDateChange,
+  labels,
 }: WeekCalendarProps) {
   const calendarRef = useRef<CalendarRef>(null)
   // datesSetハンドラから最新のcurrentDateを参照するためのref
@@ -79,7 +81,9 @@ export function WeekCalendar({
       initialView="timeGridWeek"
       initialDate={currentDate}
       events={fullCalendarEvents}
-      eventContent={renderEventContent}
+      eventContent={(arg) =>
+        renderEventContent(arg, { recurringLabel: labels?.recurring })
+      }
       eventClick={handleEventClick}
       dateClick={handleDateClick}
       datesSet={handleDatesSet}

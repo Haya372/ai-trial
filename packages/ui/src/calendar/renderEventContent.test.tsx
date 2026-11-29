@@ -59,4 +59,29 @@ describe('renderEventContent', () => {
       titleClass: 'fc-title',
     })
   })
+  it('タグがなくても繰り返し予定の場合、アイコン表示のためCalendarEventContentを返す', () => {
+    const result = renderEventContent(
+      displayInfo(baseEvent({ isRecurring: true })),
+      { recurringLabel: '繰り返し予定' },
+    )
+    expect(isValidElement(result)).toBe(true)
+    if (!isValidElement(result)) return
+    expect(result.type).toBe(CalendarEventContent)
+    expect(result.props).toEqual({
+      timeText: '10:00',
+      title: 'Team meeting',
+      isRecurring: true,
+      recurringLabel: '繰り返し予定',
+      timeClass: 'fc-time',
+      titleClass: 'fc-title',
+    })
+  })
+
+  it('isRecurringがfalseでタグもない場合、trueを返す', () => {
+    expect(
+      renderEventContent(displayInfo(baseEvent({ isRecurring: false })), {
+        recurringLabel: '繰り返し予定',
+      }),
+    ).toBe(true)
+  })
 })
