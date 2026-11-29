@@ -14,6 +14,18 @@ const validData = {
   location: '',
   url: '',
   tagIds: [],
+  repeat: 'none' as const,
+  endType: 'indefinite' as const,
+  untilDate: '',
+  count: '',
+}
+
+function messagesOf(data: unknown, field: string): string[] {
+  const result = eventFormSchema.safeParse(data)
+  if (result.success) return []
+  return result.error.issues
+    .filter((issue) => issue.path[0] === field)
+    .map((issue) => issue.message)
 }
 
 describe('eventFormSchema', () => {
@@ -66,6 +78,10 @@ describe('eventFormSchema', () => {
       startAt: '2026-09-22T10:00',
       endAt: '2026-09-22T11:00',
       tagIds: [],
+      repeat: 'none',
+      endType: 'indefinite',
+      untilDate: '',
+      count: '',
     })
     expect(result.success).toBe(true)
   })
@@ -89,6 +105,79 @@ describe('eventFormSchema', () => {
         'タグは1つの予定に5個まで付与できます',
       )
     }
+  })
+
+  describe('繰り返し', () => {
+    const weekly = { ...validData, repeat: 'weekly' as const }
+
+    it('繰り返さないときは終了条件を検査しない', () => {
+      const result = eventFormSchema.safeParse({
+        ...validData,
+        endType: 'count',
+        count: '',
+      })
+      expect(result.success).toBe(true)
+    })
+
+    it('無期限なら成功する', () => {
+      expect(eventFormSchema.safeParse(weekly).success).toBe(true)
+    })
+
+    it('終了日が空の場合はエラーになる', () => {
+      expect(
+        messagesOf({ ...weekly, endType: 'until_date' }, 'untilDate'),
+      ).toEqual(['終了日を入力してください'])
+    })
+
+    it('終了日が開始日より前の場合はエラーになる', () => {
+      expect(
+        messagesOf(
+          { ...weekly, endType: 'until_date', untilDate: '2026-09-21' },
+          'untilDate',
+        ),
+      ).toEqual(['終了日は開始日以降に設定してください'])
+    })
+
+    it('終了日が開始日から2年を超える場合はエラーになる', () => {
+      expect(
+        messagesOf(
+          { ...weekly, endType: 'until_date', untilDate: '2028-09-23' },
+          'untilDate',
+        ),
+      ).toEqual(['終了日は開始日から2年以内に設定してください'])
+    })
+
+    it.each(['2026-09-22', '2028-09-22'])(
+      '終了日が %s なら成功する',
+      (untilDate) => {
+        expect(
+          eventFormSchema.safeParse({
+            ...weekly,
+            endType: 'until_date',
+            untilDate,
+          }).success,
+        ).toBe(true)
+      },
+    )
+
+    it('回数が空の場合はエラーになる', () => {
+      expect(messagesOf({ ...weekly, endType: 'count' }, 'count')).toEqual([
+        '回数を入力してください',
+      ])
+    })
+
+    it.each(['1', '2.5', 'abc'])('回数が %s の場合はエラーになる', (count) => {
+      expect(
+        messagesOf({ ...weekly, endType: 'count', count }, 'count'),
+      ).toEqual(['回数は2以上の整数で入力してください'])
+    })
+
+    it('回数が2なら成功する', () => {
+      expect(
+        eventFormSchema.safeParse({ ...weekly, endType: 'count', count: '2' })
+          .success,
+      ).toBe(true)
+    })
   })
 })
 
