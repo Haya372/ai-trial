@@ -1,38 +1,66 @@
 #!/bin/bash
-# 承認済みADRの本文が変更されていないか検査する（write-adr スキルのステップ4）。
-# 変更前のステータスが「承認済」のADRで、ステータス行以外の行が変わっていれば失敗する。
+# 承認済み・廃止のADRの本文が変更されていないか検査する（write-adr スキルのステップ4）。
+# 変更前のステータスが「承認済」「廃止」のADRについて、次のどれかに当たれば失敗する。
+#   - 変更後の版にファイルがない（削除・名前変更）
+#   - ステータス行を除いた内容が変わっている
+#   - ステータスの変更が「承認済 → 廃止（…）」以外
 # Usage: bash scripts/check-adr-immutable.sh [--base <ref>]
-#   引数なし      ステージ済みの変更を検査する（lefthook の pre-commit）
-#   --base <ref>  <ref> とのマージベースから HEAD までの変更を検査する（CI）
+#   引数なし      ステージ済みの内容を、origin/main とのマージベースの版と比べる（lefthook の pre-commit）。
+#                 origin/main がなければ HEAD の版と比べる
+#   --base <ref>  HEAD の内容を、<ref> とのマージベースの版と比べる（CI）
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
+STATUS_PREFIX='- ステータス: '
+
 if [[ "${1:-}" == "--base" ]]; then
   base=$(git merge-base "${2:?--base requires a ref}" HEAD)
-  diff_args=("$base" HEAD)
+  after_prefix="HEAD:"
 else
-  base=HEAD
-  diff_args=(--cached)
+  # ブランチでコミット済みの書き換えを元に戻す変更も通すため、ブランチの起点と比べる
+  base=$(git merge-base origin/main HEAD 2>/dev/null || git rev-parse HEAD)
+  after_prefix=":"
 fi
+
+status_line() {
+  grep -m1 -- "^${STATUS_PREFIX}" <<< "$1" || true
+}
+
+without_status() {
+  grep -v -- "^${STATUS_PREFIX}" <<< "$1" || true
+}
 
 violations=()
 while IFS= read -r file; do
-  # 新規追加のADRは変更前の版がない
-  before=$(git show "$base:$file" 2>/dev/null) || continue
-  grep -qx -- '- ステータス: 承認済' <<< "$before" || continue
+  before=$(git show "$base:$file")
+  before_status=$(status_line "$before")
+  case "$before_status" in
+    "${STATUS_PREFIX}承認済" | "${STATUS_PREFIX}廃止"*) ;;
+    *) continue ;;
+  esac
 
-  changed=$(git diff -U0 "${diff_args[@]}" -- "$file" \
-    | grep -E '^[-+]' \
-    | grep -vE '^(\+\+\+|---) ' \
-    | grep -vE '^[-+]- ステータス: ' || true)
-  if [[ -n "$changed" ]]; then
+  if ! after=$(git show "$after_prefix$file" 2>/dev/null); then
+    violations+=("$file")
+    continue
+  fi
+  [[ "$before" == "$after" ]] && continue
+
+  after_status=$(status_line "$after")
+  if [[ "$after_status" != "$before_status" ]]; then
+    if [[ "$before_status" != "${STATUS_PREFIX}承認済" || "$after_status" != "${STATUS_PREFIX}廃止（"* ]]; then
+      violations+=("$file")
+      continue
+    fi
+  fi
+
+  if [[ "$(without_status "$before")" != "$(without_status "$after")" ]]; then
     violations+=("$file")
   fi
-done < <(git diff --name-only --diff-filter=M "${diff_args[@]}" -- 'docs/adr/ADR-*.md')
+done < <(git ls-tree -r --name-only "$base" -- docs/adr/ | grep -E '^docs/adr/ADR-[^/]*\.md$' || true)
 
 if (( ${#violations[@]} > 0 )); then
-  echo "承認済みADRの本文が変更されています。ステータス行以外は変更せず、新しいADRで置き換えてください（write-adr スキルのステップ4）:" >&2
+  echo "承認済み・廃止のADRが変更されています。変更できるのは「承認済 → 廃止（…）」のステータス行だけです。決定を変える場合は新しいADRで置き換えてください（write-adr スキルのステップ4）:" >&2
   printf '  %s\n' "${violations[@]}" >&2
   exit 1
 fi

@@ -3,24 +3,60 @@
 # Usage: bash scripts/check-adr-immutable.test.sh
 set -euo pipefail
 
+# 開発者のグローバル設定（commit.gpgsign・core.hooksPath など）を一時リポジトリに持ち込まない
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_NOSYSTEM=1
+
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 CHECK="$SCRIPT_DIR/check-adr-immutable.sh"
 WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/check-adr-immutable-test.XXXXXX")
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 failures=0
-assert_exit() {
-  # $1: テスト名, $2: 期待する終了コード, $3...: 実行するコマンド
-  local name=$1 want=$2 got=0
-  shift 2
-  "$@" > /dev/null 2>&1 || got=$?
-  if [[ "$want" == "$got" ]]; then
+ng() {
+  echo "NG: $1"
+  failures=$((failures + 1))
+}
+
+assert_allowed() {
+  # $1: テスト名, $2...: check-adr-immutable.sh の引数
+  local name=$1 out got=0
+  shift
+  out=$(bash "$CHECK" "$@" 2>&1) || got=$?
+  if [[ "$got" == 0 ]]; then
     echo "ok: $name"
   else
-    echo "NG: $name (expected exit $want, got $got)"
-    failures=$((failures + 1))
+    ng "$name (expected exit 0, got $got)"
+    echo "  output: $out"
   fi
 }
+
+assert_rejected() {
+  # $1: テスト名, $2: 違反として出力されるべきファイル, $3...: check-adr-immutable.sh の引数
+  # 終了コードだけでは、検出とスクリプト自体のエラーを区別できないため、出力されたファイルも確かめる
+  local name=$1 file=$2 out got=0
+  shift 2
+  out=$(bash "$CHECK" "$@" 2>&1) || got=$?
+  if [[ "$got" == 1 ]] && grep -qxF "  $file" <<< "$out"; then
+    echo "ok: $name"
+  else
+    ng "$name (expected exit 1 reporting $file, got $got)"
+    echo "  output: $out"
+  fi
+}
+
+replace_line() {
+  # $1: ファイル, $2: 置き換える行, $3: 置き換え後の行（空なら行を削除）
+  local tmp
+  tmp=$(mktemp "$WORK_DIR/replace.XXXXXX")
+  awk -v old="$2" -v new="$3" '$0 == old { if (new != "") print new; next } { print }' "$1" > "$tmp"
+  mv -f "$tmp" "$1"
+}
+
+APPROVED=docs/adr/ADR-001-a.md
+PROPOSED=docs/adr/ADR-002-b.md
+DEPRECATED=docs/adr/ADR-003-c.md
+DEPRECATED_STATUS='- ステータス: 廃止（2026-11-01、[ADR-004](./ADR-004-d.md) により置き換え）'
 
 reset_repo() {
   rm -rf "$WORK_DIR/repo"
@@ -29,45 +65,103 @@ reset_repo() {
   git init -q -b main
   git config user.email test@example.com
   git config user.name test
-  printf '# ADR-001: a\n\n- ステータス: 承認済\n\n## 決定\n\n本文\n' > docs/adr/ADR-001-a.md
-  printf '# ADR-002: b\n\n- ステータス: 提案中\n\n## 決定\n\n本文\n' > docs/adr/ADR-002-b.md
+  printf '# ADR-001: a\n\n- ステータス: 承認済\n\n## 決定\n\n本文\n' > "$APPROVED"
+  printf '# ADR-002: b\n\n- ステータス: 提案中\n\n## 決定\n\n本文\n' > "$PROPOSED"
+  printf '# ADR-003: c\n\n%s\n\n## 決定\n\n本文\n' "$DEPRECATED_STATUS" > "$DEPRECATED"
   git add . && git commit -q -m init
 }
 
-# 承認済みADRの本文の変更（ステージ済み）は失敗する
-reset_repo
-sed -i.bak 's/^本文$/書き換えた本文/' docs/adr/ADR-001-a.md && rm docs/adr/ADR-001-a.md.bak
-git add docs/adr/ADR-001-a.md
-assert_exit "approved ADR body change is rejected" 1 bash "$CHECK"
+# --- ステージ済みの変更（引数なし） ---
 
-# 承認済みADRのステータス行だけの変更は通る
 reset_repo
-sed -i.bak 's/^- ステータス: 承認済$/- ステータス: 廃止（2026-11-29、[ADR-003](.\/ADR-003-c.md) により置き換え）/' docs/adr/ADR-001-a.md && rm docs/adr/ADR-001-a.md.bak
-git add docs/adr/ADR-001-a.md
-assert_exit "approved ADR status-only change is allowed" 0 bash "$CHECK"
+replace_line "$APPROVED" '本文' '書き換えた本文'
+git add "$APPROVED"
+assert_rejected "approved ADR body change is rejected" "$APPROVED"
 
-# 提案中のADRの本文の変更は通る
 reset_repo
-sed -i.bak 's/^本文$/書き換えた本文/' docs/adr/ADR-002-b.md && rm docs/adr/ADR-002-b.md.bak
-git add docs/adr/ADR-002-b.md
-assert_exit "proposed ADR body change is allowed" 0 bash "$CHECK"
+replace_line "$APPROVED" '- ステータス: 承認済' '- ステータス: 廃止（2026-11-29、[ADR-005](./ADR-005-e.md) により置き換え）'
+git add "$APPROVED"
+assert_allowed "approved ADR status change to deprecated is allowed"
 
-# 新規ADRの追加は通る
 reset_repo
-printf '# ADR-003: c\n\n- ステータス: 承認済\n\n本文\n' > docs/adr/ADR-003-c.md
-git add docs/adr/ADR-003-c.md
-assert_exit "new approved ADR is allowed" 0 bash "$CHECK"
+replace_line "$APPROVED" '- ステータス: 承認済' '- ステータス: 提案中'
+git add "$APPROVED"
+assert_rejected "approved ADR status change to proposed is rejected" "$APPROVED"
 
-# --base: ブランチのコミットで承認済みADRの本文を変えると失敗する
+reset_repo
+replace_line "$APPROVED" '- ステータス: 承認済' ''
+git add "$APPROVED"
+assert_rejected "removing the status line of an approved ADR is rejected" "$APPROVED"
+
+reset_repo
+git mv "$APPROVED" docs/adr/ADR-001-renamed.md
+replace_line docs/adr/ADR-001-renamed.md '本文' '書き換えた本文'
+git add docs/adr/ADR-001-renamed.md
+assert_rejected "renaming an approved ADR is rejected" "$APPROVED"
+
+reset_repo
+git rm -q "$APPROVED"
+assert_rejected "deleting an approved ADR is rejected" "$APPROVED"
+
+reset_repo
+replace_line "$DEPRECATED" '本文' '書き換えた本文'
+git add "$DEPRECATED"
+assert_rejected "deprecated ADR body change is rejected" "$DEPRECATED"
+
+reset_repo
+replace_line "$DEPRECATED" "$DEPRECATED_STATUS" '- ステータス: 承認済'
+git add "$DEPRECATED"
+assert_rejected "deprecated ADR status change is rejected" "$DEPRECATED"
+
+reset_repo
+replace_line "$PROPOSED" '本文' '書き換えた本文'
+git add "$PROPOSED"
+assert_allowed "proposed ADR body change is allowed"
+
+reset_repo
+printf '# ADR-004: d\n\n- ステータス: 承認済\n\n本文\n' > docs/adr/ADR-004-d.md
+git add docs/adr/ADR-004-d.md
+assert_allowed "new approved ADR is allowed"
+
+# 書き換えがコミット済みでも、origin/main の版に戻すコミットは通る
+reset_repo
+git update-ref refs/remotes/origin/main main
+git switch -q -c feature
+replace_line "$APPROVED" '本文' '書き換えた本文'
+git commit -q -am change
+git checkout origin/main -- "$APPROVED"
+assert_allowed "restoring a committed approved ADR change is allowed"
+
+# origin/main があるとき、コミット済みの書き換えが残っていれば拒否する
+reset_repo
+git update-ref refs/remotes/origin/main main
+git switch -q -c feature
+replace_line "$APPROVED" '本文' '書き換えた本文'
+git commit -q -am change
+replace_line "$PROPOSED" '本文' '書き換えた本文'
+git add "$PROPOSED"
+assert_rejected "a committed approved ADR change is rejected on the next commit" "$APPROVED"
+
+# --- ブランチ全体（--base） ---
+
 reset_repo
 git switch -q -c feature
-sed -i.bak 's/^本文$/書き換えた本文/' docs/adr/ADR-001-a.md && rm docs/adr/ADR-001-a.md.bak
+replace_line "$APPROVED" '本文' '書き換えた本文'
 git commit -q -am change
-assert_exit "--base rejects committed approved ADR body change" 1 bash "$CHECK" --base main
+assert_rejected "--base rejects committed approved ADR body change" "$APPROVED" --base main
 
-# --base: 変更を打ち消すコミットを足し、ブランチ全体で差分がなければ通る
+# 変更を打ち消すコミットを足し、ブランチ全体で差分がなければ通る
 git revert --no-edit HEAD > /dev/null
-assert_exit "--base allows a reverted change" 0 bash "$CHECK" --base main
+assert_allowed "--base allows a reverted change" --base main
+
+# ステータスを提案中に変えた後でも、ベースの版が承認済みなら本文の変更を拒否する
+reset_repo
+git switch -q -c feature
+replace_line "$APPROVED" '- ステータス: 承認済' '- ステータス: 提案中'
+git commit -q -am status
+replace_line "$APPROVED" '本文' '書き換えた本文'
+git commit -q -am body
+assert_rejected "--base rejects a body change after a status downgrade" "$APPROVED" --base main
 
 if (( failures > 0 )); then
   echo "$failures test(s) failed"
