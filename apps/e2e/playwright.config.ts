@@ -7,8 +7,13 @@ const isCI = !!process.env.CI
 
 export default defineConfig({
   testDir: './tests',
+  // テストデータはテストごとに UUID のユーザーで分離しているため、spec 内のテストも並列に実行する
+  fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
+  // CI の既定（CPU コア数の半分）では並列度が低いため、全コアを使う。
+  // バックエンド・vite preview・Postgres も同じマシンで動くため、増やす場合は実行時間と安定性を計測して決める
+  workers: isCI ? '100%' : undefined,
   reporter: isCI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://localhost:${webPort}`,
