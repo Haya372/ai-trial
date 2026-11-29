@@ -139,75 +139,72 @@ test.describe('繰り返し予定', () => {
     await expectSeriesSummary(page, SECOND)
   })
 
-  test.describe('編集', () => {
+  test.describe('用意したシリーズの編集・削除', () => {
     test.beforeEach(async ({ user, signIn }) => {
       await createDailySeries(user)
       await signIn(user)
     })
 
-    test('「この予定のみ変更」では、その回だけが単発の予定として変わる', async ({
-      page,
-    }) => {
-      await editSecondOccurrenceTitle(page, 'この予定のみ変更')
+    test.describe('編集', () => {
+      test('「この予定のみ変更」では、その回だけが単発の予定として変わる', async ({
+        page,
+      }) => {
+        await editSecondOccurrenceTitle(page, 'この予定のみ変更')
 
-      // 変わった回を先に確かめて再取得を待ち、変わらない回が再取得前の表示で通らないようにする
-      await expectOccurrence(page, SECOND, EDITED_TITLE, { recurring: false })
-      await expectOccurrence(page, FIRST, TITLE, { recurring: true })
-      await expectOccurrence(page, THIRD, TITLE, { recurring: true })
-      // 切り離して回が減っても、要約の回数は設定した3回のまま
-      await expectSeriesSummary(page, FIRST)
+        // 変わった回を先に確かめて再取得を待ち、変わらない回が再取得前の表示で通らないようにする
+        await expectOccurrence(page, SECOND, EDITED_TITLE, { recurring: false })
+        await expectOccurrence(page, FIRST, TITLE, { recurring: true })
+        await expectOccurrence(page, THIRD, TITLE, { recurring: true })
+        // 切り離して回が減っても、要約の回数は設定した3回のまま
+        await expectSeriesSummary(page, FIRST)
+      })
+
+      test('「以降すべて変更」では、その回以降が変わる', async ({ page }) => {
+        await editSecondOccurrenceTitle(page, '以降すべて変更')
+
+        await expectOccurrence(page, SECOND, EDITED_TITLE, { recurring: true })
+        await expectOccurrence(page, THIRD, EDITED_TITLE, { recurring: true })
+        await expectOccurrence(page, FIRST, TITLE, { recurring: true })
+        // 新しいシリーズは元のシリーズの残りの回数（2回）になり、回が増えない
+        await expectNoEvent(page, AFTER_LAST)
+      })
+
+      test('「すべて変更」では、すべての回が変わる', async ({ page }) => {
+        await editSecondOccurrenceTitle(page, 'すべて変更')
+
+        await expectOccurrence(page, FIRST, EDITED_TITLE, { recurring: true })
+        await expectOccurrence(page, SECOND, EDITED_TITLE, { recurring: true })
+        await expectOccurrence(page, THIRD, EDITED_TITLE, { recurring: true })
+        await expectNoEvent(page, AFTER_LAST)
+      })
     })
 
-    test('「以降すべて変更」では、その回以降が変わる', async ({ page }) => {
-      await editSecondOccurrenceTitle(page, '以降すべて変更')
+    test.describe('削除', () => {
+      test('「この予定のみ削除」では、その回だけが消える', async ({ page }) => {
+        await deleteSecondOccurrence(page, 'この予定のみ削除')
 
-      await expectOccurrence(page, SECOND, EDITED_TITLE, { recurring: true })
-      await expectOccurrence(page, THIRD, EDITED_TITLE, { recurring: true })
-      await expectOccurrence(page, FIRST, TITLE, { recurring: true })
-      // 新しいシリーズは元のシリーズの残りの回数（2回）になり、回が増えない
-      await expectNoEvent(page, AFTER_LAST)
-    })
+        await expectNoEvent(page, SECOND)
+        await expectOccurrence(page, FIRST, TITLE, { recurring: true })
+        await expectOccurrence(page, THIRD, TITLE, { recurring: true })
+        // 削除して回が減っても、要約の回数は設定した3回のまま
+        await expectSeriesSummary(page, FIRST)
+      })
 
-    test('「すべて変更」では、すべての回が変わる', async ({ page }) => {
-      await editSecondOccurrenceTitle(page, 'すべて変更')
+      test('「以降すべて削除」では、その回以降が消える', async ({ page }) => {
+        await deleteSecondOccurrence(page, '以降すべて削除')
 
-      await expectOccurrence(page, FIRST, EDITED_TITLE, { recurring: true })
-      await expectOccurrence(page, SECOND, EDITED_TITLE, { recurring: true })
-      await expectOccurrence(page, THIRD, EDITED_TITLE, { recurring: true })
-      await expectNoEvent(page, AFTER_LAST)
-    })
-  })
+        await expectNoEvent(page, SECOND)
+        await expectNoEvent(page, THIRD)
+        await expectOccurrence(page, FIRST, TITLE, { recurring: true })
+      })
 
-  test.describe('削除', () => {
-    test.beforeEach(async ({ user, signIn }) => {
-      await createDailySeries(user)
-      await signIn(user)
-    })
+      test('「すべて削除」では、すべての回が消える', async ({ page }) => {
+        await deleteSecondOccurrence(page, 'すべて削除')
 
-    test('「この予定のみ削除」では、その回だけが消える', async ({ page }) => {
-      await deleteSecondOccurrence(page, 'この予定のみ削除')
-
-      await expectNoEvent(page, SECOND)
-      await expectOccurrence(page, FIRST, TITLE, { recurring: true })
-      await expectOccurrence(page, THIRD, TITLE, { recurring: true })
-      // 削除して回が減っても、要約の回数は設定した3回のまま
-      await expectSeriesSummary(page, FIRST)
-    })
-
-    test('「以降すべて削除」では、その回以降が消える', async ({ page }) => {
-      await deleteSecondOccurrence(page, '以降すべて削除')
-
-      await expectNoEvent(page, SECOND)
-      await expectNoEvent(page, THIRD)
-      await expectOccurrence(page, FIRST, TITLE, { recurring: true })
-    })
-
-    test('「すべて削除」では、すべての回が消える', async ({ page }) => {
-      await deleteSecondOccurrence(page, 'すべて削除')
-
-      await expectNoEvent(page, FIRST)
-      await expectNoEvent(page, SECOND)
-      await expectNoEvent(page, THIRD)
+        await expectNoEvent(page, FIRST)
+        await expectNoEvent(page, SECOND)
+        await expectNoEvent(page, THIRD)
+      })
     })
   })
 })
