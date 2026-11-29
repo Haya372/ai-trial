@@ -55,13 +55,16 @@ func TestNewDefaultTemplateRegistry_passwordResetKeys(t *testing.T) {
 	}
 }
 
-//nolint:gosmopolitan // the expected text pins the Japanese copy fixed by SPEC-011 independently of the template files
+//nolint:gosmopolitan // pins the shipped Japanese copy independently of the template files
 func TestNewDefaultTemplateRegistry_accountLockedRender(t *testing.T) {
 	registry, err := emailnotification.NewDefaultTemplateRegistry()
 	if err != nil {
 		t.Fatalf("NewDefaultTemplateRegistry error = %v", err)
 	}
-	tmpl, _ := registry.Template(emailnotification.EmailKindAccountLocked)
+	tmpl, err := registry.Template(emailnotification.EmailKindAccountLocked)
+	if err != nil {
+		t.Fatalf("Template(EmailKindAccountLocked) error = %v", err)
+	}
 
 	got, err := tmpl.Render(emailnotification.NewTemplateParams(map[string]string{
 		emailnotification.ParamResetRequestURL: testAccountLockedURL,
@@ -81,22 +84,22 @@ func TestNewDefaultTemplateRegistry_accountLockedRender(t *testing.T) {
 		testAccountLockedURL + "\n\n" +
 		"ご自身で操作した覚えがない場合、第三者がログインを試みた可能性があります。\n" +
 		"パスワードの再設定をおすすめします。\n"
+	// The URL contains "&", so an exact match also shows it is not escaped.
 	if got.Body != wantBody {
 		t.Errorf("Body =\n%q\nwant\n%q", got.Body, wantBody)
 	}
-
-	if strings.Contains(got.Body, "&amp;") {
-		t.Errorf("Body contains HTML-escaped ampersand: %q", got.Body)
-	}
 }
 
-//nolint:gosmopolitan // the expected text pins the Japanese copy fixed by SPEC-011 independently of the template files
+//nolint:gosmopolitan // pins the shipped Japanese copy independently of the template files
 func TestNewDefaultTemplateRegistry_passwordResetRender(t *testing.T) {
 	registry, err := emailnotification.NewDefaultTemplateRegistry()
 	if err != nil {
 		t.Fatalf("NewDefaultTemplateRegistry error = %v", err)
 	}
-	tmpl, _ := registry.Template(emailnotification.EmailKindPasswordReset)
+	tmpl, err := registry.Template(emailnotification.EmailKindPasswordReset)
+	if err != nil {
+		t.Fatalf("Template(EmailKindPasswordReset) error = %v", err)
+	}
 
 	got, err := tmpl.Render(emailnotification.NewTemplateParams(map[string]string{
 		emailnotification.ParamResetURL: testPasswordResetURL,
@@ -115,12 +118,9 @@ func TestNewDefaultTemplateRegistry_passwordResetRender(t *testing.T) {
 		testPasswordResetURL + "\n\n" +
 		"このリンクの有効期限は30分です。期限を過ぎた場合は、もう一度申請してください。\n\n" +
 		"再設定を申請した覚えがない場合は、このメールを無視してください。パスワードは変更されません。\n"
+	// The URL contains "&", so an exact match also shows it is not escaped.
 	if got.Body != wantBody {
 		t.Errorf("Body =\n%q\nwant\n%q", got.Body, wantBody)
-	}
-
-	if strings.Contains(got.Body, "&amp;") {
-		t.Errorf("Body contains HTML-escaped ampersand: %q", got.Body)
 	}
 }
 
