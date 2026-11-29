@@ -20,6 +20,7 @@ const (
 
 var errBrokenInvariant = errors.New("user invariant broken")
 
+//nolint:interfacebloat // one accessor per field of the aggregate plus its transitions
 type User interface {
 	ID() uuid.UUID
 	Email() Email
@@ -114,6 +115,10 @@ func (u *userEntity) ResetPassword(password Password) User {
 	return c
 }
 
+func (u *userEntity) ComparePassword(password LoginPassword) error {
+	return compareHash(u.passwordHash, password.plain)
+}
+
 func (u *userEntity) cleared() *userEntity {
 	c := u.clone()
 	c.failedLoginCount = 0
@@ -125,10 +130,6 @@ func (u *userEntity) clone() *userEntity {
 	c := *u
 	c.lockedUntil = copyTime(u.lockedUntil)
 	return &c
-}
-
-func (u *userEntity) ComparePassword(password LoginPassword) error {
-	return compareHash(u.passwordHash, password.plain)
 }
 
 func copyTime(t *time.Time) *time.Time {

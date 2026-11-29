@@ -9,6 +9,11 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/user"
 )
 
+const (
+	testDisplayName  = "Test User"
+	testPasswordHash = "$2a$10$hash"
+)
+
 var lockTestNow = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 
 func restoreUser(t *testing.T, failedLoginCount int, lockedUntil *time.Time) user.User {
@@ -17,8 +22,8 @@ func restoreUser(t *testing.T, failedLoginCount int, lockedUntil *time.Time) use
 	u, err := user.Restore(user.RestoreParams{
 		ID:               uuid.New(),
 		Email:            email,
-		DisplayName:      "Test User",
-		PasswordHash:     "$2a$10$hash",
+		DisplayName:      testDisplayName,
+		PasswordHash:     testPasswordHash,
 		FailedLoginCount: failedLoginCount,
 		LockedUntil:      lockedUntil,
 	})
@@ -28,11 +33,9 @@ func restoreUser(t *testing.T, failedLoginCount int, lockedUntil *time.Time) use
 	return u
 }
 
-func ptr(t time.Time) *time.Time { return &t }
-
 func TestNew_startsUnlockedWithNoFailures(t *testing.T) {
 	email, _ := user.NewEmail("test@example.com")
-	u := user.New(uuid.New(), email, "Test User", "$2a$10$hash")
+	u := user.New(uuid.New(), email, testDisplayName, testPasswordHash)
 
 	if u.FailedLoginCount() != 0 {
 		t.Errorf("FailedLoginCount() = %d, want 0", u.FailedLoginCount())
@@ -40,8 +43,8 @@ func TestNew_startsUnlockedWithNoFailures(t *testing.T) {
 	if u.LockedUntil() != nil {
 		t.Errorf("LockedUntil() = %v, want nil", u.LockedUntil())
 	}
-	if u.PasswordHash() != "$2a$10$hash" {
-		t.Errorf("PasswordHash() = %q, want %q", u.PasswordHash(), "$2a$10$hash")
+	if u.PasswordHash() != testPasswordHash {
+		t.Errorf("PasswordHash() = %q, want %q", u.PasswordHash(), testPasswordHash)
 	}
 }
 
@@ -53,15 +56,15 @@ func TestRestore_returnsStoredValues(t *testing.T) {
 		u, err := user.Restore(user.RestoreParams{
 			ID:               id,
 			Email:            email,
-			DisplayName:      "Test User",
-			PasswordHash:     "$2a$10$hash",
+			DisplayName:      testDisplayName,
+			PasswordHash:     testPasswordHash,
 			FailedLoginCount: count,
 			LockedUntil:      &lockedUntil,
 		})
 		if err != nil {
 			t.Fatalf("Restore(count=%d) unexpected error: %v", count, err)
 		}
-		if u.ID() != id || u.Email() != email || u.DisplayName() != "Test User" || u.PasswordHash() != "$2a$10$hash" {
+		if u.ID() != id || u.Email() != email || u.DisplayName() != testDisplayName || u.PasswordHash() != testPasswordHash {
 			t.Errorf("Restore(count=%d) returned unexpected identity fields", count)
 		}
 		if u.FailedLoginCount() != count {
@@ -79,7 +82,7 @@ func TestRestore_rejectsFailedLoginCountOutOfRange(t *testing.T) {
 		_, err := user.Restore(user.RestoreParams{
 			ID:               uuid.New(),
 			Email:            email,
-			PasswordHash:     "$2a$10$hash",
+			PasswordHash:     testPasswordHash,
 			FailedLoginCount: count,
 		})
 		if err == nil {
@@ -107,9 +110,9 @@ func TestIsLocked(t *testing.T) {
 		want        bool
 	}{
 		{"never locked", nil, false},
-		{"lock ends after now", ptr(lockTestNow.Add(time.Nanosecond)), true},
-		{"lock ends exactly now", ptr(lockTestNow), false},
-		{"lock ended before now", ptr(lockTestNow.Add(-time.Nanosecond)), false},
+		{"lock ends after now", new(lockTestNow.Add(time.Nanosecond)), true},
+		{"lock ends exactly now", new(lockTestNow), false},
+		{"lock ended before now", new(lockTestNow.Add(-time.Nanosecond)), false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -180,7 +183,7 @@ func TestRecordLoginFailure_whileLockedChangesNothing(t *testing.T) {
 }
 
 func TestRecordLoginFailure_afterLockExpiredLocksAgain(t *testing.T) {
-	u := restoreUser(t, 4, ptr(lockTestNow))
+	u := restoreUser(t, 4, new(lockTestNow))
 
 	updated, locked := u.RecordLoginFailure(lockTestNow)
 
@@ -210,7 +213,7 @@ func TestClearLoginFailures_resetsCountAndLock(t *testing.T) {
 		lockedUntil *time.Time
 	}{
 		{"with failures", 3, nil},
-		{"while locked", 0, ptr(lockTestNow.Add(time.Minute))},
+		{"while locked", 0, new(lockTestNow.Add(time.Minute))},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -230,7 +233,7 @@ func TestClearLoginFailures_resetsCountAndLock(t *testing.T) {
 }
 
 func TestResetPassword_replacesHashAndUnlocks(t *testing.T) {
-	u := restoreUser(t, 2, ptr(lockTestNow.Add(time.Minute)))
+	u := restoreUser(t, 2, new(lockTestNow.Add(time.Minute)))
 	newPassword, err := user.NewPassword("NewSecure1!")
 	if err != nil {
 		t.Fatalf("NewPassword() unexpected error: %v", err)
@@ -248,7 +251,7 @@ func TestResetPassword_replacesHashAndUnlocks(t *testing.T) {
 	if err := reset.ComparePassword(loginPassword); err != nil {
 		t.Errorf("ComparePassword() with new password returned error: %v", err)
 	}
-	if u.PasswordHash() != "$2a$10$hash" {
+	if u.PasswordHash() != testPasswordHash {
 		t.Errorf("receiver changed: PasswordHash()=%q", u.PasswordHash())
 	}
 }
