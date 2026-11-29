@@ -154,3 +154,22 @@ func TestNewLoginPassword_insufficientComplexity(t *testing.T) {
 		}
 	}
 }
+
+func TestRejectMalformedPassword_returnsMismatch(t *testing.T) {
+	tests := []struct {
+		name  string
+		plain string
+	}{
+		{"empty", ""},
+		{"too short", "Ab1!"},
+		{"non-ASCII", "パスワードPass1!"},
+		{"longer than bcrypt limit", strings.Repeat("Aa1!", 25)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := user.RejectMalformedPassword(tt.plain); !errors.Is(err, user.ErrPasswordMismatch) {
+				t.Errorf("RejectMalformedPassword() error = %v, want ErrPasswordMismatch", err)
+			}
+		})
+	}
+}
