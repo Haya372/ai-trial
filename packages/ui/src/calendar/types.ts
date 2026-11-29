@@ -16,6 +16,7 @@ export interface CalendarEvent {
 }
 
 export interface CalendarLabels {
-  // Accessible name of the recurrence icon. Omitted → the icon is aria-hidden.
+  // Accessible name of the recurrence icon. Without the labels prop the icon
+  // is aria-hidden.
   recurring: string
 }
