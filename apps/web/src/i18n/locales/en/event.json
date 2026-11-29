@@ -5,7 +5,11 @@
     "endAt": "End",
     "description": "Notes",
     "location": "Location",
-    "url": "URL"
+    "url": "URL",
+    "repeat": "Repeat",
+    "recurrenceEnd": "Ends",
+    "untilDate": "End date",
+    "count": "Occurrences"
   },
   "form": {
     "createTitle": "Create event",
@@ -32,7 +36,47 @@
     "endAtRequired": "End time is required",
     "endAtAfterStart": "End time must be after start time",
     "tagNotFound": "A selected tag has been deleted. Remove it and save again",
-    "tooManyTags": "You can attach up to {{max}} tags to an event"
+    "tooManyTags": "You can attach up to {{max}} tags to an event",
+    "untilDateRequired": "Enter an end date",
+    "untilDateBeforeStart": "The end date must be on or after the start date",
+    "untilDateTooFar": "The end date must be within 2 years of the start date",
+    "untilDateOutOfRange": "Set the end date to a date within 2 years of the start date",
+    "countRequired": "Enter the number of occurrences",
+    "countTooSmall": "Enter a whole number of 2 or more",
+    "countTooLarge": "Use a number of occurrences that fits within 2 years of the start date",
+    "tooFewOccurrences": "These settings do not produce 2 or more occurrences"
+  },
+  "recurrence": {
+    "countSuffix": "times",
+    "options": {
+      "none": "Does not repeat",
+      "daily": "Daily",
+      "weekly": "Weekly on {{weekday}}",
+      "biweekly": "Every 2 weeks on {{weekday}}",
+      "monthlyDay": "Monthly on day {{day}}",
+      "monthlyNth": "Monthly on the {{nth}} {{weekday}}"
+    },
+    "nth": {
+      "1": "first",
+      "2": "second",
+      "3": "third",
+      "4": "fourth",
+      "last": "last"
+    },
+    "weekdays": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    },
+    "end": {
+      "indefinite": "Never",
+      "untilDate": "On a date",
+      "count": "After a number of times"
+    }
   },
   "errors": {
     "notFound": "Event not found (it may have been deleted)",
