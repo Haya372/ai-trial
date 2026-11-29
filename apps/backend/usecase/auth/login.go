@@ -139,7 +139,9 @@ func (c *LoginCommand) recordFailure(ctx context.Context, recipient, current use
 	if !locked {
 		return nil
 	}
-	params := emailnotification.NewTemplateParams(map[string]string{"resetRequestUrl": c.origin.ResetRequestURL()})
+	params := emailnotification.NewTemplateParams(map[string]string{
+		emailnotification.ParamResetRequestURL: c.origin.ResetRequestURL(),
+	})
 	n, err := emailnotification.New(
 		uuid.New(), recipient, emailnotification.EmailKindAccountLocked, params, c.templates, now,
 	)
