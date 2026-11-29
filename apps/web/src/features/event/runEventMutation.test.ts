@@ -151,4 +151,43 @@ describe('runEventMutation', () => {
     expect(mockToastError).toHaveBeenCalledWith('予定の削除に失敗しました')
     expect(onSuccess).not.toHaveBeenCalled()
   })
+
+  it('requestが例外を投げてhandleErrorがtrueを返した場合、エラートーストを表示しない', async () => {
+    mockToastError.mockClear()
+    const queryClient = createQueryClient()
+    const handleError = vi.fn().mockReturnValue(true)
+    const error = new Error('network error')
+
+    await runEventMutation({
+      queryClient,
+      request: Promise.reject(error),
+      expectedStatus: 204,
+      mode: 'delete',
+      successMessage: '予定を削除しました',
+      t,
+      onSuccess: vi.fn(),
+      handleError,
+    })
+
+    expect(handleError).toHaveBeenCalledWith(error)
+    expect(mockToastError).not.toHaveBeenCalled()
+  })
+
+  it('requestが例外を投げてhandleErrorがfalseを返した場合、エラートーストを表示する', async () => {
+    mockToastError.mockClear()
+    const queryClient = createQueryClient()
+
+    await runEventMutation({
+      queryClient,
+      request: Promise.reject(new Error('network error')),
+      expectedStatus: 204,
+      mode: 'delete',
+      successMessage: '予定を削除しました',
+      t,
+      onSuccess: vi.fn(),
+      handleError: () => false,
+    })
+
+    expect(mockToastError).toHaveBeenCalledWith('予定の削除に失敗しました')
+  })
 })

@@ -13,7 +13,9 @@ interface RunEventMutationParams {
   successMessage: string
   t: TFunction<['event', 'common']>
   onSuccess: (data: unknown) => void
-  // Returns true when the caller has shown the error itself (e.g. as a field error).
+  // Returns true when the caller has shown the error itself (e.g. as a field
+  // error). Receives the response body for an unexpected status, or the thrown
+  // error when the request itself fails.
   handleError?: (data: unknown) => boolean
 }
 
@@ -38,6 +40,7 @@ export async function runEventMutation({
     toast.success(successMessage)
     onSuccess(res.data)
   } catch (error) {
+    if (handleError?.(error)) return
     toast.error(getEventErrorMessage(error, mode, t))
   }
 }
