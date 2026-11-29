@@ -180,7 +180,7 @@
 | テーブル | カラム | 型 | 制約 | 備考 |
 |---|---|---|---|---|
 | users | （インデックス） | - | `idx_users_lower_email` on (`lower(email)`) | SSOでの登録済み判定（大文字・小文字を区別しない比較）に使う。既存データに大文字・小文字だけ異なるメールアドレスがありうるため UNIQUE にしない |
-| users | password_hash | TEXT | NULL 許容へ変更 | SSOで作成したアカウントは NULL。既存アカウントは NOT NULL だった値をそのまま保持する |
+| users | password_hash | TEXT | NULL 許容へ変更、CHECK (`password_hash IS NULL OR password_hash <> ''`) | SSOで作成したアカウントは NULL。既存アカウントは NOT NULL だった値をそのまま保持する |
 | user_identities | id | UUID | PRIMARY KEY, DEFAULT `uuid_generate_v4()` | 行識別子 |
 | user_identities | user_id | UUID | NOT NULL, REFERENCES `users(id)` ON DELETE CASCADE | ユーザー削除で連携も削除 |
 | user_identities | provider | TEXT | NOT NULL, CHECK (`provider IN ('mock')`) | IdP識別子。[ADR-019](../adr/ADR-019-enum-management.md) に沿ってアプリケーション層のenumとCHECK制約で管理する。将来のIdP追加時はCHECK制約の値を増やす |
@@ -207,7 +207,7 @@
 | sso_link_requests | （インデックス） | - | `idx_sso_link_requests_user_id` UNIQUE on (`user_id`) | 1アカウントにつき1件（詳細仕様）。新規作成時は既存を削除してから挿入する |
 | sso_link_requests | （インデックス） | - | `idx_sso_link_requests_expires_at` on (`expires_at`) | 期限切れレコードの掃除バッチに使う |
 
-- `password_hash` を NULL 許容にするマイグレーションでは、既存のCHECK制約・関連する外部キーは変更しない。アプリケーション層は `HasPassword()` でNULLと空文字を同一視し、Repository の `Restore` で `password_hash IS NULL` を空文字列に正規化してからドメインに渡す
+- `password_hash` を NULL 許容にするマイグレーションでは、既存のCHECK制約・関連する外部キーは変更しない。パスワードを持たないアカウントは、DBでは必ず NULL で表す（空文字は CHECK 制約で拒否する）。Repository は、書き込み時（`Create`・`Update`）にドメインの空のハッシュを NULL に変換して保存し、読み込み時（`Restore`）に NULL を空のハッシュに変換してドメインに渡す。SQL での判定は `password_hash IS NULL`、ドメインでの判定は `HasPassword()` で行う
 - `user_identities`・`sso_authorizations`・`sso_link_requests` の `provider` 列は、将来のIdP追加（Google・GitHub等）でENUM値を増やす前提で TEXT + CHECK 制約を使う（[ADR-019](../adr/ADR-019-enum-management.md)）
 - 期限切れの `sso_authorizations`・`sso_link_requests` の削除バッチは本仕様ではスコープ外とし、別Issueで扱う（レコード数は10分で自然に無効化されるため、当面は蓄積量が運用上問題になる規模にならない）
 
