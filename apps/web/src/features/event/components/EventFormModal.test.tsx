@@ -792,6 +792,17 @@ describe('EventFormModal', () => {
       await waitFor(() => expect(onClose).toHaveBeenCalled())
     })
 
+    it('「繰り返さない」に変えると、サーバーのメッセージを隠す', async () => {
+      mockValidationError('recurrence', 'TOO_FEW_OCCURRENCES')
+      renderModal()
+      await submitUntilDate()
+      await screen.findByRole('alert')
+
+      await selectOption('繰り返し', '繰り返さない')
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
     it('閉じて開き直すと、サーバーのメッセージは消えている', async () => {
       mockValidationError('recurrence', 'TOO_FEW_OCCURRENCES')
       const props = {

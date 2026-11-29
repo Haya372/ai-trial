@@ -164,7 +164,7 @@ export default function RecurrenceFields({
           )}
         />
       )}
-      {serverError && (
+      {repeat !== 'none' && serverError && (
         <Alert variant="destructive">
           <AlertDescription>{serverError}</AlertDescription>
         </Alert>
