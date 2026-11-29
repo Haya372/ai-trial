@@ -1129,6 +1129,50 @@ describe('EventFormModal', () => {
         ).toBeEnabled()
       })
 
+      describe('第N曜日の回を別の週に動かしたとき', () => {
+        const lastTuesdayEvent: EventResponse = {
+          ...recurringEvent,
+          // 2026-09-29 (Tue) 10:00 in Asia/Tokyo, the last Tuesday
+          startAt: '2026-09-29T01:00:00.000Z',
+          endAt: '2026-09-29T02:00:00.000Z',
+          recurringSeries: {
+            ...weeklySeries,
+            pattern: { type: 'monthly_nth_weekday', monthlyNth: 'last' },
+          },
+        }
+        // 2026-09-08 is the 2nd Tuesday in Asia/Tokyo
+        const secondTuesday = '2026-09-08T01:00:00.000Z'
+
+        it('終了条件を変えてもシリーズのパターンを選択肢に残し、開始日に当てはまらなければ保存前にエラーにする', async () => {
+          renderModal({ mode: 'edit', event: lastTuesdayEvent })
+          setStart(secondTuesday)
+          await selectOption('終了', '無期限')
+          fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+          expect(
+            await screen.findByText(
+              '開始日に当てはまらない繰り返しです。繰り返しを選び直してください',
+            ),
+          ).toBeInTheDocument()
+          expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+          expect(
+            screen.getByRole('combobox', { name: '繰り返し' }),
+          ).toHaveTextContent('毎月 最終火曜日')
+        })
+
+        it('別のパターンを選んでも、シリーズのパターンに戻すと「この予定のみ変更」を選べる', async () => {
+          renderModal({ mode: 'edit', event: lastTuesdayEvent })
+          setStart(secondTuesday)
+          await selectOption('繰り返し', '毎日')
+          await selectOption('繰り返し', '毎月 最終火曜日')
+          const dialog = await save()
+
+          expect(
+            within(dialog).getByRole('button', { name: 'この予定のみ変更' }),
+          ).toBeEnabled()
+        })
+      })
+
       it('キャンセルするとダイアログだけを閉じ、入力した値を残す', async () => {
         const { onClose } = renderModal({ mode: 'edit', event: recurringEvent })
         fireEvent.change(screen.getByLabelText('タイトル'), {

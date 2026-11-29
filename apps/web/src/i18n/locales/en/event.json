@@ -46,7 +46,8 @@
     "countTooLarge": "Use a number of occurrences that fits within 2 years of the start date",
     "tooFewOccurrences": "These settings do not produce 2 or more occurrences",
     "dateChangeNotAllowed": "The date can only be changed for this event alone.",
-    "scopeNotAllowed": "This change is not allowed for the selected events. Check the repeat settings."
+    "scopeNotAllowed": "This change is not allowed for the selected events. Check the repeat settings.",
+    "repeatNotOnStartDate": "This repeat does not match the start date. Choose it again."
   },
   "recurrence": {
     "pattern": {

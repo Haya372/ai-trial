@@ -172,12 +172,19 @@ export function useEventForm(
     recurrenceStartAt.toISOString(),
     recurrenceTimezone,
   )
+  // The series' own pattern stays selectable even when the occurrence moves
+  // off its weekday, so the user can always go back to an unchanged rule.
+  // Its label shows the series as it is until the rule changes; after that
+  // the server computes from the new start, and so does the label.
+  const keepsRule = keepsSeriesRule({ repeat, endType, untilDate, count })
   const repeatItems = getRepeatItems(
     currentParts,
-    series && event && keepsSeriesRule({ repeat, endType, untilDate, count })
+    initialRecurrence && event
       ? {
-          option: repeat,
-          parts: toZonedDateParts(event.startAt, recurrenceTimezone),
+          option: initialRecurrence.repeat,
+          parts: keepsRule
+            ? toZonedDateParts(event.startAt, recurrenceTimezone)
+            : currentParts,
         }
       : null,
     t,

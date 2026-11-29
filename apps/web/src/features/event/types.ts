@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { EventResponse } from '../../api/generated'
 import { EVENT_TAG_LIMIT } from '../tag/types'
 import {
+  getRepeatOptions,
   isRecurrenceChanged,
   RECURRENCE_END_TYPES,
   type RecurrenceFormValues,
@@ -70,8 +71,19 @@ export function createEventFormSchema(
       ) {
         return
       }
-      const issue = (path: 'untilDate' | 'count', message: string) =>
+      const issue = (path: 'repeat' | 'untilDate' | 'count', message: string) =>
         ctx.addIssue({ code: 'custom', path: [path], message })
+      // Editing a series keeps its pattern selectable after the occurrence
+      // moves to another week, where that Nth weekday no longer applies.
+      const start = new Date(data.startAt)
+      if (
+        Number.isFinite(start.getTime()) &&
+        !getRepeatOptions(
+          toZonedDateParts(start.toISOString(), options.recurrenceTimezone),
+        ).includes(data.repeat)
+      ) {
+        issue('repeat', t('validation.repeatNotOnStartDate'))
+      }
       if (data.endType === 'until_date') {
         // The backend checks the end date against the start date in the
         // series timezone, which differs from device local time when editing

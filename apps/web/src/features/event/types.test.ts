@@ -223,6 +223,36 @@ describe('eventFormSchema（繰り返し予定の回の編集）', () => {
     }
   })
 
+  it('繰り返し設定を変えたとき、開始日に当てはまらない第N曜日はエラーにする', () => {
+    const lastTuesday = createEventFormSchema(t, {
+      recurrenceTimezone: 'Asia/Tokyo',
+      initialRecurrence: { ...initialRecurrence, repeat: 'monthly_nth_last' },
+    })
+    // 2026-09-08 10:00 in Asia/Tokyo is the 2nd Tuesday
+    const start = {
+      startAt: toDateTimeLocalValue('2026-09-08T01:00:00Z'),
+      endAt: toDateTimeLocalValue('2026-09-08T02:00:00Z'),
+    }
+    const changed = lastTuesday.safeParse({
+      ...data,
+      ...start,
+      repeat: 'monthly_nth_last',
+      endType: 'indefinite',
+    })
+    expect(changed.success).toBe(false)
+    if (!changed.success) {
+      expect(
+        changed.error.issues.filter((i) => i.path[0] === 'repeat'),
+      ).toHaveLength(1)
+    }
+    const unchanged = lastTuesday.safeParse({
+      ...data,
+      ...start,
+      repeat: 'monthly_nth_last',
+    })
+    expect(unchanged.success).toBe(true)
+  })
+
   it('終了日の検査の開始日は繰り返しのタイムゾーンの日付にする', () => {
     // 2026-09-23 00:30 in Asia/Tokyo, 2026-09-22 08:30 in America/Los_Angeles
     const startAt = toDateTimeLocalValue('2026-09-22T15:30:00Z')
