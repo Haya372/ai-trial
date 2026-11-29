@@ -107,6 +107,44 @@ describe('EventDetailModal', () => {
     })
   })
 
+  describe('繰り返し設定の要約', () => {
+    // 2026-12-07 (Mon) 10:00 in Asia/Tokyo
+    const mockRecurringEvent: EventResponse = {
+      ...mockEvent,
+      startAt: '2026-12-07T01:00:00Z',
+      endAt: '2026-12-07T02:00:00Z',
+      recurringSeries: {
+        id: 'series-1',
+        pattern: { type: 'weekly' },
+        end: { type: 'count', count: 10 },
+        timezone: 'Asia/Tokyo',
+      },
+    }
+
+    it('繰り返し予定のとき「繰り返し」に要約を表示する', () => {
+      renderModal({ event: mockRecurringEvent })
+      expect(screen.getByText(/^繰り返し:/)).toBeInTheDocument()
+      expect(screen.getByText('毎週 月曜日・10回')).toBeInTheDocument()
+    })
+
+    it('単発の予定では「繰り返し」を表示しない', () => {
+      renderModal()
+      expect(screen.queryByText(/^繰り返し:/)).not.toBeInTheDocument()
+    })
+
+    it('共有リンクから追加した予定では「繰り返し」を表示しない', () => {
+      renderModal({
+        event: {
+          ...mockRecurringEvent,
+          isSubscribed: true,
+          subscriptionId: 'subscription-1',
+        },
+      })
+      expect(screen.queryByText(/^繰り返し:/)).not.toBeInTheDocument()
+      expect(screen.queryByText('毎週 月曜日・10回')).not.toBeInTheDocument()
+    })
+  })
+
   describe('コンテンツ', () => {
     it('開始時刻・終了時刻を表示する', () => {
       renderModal()

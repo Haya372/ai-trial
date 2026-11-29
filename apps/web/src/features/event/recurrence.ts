@@ -16,9 +16,9 @@ export interface ZonedDateParts {
 
 const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
 
-export function isRecurringEvent(
-  event: Pick<EventResponse, 'recurringSeries' | 'isSubscribed'>,
-): boolean {
+export function isRecurringEvent<
+  T extends Pick<EventResponse, 'recurringSeries' | 'isSubscribed'>,
+>(event: T): event is T & { recurringSeries: RecurringSeriesResponse } {
   // The API already returns null for subscribed events, but SPEC-009 makes
   // hiding the recurrence for them a UI requirement too.
   return event.recurringSeries != null && !event.isSubscribed

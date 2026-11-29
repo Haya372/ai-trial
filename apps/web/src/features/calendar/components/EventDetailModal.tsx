@@ -12,6 +12,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  RecurringIcon,
   TagBadge,
 } from '@repo/ui'
 import type { TFunction } from 'i18next'
@@ -20,6 +21,10 @@ import { useTranslation } from 'react-i18next'
 import type { EventResponse } from '../../../api/generated'
 import { pad } from '../../../lib/dateFormat'
 import { useEventDelete } from '../../event/hooks/useEventDelete'
+import {
+  formatRecurrenceSummary,
+  isRecurringEvent,
+} from '../../event/recurrence'
 import { useSubscriptionDelete } from '../hooks/useSubscriptionDelete'
 import LabeledField from './LabeledField'
 
@@ -54,6 +59,7 @@ export default function EventDetailModal({
   onShare,
 }: EventDetailModalProps) {
   const { t } = useTranslation('calendar')
+  const { t: tEvent } = useTranslation('event')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const { handleDelete, isDeleting } = useEventDelete(event, () => {
     setConfirmOpen(false)
@@ -94,6 +100,18 @@ export default function EventDetailModal({
             <LabeledField label={t('eventDetail.endLabel')}>
               {formatDateTime(t, event.endAt)}
             </LabeledField>
+            {isRecurringEvent(event) && (
+              <LabeledField label={t('eventDetail.recurrenceLabel')}>
+                <span className="inline-flex items-center gap-1 align-middle">
+                  <RecurringIcon />
+                  {formatRecurrenceSummary(
+                    tEvent,
+                    event.recurringSeries,
+                    event.startAt,
+                  )}
+                </span>
+              </LabeledField>
+            )}
             {event.description && (
               <LabeledField label={t('eventDetail.noteLabel')}>
                 {event.description}

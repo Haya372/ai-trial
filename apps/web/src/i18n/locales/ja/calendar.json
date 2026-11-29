@@ -29,12 +29,14 @@
     "confirmDeleteDescription": "この操作は取り消せません。",
     "removeFromCalendar": "カレンダーから削除",
     "confirmRemoveTitle": "この予定をカレンダーから削除しますか？",
-    "confirmRemoveDescription": "いつでも共有リンクから再度追加できます。"
+    "confirmRemoveDescription": "いつでも共有リンクから再度追加できます。",
+    "recurrenceLabel": "繰り返し"
   },
   "page": {
     "createButton": "新規作成",
     "loading": "読み込み中...",
-    "loadError": "予定を読み込めませんでした"
+    "loadError": "予定を読み込めませんでした",
+    "recurringIconLabel": "繰り返し予定"
   },
   "timeline": {
     "title": "今日のタイムライン",
