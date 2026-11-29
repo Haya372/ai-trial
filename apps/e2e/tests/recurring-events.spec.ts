@@ -50,6 +50,8 @@ async function expectOccurrence(
 
 async function expectNoEvent(page: Page, dayOffset: number): Promise<void> {
   const cell = monthDayCell(page, dayOffset)
+  // セル自体が見つからないと、0件の確認が何も確かめずに通るため
+  await expect(cell).toBeVisible()
   await expect(cell.getByText(TITLE, { exact: true })).toHaveCount(0)
   await expect(cell.getByText(EDITED_TITLE, { exact: true })).toHaveCount(0)
 }
