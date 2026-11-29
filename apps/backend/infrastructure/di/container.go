@@ -96,8 +96,8 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 	if err := c.Invoke(func(emailnotification.TemplateRegistry) {}); err != nil {
 		return nil, fmt.Errorf("validate template registry: %w", err)
 	}
-	// Resolve WEB_APP_ORIGIN now so a missing or malformed value stops the
-	// server at startup instead of on the first account lock.
+	// Resolve WEB_APP_ORIGIN here so a missing or malformed value is reported
+	// before run connects to the database and starts telemetry.
 	if err := c.Invoke(func(authuc.WebAppOrigin) {}); err != nil {
 		return nil, fmt.Errorf("validate WEB_APP_ORIGIN: %w", err)
 	}
