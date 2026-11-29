@@ -1,10 +1,14 @@
 package emailnotification_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
+	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
+	"github.com/Haya372/ai-trial/backend/domain/user"
 )
 
 const (
@@ -117,5 +121,48 @@ func TestNewDefaultTemplateRegistry_passwordResetRender(t *testing.T) {
 
 	if strings.Contains(got.Body, "&amp;") {
 		t.Errorf("Body contains HTML-escaped ampersand: %q", got.Body)
+	}
+}
+
+// The copy states the lock and expiry durations in minutes, so it must
+// change whenever the domain constants do.
+//
+//nolint:gosmopolitan // the minute unit is part of the shipped Japanese copy
+func TestNewDefaultTemplateRegistry_durationsMatchDomainConstants(t *testing.T) {
+	registry, err := emailnotification.NewDefaultTemplateRegistry()
+	if err != nil {
+		t.Fatalf("NewDefaultTemplateRegistry error = %v", err)
+	}
+	tests := []struct {
+		kind     emailnotification.EmailKind
+		params   map[string]string
+		duration time.Duration
+	}{
+		{
+			emailnotification.EmailKindAccountLocked,
+			map[string]string{emailnotification.ParamResetRequestURL: testAccountLockedURL},
+			user.LockDuration,
+		},
+		{
+			emailnotification.EmailKindPasswordReset,
+			map[string]string{emailnotification.ParamResetURL: testPasswordResetURL},
+			passwordresettoken.ExpiryDuration,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.kind), func(t *testing.T) {
+			tmpl, err := registry.Template(tt.kind)
+			if err != nil {
+				t.Fatalf("Template(%q) error = %v", tt.kind, err)
+			}
+			got, err := tmpl.Render(emailnotification.NewTemplateParams(tt.params))
+			if err != nil {
+				t.Fatalf("Render error = %v", err)
+			}
+			want := fmt.Sprintf("%d分", int(tt.duration.Minutes()))
+			if !strings.Contains(got.Body, want) {
+				t.Errorf("Body does not mention %q:\n%s", want, got.Body)
+			}
+		})
 	}
 }
