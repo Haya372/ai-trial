@@ -17,6 +17,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/event"
 	"github.com/Haya372/ai-trial/backend/domain/eventshare"
 	"github.com/Haya372/ai-trial/backend/domain/eventsubscription"
+	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 	rs "github.com/Haya372/ai-trial/backend/domain/recurringeventseries"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
@@ -61,6 +62,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		repository.NewEventShareRepository,
 		repository.NewEventSubscriptionRepository,
 		repository.NewRecurringEventSeriesRepository,
+		repository.NewPasswordResetTokenRepository,
 		emailnotification.NewDefaultTemplateRegistry,
 		newShareTokenLoader,
 		newGetShareByTokenExecutor,
@@ -69,6 +71,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newSignupExecutor,
 		newLoginExecutor,
 		newLogoutExecutor,
+		newRequestPasswordResetExecutor,
 		newListEventsExecutor,
 		newCreateEventExecutor,
 		newUpdateEventExecutor,
@@ -80,6 +83,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newDeleteTagExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
+		handler.NewPasswordResetHandler,
 		handler.NewEventHandler,
 		handler.NewEventShareHandler,
 		handler.NewShareHandler,
@@ -196,6 +200,18 @@ func newLogoutExecutor(sr session.Repository) handler.LogoutExecutor {
 	return authuc.NewLogoutCommand(sr)
 }
 
+func newRequestPasswordResetExecutor(
+	ur user.Repository,
+	tr passwordresettoken.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+) handler.RequestPasswordResetExecutor {
+	return authuc.NewRequestPasswordResetCommand(ur, tr, nr, tx, clock, templates, origin)
+}
+
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
 	return eventuc.NewListEventsQuery(s)
 }
@@ -267,6 +283,7 @@ func newDeleteSubscriptionExecutor(
 func newRouter(
 	health *handler.HealthHandler,
 	auth *handler.AuthHandler,
+	pwReset *handler.PasswordResetHandler,
 	ev *handler.EventHandler,
 	es *handler.EventShareHandler,
 	share *handler.ShareHandler,
@@ -288,6 +305,7 @@ func newRouter(
 		Handle("/metrics", telemetry.NewMetricsHandler(metricsReader))
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
+	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
