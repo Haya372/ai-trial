@@ -925,6 +925,7 @@ describe('EventFormModal', () => {
       return {
         onClose,
         invalidateQueries,
+        close: () => rerender(view(false)),
         reopen: () => {
           rerender(view(false))
           rerender(view(true))
@@ -991,7 +992,7 @@ describe('EventFormModal', () => {
       expect(onClose).not.toHaveBeenCalled()
     })
 
-    it('削除済みタグの応答は、開き直したフォームのタグ欄にエラーを出さず、トーストも出さない', async () => {
+    it('削除済みタグの応答は、開き直したフォームのタグ欄にエラーを出さず、保存の失敗をトーストで知らせる', async () => {
       const respond = pendingCreate()
       const { reopen } = renderReopenable()
       await submitFilledForm()
@@ -999,23 +1000,30 @@ describe('EventFormModal', () => {
       reopen()
       respond(validationError('tagIds', 'NOT_FOUND'))
 
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith(
+          '入力内容を確認してください',
+        ),
+      )
       expect(
         screen.queryByText(
           '削除されたタグが選択されています。外してから保存してください',
         ),
       ).not.toBeInTheDocument()
-      expect(mockToastError).not.toHaveBeenCalled()
     })
 
-    it('繰り返し設定のエラーの応答は、開き直したフォームにメッセージを出さず、トーストも出さない', async () => {
+    it('繰り返し設定のエラーの応答は、開き直したフォームにメッセージを出さず、保存の失敗をトーストで知らせる', async () => {
       const respond = pendingCreate()
       const { reopen } = renderReopenable()
       await submitFilledForm()
 
       reopen()
       respond(validationError('recurrence', 'TOO_FEW_OCCURRENCES'))
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith(
+          '入力内容を確認してください',
+        ),
+      )
 
       fireEvent.click(screen.getByRole('combobox', { name: '繰り返し' }))
       const item = await screen.findByRole('option', { name: '毎日' })
@@ -1026,24 +1034,24 @@ describe('EventFormModal', () => {
       )
 
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-      expect(mockToastError).not.toHaveBeenCalled()
     })
 
-    it('通信エラーは、開き直したフォームがあってもトーストを出さない', async () => {
+    it('閉じたままのときに通信エラーになったら、保存の失敗をトーストで知らせる', async () => {
       let fail: (reason: unknown) => void = () => {}
       vi.mocked(createEvent).mockReturnValueOnce(
         new Promise((_, reject) => {
           fail = reject
         }) as never,
       )
-      const { reopen } = renderReopenable()
+      const { close } = renderReopenable()
       await submitFilledForm()
 
-      reopen()
+      close()
       fail(new TypeError('Failed to fetch'))
-      await new Promise((resolve) => setTimeout(resolve, 0))
 
-      expect(mockToastError).not.toHaveBeenCalled()
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith('予定の登録に失敗しました'),
+      )
     })
   })
 })

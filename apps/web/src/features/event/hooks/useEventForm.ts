@@ -184,9 +184,9 @@ export function useEventForm(
       onSuccess: () => {
         if (!isStale()) onSaved()
       },
-      // Closing a form discards it, so a failure after closing has nothing
-      // left to report and must not mark the reopened form.
-      handleError: (error) => isStale() || handleError(error),
+      // After closing, the error belongs to a discarded form and must not mark
+      // the reopened one; the default toast still tells the user it failed.
+      handleError: (error) => !isStale() && handleError(error),
     })
   }
 
