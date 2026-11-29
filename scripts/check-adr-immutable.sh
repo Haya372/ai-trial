@@ -15,7 +15,12 @@ cd "$(git rev-parse --show-toplevel)"
 STATUS_PREFIX='- ステータス: '
 
 if [[ "${1:-}" == "--base" ]]; then
-  base=$(git merge-base "${2:?--base requires a ref}" HEAD)
+  # "-h" などをオプションとして解釈させず、存在するコミットだけを受け付ける
+  base_ref=$(git rev-parse --verify --quiet --end-of-options "${2:?--base requires a ref}^{commit}") || {
+    echo "--base: not a commit: $2" >&2
+    exit 2
+  }
+  base=$(git merge-base "$base_ref" HEAD)
   after_prefix="HEAD:"
 else
   # ブランチでコミット済みの書き換えを元に戻す変更も通すため、ブランチの起点と比べる
@@ -30,6 +35,9 @@ status_line() {
 without_status() {
   grep -v -- "^${STATUS_PREFIX}" <<< "$1" || true
 }
+
+# ls-tree の失敗を違反なしとして扱わないよう、パイプラインの外で実行する
+adr_tree=$(git ls-tree -r --name-only "$base" -- docs/adr/)
 
 violations=()
 while IFS= read -r file; do
@@ -57,7 +65,7 @@ while IFS= read -r file; do
   if [[ "$(without_status "$before")" != "$(without_status "$after")" ]]; then
     violations+=("$file")
   fi
-done < <(git ls-tree -r --name-only "$base" -- docs/adr/ | grep -E '^docs/adr/ADR-[^/]*\.md$' || true)
+done < <(grep -E '^docs/adr/ADR-[^/]*\.md$' <<< "$adr_tree" || true)
 
 if (( ${#violations[@]} > 0 )); then
   echo "承認済み・廃止のADRが変更されています。変更できるのは「承認済 → 廃止（…）」のステータス行だけです。決定を変える場合は新しいADRで置き換えてください（write-adr スキルのステップ4）:" >&2

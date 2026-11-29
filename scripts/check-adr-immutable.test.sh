@@ -49,8 +49,26 @@ replace_line() {
   # $1: ファイル, $2: 置き換える行, $3: 置き換え後の行（空なら行を削除）
   local tmp
   tmp=$(mktemp "$WORK_DIR/replace.XXXXXX")
-  awk -v old="$2" -v new="$3" '$0 == old { if (new != "") print new; next } { print }' "$1" > "$tmp"
+  # 置き換える行がないと、検査対象の変更がないままテストが進み、失敗の原因が分からなくなる
+  if ! awk -v old="$2" -v new="$3" '$0 == old { found = 1; if (new != "") print new; next } { print } END { exit !found }' "$1" > "$tmp"; then
+    echo "replace_line: '$2' not found in $1" >&2
+    exit 2
+  fi
   mv -f "$tmp" "$1"
+}
+
+assert_error() {
+  # $1: テスト名, $2...: check-adr-immutable.sh の引数
+  # 検査を実行できない引数は、違反なし（exit 0）として扱わず、エラーで終わること
+  local name=$1 out got=0
+  shift
+  out=$(bash "$CHECK" "$@" 2>&1) || got=$?
+  if [[ "$got" != 0 ]] && ! grep -q '^  docs/adr/' <<< "$out"; then
+    echo "ok: $name"
+  else
+    ng "$name (expected an error, got exit $got)"
+    echo "  output: $out"
+  fi
 }
 
 APPROVED=docs/adr/ADR-001-a.md
@@ -162,6 +180,11 @@ git commit -q -am status
 replace_line "$APPROVED" '本文' '書き換えた本文'
 git commit -q -am body
 assert_rejected "--base rejects a body change after a status downgrade" "$APPROVED" --base main
+
+# オプションとして解釈される値・存在しない参照は、検査を飛ばさずエラーにする
+reset_repo
+assert_error "--base with an option-like value fails" --base -h
+assert_error "--base with an unknown ref fails" --base no-such-ref
 
 if (( failures > 0 )); then
   echo "$failures test(s) failed"
