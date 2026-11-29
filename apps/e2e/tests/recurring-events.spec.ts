@@ -56,9 +56,20 @@ async function expectNoEvent(page: Page, dayOffset: number): Promise<void> {
   await expect(cell.getByText(EDITED_TITLE, { exact: true })).toHaveCount(0)
 }
 
-async function openSecondOccurrence(page: Page) {
-  await monthDayCell(page, SECOND).getByText(TITLE, { exact: true }).click()
+async function openOccurrence(page: Page, dayOffset: number) {
+  await monthDayCell(page, dayOffset).getByText(TITLE, { exact: true }).click()
   return page.getByRole('dialog', { name: TITLE })
+}
+
+const openSecondOccurrence = (page: Page) => openOccurrence(page, SECOND)
+
+/** 詳細モーダルに、用意したシリーズの繰り返し設定の要約が表示されることを確かめる */
+async function expectSeriesSummary(
+  page: Page,
+  dayOffset: number,
+): Promise<void> {
+  const detail = await openOccurrence(page, dayOffset)
+  await expect(detail.getByText('毎日・3回', { exact: true })).toBeVisible()
 }
 
 async function editSecondOccurrenceTitle(
@@ -125,8 +136,7 @@ test.describe('繰り返し予定', () => {
     await expectOccurrence(page, THIRD, TITLE, { recurring: true })
     await expectNoEvent(page, AFTER_LAST)
 
-    const detail = await openSecondOccurrence(page)
-    await expect(detail.getByText('毎日・3回', { exact: true })).toBeVisible()
+    await expectSeriesSummary(page, SECOND)
   })
 
   test.describe('編集', () => {
@@ -144,6 +154,8 @@ test.describe('繰り返し予定', () => {
       await expectOccurrence(page, SECOND, EDITED_TITLE, { recurring: false })
       await expectOccurrence(page, FIRST, TITLE, { recurring: true })
       await expectOccurrence(page, THIRD, TITLE, { recurring: true })
+      // 切り離して回が減っても、要約の回数は設定した3回のまま
+      await expectSeriesSummary(page, FIRST)
     })
 
     test('「以降すべて変更」では、その回以降が変わる', async ({ page }) => {
@@ -178,6 +190,8 @@ test.describe('繰り返し予定', () => {
       await expectNoEvent(page, SECOND)
       await expectOccurrence(page, FIRST, TITLE, { recurring: true })
       await expectOccurrence(page, THIRD, TITLE, { recurring: true })
+      // 削除して回が減っても、要約の回数は設定した3回のまま
+      await expectSeriesSummary(page, FIRST)
     })
 
     test('「以降すべて削除」では、その回以降が消える', async ({ page }) => {
