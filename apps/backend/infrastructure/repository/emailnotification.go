@@ -82,10 +82,17 @@ func (r *emailNotificationRepository) FindDueForUpdate(
 		}
 		return nil, nil
 	}
-	n, err := emailNotificationFromRow(row)
-	if err != nil {
-		r.logger.Error("restore email notification failed", "notification_id", uuid.UUID(row.ID.Bytes), "error", err)
-		return nil, fmt.Errorf("find due email notification: %w", err)
+	n, restoreErr := emailNotificationFromRow(row)
+	if restoreErr != nil {
+		// Log only the notification ID, never the recipient or params (SPEC-010).
+		notifID := uuid.UUID(row.ID.Bytes)
+		r.logger.Error("restore email notification failed", "notification_id", notifID, "error", restoreErr)
+		return nil, &en.UnrestorableRecordError{
+			ID:     notifID,
+			UserID: uuid.UUID(row.UserID.Bytes),
+			Kind:   row.Kind,
+			Err:    restoreErr,
+		}
 	}
 	return n, nil
 }
@@ -137,6 +144,20 @@ func (r *emailNotificationRepository) RecordResult(ctx context.Context, n en.Ema
 	if err != nil {
 		r.logger.Error("record email notification result query failed", "notification_id", n.ID(), "error", err)
 		return false, fmt.Errorf("record email notification result: %w", err)
+	}
+	return updated > 0, nil
+}
+
+func (r *emailNotificationRepository) MarkInvalidRecord(ctx context.Context, id uuid.UUID) (bool, error) {
+	if _, ok := db.GetTx(ctx); !ok {
+		return false, fmt.Errorf("mark email notification invalid_record: %w", errNoTransaction)
+	}
+	spanCtx, span := r.startDBSpan(ctx, "UPDATE", emailNotificationsTable)
+	updated, err := r.querier(spanCtx).MarkEmailNotificationInvalidRecord(spanCtx, toPgUUID(id))
+	endDBSpan(span, err)
+	if err != nil {
+		r.logger.Error("mark email notification invalid_record query failed", "notification_id", id, "error", err)
+		return false, fmt.Errorf("mark email notification invalid_record: %w", err)
 	}
 	return updated > 0, nil
 }
