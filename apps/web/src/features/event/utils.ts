@@ -2,6 +2,7 @@ import type { ParseKeys, TFunction } from 'i18next'
 import type { CreateEventRequest, EventResponse } from '../../api/generated'
 import { pad } from '../../lib/dateFormat'
 import { mapErrorToMessage } from '../../lib/errorMessage'
+import type { RecurrenceFormValues } from './recurrence'
 import type { EventFormMode, EventFormValues } from './types'
 
 export function defaultExpiresAtValue(event: EventResponse): string {
@@ -77,6 +78,13 @@ export function toCreateEventRequest(params: {
 
 export const DEFAULT_EVENT_DURATION_MS = 60 * 60 * 1000
 
+const DEFAULT_RECURRENCE_VALUES: RecurrenceFormValues = {
+  repeat: 'none',
+  endType: 'indefinite',
+  untilDate: '',
+  count: '',
+}
+
 function defaultFormValues(initialStart?: Date | null): EventFormValues {
   const start = initialStart ?? new Date()
   const end = new Date(start.getTime() + DEFAULT_EVENT_DURATION_MS)
@@ -88,6 +96,7 @@ function defaultFormValues(initialStart?: Date | null): EventFormValues {
     location: '',
     url: '',
     tagIds: [],
+    ...DEFAULT_RECURRENCE_VALUES,
   }
 }
 
@@ -104,6 +113,7 @@ export function toFormValues(
     location: event.location ?? '',
     url: event.url ?? '',
     tagIds: event.tags.map((tag) => tag.id),
+    ...DEFAULT_RECURRENCE_VALUES,
   }
 }
 

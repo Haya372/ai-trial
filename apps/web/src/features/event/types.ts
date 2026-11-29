@@ -2,6 +2,14 @@ import type { TFunction } from 'i18next'
 import { z } from 'zod'
 import type { EventResponse } from '../../api/generated'
 import { EVENT_TAG_LIMIT } from '../tag/types'
+import {
+  RECURRENCE_END_TYPES,
+  REPEAT_OPTIONS,
+  spanLimitDate,
+} from './recurrence'
+
+const COUNT_PATTERN = /^\d+$/
+const MIN_RECURRENCE_COUNT = 2
 
 export function createEventFormSchema(t: TFunction<'event'>) {
   return z
@@ -18,10 +26,41 @@ export function createEventFormSchema(t: TFunction<'event'>) {
           EVENT_TAG_LIMIT,
           t('validation.tooManyTags', { max: EVENT_TAG_LIMIT }),
         ),
+      repeat: z.enum(REPEAT_OPTIONS),
+      endType: z.enum(RECURRENCE_END_TYPES),
+      untilDate: z.string(),
+      count: z.string(),
     })
     .refine((data) => new Date(data.endAt) > new Date(data.startAt), {
       message: t('validation.endAtAfterStart'),
       path: ['endAt'],
+    })
+    .superRefine((data, ctx) => {
+      if (data.repeat === 'none') return
+      const issue = (path: 'untilDate' | 'count', message: string) =>
+        ctx.addIssue({ code: 'custom', path: [path], message })
+      if (data.endType === 'until_date') {
+        // datetime-local values are in device local time, so their date part
+        // is the start date the recurrence is computed from.
+        const startDate = data.startAt.slice(0, 10)
+        if (!data.untilDate) {
+          issue('untilDate', t('validation.untilDateRequired'))
+        } else if (data.untilDate < startDate) {
+          issue('untilDate', t('validation.untilDateBeforeStart'))
+        } else if (data.untilDate > spanLimitDate(startDate)) {
+          issue('untilDate', t('validation.untilDateTooFar'))
+        }
+      }
+      if (data.endType === 'count') {
+        if (!data.count) {
+          issue('count', t('validation.countRequired'))
+        } else if (
+          !COUNT_PATTERN.test(data.count) ||
+          Number(data.count) < MIN_RECURRENCE_COUNT
+        ) {
+          issue('count', t('validation.countTooSmall'))
+        }
+      }
     })
 }
 
