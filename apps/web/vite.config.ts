@@ -21,5 +21,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
+    // モックの呼び出し履歴が前のテストから残り、呼ばれていないのにアサーションが通るのを防ぐ
+    clearMocks: true,
   },
 })
