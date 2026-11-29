@@ -152,6 +152,8 @@ test.describe('繰り返し予定', () => {
       await expectOccurrence(page, SECOND, EDITED_TITLE, { recurring: true })
       await expectOccurrence(page, THIRD, EDITED_TITLE, { recurring: true })
       await expectOccurrence(page, FIRST, TITLE, { recurring: true })
+      // 新しいシリーズは元のシリーズの残りの回数（2回）になり、回が増えない
+      await expectNoEvent(page, AFTER_LAST)
     })
 
     test('「すべて変更」では、すべての回が変わる', async ({ page }) => {
@@ -160,6 +162,7 @@ test.describe('繰り返し予定', () => {
       await expectOccurrence(page, FIRST, EDITED_TITLE, { recurring: true })
       await expectOccurrence(page, SECOND, EDITED_TITLE, { recurring: true })
       await expectOccurrence(page, THIRD, EDITED_TITLE, { recurring: true })
+      await expectNoEvent(page, AFTER_LAST)
     })
   })
 
