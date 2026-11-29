@@ -16,6 +16,7 @@ import {
   listTags,
   updateEvent,
 } from '../../../api/generated'
+import { eventsKeys, tagsKeys } from '../../../lib/queryKeys'
 import EventFormModal from './EventFormModal'
 
 vi.mock('../../../api/generated', async (importOriginal) => {
@@ -902,6 +903,231 @@ describe('EventFormModal', () => {
       await waitFor(() => expect(updateEvent).toHaveBeenCalled())
       expect(vi.mocked(updateEvent).mock.calls[0][1]).not.toHaveProperty(
         'recurrence',
+      )
+    })
+  })
+
+  describe('閉じた後に返った保存の応答', () => {
+    type FormProps = Pick<
+      React.ComponentProps<typeof EventFormModal>,
+      'mode' | 'event'
+    >
+    const createProps: FormProps = { mode: 'create', event: null }
+
+    function renderReopenable(props: FormProps = createProps) {
+      const onClose = vi.fn()
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      })
+      const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries')
+      const view = (open: boolean, current: FormProps) => (
+        <QueryClientProvider client={queryClient}>
+          <EventFormModal open={open} onClose={onClose} {...current} />
+        </QueryClientProvider>
+      )
+      const { rerender } = render(view(true, props))
+      return {
+        onClose,
+        invalidateQueries,
+        close: () => rerender(view(false, props)),
+        reopen: (next: FormProps = props) => {
+          rerender(view(false, props))
+          rerender(view(true, next))
+        },
+      }
+    }
+
+    function pendingUpdate() {
+      let respond: (value: unknown) => void = () => {}
+      vi.mocked(updateEvent).mockReturnValueOnce(
+        new Promise((resolve) => {
+          respond = resolve
+        }) as never,
+      )
+      return () =>
+        respond({ data: existingEvent, status: 200, headers: new Headers() })
+    }
+
+    function pendingCreate() {
+      let respond: (value: unknown) => void = () => {}
+      vi.mocked(createEvent).mockReturnValueOnce(
+        new Promise((resolve) => {
+          respond = resolve
+        }) as never,
+      )
+      return (value: unknown) => respond(value)
+    }
+
+    async function submitFilledForm() {
+      fireEvent.change(screen.getByLabelText('タイトル'), {
+        target: { value: '新しい予定' },
+      })
+      fireEvent.change(screen.getByLabelText('開始日時'), {
+        target: { value: '2026-09-22T10:00' },
+      })
+      fireEvent.change(screen.getByLabelText('終了日時'), {
+        target: { value: '2026-09-22T11:00' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+      await waitFor(() => expect(createEvent).toHaveBeenCalled())
+    }
+
+    function validationError(field: string, code: string) {
+      return {
+        data: {
+          code: 'VALIDATION_ERROR',
+          message: 'Validation error',
+          details: [{ field, code, message: 'invalid' }],
+        },
+        status: 400,
+        headers: new Headers(),
+      }
+    }
+
+    beforeEach(() => {
+      mockToastSuccess.mockClear()
+    })
+
+    it('成功の応答は予定一覧を再取得して成功トーストを出すが、開き直したフォームは閉じない', async () => {
+      const respond = pendingCreate()
+      const { onClose, invalidateQueries, reopen } = renderReopenable()
+      await submitFilledForm()
+
+      reopen()
+      respond({
+        data: { ...existingEvent, id: 'new-event' },
+        status: 201,
+        headers: new Headers(),
+      })
+
+      await waitFor(() => expect(mockToastSuccess).toHaveBeenCalled())
+      expect(invalidateQueries).toHaveBeenCalledWith({
+        queryKey: eventsKeys.all,
+      })
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('同じ予定の編集フォームを開き直していたら、成功の応答で閉じる', async () => {
+      const respond = pendingUpdate()
+      const { onClose, reopen } = renderReopenable({
+        mode: 'edit',
+        event: existingEvent,
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+      await waitFor(() => expect(updateEvent).toHaveBeenCalled())
+
+      reopen()
+      respond()
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      expect(mockToastSuccess).toHaveBeenCalled()
+    })
+
+    it('別の予定の編集フォームを開き直していたら、成功の応答で閉じない', async () => {
+      const respond = pendingUpdate()
+      const { onClose, reopen } = renderReopenable({
+        mode: 'edit',
+        event: existingEvent,
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+      await waitFor(() => expect(updateEvent).toHaveBeenCalled())
+
+      reopen({ mode: 'edit', event: { ...existingEvent, id: 'event-2' } })
+      respond()
+
+      await waitFor(() => expect(mockToastSuccess).toHaveBeenCalled())
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('削除済みタグの応答は、開き直したフォームのタグ欄にエラーを出さず、保存の失敗をトーストで知らせる', async () => {
+      const respond = pendingCreate()
+      const { reopen } = renderReopenable()
+      await submitFilledForm()
+
+      reopen()
+      respond(validationError('tagIds', 'NOT_FOUND'))
+
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith('予定の登録に失敗しました'),
+      )
+      expect(
+        screen.queryByText(
+          '削除されたタグが選択されています。外してから保存してください',
+        ),
+      ).not.toBeInTheDocument()
+    })
+
+    it('削除済みタグの応答は、開き直したフォームのタグの選択肢を取り直す', async () => {
+      const respond = pendingCreate()
+      const { invalidateQueries, reopen } = renderReopenable()
+      await submitFilledForm()
+
+      reopen()
+      respond(validationError('tagIds', 'NOT_FOUND'))
+
+      await waitFor(() =>
+        expect(invalidateQueries).toHaveBeenCalledWith({
+          queryKey: tagsKeys.all,
+        }),
+      )
+    })
+
+    it('編集の保存のバリデーションエラーは、予定の更新の失敗としてトーストで知らせる', async () => {
+      let respond: (value: unknown) => void = () => {}
+      vi.mocked(updateEvent).mockReturnValueOnce(
+        new Promise((resolve) => {
+          respond = resolve
+        }) as never,
+      )
+      const { close } = renderReopenable({ mode: 'edit', event: existingEvent })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+      await waitFor(() => expect(updateEvent).toHaveBeenCalled())
+
+      close()
+      respond(validationError('tagIds', 'NOT_FOUND'))
+
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith('予定の更新に失敗しました'),
+      )
+    })
+
+    it('繰り返し設定のエラーの応答は、開き直したフォームにメッセージを出さず、保存の失敗をトーストで知らせる', async () => {
+      const respond = pendingCreate()
+      const { reopen } = renderReopenable()
+      await submitFilledForm()
+
+      reopen()
+      respond(validationError('recurrence', 'TOO_FEW_OCCURRENCES'))
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith('予定の登録に失敗しました'),
+      )
+
+      fireEvent.click(screen.getByRole('combobox', { name: '繰り返し' }))
+      const item = await screen.findByRole('option', { name: '毎日' })
+      fireEvent.pointerDown(item)
+      fireEvent.click(item)
+      await waitFor(() =>
+        expect(screen.queryByRole('option')).not.toBeInTheDocument(),
+      )
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('閉じたままのときに通信エラーになったら、保存の失敗をトーストで知らせる', async () => {
+      let fail: (reason: unknown) => void = () => {}
+      vi.mocked(createEvent).mockReturnValueOnce(
+        new Promise((_, reject) => {
+          fail = reject
+        }) as never,
+      )
+      const { close } = renderReopenable()
+      await submitFilledForm()
+
+      close()
+      fail(new TypeError('Failed to fetch'))
+
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith('予定の登録に失敗しました'),
       )
     })
   })

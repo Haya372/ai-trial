@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from '@repo/ui'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { CreateEventRequest, EventResponse } from '../../../api/generated'
@@ -20,7 +21,12 @@ import {
   type EventFormMode,
   type EventFormValues,
 } from '../types'
-import { toCreateEventRequest, toFormValues, toIsoString } from '../utils'
+import {
+  getEventFallbackMessage,
+  toCreateEventRequest,
+  toFormValues,
+  toIsoString,
+} from '../utils'
 
 function toRequestPayload(
   data: EventFormValues,
@@ -138,12 +144,35 @@ export function useEventForm(
     if (!open) setRecurrenceErrorKey(null)
   }, [open])
 
-  function handleError(data: unknown): boolean {
+  // Bumped on every close so a response to a submit made before the form was
+  // closed can tell that the form now on screen is not the one it came from.
+  const sessionRef = useRef(0)
+  useEffect(() => {
+    if (!open) sessionRef.current += 1
+  }, [open])
+
+  const openEditIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    openEditIdRef.current = open && mode === 'edit' ? (event?.id ?? null) : null
+  }, [open, mode, event])
+
+  // `stale` is true when the form was closed after the submit: the error then
+  // belongs to a discarded form and must not mark the reopened one. The
+  // default toast still reports the failure, except for a validation error,
+  // whose "check your input" message has no input left to point at.
+  function handleError(data: unknown, stale: boolean): boolean {
     const keys = validationDetails(data).map((d) => `${d.field}:${d.code}`)
     if (keys.includes('tagIds:NOT_FOUND')) {
-      form.setError('tagIds', { message: t('validation.tagNotFound') })
       // A selected tag may have been deleted in another tab.
       queryClient.invalidateQueries({ queryKey: tagsKeys.all })
+    }
+    if (stale) {
+      if (!hasErrorCode(data) || data.code !== 'VALIDATION_ERROR') return false
+      toast.error(getEventFallbackMessage(mode, t))
+      return true
+    }
+    if (keys.includes('tagIds:NOT_FOUND')) {
+      form.setError('tagIds', { message: t('validation.tagNotFound') })
       return true
     }
     const key = keys.map((k) => recurrenceErrorKeys[k]).find(Boolean)
@@ -153,6 +182,9 @@ export function useEventForm(
   }
 
   const onSubmit = async (data: EventFormValues) => {
+    const session = sessionRef.current
+    const isStale = () => sessionRef.current !== session
+    const savedId = mode === 'edit' ? event?.id : undefined
     setRecurrenceErrorKey(null)
     const payload = toRequestPayload(data, tagsEditable, recurrenceEditable)
     let request: ReturnType<typeof createEvent> | ReturnType<typeof updateEvent>
@@ -170,8 +202,15 @@ export function useEventForm(
       successMessage:
         mode === 'create' ? t('toast.createSuccess') : t('toast.updateSuccess'),
       t,
-      onSuccess: onSaved,
-      handleError,
+      // The event was saved even though the form was closed, so the list is
+      // still refreshed and the toast still tells the user it was saved.
+      // A reopened edit form for the same event was filled from the event as
+      // it was before this save, so it is closed rather than left to
+      // overwrite the save with those old values.
+      onSuccess: () => {
+        if (!isStale() || openEditIdRef.current === savedId) onSaved()
+      },
+      handleError: (error) => handleError(error, isStale()),
     })
   }
 
