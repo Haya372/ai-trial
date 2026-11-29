@@ -86,7 +86,7 @@
 - 1つのアカウントに連携できるIdPアカウントは、IdPごとに1つまでとする。1つのIdPアカウントは1つのアカウントにだけ連携できる
 - 認可リクエスト（`state`・`nonce`・`code_verifier`）の有効期限は作成から10分とし、1回使ったら無効にする
 - `state` は、認可リクエストを作成したブラウザのCookieの値と一致する場合だけ受け付ける（ログインCSRFを防ぐため）
-- IdPのトークンエンドポイントへのリクエストのタイムアウトは2秒とする。JWKSはIdPごとにキャッシュし、IDトークンの `kid` がキャッシュにない場合だけ取得し直す（非機能要件の3秒以内を満たすため）
+- 1回のIdPからの戻りの処理で行うIdPへの通信（ディスカバリ・JWKSの取得・トークンエンドポイントへのリクエスト）は、合計2秒でタイムアウトさせる。ディスカバリの結果とJWKSはIdPごとにキャッシュし、IDトークンの `kid` がキャッシュにない場合だけ取得し直す（非機能要件の3秒以内を満たすため）
 
 #### 連携
 
@@ -125,7 +125,7 @@
 - IDトークンのメールアドレスが形式チェックに通らない → アカウントを作成・連携せず、ログイン画面に「SSOでのログインに失敗しました。もう一度お試しください。」を表示する
 - `state` がCookieの値と一致しない・Cookieがない・認可リクエストが見つからない・10分を過ぎた・使用済み → ログイン画面に「SSOでのログインの有効期限が切れました。もう一度お試しください。」を表示する
 - 認可リクエストからちょうど10分経過した時点の送信 → 期限切れとして扱う
-- IdPのトークンエンドポイントがエラーを返した・2秒以内に応答しない、またはIDトークンの検証に失敗した → ログイン画面に「SSOでのログインに失敗しました。もう一度お試しください。」を表示する
+- IdPのトークンエンドポイントがエラーを返した・IdPへの通信が合計2秒以内に終わらない、またはIDトークンの検証に失敗した → ログイン画面に「SSOでのログインに失敗しました。もう一度お試しください。」を表示する
 - `/sso/callback` を再読み込みした、またはブラウザの戻るで再表示した → URLからクエリを消しているため、サーバーには送らずログイン画面へ遷移する
 - IDトークンの `name` クレームがちょうど50文字 → そのまま表示名にする。51文字以上 → メールアドレスのローカルパートを表示名にする
 - IDトークンのメールアドレスが、登録済みのメールアドレスと大文字・小文字だけ異なる（例: 登録は `alice@example.com`、IdPは `Alice@Example.com`）→ 登録済みとして扱い、パスワードを持つアカウントなら連携画面へ進む
@@ -299,13 +299,13 @@
 | 400 | VALIDATION_ERROR | SSO_STATE_INVALID | Cookie `sso_state` がない、body `state` と Cookie `sso_state` が不一致、`sha256(state)` が `sso_authorizations.state_hash` にない、`expires_at <= NOW()`、または処理中に別のリクエストが先に `state_hash` を削除した（使用済み） |
 | 400 | VALIDATION_ERROR | SSO_EMAIL_UNVERIFIED | IDトークンの `email_verified` クレームが `true` でない（クレームがない場合を含む） |
 | 409 | CONFLICT | SSO_EMAIL_ANOTHER_METHOD | IDトークンのIdPアカウントが未連携で、同じメールアドレスのアカウントに (A) 同じIdPの別のIdPアカウントが連携済み、または (B) パスワードを持たない（別のIdPで作成した）、のいずれか。または、大文字・小文字を区別せずに比較してIDトークンのメールアドレスに一致するアカウントが2件以上ある。別のIdPだけが連携済みでパスワードを持つアカウントは `link_required` にする（IdPごとに1つまで連携できるため） |
-| 502 | IDP_ERROR | - | IdPのトークンエンドポイントがエラー・タイムアウト（2秒）・接続失敗、IDトークンの署名・`iss`・`aud`・`exp`・`nonce` 検証に失敗、IDトークンの `email` クレームがドメイン形式（`user.NewEmail`）に通らない、またはサインアップ時のメールアドレスUNIQUE違反で2件目が失敗した（詳細仕様のエッジケース） |
+| 502 | IDP_ERROR | - | IdPのトークンエンドポイントがエラーを返した、IdPへの通信（ディスカバリ・JWKS・トークン）が合計2秒でタイムアウトした・接続に失敗した、IDトークンの署名・`iss`・`aud`・`exp`・`nonce` 検証に失敗、IDトークンの `email` クレームがドメイン形式（`user.NewEmail`）に通らない、またはサインアップ時のメールアドレスUNIQUE違反で2件目が失敗した（詳細仕様のエッジケース） |
 | 500 | INTERNAL_ERROR | - | DB障害・セッショントークン生成失敗・レスポンスのマーシャリング失敗など内部エラー |
 
 - `sso_authorizations` の照合・削除は、`state_hash` で `SELECT ... FOR UPDATE` → 行があれば DELETE → COMMIT の順に行い、同じ `state` の同時使用を直列化する（one-shot）。失効・無効の場合はトランザクションをロールバックして `SSO_STATE_INVALID` を返す
 - `status = registered` のときは、UUID v4のユーザーID生成・users への `INSERT`（`password_hash = NULL`）・user_identities への `INSERT`・sessions への `INSERT` を同一トランザクション（[ADR-024](../adr/ADR-024-transaction-management.md)）で行う
 - `status = link_required` のときは、`sso_link_requests` の該当 `user_id` の既存レコードを DELETE してから新しい行を INSERT する（UNIQUE (`user_id`) の衝突回避、詳細仕様「古い連携待ちの状態を削除し、新しい連携待ちの状態で連携画面を表示する」）。この DELETE と INSERT も同じトランザクションで行う
-- IdPのトークンエンドポイント呼び出しは `context.Context` の `WithTimeout` で2秒を設定する。JWKSはIdPごとにキャッシュし、IDトークンの `kid` がキャッシュにない場合だけ取得し直す（[ADR-043](../adr/ADR-043-oidc-identity-provider-abstraction.md)）（詳細仕様「非機能要件の3秒以内を満たすため」）
+- `ExchangeCode` には `context.WithTimeout` で2秒を設定した `context.Context` を渡し、その中で行うディスカバリ（初回・再試行時）・JWKSの取得・トークンエンドポイントへのリクエストのすべてにこの期限を適用する。期限を過ぎたら 502 `IDP_ERROR` を返す。JWKSはIdPごとにキャッシュし、IDトークンの `kid` がキャッシュにない場合だけ取得し直す（[ADR-043](../adr/ADR-043-oidc-identity-provider-abstraction.md)）（詳細仕様「非機能要件の3秒以内を満たすため」）
 
 #### GET /auth/sso/links/current
 
