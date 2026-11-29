@@ -261,7 +261,7 @@ sequenceDiagram
             Note over UC,DB: 失敗回数を1加算する。加算後の失敗回数が5以上なら、<br/>locked_until = NOW + 15分、failed_login_count = 0 を設定する（ロックする）
             UC->>DB: UPDATE users SET failed_login_count=…, locked_until=… WHERE id=?
             alt このリクエストでロックした
-                UC->>Domain: New(id, User, account_locked, {resetRequestUrl}, TemplateRegistry, now)
+                UC->>Domain: New(id, FindByEmail の User, account_locked, {resetRequestUrl}, TemplateRegistry, now)
                 Domain-->>UC: EmailNotification(pending)
                 UC->>Repo: Create(EmailNotification)
                 Repo->>DB: INSERT email_notifications（pending, kind=account_locked）
@@ -312,7 +312,7 @@ sequenceDiagram
             UC->>DB: DELETE FROM password_reset_tokens WHERE user_id=?（既存の未使用トークンを無効化）
             UC->>UC: Token = base64url(crypto/rand.Read(32)); TokenHash = sha256(Token)
             UC->>DB: INSERT password_reset_tokens (user_id, token_hash, expires_at=NOW+30min)
-            UC->>Domain: New(id, User, password_reset, {resetUrl = WEB_APP_ORIGIN + "/password-reset#token=" + Token}, TemplateRegistry, now)
+            UC->>Domain: New(id, FindByEmail の User, password_reset, {resetUrl = WEB_APP_ORIGIN + "/password-reset#token=" + Token}, TemplateRegistry, now)
             Domain-->>UC: EmailNotification(pending)
             UC->>Repo: Create(EmailNotification)
             Repo->>DB: INSERT email_notifications (pending, kind=password_reset, …)
