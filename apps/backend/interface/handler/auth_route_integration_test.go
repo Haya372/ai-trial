@@ -19,7 +19,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
@@ -73,7 +75,7 @@ func buildRouteTestRouter() *chi.Mux {
 	txMgr := db.NewPgxTxManager(routeTestPool)
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
-	login := authuc.NewLoginCommand(userRepo, sessRepo, usecase.RealClock{})
+	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
 	logout := authuc.NewLogoutCommand(sessRepo)
 
 	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
@@ -84,6 +86,23 @@ func buildRouteTestRouter() *chi.Mux {
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Get("/auth/me", auth.GetMe)
 	return r
+}
+
+const routeTestWebAppOrigin = "http://localhost:5173"
+
+func newRouteTestLoginCommand(
+	userRepo user.Repository, sessRepo session.Repository, txMgr usecase.TransactionManager,
+) *authuc.LoginCommand {
+	templates, err := emailnotification.NewDefaultTemplateRegistry()
+	if err != nil {
+		panic("build template registry: " + err.Error())
+	}
+	origin, err := authuc.NewWebAppOrigin(routeTestWebAppOrigin)
+	if err != nil {
+		panic("build web app origin: " + err.Error())
+	}
+	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
+	return authuc.NewLoginCommand(userRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin)
 }
 
 func setupRouteTest(t *testing.T) {

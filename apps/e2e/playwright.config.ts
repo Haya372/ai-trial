@@ -22,7 +22,10 @@ export default defineConfig({
       command: 'go run ./cmd/server',
       cwd: '../backend',
       url: `http://localhost:${backendPort}/health`,
-      env: { PORT: String(backendPort) },
+      env: {
+        PORT: String(backendPort),
+        WEB_APP_ORIGIN: `http://localhost:${webPort}`,
+      },
       // go run はコールドキャッシュ時にコンパイルを含むため、既定の60秒では足りない場合がある
       timeout: 180_000,
       reuseExistingServer: !isCI,

@@ -96,6 +96,17 @@ func CompareDummyPassword(password LoginPassword) error {
 	return compareHash(dummyHash, password.plain)
 }
 
+// RejectMalformedPassword runs a bcrypt comparison against the dummy hash for
+// a password that NewLoginPassword rejected, and always reports a mismatch.
+// Spending the bcrypt cost keeps a malformed password from answering faster
+// than a wrong one (#240).
+func RejectMalformedPassword(plain string) error {
+	// The dummy hash never matches, so the comparison result carries no
+	// information; only its cost matters.
+	_ = compareHash(dummyHash, plain)
+	return fmt.Errorf("%w", ErrPasswordMismatch)
+}
+
 // compareHash runs the bcrypt comparison shared by ComparePassword and
 // CompareDummyPassword, so the real and dummy paths always pay the same cost
 // and fail the same way.

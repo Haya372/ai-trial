@@ -35,7 +35,7 @@ func buildEventShareTestRouter() *chi.Mux {
 	createShare := eventshareuc.NewCreateShareCommand(eventRepo, eventShareRepo, txMgr, logger)
 
 	auth := handler.NewAuthHandler(
-		signup, authuc.NewLoginCommand(userRepo, sessRepo, usecase.RealClock{}), authuc.NewLogoutCommand(sessRepo), logger,
+		signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr), authuc.NewLogoutCommand(sessRepo), logger,
 	)
 	es := handler.NewEventShareHandler(createShare, logger)
 
