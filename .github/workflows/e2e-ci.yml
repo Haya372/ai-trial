@@ -44,6 +44,9 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: apps/backend/go.mod
+          # 既定ではリポジトリ直下の go.sum を探してキャッシュの復元に失敗し、
+          # E2E 実行時の go run が毎回モジュールの取得とコンパイルから始まるため
+          cache-dependency-path: apps/backend/go.sum
       - uses: jdx/mise-action@v5.3.0
         with:
           install: true
