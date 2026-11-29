@@ -150,7 +150,8 @@
 | password_reset_tokens | token_hash | TEXT | NOT NULL, UNIQUE | 平文トークンのSHA-256（[ADR-033](../adr/ADR-033-session-token-hashing.md) と同一パターン）。平文トークンは保存しない |
 | password_reset_tokens | expires_at | TIMESTAMPTZ | NOT NULL | 有効期限。`created_at + 30分` を格納する |
 | password_reset_tokens | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT `NOW()` | 発行時刻 |
-| password_reset_tokens | （インデックス） | - | `idx_password_reset_tokens_user_id` on (`user_id`) | 新規申請時に同じユーザーの既存トークンを削除する SQL で使う |
+| password_reset_tokens | （チェック制約） | - | CHECK (`expires_at > created_at`) | 有効期限が発行時刻より後であることを保証 |
+| password_reset_tokens | （インデックス） | - | `idx_password_reset_tokens_user_id` UNIQUE on (`user_id`) | 1ユーザーにつきトークンを1件に保つ。新規申請時は既存トークンを削除してから保存する |
 
 ### API設計
 
