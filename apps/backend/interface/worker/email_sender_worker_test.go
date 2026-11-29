@@ -1,8 +1,12 @@
 package worker_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,7 +34,11 @@ func (f *fakeExecutor) Execute(_ context.Context) (enuc.DeliveryResult, error) {
 	i := f.calls
 	f.calls++
 	if i < len(f.errors) && f.errors[i] != nil {
-		return enuc.DeliveryResult{}, f.errors[i]
+		var result enuc.DeliveryResult
+		if i < len(f.results) {
+			result = f.results[i]
+		}
+		return result, f.errors[i]
 	}
 	if i < len(f.results) {
 		return f.results[i], nil
@@ -42,7 +50,49 @@ func newTestWorker(
 	t *testing.T, exec worker.Executor,
 ) (*worker.EmailSenderWorker, *tracetest.InMemoryExporter, *sdkmetric.ManualReader) {
 	t.Helper()
-	logger := slog.New(slog.DiscardHandler)
+	return newTestWorkerWithLogger(t, exec, slog.New(slog.DiscardHandler))
+}
+
+// newTestWorkerWithLogs returns a worker whose JSON log lines go to the
+// returned buffer. Read it only after Run returns.
+func newTestWorkerWithLogs(t *testing.T, exec worker.Executor) (*worker.EmailSenderWorker, *bytes.Buffer) {
+	t.Helper()
+	var buf bytes.Buffer
+	w, _, _ := newTestWorkerWithLogger(t, exec, slog.New(slog.NewJSONHandler(&buf, nil)))
+	return w, &buf
+}
+
+// logLines decodes each JSON log line in buf.
+func logLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
+	t.Helper()
+	var lines []map[string]any
+	for line := range strings.SplitSeq(strings.TrimSpace(buf.String()), "\n") {
+		if line == "" {
+			continue
+		}
+		var m map[string]any
+		if err := json.Unmarshal([]byte(line), &m); err != nil {
+			t.Fatalf("decode log line %q: %v", line, err)
+		}
+		lines = append(lines, m)
+	}
+	return lines
+}
+
+// findLog returns the first log line with msg, or nil.
+func findLog(lines []map[string]any, msg string) map[string]any {
+	for _, l := range lines {
+		if l["msg"] == msg {
+			return l
+		}
+	}
+	return nil
+}
+
+func newTestWorkerWithLogger(
+	t *testing.T, exec worker.Executor, logger *slog.Logger,
+) (*worker.EmailSenderWorker, *tracetest.InMemoryExporter, *sdkmetric.ManualReader) {
+	t.Helper()
 
 	exp := tracetest.NewInMemoryExporter()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
@@ -206,6 +256,46 @@ func TestEmailSenderWorker_Run_CreatesSpanPerDelivery(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("expected span named 'email.deliver', got %v", spans)
+	}
+}
+
+var errRecordResult = errors.New("record result: timeout")
+
+func TestEmailSenderWorker_Run_LogsNotificationOfAFailedDelivery(t *testing.T) {
+	notifID, userID := uuid.New(), uuid.New()
+	exec := &fakeExecutor{
+		results: []enuc.DeliveryResult{{NotificationID: notifID, UserID: userID}},
+		errors:  []error{errRecordResult},
+	}
+	w, buf := newTestWorkerWithLogs(t, exec)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	w.Run(ctx)
+
+	l := findLog(logLines(t, buf), "email delivery error")
+	if l == nil {
+		t.Fatal("email delivery error log not found")
+	}
+	if l["notification_id"] != notifID.String() || l["user_id"] != userID.String() {
+		t.Errorf("log = %v, want notification_id %s and user_id %s", l, notifID, userID)
+	}
+}
+
+func TestEmailSenderWorker_Run_LogsErrorWithoutNotificationBeforeClaim(t *testing.T) {
+	exec := &fakeExecutor{errors: []error{errRecordResult}}
+	w, buf := newTestWorkerWithLogs(t, exec)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	w.Run(ctx)
+
+	l := findLog(logLines(t, buf), "email delivery error")
+	if l == nil {
+		t.Fatal("email delivery error log not found")
+	}
+	if _, ok := l["notification_id"]; ok {
+		t.Errorf("log = %v, want no notification_id before a claim", l)
 	}
 }
 

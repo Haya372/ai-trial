@@ -100,6 +100,9 @@ func (c *DeliverNextEmailCommand) Execute(ctx context.Context) (DeliveryResult, 
 
 	cs, err := c.claimOrMark(ctx, now)
 	if err != nil {
+		if cs.unrestorable != nil {
+			return DeliveryResult{NotificationID: cs.unrestorable.ID, UserID: cs.unrestorable.UserID}, err
+		}
 		return DeliveryResult{}, err
 	}
 
@@ -217,21 +220,19 @@ func (c *DeliverNextEmailCommand) markSentResult(
 	sentAt := c.clock.Now()
 	sent, err := n.MarkSent(sentAt)
 	if err != nil {
-		return DeliveryResult{}, err
+		return claimedResult(n), err
 	}
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRecordTimeout)
 	defer cancel()
 
 	ok, err := c.repo.RecordResult(recordCtx, sent)
 	if err != nil {
-		return DeliveryResult{}, err
+		return claimedResult(n), err
 	}
 	if !ok {
-		return DeliveryResult{
-			Outcome:        OutcomeDiscarded,
-			NotificationID: n.ID(),
-			UserID:         n.UserID(),
-		}, nil
+		discarded := claimedResult(n)
+		discarded.Outcome = OutcomeDiscarded
+		return discarded, nil
 	}
 	return DeliveryResult{
 		Outcome:        OutcomeSent,
@@ -248,21 +249,19 @@ func (c *DeliverNextEmailCommand) recordFailureResult(
 ) (DeliveryResult, error) {
 	failed, err := n.RecordFailure(code, c.clock.Now())
 	if err != nil {
-		return DeliveryResult{}, err
+		return claimedResult(n), err
 	}
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRecordTimeout)
 	defer cancel()
 
 	ok, err := c.repo.RecordResult(recordCtx, failed)
 	if err != nil {
-		return DeliveryResult{}, err
+		return claimedResult(n), err
 	}
 	if !ok {
-		return DeliveryResult{
-			Outcome:        OutcomeDiscarded,
-			NotificationID: n.ID(),
-			UserID:         n.UserID(),
-		}, nil
+		discarded := claimedResult(n)
+		discarded.Outcome = OutcomeDiscarded
+		return discarded, nil
 	}
 
 	outcome := OutcomeRetryScheduled
@@ -277,4 +276,11 @@ func (c *DeliverNextEmailCommand) recordFailureResult(
 		FailureCode:    code,
 	}
 	return result, nil
+}
+
+// claimedResult identifies a claimed notification. Execute returns it with
+// an error so the worker can log which notification may be sent again once
+// its claim expires.
+func claimedResult(n en.EmailNotification) DeliveryResult {
+	return DeliveryResult{NotificationID: n.ID(), UserID: n.UserID()}
 }

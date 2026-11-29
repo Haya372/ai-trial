@@ -457,6 +457,74 @@ func TestDeliverNextEmailCommand_Execute_DiscardedWhenRecordResultReturnsFalse(t
 	}
 }
 
+var errRecordResultFailed = errors.New("record result failed")
+
+func TestDeliverNextEmailCommand_Execute_ErrorAfterClaimCarriesNotification(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		result en.SendResult
+	}{
+		{name: "after accepted", result: en.SendAccepted()},
+		{name: "after failure", result: en.SendFailed(en.FailureTimeout)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			repo := enmock.NewMockRepository(ctrl)
+			kind := newKind(t)
+			n := newPendingNotification(t, kind)
+
+			repo.EXPECT().FindDueForUpdate(gomock.Any(), baseTime).Return(n, nil)
+			repo.EXPECT().SaveClaim(gomock.Any(), gomock.Any()).Return(nil)
+			repo.EXPECT().RecordResult(gomock.Any(), gomock.Any()).Return(false, errRecordResultFailed)
+
+			cmd := enuc.NewDeliverNextEmailCommand(enuc.DeliverNextEmailCommandParams{
+				Repo:        repo,
+				Transport:   &fakeTransport{result: tc.result},
+				Tx:          &testutil.StubTxManager{},
+				Clock:       testutil.FixedClock{Time: baseTime},
+				Registry:    newRegistry(t, kind),
+				Sender:      newSender(t),
+				SendTimeout: time.Second,
+			})
+
+			result, err := cmd.Execute(context.Background())
+			if !errors.Is(err, errRecordResultFailed) {
+				t.Fatalf("error = %v, want %v", err, errRecordResultFailed)
+			}
+			// The worker logs these so an operator can find the notification
+			// that may be sent again after its claim expires.
+			if result.NotificationID != n.ID() || result.UserID != n.UserID() {
+				t.Errorf("result = %+v, want notification %s of user %s", result, n.ID(), n.UserID())
+			}
+		})
+	}
+}
+
+func TestDeliverNextEmailCommand_Execute_MarkInvalidRecordErrorCarriesNotification(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	repo := enmock.NewMockRepository(ctrl)
+	unrestorable := &en.UnrestorableRecordError{ID: uuid.New(), UserID: uuid.New(), Err: errStoredAddressInvalidUC}
+	repo.EXPECT().FindDueForUpdate(gomock.Any(), baseTime).Return(nil, unrestorable)
+	repo.EXPECT().MarkInvalidRecord(gomock.Any(), unrestorable.ID).Return(errRecordResultFailed)
+
+	cmd := enuc.NewDeliverNextEmailCommand(enuc.DeliverNextEmailCommandParams{
+		Repo:      repo,
+		Transport: &fakeTransport{},
+		Tx:        &testutil.StubTxManager{},
+		Clock:     testutil.FixedClock{Time: baseTime},
+		Registry:  en.NewTemplateRegistry(nil),
+		Sender:    newSender(t),
+	})
+
+	result, err := cmd.Execute(context.Background())
+	if !errors.Is(err, errRecordResultFailed) {
+		t.Fatalf("error = %v, want %v", err, errRecordResultFailed)
+	}
+	if result.NotificationID != unrestorable.ID || result.UserID != unrestorable.UserID {
+		t.Errorf("result = %+v, want notification %s of user %s", result, unrestorable.ID, unrestorable.UserID)
+	}
+}
+
 func TestDeliverNextEmailCommand_Execute_TimeoutTreatedAsTransient(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	repo := enmock.NewMockRepository(ctrl)

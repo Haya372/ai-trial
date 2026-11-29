@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
@@ -102,14 +103,11 @@ func (w *EmailSenderWorker) tick(ctx context.Context) bool {
 
 	result, err := w.executor.Execute(spanCtx)
 	if err != nil {
-		notifID := ""
-		if result.NotificationID != [16]byte{} {
-			notifID = result.NotificationID.String()
-		}
-		if notifID != "" {
-			w.logger.Error("email delivery error", "notification_id", notifID, "error", err)
-		} else {
+		if result.NotificationID == uuid.Nil {
 			w.logger.Error("email delivery error", "error", err)
+		} else {
+			w.logger.Error("email delivery error",
+				"notification_id", result.NotificationID, "user_id", result.UserID, "error", err)
 		}
 		return true
 	}
