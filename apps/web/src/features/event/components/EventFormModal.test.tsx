@@ -686,57 +686,6 @@ describe('EventFormModal', () => {
       expect(createEvent).not.toHaveBeenCalled()
     })
 
-    it('回数が2年に収まらないエラーを回数欄に表示し、トーストは出さない', async () => {
-      mockValidationError('recurrence.end.count', 'OUT_OF_RANGE')
-      const { onClose } = renderModal()
-      fillFields()
-      await selectOption('繰り返し', '毎日')
-      await selectOption('終了', '回数を指定')
-      fireEvent.change(screen.getByLabelText('回数'), {
-        target: { value: '800' },
-      })
-      fireEvent.click(screen.getByRole('button', { name: '保存' }))
-
-      expect(
-        await screen.findByText('開始日から2年以内に収まる回数にしてください'),
-      ).toBeInTheDocument()
-      expect(mockToastError).not.toHaveBeenCalled()
-      expect(onClose).not.toHaveBeenCalled()
-    })
-
-    it('回が2回未満になるエラーを終了日欄に表示し、トーストは出さない', async () => {
-      mockValidationError('recurrence', 'TOO_FEW_OCCURRENCES')
-      renderModal()
-      fillFields('2026-09-30')
-      await selectOption('繰り返し', '毎月 30日')
-      await selectOption('終了', '終了日を指定')
-      fireEvent.change(screen.getByLabelText('終了日'), {
-        target: { value: '2026-10-29' },
-      })
-      fireEvent.click(screen.getByRole('button', { name: '保存' }))
-
-      expect(
-        await screen.findByText('この条件では繰り返しが2回以上になりません'),
-      ).toBeInTheDocument()
-      expect(screen.getByLabelText('終了日')).toHaveAttribute(
-        'aria-invalid',
-        'true',
-      )
-      expect(mockToastError).not.toHaveBeenCalled()
-    })
-
-    async function showTooFewOccurrencesError() {
-      mockValidationError('recurrence', 'TOO_FEW_OCCURRENCES')
-      fillFields('2026-09-30')
-      await selectOption('繰り返し', '毎月 30日')
-      await selectOption('終了', '終了日を指定')
-      fireEvent.change(screen.getByLabelText('終了日'), {
-        target: { value: '2026-10-29' },
-      })
-      fireEvent.click(screen.getByRole('button', { name: '保存' }))
-      await screen.findByText('この条件では繰り返しが2回以上になりません')
-    }
-
     it('「終了日を指定」に切り替えた直後は、まだ入力していない終了日にエラーを出さない', async () => {
       renderModal()
       fillFields()
@@ -755,79 +704,7 @@ describe('EventFormModal', () => {
       ).not.toBeInTheDocument()
     })
 
-    it('サーバーのエラーを表示した後に「繰り返し」を変えると、終了日のエラーを再検証して消す', async () => {
-      renderModal()
-      await showTooFewOccurrencesError()
-
-      await selectOption('繰り返し', '毎週 水曜日')
-
-      await waitFor(() =>
-        expect(
-          screen.queryByText('この条件では繰り返しが2回以上になりません'),
-        ).not.toBeInTheDocument(),
-      )
-    })
-
-    it('サーバーのエラーを表示した後に開始日時を変えると、終了日のエラーを再検証して消す', async () => {
-      renderModal()
-      await showTooFewOccurrencesError()
-
-      fireEvent.change(screen.getByLabelText('開始日時'), {
-        target: { value: '2026-09-01T10:00' },
-      })
-
-      await waitFor(() =>
-        expect(
-          screen.queryByText('この条件では繰り返しが2回以上になりません'),
-        ).not.toBeInTheDocument(),
-      )
-    })
-
-    it('回数が2年に収まらないエラーを表示した後に「繰り返し」を変えると、回数のエラーを再検証して消す', async () => {
-      mockValidationError('recurrence.end.count', 'OUT_OF_RANGE')
-      renderModal()
-      fillFields()
-      await selectOption('繰り返し', '毎日')
-      await selectOption('終了', '回数を指定')
-      fireEvent.change(screen.getByLabelText('回数'), {
-        target: { value: '800' },
-      })
-      fireEvent.click(screen.getByRole('button', { name: '保存' }))
-      await screen.findByText('開始日から2年以内に収まる回数にしてください')
-
-      await selectOption('繰り返し', '毎週 火曜日')
-
-      await waitFor(() =>
-        expect(
-          screen.queryByText('開始日から2年以内に収まる回数にしてください'),
-        ).not.toBeInTheDocument(),
-      )
-    })
-
-    it('サーバーのエラーを表示した後に「終了」を変えると、終了日のエラーを再検証して消す', async () => {
-      renderModal()
-      await showTooFewOccurrencesError()
-
-      await selectOption('終了', '回数を指定')
-      await selectOption('終了', '終了日を指定')
-
-      expect(screen.getByLabelText('終了日')).toHaveAttribute(
-        'aria-invalid',
-        'false',
-      )
-      expect(
-        screen.queryByText('この条件では繰り返しが2回以上になりません'),
-      ).not.toBeInTheDocument()
-    })
-
-    it('送信中に「終了」を変えても、エラーは送信した終了条件の欄に付け、「繰り返し」には出さない', async () => {
-      let respond: (value: unknown) => void = () => {}
-      vi.mocked(createEvent).mockReturnValueOnce(
-        new Promise((resolve) => {
-          respond = resolve
-        }) as never,
-      )
-      renderModal()
+    async function submitUntilDate() {
       fillFields('2026-09-30')
       await selectOption('繰り返し', '毎月 30日')
       await selectOption('終了', '終了日を指定')
@@ -835,6 +712,94 @@ describe('EventFormModal', () => {
         target: { value: '2026-10-29' },
       })
       fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    }
+
+    async function submitCount() {
+      fillFields()
+      await selectOption('繰り返し', '毎日')
+      await selectOption('終了', '回数を指定')
+      fireEvent.change(screen.getByLabelText('回数'), {
+        target: { value: '800' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    }
+
+    it.each([
+      [
+        'recurrence.end.count',
+        'OUT_OF_RANGE',
+        submitCount,
+        '開始日から2年以内に収まる回数にしてください',
+      ],
+      [
+        'recurrence.end.untilDate',
+        'OUT_OF_RANGE',
+        submitUntilDate,
+        '終了日は開始日から2年以内の日付に設定してください',
+      ],
+      [
+        'recurrence',
+        'TOO_FEW_OCCURRENCES',
+        submitUntilDate,
+        'この条件では繰り返しが2回以上になりません',
+      ],
+    ])(
+      'サーバーが %s を %s と判定したら、入力欄ではなく繰り返し設定のメッセージとして表示し、トーストは出さない',
+      async (field, code, submit, message) => {
+        mockValidationError(field, code)
+        const { onClose } = renderModal()
+        await submit()
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(message)
+        for (const input of screen.queryAllByRole('spinbutton')) {
+          expect(input).toHaveAttribute('aria-invalid', 'false')
+        }
+        expect(
+          screen.queryByLabelText('終了日')?.getAttribute('aria-invalid') ??
+            'false',
+        ).toBe('false')
+        expect(mockToastError).not.toHaveBeenCalled()
+        expect(onClose).not.toHaveBeenCalled()
+      },
+    )
+
+    it('サーバーのメッセージは「繰り返し」を変えても残り、次の保存で消える', async () => {
+      mockValidationError('recurrence', 'TOO_FEW_OCCURRENCES')
+      renderModal()
+      await submitUntilDate()
+      await screen.findByRole('alert')
+
+      await selectOption('繰り返し', '毎週 水曜日')
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'この条件では繰り返しが2回以上になりません',
+      )
+
+      let respond: (value: unknown) => void = () => {}
+      vi.mocked(createEvent).mockReturnValueOnce(
+        new Promise((resolve) => {
+          respond = resolve
+        }) as never,
+      )
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+      await waitFor(() =>
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument(),
+      )
+      respond({
+        data: { ...existingEvent, id: 'new-event' },
+        status: 201,
+        headers: new Headers(),
+      })
+    })
+
+    it('送信中に「終了」を変えても、サーバーのメッセージを表示し、トーストは出さない', async () => {
+      let respond: (value: unknown) => void = () => {}
+      vi.mocked(createEvent).mockReturnValueOnce(
+        new Promise((resolve) => {
+          respond = resolve
+        }) as never,
+      )
+      renderModal()
+      await submitUntilDate()
       await waitFor(() => expect(createEvent).toHaveBeenCalled())
 
       await selectOption('終了', '回数を指定')
@@ -854,17 +819,9 @@ describe('EventFormModal', () => {
         headers: new Headers(),
       })
 
-      await waitFor(() =>
-        expect(
-          screen.getByRole('button', { name: '保存' }),
-        ).not.toHaveAttribute('aria-busy', 'true'),
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'この条件では繰り返しが2回以上になりません',
       )
-      expect(
-        screen.getByRole('combobox', { name: '繰り返し' }),
-      ).toHaveAttribute('aria-invalid', 'false')
-      expect(
-        screen.queryByText('この条件では繰り返しが2回以上になりません'),
-      ).not.toBeInTheDocument()
       expect(mockToastError).not.toHaveBeenCalled()
     })
 

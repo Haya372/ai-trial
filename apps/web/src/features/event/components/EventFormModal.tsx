@@ -45,6 +45,7 @@ export default function EventFormModal({
     tagsEditable,
     recurrenceEditable,
     recurrenceStartAt,
+    recurrenceError,
   } = useEventForm(open, mode, event, initialStart, onClose)
 
   useEffect(() => {
@@ -172,6 +173,7 @@ export default function EventFormModal({
               <RecurrenceFields
                 control={form.control}
                 startAt={recurrenceStartAt}
+                serverError={recurrenceError}
               />
             )}
             {tagsEditable && (

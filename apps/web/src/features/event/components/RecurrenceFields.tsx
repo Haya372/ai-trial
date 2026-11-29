@@ -1,4 +1,6 @@
 import {
+  Alert,
+  AlertDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -25,6 +27,7 @@ import type { EventFormValues } from '../types'
 interface RecurrenceFieldsProps {
   control: Control<EventFormValues>
   startAt: Date
+  serverError: string | null // 400 from the server about the recurrence as a whole
 }
 
 const endTypeLabelKey = {
@@ -36,6 +39,7 @@ const endTypeLabelKey = {
 export default function RecurrenceFields({
   control,
   startAt,
+  serverError,
 }: RecurrenceFieldsProps) {
   const { t } = useTranslation('event')
   const [repeat, endType] = useWatch({ control, name: ['repeat', 'endType'] })
@@ -159,6 +163,11 @@ export default function RecurrenceFields({
             </FormItem>
           )}
         />
+      )}
+      {serverError && (
+        <Alert variant="destructive">
+          <AlertDescription>{serverError}</AlertDescription>
+        </Alert>
       )}
     </>
   )
