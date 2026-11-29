@@ -169,9 +169,10 @@
   - `TokenHash`: `Token` の SHA-256（16進文字列）。DBにはこちらのみ保存する（[ADR-033](../adr/ADR-033-session-token-hashing.md) と同一パターン）
   - 不変条件: `ExpiresAt = CreatedAt + 10分`、`TokenHash` は一意、(`UserID`) は一意（1アカウントにつき1件、詳細仕様「連携待ちの状態は、1つのアカウントにつき1件だけ保持する」）
 - `IdentityProvider` ポート（`usecase/sso/` に定義）（新規） — IdPごとの差分を吸収するためのインターフェース。以下の2メソッドを持つ
-  - `BuildAuthorizationURL(provider, state, nonce, codeChallenge) (string, error)`: IdPの認可エンドポイントURLを組み立てる
-  - `ExchangeCode(ctx, provider, code, codeVerifier, expectedNonce) (IdPClaims, error)`: トークンエンドポイントで `code` を交換し、IDトークンを署名・`iss`・`aud`・`exp`・`nonce` で検証して、`IdPClaims{Subject, Email, EmailVerified, Name}` を返す
-  - 具体実装は汎用OIDCクライアント（go-oidc 等）を使い、IdPごとの設定（issuer・client_id・client_secret・redirect_uri）を環境変数・設定ファイルから読む。この抽象化によりIdPを追加するときにアカウント作成・連携・ログインのユースケースは変更不要になる（Issue #462 の受け入れ条件）
+  - `BuildAuthorizationURL(state, nonce, codeVerifier) (string, error)`: IdPの認可エンドポイントURLを組み立てる。`code_challenge`（`S256`）は実装が `codeVerifier` から導出する
+  - `ExchangeCode(ctx, code, codeVerifier, expectedNonce) (IdPClaims, error)`: トークンエンドポイントで `code` を交換し、IDトークンを署名・`iss`・`aud`・`exp`・`nonce` で検証して、`IdPClaims{Subject, Email, EmailVerified, Name}` を返す
+  - ユースケースは、`provider` から `IdentityProvider` の実装を引くレジストリ（`IdentityProviderRegistry.Get(provider) (IdentityProvider, error)`、未登録の `provider` はエラー）を受け取り、取得した実装だけを使う。ポートのメソッドは `provider` を引数に取らない
+  - 具体実装は `golang.org/x/oauth2` と `go-oidc` を使った汎用OIDCクライアントとし、IdPごとの設定（issuer・client_id・client_secret・redirect_uri）を環境変数・設定ファイルから読む。この抽象化によりIdPを追加するときにアカウント作成・連携・ログインのユースケースは変更不要になる（Issue #462 の受け入れ条件）
   - プロトコル選定（OIDC + PKCE `S256`）と `IdentityProvider` の抽象化は [ADR-043](../adr/ADR-043-oidc-identity-provider-abstraction.md)
 - [EmailNotification ドメイン](../domain/emailnotification.md) — 連携画面でのパスワード誤入力による5回目のロックは、SPEC-011 の `LoginCommand` と同じく `EmailKind = account_locked` の送信要求を同一トランザクションで行う（追加の `EmailKind` は定義しない）
 
@@ -433,9 +434,10 @@ sequenceDiagram
     UI->>UI: ボタンを無効化し「IdPへ移動しています…」を表示
     UI->>API: POST /auth/sso/mock/authorizations
     API->>UC: Execute(provider)
-    UC->>UC: state = base64url(crypto/rand.Read(32))<br/>nonce = base64url(crypto/rand.Read(32))<br/>code_verifier = base64url(crypto/rand.Read(32))<br/>code_challenge = base64url(sha256(code_verifier))
+    UC->>UC: state = base64url(crypto/rand.Read(32))<br/>nonce = base64url(crypto/rand.Read(32))<br/>code_verifier = base64url(crypto/rand.Read(32))
     UC->>DB: INSERT sso_authorizations (state_hash=sha256(state),<br/>provider, code_verifier, nonce, expires_at=NOW+10min)
-    UC->>IdPPort: BuildAuthorizationURL(provider, state, nonce, code_challenge)
+    UC->>UC: IdentityProviderRegistry.Get(provider)
+    UC->>IdPPort: BuildAuthorizationURL(state, nonce, code_verifier)
     IdPPort-->>UC: authorizationUrl
     UC-->>API: {authorizationUrl, state}
     API-->>UI: 200 {authorizationUrl} + Set-Cookie: sso_state=<state>
@@ -471,7 +473,8 @@ sequenceDiagram
         else 存在する
             UC->>DB: DELETE FROM sso_authorizations WHERE state_hash=?
             UC->>DB: COMMIT
-            UC->>IdPPort: ExchangeCode(provider, code, code_verifier, nonce)
+            UC->>UC: IdentityProviderRegistry.Get(provider)
+            UC->>IdPPort: ExchangeCode(code, code_verifier, nonce)
             IdPPort-->>UC: IdPClaims{subject, email, email_verified, name} または エラー
             alt IdP側エラー・検証失敗・email形式不正
                 API-->>UI: 502 IDP_ERROR
