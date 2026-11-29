@@ -119,22 +119,35 @@ func TestRestore_returnsAccessibleFields(t *testing.T) {
 	}
 }
 
-func TestRestore_rejectsExpiresAtNotAfterCreatedAt(t *testing.T) {
+// A stored row breaking the invariant is data corruption, not bad client
+// input, so it must surface as an internal error rather than a
+// ValidationError or DomainError that handlers map to 4xx.
+func TestRestore_rejectsExpiresAtNotAfterCreatedAtAsInternalError(t *testing.T) {
 	createdAt := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
 	const secretHash = "secret-stored-hash"
 
 	for _, expiresAt := range []time.Time{createdAt, createdAt.Add(-time.Minute)} {
 		t.Run(expiresAt.String(), func(t *testing.T) {
+			id := uuid.New()
 			_, err := passwordresettoken.Restore(passwordresettoken.RestoreParams{
-				ID:        uuid.New(),
+				ID:        id,
 				UserID:    uuid.New(),
 				TokenHash: passwordresettoken.NewTokenHash(secretHash),
 				ExpiresAt: expiresAt,
 				CreatedAt: createdAt,
 			})
 
-			if _, ok := errors.AsType[*domain.ValidationError](err); !ok {
-				t.Fatalf("Restore() error = %v, want *domain.ValidationError", err)
+			if err == nil {
+				t.Fatal("Restore() error = nil, want an error")
+			}
+			if _, ok := errors.AsType[*domain.ValidationError](err); ok {
+				t.Errorf("Restore() error = %v, must not be a *domain.ValidationError", err)
+			}
+			if _, ok := errors.AsType[*domain.DomainError](err); ok {
+				t.Errorf("Restore() error = %v, must not be a *domain.DomainError", err)
+			}
+			if !strings.Contains(err.Error(), id.String()) {
+				t.Errorf("error message %q should contain the token ID for diagnosis", err.Error())
 			}
 			if strings.Contains(err.Error(), secretHash) {
 				t.Errorf("error message %q must not contain the token hash", err.Error())
