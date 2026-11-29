@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
@@ -103,6 +104,9 @@ func (w *EmailSenderWorker) tick(ctx context.Context) bool {
 
 	result, err := w.executor.Execute(spanCtx)
 	if err != nil {
+		// Errors from the use case carry IDs, never the recipient or params.
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		if result.NotificationID == uuid.Nil {
 			w.logger.Error("email delivery error", "error", err)
 		} else {
@@ -130,6 +134,7 @@ func (w *EmailSenderWorker) tick(ctx context.Context) bool {
 
 	case enuc.OutcomeFailed:
 		span.SetAttributes(attribute.String("notification_id", result.NotificationID.String()))
+		span.SetStatus(codes.Error, string(result.FailureCode))
 		w.logger.Error("email notification failed permanently",
 			"notification_id", result.NotificationID,
 			"user_id", result.UserID,

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/codes"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -352,6 +353,61 @@ func TestEmailSenderWorker_Run_LogsOutcomes(t *testing.T) {
 				if l[k] != v {
 					t.Errorf("%s = %v, want %v", k, l[k], v)
 				}
+			}
+		})
+	}
+}
+
+func TestEmailSenderWorker_Run_MarksSpanOfAFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		exec       *fakeExecutor
+		wantStatus codes.Code
+		wantDesc   string
+		wantEvent  bool
+	}{
+		{
+			name:       "execute error",
+			exec:       &fakeExecutor{errors: []error{errRecordResult}},
+			wantStatus: codes.Error,
+			wantDesc:   errRecordResult.Error(),
+			wantEvent:  true,
+		},
+		{
+			name: "failed permanently",
+			exec: &fakeExecutor{results: []enuc.DeliveryResult{{
+				Outcome: enuc.OutcomeFailed, NotificationID: uuid.New(), UserID: uuid.New(),
+				Kind: kindPasswordResetWorkerTest, FailureCode: en.FailureRecipientRejected,
+			}}},
+			wantStatus: codes.Error,
+			wantDesc:   string(en.FailureRecipientRejected),
+		},
+		{
+			name: "retry scheduled",
+			exec: &fakeExecutor{results: []enuc.DeliveryResult{{
+				Outcome: enuc.OutcomeRetryScheduled, NotificationID: uuid.New(), UserID: uuid.New(),
+				Kind: kindPasswordResetWorkerTest, FailureCode: en.FailureTimeout,
+			}}},
+			wantStatus: codes.Unset,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, exp, _ := newTestWorker(t, tc.exec)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+			w.Run(ctx)
+
+			spans := exp.GetSpans()
+			if len(spans) == 0 {
+				t.Fatal("no span recorded")
+			}
+			first := spans[0]
+			if first.Status.Code != tc.wantStatus || first.Status.Description != tc.wantDesc {
+				t.Errorf("status = %+v, want %v %q", first.Status, tc.wantStatus, tc.wantDesc)
+			}
+			if got := len(first.Events) > 0; got != tc.wantEvent {
+				t.Errorf("has error event = %v, want %v", got, tc.wantEvent)
 			}
 		})
 	}
