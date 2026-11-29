@@ -13,6 +13,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
 
@@ -51,6 +52,14 @@ func assertSameResetToken(t *testing.T, got, want passwordresettoken.PasswordRes
 		t.Errorf("token mismatch: got {%v %v %v %v}, want {%v %v %v %v}",
 			got.ID(), got.UserID(), got.ExpiresAt(), got.CreatedAt(),
 			want.ID(), want.UserID(), want.ExpiresAt(), want.CreatedAt())
+	}
+}
+
+func assertUniqueViolation(t *testing.T, err error, constraint string) {
+	t.Helper()
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23505" || pgErr.ConstraintName != constraint {
+		t.Errorf("expected unique violation of %s, got %v", constraint, err)
 	}
 }
 
@@ -98,18 +107,16 @@ func TestPasswordResetTokenRepository_Create_DuplicateTokenHash_RejectedByUnique
 		t.Fatalf("create: %v", err)
 	}
 
+	// Another user, so that only the token_hash constraint can reject it.
 	dup, err := passwordresettoken.Restore(passwordresettoken.RestoreParams{
-		ID: uuid.New(), UserID: u.ID(), TokenHash: tok.TokenHash(),
+		ID: uuid.New(), UserID: createResetTokenTestUser(t).ID(), TokenHash: tok.TokenHash(),
 		ExpiresAt: tok.ExpiresAt(), CreatedAt: tok.CreatedAt(),
 	})
 	if err != nil {
 		t.Fatalf("restore: %v", err)
 	}
 	err = repo.Create(context.Background(), dup)
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
-		t.Errorf("expected unique violation, got %v", err)
-	}
+	assertUniqueViolation(t, err, "password_reset_tokens_token_hash_key")
 }
 
 func TestPasswordResetTokenRepository_FindByTokenHash_ReturnsExpiredToken(t *testing.T) {
@@ -222,11 +229,13 @@ func TestPasswordResetTokenRepository_DeleteByUserID_DeletesOnlyThatUsersToken(t
 		}
 	}
 
-	runInTestTx(t, func(ctx context.Context) {
-		if err := repo.DeleteByUserID(ctx, target.ID()); err != nil {
-			t.Fatalf("delete by user: %v", err)
-		}
+	// Committed (unlike runInTestTx) so the counts below see the deletion.
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.DeleteByUserID(ctx, target.ID())
 	})
+	if err != nil {
+		t.Fatalf("delete by user: %v", err)
+	}
 
 	if n := countResetTokens(t, "user_id = $1", target.ID()); n != 0 {
 		t.Errorf("expected target user's token deleted, %d remain", n)
@@ -275,10 +284,7 @@ func TestPasswordResetTokenRepository_Create_SecondTokenForSameUser_RejectedByUn
 
 	second, _ := issueResetToken(t, u.ID(), time.Now())
 	err := repo.Create(context.Background(), second)
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
-		t.Errorf("expected unique violation, got %v", err)
-	}
+	assertUniqueViolation(t, err, "idx_password_reset_tokens_user_id")
 }
 
 func TestPasswordResetTokenTable_ExpiresAtNotAfterCreatedAt_RejectedByCheckConstraint(t *testing.T) {
