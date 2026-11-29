@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/google/uuid"
-
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
@@ -86,17 +84,6 @@ func (c *RequestPasswordResetCommand) issue(ctx context.Context, recipient user.
 		return fmt.Errorf("create password reset token: %w", err)
 	}
 
-	params := emailnotification.NewTemplateParams(map[string]string{
-		emailnotification.ParamResetURL: c.origin.ResetURL(plain),
-	})
-	n, err := emailnotification.New(
-		uuid.New(), recipient, emailnotification.EmailKindPasswordReset, params, c.templates, now,
-	)
-	if err != nil {
-		return fmt.Errorf("build password reset email: %w", err)
-	}
-	if err := c.notificationRepo.Create(ctx, n); err != nil {
-		return fmt.Errorf("request password reset email: %w", err)
-	}
-	return nil
+	return requestEmail(ctx, c.notificationRepo, c.templates, recipient, emailnotification.EmailKindPasswordReset,
+		map[string]string{emailnotification.ParamResetURL: c.origin.ResetURL(plain)}, now)
 }
