@@ -145,6 +145,11 @@ export function useEventForm(
     if (!open) sessionRef.current += 1
   }, [open])
 
+  const openEditIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    openEditIdRef.current = open && mode === 'edit' ? (event?.id ?? null) : null
+  }, [open, mode, event])
+
   // `stale` is true when the form was closed after the submit: the error then
   // belongs to a discarded form and must not mark the reopened one, so the
   // default toast is left to tell the user the save failed.
@@ -167,6 +172,7 @@ export function useEventForm(
   const onSubmit = async (data: EventFormValues) => {
     const session = sessionRef.current
     const isStale = () => sessionRef.current !== session
+    const savedId = mode === 'edit' ? event?.id : undefined
     setRecurrenceErrorKey(null)
     const payload = toRequestPayload(data, tagsEditable, recurrenceEditable)
     let request: ReturnType<typeof createEvent> | ReturnType<typeof updateEvent>
@@ -186,8 +192,11 @@ export function useEventForm(
       t,
       // The event was saved even though the form was closed, so the list is
       // still refreshed and the toast still tells the user it was saved.
+      // A reopened edit form for the same event was filled from the event as
+      // it was before this save, so it is closed rather than left to
+      // overwrite the save with those old values.
       onSuccess: () => {
-        if (!isStale()) onSaved()
+        if (!isStale() || openEditIdRef.current === savedId) onSaved()
       },
       handleError: (error) => handleError(error, isStale()),
     })

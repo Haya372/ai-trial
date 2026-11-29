@@ -908,29 +908,44 @@ describe('EventFormModal', () => {
   })
 
   describe('閉じた後に返った保存の応答', () => {
-    const props = { mode: 'create' as const, event: null }
+    type FormProps = Pick<
+      React.ComponentProps<typeof EventFormModal>,
+      'mode' | 'event'
+    >
+    const createProps: FormProps = { mode: 'create', event: null }
 
-    function renderReopenable() {
+    function renderReopenable(props: FormProps = createProps) {
       const onClose = vi.fn()
       const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false } },
       })
       const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries')
-      const view = (open: boolean) => (
+      const view = (open: boolean, current: FormProps) => (
         <QueryClientProvider client={queryClient}>
-          <EventFormModal open={open} onClose={onClose} {...props} />
+          <EventFormModal open={open} onClose={onClose} {...current} />
         </QueryClientProvider>
       )
-      const { rerender } = render(view(true))
+      const { rerender } = render(view(true, props))
       return {
         onClose,
         invalidateQueries,
-        close: () => rerender(view(false)),
-        reopen: () => {
-          rerender(view(false))
-          rerender(view(true))
+        close: () => rerender(view(false, props)),
+        reopen: (next: FormProps = props) => {
+          rerender(view(false, props))
+          rerender(view(true, next))
         },
       }
+    }
+
+    function pendingUpdate() {
+      let respond: (value: unknown) => void = () => {}
+      vi.mocked(updateEvent).mockReturnValueOnce(
+        new Promise((resolve) => {
+          respond = resolve
+        }) as never,
+      )
+      return () =>
+        respond({ data: existingEvent, status: 200, headers: new Headers() })
     }
 
     function pendingCreate() {
@@ -989,6 +1004,38 @@ describe('EventFormModal', () => {
       expect(invalidateQueries).toHaveBeenCalledWith({
         queryKey: eventsKeys.all,
       })
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('同じ予定の編集フォームを開き直していたら、成功の応答で閉じる', async () => {
+      const respond = pendingUpdate()
+      const { onClose, reopen } = renderReopenable({
+        mode: 'edit',
+        event: existingEvent,
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+      await waitFor(() => expect(updateEvent).toHaveBeenCalled())
+
+      reopen()
+      respond()
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      expect(mockToastSuccess).toHaveBeenCalled()
+    })
+
+    it('別の予定の編集フォームを開き直していたら、成功の応答で閉じない', async () => {
+      const respond = pendingUpdate()
+      const { onClose, reopen } = renderReopenable({
+        mode: 'edit',
+        event: existingEvent,
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+      await waitFor(() => expect(updateEvent).toHaveBeenCalled())
+
+      reopen({ mode: 'edit', event: { ...existingEvent, id: 'event-2' } })
+      respond()
+
+      await waitFor(() => expect(mockToastSuccess).toHaveBeenCalled())
       expect(onClose).not.toHaveBeenCalled()
     })
 
