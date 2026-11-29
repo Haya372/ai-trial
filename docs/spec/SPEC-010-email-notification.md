@@ -146,7 +146,7 @@
 
 バックエンド内部では以下のインターフェースを公開する。
 
-- `emailnotification.New(id, User, Kind, TemplateParams, TemplateRegistry, now)` — 送信要求を検証し、`pending` の送信履歴を生成する。`User` が nil なら `ErrEmailRecipientNotFound`、テンプレート未登録なら `ErrEmailTemplateNotRegistered`、パラメータのキー不一致なら `ErrInvalidTemplateParams` を返す
+- `emailnotification.New(id, User, Kind, TemplateParams, TemplateRegistry, now)` — 送信要求を検証し、`pending` の送信履歴を生成する。テンプレート未登録なら `ErrEmailTemplateNotRegistered`、パラメータのキー不一致なら `ErrInvalidTemplateParams` を返す
 - `emailnotification.Repository.Create(ctx, EmailNotification)` — 送信履歴を保存する。呼び出し元のユースケースが張るトランザクションに参加する
 - `EmailSenderWorker.Run(ctx)` — APIサーバーと同一プロセスの常駐goroutine。`pending` の履歴をポーリングし、送信・再送・状態遷移・本文に入れる値のクリアを行う（[ADR-038](../adr/ADR-038-email-async-outbox.md)）
 - `EmailTransport.Send(ctx, Email{To, From, Subject, Body})` — メールを送る。結果は「受け付けた」「一時的な失敗」「恒久的な失敗」のいずれかで、失敗のときは失敗コードを返す

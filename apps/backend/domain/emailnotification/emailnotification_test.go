@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 )
@@ -131,7 +132,7 @@ func TestNew_rejectsInvalidRequests(t *testing.T) {
 	}{
 		{
 			"no recipient", nil, kindReset, map[string]string{keyURL: paramValue},
-			emailnotification.ErrEmailRecipientNotFound,
+			emailnotification.ErrNoRecipient,
 		},
 		{
 			"unregistered kind", newRecipient(t), "account_locked", map[string]string{keyURL: paramValue},
@@ -164,6 +165,14 @@ func TestNew_rejectsInvalidRequests(t *testing.T) {
 				t.Errorf("error %q leaks a param value or the address", msg)
 			}
 		})
+	}
+}
+
+// A nil User means the caller skipped loading the recipient, which is a
+// bug, so the error must not reach clients as a DomainError (4xx).
+func TestErrNoRecipient_isNotDomainError(t *testing.T) {
+	if de, ok := errors.AsType[*domain.DomainError](emailnotification.ErrNoRecipient); ok {
+		t.Fatalf("ErrNoRecipient is a DomainError with code %q", de.Code())
 	}
 }
 

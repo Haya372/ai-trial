@@ -31,7 +31,6 @@ func mustTemplate(t *testing.T, subject, body string, keys ...string) emailnotif
 
 func TestErrors_areDomainErrorsWithCodes(t *testing.T) {
 	tests := map[error]string{
-		emailnotification.ErrEmailRecipientNotFound:     emailnotification.CodeEmailRecipientNotFound,
 		emailnotification.ErrEmailTemplateNotRegistered: emailnotification.CodeEmailTemplateNotRegistered,
 		emailnotification.ErrInvalidTemplateParams:      emailnotification.CodeInvalidTemplateParams,
 	}

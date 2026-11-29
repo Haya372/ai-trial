@@ -23,7 +23,7 @@
 ### 送信要求と集約の生成
 
 - 送信要求は宛先の `User`・`EmailKind`・`TemplateParams` を取り、以下を満たすときだけ EmailNotification を生成できる
-  - 宛先の `User` が存在すること（存在しなければ要求はエラーになり、集約は生成しない）
+  - 宛先の `User` が渡されていること（宛先ユーザーの存在は、呼び出し元ユースケースが `user.Repository` から取得する時点で確かめる）
   - `EmailKind` に対応する `EmailTemplate` が登録されていること
   - `TemplateParams` のキーが `EmailTemplate` の定義と一致すること（不足・余分がないこと）
 - 生成直後の EmailNotification は以下を満たす
@@ -70,7 +70,6 @@
 
 | エラー | 発生条件 |
 |---|---|
-| `ErrEmailRecipientNotFound` | 送信要求時に宛先の `User` が渡されない |
 | `ErrEmailTemplateNotRegistered` | 指定した `EmailKind` に対応する `EmailTemplate` が登録されていない |
 | `ErrInvalidTemplateParams` | `TemplateParams` のキーが `EmailTemplate` の定義と一致しない |
 

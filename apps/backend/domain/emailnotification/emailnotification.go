@@ -21,11 +21,13 @@ const (
 // retryDelays[i] is the delay after the (i+1)th attempt fails transiently.
 var retryDelays = [MaxAttempts - 1]time.Duration{10 * time.Second, 20 * time.Second}
 
-// These are not DomainErrors: the worker only transitions notifications it
-// has just claimed, so hitting them means a bug, not bad input.
+// These are not DomainErrors: hitting them means a bug, not bad input. The
+// worker only transitions notifications it has just claimed, and a use
+// case passes New a User it has loaded (a missing user fails at the load).
 var (
-	ErrNotPending = errors.New("email notification is not pending")
-	ErrNotClaimed = errors.New("email notification has not been claimed")
+	ErrNotPending  = errors.New("email notification is not pending")
+	ErrNotClaimed  = errors.New("email notification has not been claimed")
+	ErrNoRecipient = errors.New("email notification has no recipient user")
 
 	errBrokenInvariant = errors.New("email notification invariant broken")
 )
@@ -90,7 +92,7 @@ func New(
 	templates TemplateRegistry, now time.Time,
 ) (EmailNotification, error) {
 	if recipient == nil {
-		return nil, ErrEmailRecipientNotFound
+		return nil, ErrNoRecipient
 	}
 	if err := templates.CheckRequest(kind, params); err != nil {
 		return nil, err
