@@ -7,6 +7,9 @@ on:
       - "**/*.md"
       - .markdownlint-cli2.jsonc
       - .markdownlintignore
+      - scripts/check-adr-immutable.sh
+      - scripts/check-adr-immutable.test.sh
+      - .github/workflows/markdown-lint.yml
 
 permissions:
   contents: read
@@ -26,3 +29,20 @@ jobs:
           install_args: node npm:markdownlint-cli2
       - name: Run markdownlint
         run: mise exec -- markdownlint-cli2 "**/*.md"
+
+  adr-immutable:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          # マージベースを求めるため、ベースブランチの履歴も取得する
+          fetch-depth: 0
+      - name: Test check-adr-immutable.sh
+        run: bash scripts/check-adr-immutable.test.sh
+      - name: Check approved ADRs are unchanged
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bash scripts/check-adr-immutable.sh --base "origin/${BASE_REF}"

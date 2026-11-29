@@ -36,3 +36,6 @@ pre-commit:
     - name: markdown-lint
       glob: "{**/*.md,*.md}"
       run: mise exec -- markdownlint-cli2 {staged_files}
+    - name: adr-immutable
+      glob: "docs/adr/ADR-*.md"
+      run: bash scripts/check-adr-immutable.sh
