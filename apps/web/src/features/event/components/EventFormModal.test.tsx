@@ -765,7 +765,7 @@ describe('EventFormModal', () => {
 
     it('サーバーのメッセージは「繰り返し」を変えても残り、次の保存で消える', async () => {
       mockValidationError('recurrence', 'TOO_FEW_OCCURRENCES')
-      renderModal()
+      const { onClose } = renderModal()
       await submitUntilDate()
       await screen.findByRole('alert')
 
@@ -789,6 +789,7 @@ describe('EventFormModal', () => {
         status: 201,
         headers: new Headers(),
       })
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
     })
 
     it('閉じて開き直すと、サーバーのメッセージは消えている', async () => {
