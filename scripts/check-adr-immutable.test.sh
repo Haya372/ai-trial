@@ -191,6 +191,20 @@ reset_repo
 assert_error "--base with an option-like value fails" --base -h
 assert_error "--base with an unknown ref fails" --base no-such-ref
 
+# 履歴がつながらない ref は、違反（exit 1）と区別できるエラーにする
+reset_repo
+git switch -q --orphan unrelated
+printf 'x\n' > other.md
+git add other.md && git commit -q -m unrelated
+git switch -q main
+out=$(bash "$CHECK" --base unrelated 2>&1) && got=0 || got=$?
+if [[ "$got" == 2 ]] && grep -q 'no merge base' <<< "$out"; then
+  echo "ok: --base with unrelated history fails with exit 2"
+else
+  ng "--base with unrelated history fails with exit 2 (got $got)"
+  echo "  output: $out"
+fi
+
 if (( failures > 0 )); then
   echo "$failures test(s) failed"
   exit 1

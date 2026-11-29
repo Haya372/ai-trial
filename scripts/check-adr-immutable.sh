@@ -20,7 +20,10 @@ if [[ "${1:-}" == "--base" ]]; then
     echo "--base: not a commit: $2" >&2
     exit 2
   }
-  base=$(git merge-base "$base_ref" HEAD)
+  base=$(git merge-base "$base_ref" HEAD) || {
+    echo "--base: no merge base with HEAD: $2" >&2
+    exit 2
+  }
   after_prefix="HEAD:"
 else
   # ブランチでコミット済みの書き換えを元に戻す変更も通すため、ブランチの起点と比べる
