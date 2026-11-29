@@ -477,4 +477,285 @@ describe('EventFormModal', () => {
       expect(screen.getByLabelText('タイトル')).toHaveValue('')
     })
   })
+
+  describe('繰り返し', () => {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+    function fillFields(startDate = '2026-09-22') {
+      fireEvent.change(screen.getByLabelText('タイトル'), {
+        target: { value: '定例' },
+      })
+      fireEvent.change(screen.getByLabelText('開始日時'), {
+        target: { value: `${startDate}T10:00` },
+      })
+      fireEvent.change(screen.getByLabelText('終了日時'), {
+        target: { value: `${startDate}T11:00` },
+      })
+    }
+
+    async function selectOption(label: string, option: string) {
+      fireEvent.click(screen.getByRole('combobox', { name: label }))
+      const item = await screen.findByRole('option', { name: option })
+      // Base UI only accepts a mouse click on an item that the pointer went
+      // down on, so the press has to come before the click.
+      fireEvent.pointerDown(item)
+      fireEvent.click(item)
+      await waitFor(() =>
+        expect(screen.queryByRole('option')).not.toBeInTheDocument(),
+      )
+    }
+
+    function mockCreated() {
+      vi.mocked(createEvent).mockResolvedValueOnce({
+        data: { ...existingEvent, id: 'new-event' },
+        status: 201,
+        headers: new Headers(),
+      } as never)
+    }
+
+    function mockValidationError(field: string, code: string) {
+      vi.mocked(createEvent).mockResolvedValueOnce({
+        data: {
+          code: 'VALIDATION_ERROR',
+          message: 'Validation error',
+          details: [{ field, code, message: 'invalid' }],
+        },
+        status: 400,
+        headers: new Headers(),
+      } as never)
+    }
+
+    it('「繰り返し」の初期値は「繰り返さない」で、「終了」欄は表示しない', () => {
+      renderModal()
+      expect(
+        screen.getByRole('combobox', { name: '繰り返し' }),
+      ).toHaveTextContent('繰り返さない')
+      expect(
+        screen.queryByRole('combobox', { name: '終了' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('選択肢のラベルに開始日時の曜日・日付を含め、第N曜日は開始日に当てはまる候補だけを出す', async () => {
+      renderModal()
+      fillFields('2026-09-29')
+      fireEvent.click(screen.getByRole('combobox', { name: '繰り返し' }))
+
+      const names = (await screen.findAllByRole('option')).map(
+        (option) => option.textContent,
+      )
+      expect(names).toEqual([
+        '繰り返さない',
+        '毎日',
+        '毎週 火曜日',
+        '隔週 火曜日',
+        '毎月 29日',
+        '毎月 最終火曜日',
+      ])
+    })
+
+    it('パターンを選ぶと「終了」欄が「無期限」で表示され、終了条件に応じた入力欄を出す', async () => {
+      renderModal()
+      fillFields()
+      await selectOption('繰り返し', '毎週 火曜日')
+
+      expect(screen.getByRole('combobox', { name: '終了' })).toHaveTextContent(
+        '無期限',
+      )
+      expect(screen.queryByLabelText('終了日')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('回数')).not.toBeInTheDocument()
+
+      await selectOption('終了', '終了日を指定')
+      expect(screen.getByLabelText('終了日')).toBeInTheDocument()
+      expect(screen.queryByLabelText('回数')).not.toBeInTheDocument()
+
+      await selectOption('終了', '回数を指定')
+      expect(screen.getByLabelText('回数')).toBeInTheDocument()
+      expect(screen.queryByLabelText('終了日')).not.toBeInTheDocument()
+    })
+
+    it('毎週・無期限で保存すると recurrence と端末のタイムゾーンを付けて createEvent を呼ぶ', async () => {
+      mockCreated()
+      const { onClose } = renderModal()
+      fillFields()
+      await selectOption('繰り返し', '毎週 火曜日')
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+      await waitFor(() => {
+        expect(createEvent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            recurrence: {
+              pattern: { type: 'weekly' },
+              end: { type: 'indefinite' },
+              timezone,
+            },
+          }),
+        )
+      })
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+    })
+
+    it('第N曜日と回数をリクエストに変換する', async () => {
+      mockCreated()
+      renderModal()
+      fillFields()
+      await selectOption('繰り返し', '毎月 第4火曜日')
+      await selectOption('終了', '回数を指定')
+      fireEvent.change(screen.getByLabelText('回数'), {
+        target: { value: '10' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+      await waitFor(() => {
+        expect(createEvent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            recurrence: {
+              pattern: { type: 'monthly_nth_weekday', monthlyNth: '4' },
+              end: { type: 'count', count: 10 },
+              timezone,
+            },
+          }),
+        )
+      })
+    })
+
+    it('終了日をリクエストに変換する', async () => {
+      mockCreated()
+      renderModal()
+      fillFields()
+      await selectOption('繰り返し', '毎日')
+      await selectOption('終了', '終了日を指定')
+      fireEvent.change(screen.getByLabelText('終了日'), {
+        target: { value: '2027-03-31' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+      await waitFor(() => {
+        expect(createEvent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            recurrence: {
+              pattern: { type: 'daily' },
+              end: { type: 'until_date', untilDate: '2027-03-31' },
+              timezone,
+            },
+          }),
+        )
+      })
+    })
+
+    it('「繰り返さない」のときは recurrence を送らない', async () => {
+      mockCreated()
+      renderModal()
+      fillFields()
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+      await waitFor(() => expect(createEvent).toHaveBeenCalled())
+      expect(vi.mocked(createEvent).mock.calls[0][0]).not.toHaveProperty(
+        'recurrence',
+      )
+    })
+
+    it('回数のバリデーションエラーをインラインで表示し、createEvent を呼ばない', async () => {
+      renderModal()
+      fillFields()
+      await selectOption('繰り返し', '毎日')
+      await selectOption('終了', '回数を指定')
+      fireEvent.change(screen.getByLabelText('回数'), {
+        target: { value: '1' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+      expect(
+        await screen.findByText('回数は2以上の整数で入力してください'),
+      ).toBeInTheDocument()
+      expect(createEvent).not.toHaveBeenCalled()
+    })
+
+    it('終了日のバリデーションエラーをインラインで表示し、createEvent を呼ばない', async () => {
+      renderModal()
+      fillFields()
+      await selectOption('繰り返し', '毎日')
+      await selectOption('終了', '終了日を指定')
+      fireEvent.change(screen.getByLabelText('終了日'), {
+        target: { value: '2026-09-21' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+      expect(
+        await screen.findByText('終了日は開始日以降に設定してください'),
+      ).toBeInTheDocument()
+      expect(createEvent).not.toHaveBeenCalled()
+    })
+
+    it('回数が2年に収まらないエラーを回数欄に表示し、トーストは出さない', async () => {
+      mockValidationError('recurrence.end.count', 'OUT_OF_RANGE')
+      const { onClose } = renderModal()
+      fillFields()
+      await selectOption('繰り返し', '毎日')
+      await selectOption('終了', '回数を指定')
+      fireEvent.change(screen.getByLabelText('回数'), {
+        target: { value: '800' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+      expect(
+        await screen.findByText('開始日から2年以内に収まる回数にしてください'),
+      ).toBeInTheDocument()
+      expect(mockToastError).not.toHaveBeenCalled()
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('回が2回未満になるエラーを終了日欄に表示し、トーストは出さない', async () => {
+      mockValidationError('recurrence', 'TOO_FEW_OCCURRENCES')
+      renderModal()
+      fillFields('2026-09-30')
+      await selectOption('繰り返し', '毎月 30日')
+      await selectOption('終了', '終了日を指定')
+      fireEvent.change(screen.getByLabelText('終了日'), {
+        target: { value: '2026-10-29' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+      expect(
+        await screen.findByText('この条件では繰り返しが2回以上になりません'),
+      ).toBeInTheDocument()
+      expect(screen.getByLabelText('終了日')).toHaveAttribute(
+        'aria-invalid',
+        'true',
+      )
+      expect(mockToastError).not.toHaveBeenCalled()
+    })
+
+    it('開始日を変えて選択中の第N曜日が候補外になると、新しい開始日の候補に置き換える', async () => {
+      renderModal()
+      fillFields('2026-09-24')
+      await selectOption('繰り返し', '毎月 最終木曜日')
+      fireEvent.change(screen.getByLabelText('開始日時'), {
+        target: { value: '2026-09-03T10:00' },
+      })
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('combobox', { name: '繰り返し' }),
+        ).toHaveTextContent('毎月 第1木曜日')
+      })
+    })
+
+    it('editモードでは「繰り返し」欄を表示せず、recurrence を送らない', async () => {
+      vi.mocked(updateEvent).mockResolvedValueOnce({
+        data: existingEvent,
+        status: 200,
+        headers: new Headers(),
+      } as never)
+      renderModal({ mode: 'edit', event: existingEvent })
+      expect(
+        screen.queryByRole('combobox', { name: '繰り返し' }),
+      ).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+      await waitFor(() => expect(updateEvent).toHaveBeenCalled())
+      expect(vi.mocked(updateEvent).mock.calls[0][1]).not.toHaveProperty(
+        'recurrence',
+      )
+    })
+  })
 })
