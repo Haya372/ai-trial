@@ -19,6 +19,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/infrastructure/di"
 	"github.com/Haya372/ai-trial/backend/infrastructure/telemetry"
+	"github.com/Haya372/ai-trial/backend/interface/worker"
 )
 
 const (
@@ -45,7 +46,7 @@ func start() error {
 	return c.Invoke(run)
 }
 
-func run(r *chi.Mux, logger *slog.Logger, tel telemetry.Providers) error {
+func run(r *chi.Mux, logger *slog.Logger, tel telemetry.Providers, emailWorker *worker.EmailSenderWorker) error {
 	// Deferred (not tied to the graceful-shutdown path below) so pending
 	// spans/metrics are flushed even if the server fails to start.
 	defer func() {
@@ -68,6 +69,8 @@ func run(r *chi.Mux, logger *slog.Logger, tel telemetry.Providers) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	workerDone := startEmailWorker(ctx, emailWorker, logger)
 
 	serverErr := make(chan error, 1)
 	go func() {
@@ -96,5 +99,35 @@ func run(r *chi.Mux, logger *slog.Logger, tel telemetry.Providers) error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("graceful shutdown: %w", err)
 	}
+
+	waitForWorker(shutdownCtx, workerDone, logger)
+
 	return <-serverErr
+}
+
+// startEmailWorker starts the worker in a goroutine when it is non-nil and
+// returns a channel that is closed when the worker exits.
+func startEmailWorker(ctx context.Context, w *worker.EmailSenderWorker, logger *slog.Logger) <-chan struct{} {
+	done := make(chan struct{})
+	if w == nil {
+		close(done)
+		return done
+	}
+	go func() {
+		defer close(done)
+		logger.Info("email sender worker starting")
+		w.Run(ctx)
+		logger.Info("email sender worker stopped")
+	}()
+	return done
+}
+
+// waitForWorker waits for the worker goroutine to stop, logging if it exceeds
+// the shutdown deadline.
+func waitForWorker(shutdownCtx context.Context, done <-chan struct{}, logger *slog.Logger) {
+	select {
+	case <-done:
+	case <-shutdownCtx.Done():
+		logger.Warn("email sender worker did not stop within shutdown timeout")
+	}
 }

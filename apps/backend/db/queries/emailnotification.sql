@@ -23,6 +23,17 @@ SET status = sqlc.arg('status'),
     template_params = sqlc.arg('template_params')
 WHERE id = sqlc.arg('id');
 
+-- name: MarkEmailNotificationInvalidRecord :execrows
+-- Run in the transaction where FindDueEmailNotificationForUpdate locked the
+-- row. The status check keeps a broken caller from failing a finished row.
+UPDATE email_notifications
+SET status          = 'failed',
+    next_attempt_at = NULL,
+    last_failure_code = 'invalid_record',
+    template_params = '{}'
+WHERE id = sqlc.arg('id')
+  AND status = 'pending';
+
 -- Matching the claimed attempt count discards a result whose claim expired
 -- and was taken over by another worker (SPEC-010).
 -- name: UpdateEmailNotificationResult :execrows

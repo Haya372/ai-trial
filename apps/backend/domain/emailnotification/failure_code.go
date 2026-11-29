@@ -20,6 +20,7 @@ const (
 	FailurePermanentRejection   FailureCode = "permanent_rejection"
 	FailureTemplateRenderFailed FailureCode = "template_render_failed"
 	FailureWorkerInterrupted    FailureCode = "worker_interrupted"
+	FailureInvalidRecord        FailureCode = "invalid_record"
 )
 
 var errUnknownFailureCode = errors.New("unknown email failure code")
@@ -28,7 +29,7 @@ func NewFailureCode(s string) (FailureCode, error) {
 	switch c := FailureCode(s); c {
 	case FailureConnectionFailed, FailureTimeout, FailureRateLimited, FailureTemporaryRejection,
 		FailureInvalidRecipient, FailureRecipientRejected, FailureAuthFailed, FailurePermanentRejection,
-		FailureTemplateRenderFailed, FailureWorkerInterrupted:
+		FailureTemplateRenderFailed, FailureWorkerInterrupted, FailureInvalidRecord:
 		return c, nil
 	}
 	return "", fmt.Errorf("%w: %q", errUnknownFailureCode, s)
@@ -41,7 +42,7 @@ func (c FailureCode) IsTransient() bool {
 	case FailureConnectionFailed, FailureTimeout, FailureRateLimited, FailureTemporaryRejection:
 		return true
 	case FailureInvalidRecipient, FailureRecipientRejected, FailureAuthFailed, FailurePermanentRejection,
-		FailureTemplateRenderFailed, FailureWorkerInterrupted:
+		FailureTemplateRenderFailed, FailureWorkerInterrupted, FailureInvalidRecord:
 		return false
 	}
 	return false
