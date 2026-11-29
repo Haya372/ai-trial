@@ -17,6 +17,16 @@ import (
 
 var baseTime = time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
 
+const (
+	kindPasswordReset = "password_reset"
+	paramKeyResetURL  = "reset_url"
+)
+
+var (
+	errStoredAddressInvalidUC = errors.New("stored address is not a valid email")
+	errReconstructKind        = errors.New("reconstruct kind: unknown kind")
+)
+
 // fakeTransport is a controllable EmailTransport for tests.
 type fakeTransport struct {
 	result en.SendResult
@@ -35,7 +45,7 @@ func newSender(t *testing.T) en.Sender {
 
 func newKind(t *testing.T) en.EmailKind {
 	t.Helper()
-	k, err := en.NewEmailKind("password_reset")
+	k, err := en.NewEmailKind(kindPasswordReset)
 	if err != nil {
 		t.Fatalf("new kind: %v", err)
 	}
@@ -44,7 +54,7 @@ func newKind(t *testing.T) en.EmailKind {
 
 func newRegistry(t *testing.T, kind en.EmailKind) en.TemplateRegistry {
 	t.Helper()
-	tmpl, err := en.NewEmailTemplate("Reset your password", "Click {{.reset_url}}", []string{"reset_url"})
+	tmpl, err := en.NewEmailTemplate("Reset your password", "Click {{.reset_url}}", []string{paramKeyResetURL})
 	if err != nil {
 		t.Fatalf("new template: %v", err)
 	}
@@ -58,7 +68,8 @@ func newPendingNotification(t *testing.T, kind en.EmailKind) en.EmailNotificatio
 	if err != nil {
 		t.Fatalf("new recipient: %v", err)
 	}
-	params := en.NewTemplateParams(map[string]string{"reset_url": "https://example.com/reset?t=abc"})
+	params := en.NewTemplateParams(map[string]string{paramKeyResetURL: "https://example.com/reset?t=abc"})
+	nextAttemptAt := baseTime.Add(en.ClaimLease)
 	n, err := en.Restore(en.RestoreParams{
 		ID:             uuid.New(),
 		UserID:         uuid.New(),
@@ -67,7 +78,7 @@ func newPendingNotification(t *testing.T, kind en.EmailKind) en.EmailNotificatio
 		Status:         en.StatusPending,
 		AttemptCount:   1,
 		RequestedAt:    baseTime.Add(-time.Minute),
-		NextAttemptAt:  ptr(baseTime.Add(en.ClaimLease)),
+		NextAttemptAt:  &nextAttemptAt,
 		TemplateParams: params,
 	})
 	if err != nil {
@@ -75,8 +86,6 @@ func newPendingNotification(t *testing.T, kind en.EmailKind) en.EmailNotificatio
 	}
 	return n
 }
-
-func ptr[T any](v T) *T { return &v }
 
 // --- Tests ---
 
@@ -112,8 +121,8 @@ func TestDeliverNextEmailCommand_Execute_FailedWhenUnrestorable_MarkSucceeds(t *
 	unrestorable := &en.UnrestorableRecordError{
 		ID:     uuid.New(),
 		UserID: uuid.New(),
-		Kind:   "password_reset",
-		Err:    errors.New("stored address is not a valid email"),
+		Kind:   kindPasswordReset,
+		Err:    errStoredAddressInvalidUC,
 	}
 	repo.EXPECT().FindDueForUpdate(gomock.Any(), baseTime).Return(nil, unrestorable)
 	repo.EXPECT().MarkInvalidRecord(gomock.Any(), unrestorable.ID).Return(true, nil)
@@ -150,8 +159,8 @@ func TestDeliverNextEmailCommand_Execute_DiscardedWhenUnrestorable_MarkReturnsFa
 	unrestorable := &en.UnrestorableRecordError{
 		ID:     uuid.New(),
 		UserID: uuid.New(),
-		Kind:   "password_reset",
-		Err:    errors.New("reconstruct kind: unknown kind"),
+		Kind:   kindPasswordReset,
+		Err:    errReconstructKind,
 	}
 	repo.EXPECT().FindDueForUpdate(gomock.Any(), baseTime).Return(nil, unrestorable)
 	repo.EXPECT().MarkInvalidRecord(gomock.Any(), unrestorable.ID).Return(false, nil)
@@ -182,7 +191,8 @@ func TestDeliverNextEmailCommand_Execute_FailedWhenWorkerInterrupted(t *testing.
 
 	// A notification at MaxAttempts already claimed — Claim returns a failed entity.
 	recipient, _ := en.NewRecipientEmail("user@example.com")
-	params := en.NewTemplateParams(map[string]string{"reset_url": "https://example.com/r"})
+	params := en.NewTemplateParams(map[string]string{paramKeyResetURL: "https://example.com/r"})
+	nextAttempt := baseTime
 	maxed, err := en.Restore(en.RestoreParams{
 		ID:             uuid.New(),
 		UserID:         uuid.New(),
@@ -191,7 +201,7 @@ func TestDeliverNextEmailCommand_Execute_FailedWhenWorkerInterrupted(t *testing.
 		Status:         en.StatusPending,
 		AttemptCount:   en.MaxAttempts,
 		RequestedAt:    baseTime.Add(-time.Minute),
-		NextAttemptAt:  ptr(baseTime),
+		NextAttemptAt:  &nextAttempt,
 		TemplateParams: params,
 	})
 	if err != nil {

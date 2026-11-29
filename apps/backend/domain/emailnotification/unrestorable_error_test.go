@@ -9,15 +9,22 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 )
 
+const kindPasswordResetTest = "password_reset"
+
+var (
+	errStoredAddressInvalid = errors.New("stored address is not a valid email")
+	errBoomUnrestorable     = errors.New("boom")
+)
+
 func TestUnrestorableRecordError_ErrorContainsIDAndCause(t *testing.T) {
 	id := uuid.New()
 	userID := uuid.New()
-	cause := errors.New("stored address is not a valid email")
+	cause := errStoredAddressInvalid
 
 	err := &emailnotification.UnrestorableRecordError{
 		ID:     id,
 		UserID: userID,
-		Kind:   "password_reset",
+		Kind:   kindPasswordResetTest,
 		Err:    cause,
 	}
 
@@ -36,11 +43,11 @@ func TestUnrestorableRecordError_ErrorContainsIDAndCause(t *testing.T) {
 }
 
 func TestUnrestorableRecordError_UnwrapReturnsCause(t *testing.T) {
-	cause := errors.New("boom")
+	cause := errBoomUnrestorable
 	err := &emailnotification.UnrestorableRecordError{
 		ID:     uuid.New(),
 		UserID: uuid.New(),
-		Kind:   "password_reset",
+		Kind:   kindPasswordResetTest,
 		Err:    cause,
 	}
 

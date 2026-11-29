@@ -123,7 +123,7 @@ func newTestEmailNotificationRepository(t *testing.T) *emailNotificationReposito
 	logger := slog.New(slog.DiscardHandler)
 	tp := noop.NewTracerProvider()
 	return &emailNotificationRepository{
-		baseRepository: baseRepository{tracer: tp.Tracer("test")},
+		baseRepository: baseRepository{tracer: tp.Tracer("test")}, //nolint:modernize // compiler requires type name
 		logger:         logger,
 	}
 }

@@ -87,30 +87,55 @@ func NewDeliverNextEmailCommand(p DeliverNextEmailCommandParams) *DeliverNextEma
 	}
 }
 
+// claimState is the outcome of the claim transaction.
+type claimState struct {
+	claimed      en.EmailNotification
+	unrestorable *en.UnrestorableRecordError
+	marked       bool
+}
+
 // Execute processes one due notification. It returns OutcomeNone when no
 // notification was due and a non-nil error only for unexpected failures.
 func (c *DeliverNextEmailCommand) Execute(ctx context.Context) (DeliveryResult, error) {
 	now := c.clock.Now()
 
-	var claimed en.EmailNotification
-	var unrestorable *en.UnrestorableRecordError
-	// marked captures whether MarkInvalidRecord updated a row in the
-	// transaction. It is only meaningful when unrestorable != nil.
-	var marked bool
+	cs, err := c.claimOrMark(ctx, now)
+	if err != nil {
+		return DeliveryResult{}, err
+	}
 
+	if cs.unrestorable != nil {
+		return unrestorableResult(cs)
+	}
+	if cs.claimed == nil {
+		return DeliveryResult{Outcome: OutcomeNone}, nil
+	}
+	// A claim that failed immediately (worker_interrupted) is already terminal.
+	if cs.claimed.Status() != en.StatusPending {
+		return DeliveryResult{
+			Outcome:        OutcomeFailed,
+			NotificationID: cs.claimed.ID(),
+			UserID:         cs.claimed.UserID(),
+			Kind:           string(cs.claimed.Kind()),
+			FailureCode:    en.FailureWorkerInterrupted,
+		}, nil
+	}
+	return c.renderAndSend(ctx, cs.claimed, now)
+}
+
+// claimOrMark runs the claim transaction and returns the resulting state.
+// It handles both the normal claim path and the unrestorable-record path.
+func (c *DeliverNextEmailCommand) claimOrMark(ctx context.Context, now time.Time) (claimState, error) {
+	var cs claimState
 	err := c.tx.RunInTx(ctx, func(txCtx context.Context) error {
 		n, err := c.repo.FindDueForUpdate(txCtx, now)
 		if err != nil {
-			if errors.As(err, &unrestorable) {
+			if errors.As(err, &cs.unrestorable) {
 				// Mark invalid_record in the same transaction; capture whether
 				// a row was updated so the caller can decide Failed vs Discarded.
 				var markErr error
-				marked, markErr = c.repo.MarkInvalidRecord(txCtx, unrestorable.ID)
-				if markErr != nil {
-					return markErr
-				}
-				// nil commits the transaction with the mark applied.
-				return nil
+				cs.marked, markErr = c.repo.MarkInvalidRecord(txCtx, cs.unrestorable.ID)
+				return markErr
 			}
 			return err
 		}
@@ -124,46 +149,30 @@ func (c *DeliverNextEmailCommand) Execute(ctx context.Context) (DeliveryResult, 
 		if err := c.repo.SaveClaim(txCtx, cl); err != nil {
 			return err
 		}
-		claimed = cl
+		cs.claimed = cl
 		return nil
 	})
-	if err != nil {
-		return DeliveryResult{}, err
-	}
+	return cs, err
+}
 
-	if unrestorable != nil {
-		if !marked {
-			return DeliveryResult{
-				Outcome:        OutcomeDiscarded,
-				NotificationID: unrestorable.ID,
-				UserID:         unrestorable.UserID,
-			}, nil
-		}
+// unrestorableResult builds a DeliveryResult for a row that could not be
+// restored. If MarkInvalidRecord updated a row (marked=true) the outcome is
+// Failed; otherwise another worker or a deletion raced ahead (Discarded).
+func unrestorableResult(cs claimState) (DeliveryResult, error) {
+	if !cs.marked {
 		return DeliveryResult{
-			Outcome:        OutcomeFailed,
-			NotificationID: unrestorable.ID,
-			UserID:         unrestorable.UserID,
-			Kind:           unrestorable.Kind,
-			FailureCode:    en.FailureInvalidRecord,
+			Outcome:        OutcomeDiscarded,
+			NotificationID: cs.unrestorable.ID,
+			UserID:         cs.unrestorable.UserID,
 		}, nil
 	}
-
-	if claimed == nil {
-		return DeliveryResult{Outcome: OutcomeNone}, nil
-	}
-
-	// A claim that failed immediately (worker_interrupted) is already terminal.
-	if claimed.Status() != en.StatusPending {
-		return DeliveryResult{
-			Outcome:        OutcomeFailed,
-			NotificationID: claimed.ID(),
-			UserID:         claimed.UserID(),
-			Kind:           string(claimed.Kind()),
-			FailureCode:    en.FailureWorkerInterrupted,
-		}, nil
-	}
-
-	return c.renderAndSend(ctx, claimed, now)
+	return DeliveryResult{
+		Outcome:        OutcomeFailed,
+		NotificationID: cs.unrestorable.ID,
+		UserID:         cs.unrestorable.UserID,
+		Kind:           cs.unrestorable.Kind,
+		FailureCode:    en.FailureInvalidRecord,
+	}, nil
 }
 
 // renderAndSend renders the template, sends the email, and records the result.
@@ -191,8 +200,13 @@ func (c *DeliverNextEmailCommand) renderAndSend(
 
 	switch sendResult.Outcome() {
 	case en.OutcomeAccepted:
-		return c.markSentResult(ctx, n, now)
+		return c.markSentResult(ctx, n)
+	case en.OutcomeTransientFailure, en.OutcomePermanentFailure:
+		code, _ := sendResult.FailureCode()
+		return c.recordFailureResult(ctx, n, code, now)
 	default:
+		// A transport that returns the zero SendResult has no code; treat it as
+		// permanent rejection so an operator notices the misconfigured transport.
 		code, _ := sendResult.FailureCode()
 		return c.recordFailureResult(ctx, n, code, now)
 	}
@@ -220,7 +234,7 @@ func (c *DeliverNextEmailCommand) sendWithTimeout(ctx context.Context, email en.
 }
 
 func (c *DeliverNextEmailCommand) markSentResult(
-	ctx context.Context, n en.EmailNotification, now time.Time,
+	ctx context.Context, n en.EmailNotification,
 ) (DeliveryResult, error) {
 	sentAt := c.clock.Now()
 	sent, err := n.MarkSent(sentAt)

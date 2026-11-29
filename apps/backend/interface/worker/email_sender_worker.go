@@ -96,7 +96,7 @@ func (w *EmailSenderWorker) Run(ctx context.Context) {
 
 // tick processes one notification and returns true when the worker should wait
 // before the next attempt.
-func (w *EmailSenderWorker) tick(ctx context.Context) (idle bool) {
+func (w *EmailSenderWorker) tick(ctx context.Context) bool {
 	spanCtx, span := w.tracer.Start(ctx, "email.deliver")
 	defer span.End()
 

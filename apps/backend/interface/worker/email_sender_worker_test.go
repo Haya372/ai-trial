@@ -17,6 +17,8 @@ import (
 	enuc "github.com/Haya372/ai-trial/backend/usecase/emailnotification"
 )
 
+const kindPasswordResetWorkerTest = "password_reset"
+
 // fakeExecutor lets tests control what Execute returns.
 type fakeExecutor struct {
 	results []enuc.DeliveryResult
@@ -36,7 +38,9 @@ func (f *fakeExecutor) Execute(_ context.Context) (enuc.DeliveryResult, error) {
 	return enuc.DeliveryResult{Outcome: enuc.OutcomeNone}, nil
 }
 
-func newTestWorker(t *testing.T, exec worker.Executor) (*worker.EmailSenderWorker, *tracetest.InMemoryExporter, *sdkmetric.ManualReader) {
+func newTestWorker(
+	t *testing.T, exec worker.Executor,
+) (*worker.EmailSenderWorker, *tracetest.InMemoryExporter, *sdkmetric.ManualReader) {
 	t.Helper()
 	logger := slog.New(slog.DiscardHandler)
 
@@ -108,7 +112,7 @@ func TestEmailSenderWorker_Run_RecordsSentDuration(t *testing.T) {
 				Outcome:        enuc.OutcomeSent,
 				NotificationID: notifID,
 				UserID:         uuid.New(),
-				Kind:           "password_reset",
+				Kind:           kindPasswordResetWorkerTest,
 				RequestedAt:    now.Add(-2 * time.Second),
 				SentAt:         now,
 			},
@@ -143,7 +147,7 @@ func TestEmailSenderWorker_Run_IncrementsFailedCounter(t *testing.T) {
 				Outcome:        enuc.OutcomeFailed,
 				NotificationID: uuid.New(),
 				UserID:         uuid.New(),
-				Kind:           "password_reset",
+				Kind:           kindPasswordResetWorkerTest,
 				FailureCode:    en.FailureInvalidRecord,
 			},
 			{Outcome: enuc.OutcomeNone},
@@ -177,7 +181,7 @@ func TestEmailSenderWorker_Run_CreatesSpanPerDelivery(t *testing.T) {
 				Outcome:        enuc.OutcomeSent,
 				NotificationID: notifID,
 				UserID:         uuid.New(),
-				Kind:           "password_reset",
+				Kind:           kindPasswordResetWorkerTest,
 				RequestedAt:    time.Now().Add(-time.Second),
 				SentAt:         time.Now(),
 			},
