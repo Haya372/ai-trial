@@ -24,6 +24,8 @@ const loginTestEmail = "u@ex.com"
 
 // stubUser implements user.User with controlled ComparePassword behavior.
 type stubUser struct {
+	user.User // methods LoginCommand does not call are left unimplemented
+
 	id          uuid.UUID
 	email       user.Email
 	displayName string

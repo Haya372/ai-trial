@@ -12,6 +12,8 @@ import (
 // fakeUser implements user.User with a controllable ComparePassword result,
 // for white-box testing of authenticate without needing real bcrypt hashes.
 type fakeUser struct {
+	user.User // methods authenticate does not call are left unimplemented
+
 	id         uuid.UUID
 	compareErr error
 }
