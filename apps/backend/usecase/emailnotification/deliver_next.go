@@ -120,7 +120,7 @@ func (c *DeliverNextEmailCommand) Execute(ctx context.Context) (DeliveryResult, 
 			FailureCode:    en.FailureWorkerInterrupted,
 		}, nil
 	}
-	return c.renderAndSend(ctx, cs.claimed, now)
+	return c.renderAndSend(ctx, cs.claimed)
 }
 
 // claimOrMark runs the claim transaction and returns the resulting state.
@@ -178,15 +178,15 @@ func unrestorableResult(cs claimState) (DeliveryResult, error) {
 // renderAndSend renders the template, sends the email, and records the result.
 // ctx is the outer (non-transactional) context.
 func (c *DeliverNextEmailCommand) renderAndSend(
-	ctx context.Context, n en.EmailNotification, now time.Time,
+	ctx context.Context, n en.EmailNotification,
 ) (DeliveryResult, error) {
 	tmpl, err := c.registry.Template(n.Kind())
 	if err != nil {
-		return c.recordFailureResult(ctx, n, en.FailureTemplateRenderFailed, now)
+		return c.recordFailureResult(ctx, n, en.FailureTemplateRenderFailed)
 	}
 	rendered, err := tmpl.Render(n.TemplateParams())
 	if err != nil {
-		return c.recordFailureResult(ctx, n, en.FailureTemplateRenderFailed, now)
+		return c.recordFailureResult(ctx, n, en.FailureTemplateRenderFailed)
 	}
 
 	email := en.Email{
@@ -203,12 +203,12 @@ func (c *DeliverNextEmailCommand) renderAndSend(
 		return c.markSentResult(ctx, n)
 	case en.OutcomeTransientFailure, en.OutcomePermanentFailure:
 		code, _ := sendResult.FailureCode()
-		return c.recordFailureResult(ctx, n, code, now)
+		return c.recordFailureResult(ctx, n, code)
 	default:
 		// A transport that returns the zero SendResult has no code; treat it as
 		// permanent rejection so an operator notices the misconfigured transport.
 		code, _ := sendResult.FailureCode()
-		return c.recordFailureResult(ctx, n, code, now)
+		return c.recordFailureResult(ctx, n, code)
 	}
 }
 
@@ -266,9 +266,9 @@ func (c *DeliverNextEmailCommand) markSentResult(
 }
 
 func (c *DeliverNextEmailCommand) recordFailureResult(
-	ctx context.Context, n en.EmailNotification, code en.FailureCode, now time.Time,
+	ctx context.Context, n en.EmailNotification, code en.FailureCode,
 ) (DeliveryResult, error) {
-	failed, err := n.RecordFailure(code, now)
+	failed, err := n.RecordFailure(code, c.clock.Now())
 	if err != nil {
 		return DeliveryResult{}, err
 	}

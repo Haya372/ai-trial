@@ -378,6 +378,55 @@ func TestDeliverNextEmailCommand_Execute_RetryScheduledForTransientFailure(t *te
 	}
 }
 
+// advancingClock returns each time in turn and repeats the last one.
+type advancingClock struct {
+	times []time.Time
+}
+
+func (c *advancingClock) Now() time.Time {
+	now := c.times[0]
+	if len(c.times) > 1 {
+		c.times = c.times[1:]
+	}
+	return now
+}
+
+func TestDeliverNextEmailCommand_Execute_RetryDelayStartsAtFailure(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	repo := enmock.NewMockRepository(ctrl)
+	kind := newKind(t)
+	n := newPendingNotification(t, kind)
+	failedAt := baseTime.Add(30 * time.Second)
+
+	repo.EXPECT().FindDueForUpdate(gomock.Any(), baseTime).Return(n, nil)
+	repo.EXPECT().SaveClaim(gomock.Any(), gomock.Any()).Return(nil)
+	repo.EXPECT().RecordResult(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, result en.EmailNotification) (bool, error) {
+			next, _ := result.NextAttemptAt()
+			// The claim makes this the second attempt, which is retried 20
+			// seconds after the failure, not after the claim (SPEC-010).
+			if want := failedAt.Add(20 * time.Second); !next.Equal(want) {
+				t.Errorf("next attempt at = %v, want %v", next, want)
+			}
+			return true, nil
+		},
+	)
+
+	cmd := enuc.NewDeliverNextEmailCommand(enuc.DeliverNextEmailCommandParams{
+		Repo:        repo,
+		Transport:   &fakeTransport{result: en.SendFailed(en.FailureTimeout)},
+		Tx:          &testutil.StubTxManager{},
+		Clock:       &advancingClock{times: []time.Time{baseTime, failedAt}},
+		Registry:    newRegistry(t, kind),
+		Sender:      newSender(t),
+		SendTimeout: time.Second,
+	})
+
+	if _, err := cmd.Execute(context.Background()); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
 func TestDeliverNextEmailCommand_Execute_FailedForPermanentTransportError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	repo := enmock.NewMockRepository(ctrl)
