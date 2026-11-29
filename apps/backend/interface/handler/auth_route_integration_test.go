@@ -77,12 +77,15 @@ func buildRouteTestRouter() *chi.Mux {
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
 	logout := authuc.NewLogoutCommand(sessRepo)
+	requestReset := newRouteTestRequestPasswordResetCommand(userRepo, txMgr)
 
 	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
+	pwReset := handler.NewPasswordResetHandler(requestReset, testLogger)
 
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
+	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Get("/auth/me", auth.GetMe)
 	return r
@@ -90,9 +93,7 @@ func buildRouteTestRouter() *chi.Mux {
 
 const routeTestWebAppOrigin = "http://localhost:5173"
 
-func newRouteTestLoginCommand(
-	userRepo user.Repository, sessRepo session.Repository, txMgr usecase.TransactionManager,
-) *authuc.LoginCommand {
+func newRouteTestEmailDeps() (emailnotification.TemplateRegistry, authuc.WebAppOrigin) {
 	templates, err := emailnotification.NewDefaultTemplateRegistry()
 	if err != nil {
 		panic("build template registry: " + err.Error())
@@ -101,8 +102,26 @@ func newRouteTestLoginCommand(
 	if err != nil {
 		panic("build web app origin: " + err.Error())
 	}
+	return templates, origin
+}
+
+func newRouteTestLoginCommand(
+	userRepo user.Repository, sessRepo session.Repository, txMgr usecase.TransactionManager,
+) *authuc.LoginCommand {
+	templates, origin := newRouteTestEmailDeps()
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
 	return authuc.NewLoginCommand(userRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin)
+}
+
+func newRouteTestRequestPasswordResetCommand(
+	userRepo user.Repository, txMgr usecase.TransactionManager,
+) *authuc.RequestPasswordResetCommand {
+	templates, origin := newRouteTestEmailDeps()
+	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
+	tokenRepo := repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider)
+	return authuc.NewRequestPasswordResetCommand(
+		userRepo, tokenRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
+	)
 }
 
 func setupRouteTest(t *testing.T) {

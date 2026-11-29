@@ -13,6 +13,8 @@ paths:
     $ref: "./paths/auth/logout.yaml"
   /auth/me:
     $ref: "./paths/auth/me.yaml"
+  /auth/password-reset/requests:
+    $ref: "./paths/auth/password-reset-requests.yaml"
   /events:
     $ref: "./paths/events/index.yaml"
   /events/{id}:
@@ -37,6 +39,8 @@ components:
       $ref: "./components/schemas/SignupRequest.yaml"
     LoginRequest:
       $ref: "./components/schemas/LoginRequest.yaml"
+    RequestPasswordResetRequest:
+      $ref: "./components/schemas/RequestPasswordResetRequest.yaml"
     UserResponse:
       $ref: "./components/schemas/UserResponse.yaml"
     ValidationErrorDetail:

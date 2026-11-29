@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/google/uuid"
-
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/session"
@@ -139,17 +137,6 @@ func (c *LoginCommand) recordFailure(ctx context.Context, recipient, current use
 	if !locked {
 		return nil
 	}
-	params := emailnotification.NewTemplateParams(map[string]string{
-		emailnotification.ParamResetRequestURL: c.origin.ResetRequestURL(),
-	})
-	n, err := emailnotification.New(
-		uuid.New(), recipient, emailnotification.EmailKindAccountLocked, params, c.templates, now,
-	)
-	if err != nil {
-		return fmt.Errorf("build account lock email: %w", err)
-	}
-	if err := c.notificationRepo.Create(ctx, n); err != nil {
-		return fmt.Errorf("request account lock email: %w", err)
-	}
-	return nil
+	return requestEmail(ctx, c.notificationRepo, c.templates, recipient, emailnotification.EmailKindAccountLocked,
+		map[string]string{emailnotification.ParamResetRequestURL: c.origin.ResetRequestURL()}, now)
 }
