@@ -84,9 +84,10 @@ type notificationEntity struct {
 
 // New validates a send request and creates a pending notification that is
 // due immediately. Saving it with Repository.Create in the requesting use
-// case's transaction is the send request (outbox, ADR-038). Taking the
-// User instead of an address keeps callers from sending to an arbitrary
-// address.
+// case's transaction is the send request (outbox, ADR-038). Pass a User
+// loaded from user.Repository, never one built with user.New: the types do
+// not stop a caller from building a User with any address, so this rule is
+// what keeps emails going only to registered addresses (SPEC-010).
 func New(
 	id uuid.UUID, recipient user.User, kind EmailKind, params TemplateParams,
 	templates TemplateRegistry, now time.Time,

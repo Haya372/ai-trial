@@ -114,7 +114,7 @@
 - 送信要求は、メールを送りたいユースケースが自分のトランザクション内で `emailnotification.New` で集約を生成し、`emailnotification.Repository.Create` で保存して行う。`email_notifications` テーブルがアウトボックスを兼ねるため、保存がそのまま送信要求になり、業務データの永続化と送信履歴の `pending` 作成が原子的になる（[ADR-024](../adr/ADR-024-transaction-management.md)・[ADR-038](../adr/ADR-038-email-async-outbox.md)）
 - 実際の送信・再送・状態遷移・本文に入れる値のクリアは、送信ワーカー（APIサーバーと同一プロセス内の常駐コンポーネント）が担う。ワーカーは `pending` の履歴を `FOR UPDATE SKIP LOCKED` で1件確保して試行回数を加算し、確保をコミットしてから `EmailTransport` インターフェース経由でメールを送り、結果を別のトランザクションで記録する。`EmailTransport` の呼び出し中はDBのトランザクションを開かない（[ADR-038](../adr/ADR-038-email-async-outbox.md)）
 - `EmailTransport` は宛先・差出人・件名・本文を受け取り、「受け付けた」「一時的な失敗」「恒久的な失敗」のいずれかを返す。失敗のときは失敗コード（「制約条件」の表）を返す。送信サービス・送信プロトコルに依存する処理はこの実装に閉じ込める
-- `EmailKind` と対応する `EmailTemplate`（件名・本文・埋め込むパラメータのキー）はアプリケーション起動時に静的レジストリへ登録する。登録のない `EmailKind`、またはキーがテンプレートの定義と一致しない `TemplateParams` を指定した送信要求は `emailnotification.New` がエラーにし、集約を生成しない。宛先アドレスは、呼び出し元ユースケースが `user.Repository.FindByID` などで取得して `New` に渡した `User` の登録アドレスだけにする。テンプレートの形式とテンプレートエンジンは [ADR-041](../adr/ADR-041-email-template-format.md) を参照
+- `EmailKind` と対応する `EmailTemplate`（件名・本文・埋め込むパラメータのキー）はアプリケーション起動時に静的レジストリへ登録する。登録のない `EmailKind`、またはキーがテンプレートの定義と一致しない `TemplateParams` を指定した送信要求は `emailnotification.New` がエラーにし、集約を生成しない。宛先アドレスは `New` に渡した `User` の登録アドレスになる。呼び出し元ユースケースは `user.Repository`（`FindByID` 等）から取得した `User` だけを渡し、`user.New` で組み立てた `User` を渡さない。テンプレートの形式とテンプレートエンジンは [ADR-041](../adr/ADR-041-email-template-format.md) を参照
 
 ### DB設計
 
