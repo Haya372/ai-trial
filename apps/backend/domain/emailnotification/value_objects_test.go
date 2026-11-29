@@ -52,6 +52,7 @@ func TestFailureCode_classification(t *testing.T) {
 		"permanent_rejection":    false,
 		"template_render_failed": false,
 		"worker_interrupted":     false,
+		"invalid_record":         false,
 	}
 	for s, wantTransient := range tests {
 		code, err := emailnotification.NewFailureCode(s)
