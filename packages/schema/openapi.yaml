@@ -13,6 +13,8 @@ paths:
     $ref: "./paths/auth/logout.yaml"
   /auth/me:
     $ref: "./paths/auth/me.yaml"
+  /auth/password-reset:
+    $ref: "./paths/auth/password-reset.yaml"
   /auth/password-reset/requests:
     $ref: "./paths/auth/password-reset-requests.yaml"
   /events:
