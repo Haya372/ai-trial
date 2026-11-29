@@ -143,6 +143,8 @@ export function useEventForm(
     // date falls on so the pattern stays "monthly by weekday".
     const [nth] = monthlyNthCandidates(recurrenceStartAt)
     form.setValue('repeat', nthRepeatOption(nth))
+    // Keyed on the time, not the Date, so it runs only when the start moves;
+    // form is left out because useForm returns the same object every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recurrenceStartAt.getTime()])
 
