@@ -31,9 +31,9 @@ interface RecurrenceFieldsProps {
 }
 
 const endTypeLabelKey = {
-  indefinite: 'recurrence.end.indefinite',
-  until_date: 'recurrence.end.untilDate',
-  count: 'recurrence.end.count',
+  indefinite: 'recurrenceForm.endType.indefinite',
+  until_date: 'recurrenceForm.endType.untilDate',
+  count: 'recurrenceForm.endType.count',
 } as const satisfies Record<RecurrenceEndType, string>
 
 export default function RecurrenceFields({
@@ -156,7 +156,7 @@ export default function RecurrenceFields({
                   {...field}
                 />
                 <span className="shrink-0 text-sm">
-                  {t('recurrence.countSuffix')}
+                  {t('recurrenceForm.countSuffix')}
                 </span>
               </div>
               <FormMessage />

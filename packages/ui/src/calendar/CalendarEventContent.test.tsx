@@ -107,4 +107,37 @@ describe('CalendarEventContent', () => {
       '<div class="fc-time">10:00</div><div class="fc-title">ミーティング</div>',
     )
   })
+  it('isRecurringの場合、ラベル付きの繰り返しアイコンを表示する', () => {
+    const html = renderToStaticMarkup(
+      <CalendarEventContent
+        timeText="10:00"
+        title="ミーティング"
+        isRecurring
+        recurringLabel="繰り返し予定"
+      />,
+    )
+    expect(html).toContain('calendar-event-recurring-icon')
+    expect(html).toContain('role="img"')
+    expect(html).toContain('aria-label="繰り返し予定"')
+  })
+
+  it('recurringLabelがない場合、アイコンを読み上げ対象から外す', () => {
+    const html = renderToStaticMarkup(
+      <CalendarEventContent
+        timeText="10:00"
+        title="ミーティング"
+        isRecurring
+      />,
+    )
+    expect(html).toContain('calendar-event-recurring-icon')
+    expect(html).toContain('aria-hidden="true"')
+    expect(html).not.toContain('role="img"')
+  })
+
+  it('isRecurringでない場合、繰り返しアイコンを表示しない', () => {
+    const html = renderToStaticMarkup(
+      <CalendarEventContent timeText="10:00" title="ミーティング" />,
+    )
+    expect(html).not.toContain('calendar-event-recurring-icon')
+  })
 })

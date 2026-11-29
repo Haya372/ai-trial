@@ -36,8 +36,8 @@ type UpdateEventInput struct {
 	// tags are replaced with this slice (empty slice removes all tags).
 	TagIDs     *[]uuid.UUID
 	Recurrence RecurrenceUpdate
-	// Scope is "" when omitted. The command validates the value.
-	Scope string
+	// Scope is nil when omitted. The command validates the value.
+	Scope *string
 }
 
 type UpdateEventOutput struct {
@@ -46,16 +46,6 @@ type UpdateEventOutput struct {
 	// Series is the series the returned event belongs to, nil for a one-off.
 	Series rs.RecurringEventSeries
 }
-
-const (
-	scopeSingle = "single"
-	scopeFuture = "future"
-	scopeAll    = "all"
-)
-
-// errSeriesMissing is not a DomainError: an event row refers to its series
-// through a foreign key, so it comes from inconsistent data, not user input.
-var errSeriesMissing = errors.New("event refers to a series that does not exist")
 
 type UpdateEventCommand struct {
 	repo       domainevent.Repository
@@ -85,7 +75,7 @@ func (c *UpdateEventCommand) Execute(
 
 	var out UpdateEventOutput
 	err = c.txManager.RunInTx(ctx, func(ctx context.Context) error {
-		existing, series, err := c.lockTarget(ctx, in.ID, userID)
+		existing, series, err := lockTarget(ctx, c.repo, c.seriesRepo, c.logger, in.ID, userID)
 		if err != nil {
 			return err
 		}
@@ -116,10 +106,8 @@ func validateUpdateRequest(userID uuid.UUID, in UpdateEventInput) (*rs.Recurrenc
 			return nil, toTagValidationError(err)
 		}
 	}
-	switch in.Scope {
-	case "", scopeSingle, scopeFuture, scopeAll:
-	default:
-		return nil, validationDetail("scope", "INVALID_FORMAT", "scope must be single, future or all")
+	if err := validateScope(in.Scope); err != nil {
+		return nil, err
 	}
 	if in.Recurrence.Spec == nil {
 		return nil, nil
@@ -131,65 +119,11 @@ func validateUpdateRequest(userID uuid.UUID, in UpdateEventInput) (*rs.Recurrenc
 	return &rule, nil
 }
 
-// lockTarget locks the series row before the event row. "future" and "all"
-// lock the series and then its occurrences, so taking the event first could
-// deadlock against them. An unlocked read tells which series to lock.
-func (c *UpdateEventCommand) lockTarget(
-	ctx context.Context, id, userID uuid.UUID,
-) (domainevent.Event, rs.RecurringEventSeries, error) {
-	ev, err := domainevent.FindOwned(ctx, c.repo, c.logger, id, userID)
-	if err != nil {
-		return nil, nil, err
-	}
-	var series rs.RecurringEventSeries
-	if seriesID, ok := ev.SeriesID(); ok {
-		// A missing series is decided by the locked read below: a concurrent
-		// "single" deletes an emptied series but keeps the detached event.
-		if series, err = c.lockSeries(ctx, seriesID); err != nil {
-			return nil, nil, err
-		}
-	}
-	ev, err = domainevent.FindOwnedForUpdate(ctx, c.repo, c.logger, id, userID)
-	if err != nil {
-		return nil, nil, err
-	}
-	// The series may have changed before the event was locked: detached by
-	// another request, or converted from a one-off. Locking the new series
-	// after the event breaks the order, but only in that rare race.
-	seriesID, ok := ev.SeriesID()
-	if !ok {
-		return ev, nil, nil
-	}
-	if series == nil || series.ID() != seriesID {
-		if series, err = c.lockSeries(ctx, seriesID); err != nil {
-			return nil, nil, err
-		}
-	}
-	if series == nil {
-		// The locked event still refers to the series, so the foreign key
-		// keeps the series alive; reaching here means inconsistent data.
-		return nil, nil, fmt.Errorf("%w: event %s, series %s", errSeriesMissing, id, seriesID)
-	}
-	return ev, series, nil
-}
-
-// lockSeries returns nil, without an error, for a series that no longer exists.
-func (c *UpdateEventCommand) lockSeries(ctx context.Context, id uuid.UUID) (rs.RecurringEventSeries, error) {
-	series, err := c.seriesRepo.FindByIDForUpdate(ctx, id)
-	if errors.Is(err, rs.ErrRecurringSeriesNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("lock series: %w", err)
-	}
-	return series, nil
-}
-
 func (c *UpdateEventCommand) updateOneOff(
 	ctx context.Context, userID uuid.UUID, in UpdateEventInput, existing domainevent.Event, rule *rs.RecurrenceRule,
 ) (UpdateEventOutput, error) {
-	if in.Scope == scopeFuture || in.Scope == scopeAll {
-		return UpdateEventOutput{}, validationDetail("scope", "NOT_IN_SERIES", "The event does not belong to a series")
+	if err := checkOneOffScope(scopeOf(in.Scope)); err != nil {
+		return UpdateEventOutput{}, err
 	}
 	if rule != nil {
 		return c.convertToSeries(ctx, userID, in, existing, *rule)
@@ -213,9 +147,9 @@ func (c *UpdateEventCommand) updateOccurrence(
 	rule *rs.RecurrenceRule,
 ) (UpdateEventOutput, error) {
 	stopsRepeating := in.Recurrence.Present && in.Recurrence.Spec == nil
-	switch in.Scope {
+	switch scopeOf(in.Scope) {
 	case "":
-		return UpdateEventOutput{}, validationDetail("scope", "REQUIRED", "scope is required for an occurrence of a series")
+		return UpdateEventOutput{}, scopeRequired()
 	case scopeSingle:
 		// A rule sent back unchanged is not a change, so its range is not
 		// checked either.
@@ -254,7 +188,7 @@ func (c *UpdateEventCommand) updateRange(
 	}
 	// A rule sent back unchanged is not a change, so its range is not checked.
 	keepsRule := rule == nil || rule.Equal(series.Rule())
-	if in.Scope == scopeFuture && !isFirst {
+	if scopeOf(in.Scope) == scopeFuture && !isFirst {
 		if keepsRule {
 			return c.splitKeepingRule(ctx, userID, t)
 		}
@@ -301,24 +235,10 @@ func (c *UpdateEventCommand) endAsOneOff(
 		}
 		return UpdateEventOutput{Event: updated, Tags: views}, nil
 	}
-	if err := c.endSeriesBefore(ctx, t); err != nil {
+	if err := endSeriesBefore(ctx, c.seriesRepo, t.series, t.existing.StartAt()); err != nil {
 		return UpdateEventOutput{}, err
 	}
 	return UpdateEventOutput{Event: updated, Tags: views}, nil
-}
-
-// endSeriesBefore ends the series the day before the target and deletes the
-// occurrences from the target on. The caller moves the target out of the
-// series first, so it is not deleted.
-func (c *UpdateEventCommand) endSeriesBefore(ctx context.Context, t occurrenceTarget) error {
-	ended, _ := t.series.EndBefore(t.existing.StartAt())
-	if err := c.seriesRepo.Update(ctx, ended); err != nil {
-		return fmt.Errorf("end series: %w", err)
-	}
-	if err := c.seriesRepo.DeleteOccurrencesFrom(ctx, t.series.ID(), t.existing.StartAt()); err != nil {
-		return fmt.Errorf("delete following occurrences: %w", err)
-	}
-	return nil
 }
 
 // splitKeepingRule moves the occurrences from the target on to a new series
@@ -390,7 +310,7 @@ func (c *UpdateEventCommand) splitWithNewRule(
 	if err != nil {
 		return UpdateEventOutput{}, err
 	}
-	if err := c.endSeriesBefore(ctx, t); err != nil {
+	if err := endSeriesBefore(ctx, c.seriesRepo, t.series, t.existing.StartAt()); err != nil {
 		return UpdateEventOutput{}, err
 	}
 	return UpdateEventOutput{Event: updated, Tags: views, Series: saved}, nil
@@ -508,10 +428,6 @@ func withOccurrenceChanges(
 	return out, nil
 }
 
-func scopeNotAllowed() error {
-	return validationDetail("scope", "SCOPE_NOT_ALLOWED", "The scope cannot apply this change to the recurrence")
-}
-
 // detach turns the occurrence into a one-off event and excludes its date from
 // the series, deleting the series when no occurrence is left.
 func (c *UpdateEventCommand) detach(
@@ -532,20 +448,8 @@ func (c *UpdateEventCommand) detach(
 
 	// The stored start, not the edited one, names the date the pattern
 	// would produce, since "single" may move the event to another day.
-	excluded, err := series.ExcludeOccurrence(existing.StartAt())
-	if err != nil {
-		return UpdateEventOutput{}, fmt.Errorf("exclude occurrence: %w", err)
-	}
-	n, err := c.seriesRepo.CountOccurrences(ctx, series.ID())
-	if err != nil {
-		return UpdateEventOutput{}, fmt.Errorf("count occurrences: %w", err)
-	}
-	if n == 0 {
-		if err := c.seriesRepo.Delete(ctx, series.ID()); err != nil {
-			return UpdateEventOutput{}, fmt.Errorf("delete empty series: %w", err)
-		}
-	} else if err := c.seriesRepo.Update(ctx, excluded); err != nil {
-		return UpdateEventOutput{}, fmt.Errorf("update series: %w", err)
+	if err := excludeOrDeleteSeries(ctx, c.seriesRepo, series, existing.StartAt()); err != nil {
+		return UpdateEventOutput{}, err
 	}
 	return UpdateEventOutput{Event: updated, Tags: views}, nil
 }

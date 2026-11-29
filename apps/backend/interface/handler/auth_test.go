@@ -56,6 +56,8 @@ func (s *stubLogoutExec) Execute(ctx context.Context, token session.Token) error
 // --- stub user.User ---
 
 type stubUser struct {
+	user.User // methods the handlers do not call are left unimplemented
+
 	id          uuid.UUID
 	email       user.Email
 	displayName string

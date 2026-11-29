@@ -133,9 +133,19 @@ func assertValidationDetail(t *testing.T, err error, field, code string) {
 func TestUpdateEventCommand_Execute_InvalidScope_ReturnsInvalidFormat(t *testing.T) {
 	f := newScopeFixture(t)
 	in := f.input(secondOccStart)
-	in.Scope = "weekly"
+	in.Scope = ptr("weekly")
 
 	// Checked before the transaction: no repository call is expected.
+	_, err := f.command().Execute(context.Background(), f.userID, in)
+	assertValidationDetail(t, err, fieldScope, codeInvalidFormat)
+}
+
+func TestUpdateEventCommand_Execute_EmptyScope_ReturnsInvalidFormat(t *testing.T) {
+	f := newScopeFixture(t)
+	in := f.input(secondOccStart)
+	in.Scope = ptr("")
+
+	// An empty scope is sent, not omitted, so it is not a valid value.
 	_, err := f.command().Execute(context.Background(), f.userID, in)
 	assertValidationDetail(t, err, fieldScope, codeInvalidFormat)
 }
@@ -146,7 +156,7 @@ func TestUpdateEventCommand_Execute_OneOff_FutureOrAll_ReturnsNotInSeries(t *tes
 			f := newScopeFixture(t)
 			expectLockTarget(f.repo, f.oneOff(t, secondOccStart))
 			in := f.input(secondOccStart)
-			in.Scope = scope
+			in.Scope = ptr(scope)
 
 			_, err := f.command().Execute(context.Background(), f.userID, in)
 			assertValidationDetail(t, err, fieldScope, codeNotInSeries)
@@ -166,7 +176,7 @@ func TestUpdateEventCommand_Execute_OneOff_NullRecurrence_StaysOneOff(t *testing
 		},
 	)
 	in := f.input(secondOccStart)
-	in.Scope = scopeSingle
+	in.Scope = ptr(scopeSingle)
 	in.Recurrence = eventuc.RecurrenceUpdate{Present: true}
 
 	out, err := f.command().Execute(context.Background(), f.userID, in)
@@ -342,7 +352,7 @@ func TestUpdateEventCommand_Execute_Occurrence_Single_Detaches(t *testing.T) {
 	)
 
 	in := f.input(moved)
-	in.Scope = scopeSingle
+	in.Scope = ptr(scopeSingle)
 	out, err := f.command().Execute(context.Background(), f.userID, in)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -364,7 +374,7 @@ func TestUpdateEventCommand_Execute_Occurrence_Single_LastOccurrence_DeletesSeri
 	f.seriesRepo.EXPECT().Delete(gomock.Any(), series.ID()).Return(nil)
 
 	in := f.input(secondOccStart)
-	in.Scope = scopeSingle
+	in.Scope = ptr(scopeSingle)
 	if _, err := f.command().Execute(context.Background(), f.userID, in); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -380,7 +390,7 @@ func TestUpdateEventCommand_Execute_Occurrence_Single_SameRuleWithCount1_Detache
 	f.seriesRepo.EXPECT().Delete(gomock.Any(), series.ID()).Return(nil)
 
 	in := f.input(secondOccStart)
-	in.Scope = scopeSingle
+	in.Scope = ptr(scopeSingle)
 	in.Recurrence = eventuc.RecurrenceUpdate{Present: true, Spec: weeklyCountInput(1)}
 	if _, err := f.command().Execute(context.Background(), f.userID, in); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -403,7 +413,7 @@ func TestUpdateEventCommand_Execute_Occurrence_ScopeNotAllowed(t *testing.T) {
 			series := newSeries(t, f.userID, weeklyCount(t, 3))
 			f.expectLockOccurrence(f.occurrence(t, series), series)
 			in := f.input(secondOccStart)
-			in.Scope = tt.scope
+			in.Scope = ptr(tt.scope)
 			in.Recurrence = tt.recurrence
 
 			_, err := f.command().Execute(context.Background(), f.userID, in)
@@ -426,7 +436,7 @@ func TestUpdateEventCommand_Execute_Occurrence_SeriesDeletedConcurrently_Updates
 	)
 
 	in := f.input(secondOccStart)
-	in.Scope = scopeSingle
+	in.Scope = ptr(scopeSingle)
 	out, err := f.command().Execute(context.Background(), f.userID, in)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -445,7 +455,7 @@ func TestUpdateEventCommand_Execute_Occurrence_SeriesAndEventDeleted_ReturnsEven
 	f.repo.EXPECT().FindByIDForUpdate(gomock.Any(), f.eventID).Return(nil, domainevent.ErrEventNotFound)
 
 	in := f.input(secondOccStart)
-	in.Scope = scopeSingle
+	in.Scope = ptr(scopeSingle)
 	_, err := f.command().Execute(context.Background(), f.userID, in)
 	if !errors.Is(err, domainevent.ErrEventNotFound) {
 		t.Fatalf("expected ErrEventNotFound, got %v", err)
@@ -464,7 +474,7 @@ func TestUpdateEventCommand_Execute_Occurrence_DetachedConcurrently_UpdatesAsOne
 	)
 
 	in := f.input(secondOccStart)
-	in.Scope = scopeSingle
+	in.Scope = ptr(scopeSingle)
 	out, err := f.command().Execute(context.Background(), f.userID, in)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

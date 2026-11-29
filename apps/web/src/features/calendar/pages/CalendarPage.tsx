@@ -9,6 +9,7 @@ import LogoutButton from '../../auth/components/LogoutButton'
 import EventFormModal from '../../event/components/EventFormModal'
 import QuickRegistrationPanel from '../../event/components/QuickRegistrationPanel'
 import ShareLinkDialog from '../../event/components/ShareLinkDialog'
+import { isRecurringEvent } from '../../event/recurrence'
 import type { EventFormMode } from '../../event/types'
 import TagFilterButton from '../../tag/components/TagFilterButton'
 import TagManagementButton from '../../tag/components/TagManagementButton'
@@ -68,7 +69,9 @@ export default function CalendarPage() {
     end: new Date(e.endAt),
     isSubscribed: e.isSubscribed,
     tagColors: e.tags.map((tag) => tag.color),
+    isRecurring: isRecurringEvent(e),
   }))
+  const calendarLabels = { recurring: t('page.recurringIconLabel') }
 
   function openEventDetail(event: EventResponse | null) {
     setSelectedEvent(event)
@@ -186,6 +189,7 @@ export default function CalendarPage() {
                   onEventClick={handleEventClick}
                   onDateClick={handleDateClick}
                   onDateChange={setCurrentDate}
+                  labels={calendarLabels}
                 />
               ) : (
                 <WeekCalendar
@@ -194,6 +198,7 @@ export default function CalendarPage() {
                   onEventClick={handleEventClick}
                   onTimeSlotClick={handleTimeSlotClick}
                   onDateChange={setCurrentDate}
+                  labels={calendarLabels}
                 />
               )}
             </div>

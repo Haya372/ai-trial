@@ -693,7 +693,7 @@ func TestEventHandler_UpdateEvent_RecurrenceAndScope_Mapped(t *testing.T) {
 		{
 			"null with single",
 			`{` + times + `,"recurrence":null,"scope":"single"}`,
-			eventuc.UpdateEventInput{Recurrence: eventuc.RecurrenceUpdate{Present: true}, Scope: "single"},
+			eventuc.UpdateEventInput{Recurrence: eventuc.RecurrenceUpdate{Present: true}, Scope: new("single")},
 		},
 		{
 			"object",
@@ -704,11 +704,12 @@ func TestEventHandler_UpdateEvent_RecurrenceAndScope_Mapped(t *testing.T) {
 					PatternType: "monthly_nth_weekday", MonthlyNth: new("last"),
 					EndType: "count", Count: new(3), Timezone: "Asia/Tokyo",
 				}},
-				Scope: "future",
+				Scope: new("future"),
 			},
 		},
 		// The command, not the handler, rejects a value outside the enum.
-		{"unknown scope", `{` + times + `,"scope":"weekly"}`, eventuc.UpdateEventInput{Scope: "weekly"}},
+		{"unknown scope", `{` + times + `,"scope":"weekly"}`, eventuc.UpdateEventInput{Scope: new("weekly")}},
+		{"empty scope", `{` + times + `,"scope":""}`, eventuc.UpdateEventInput{Scope: new("")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -732,8 +733,8 @@ func TestEventHandler_UpdateEvent_RecurrenceAndScope_Mapped(t *testing.T) {
 				t.Errorf("Recurrence: got %+v (spec %+v), want %+v (spec %+v)",
 					captured.Recurrence, captured.Recurrence.Spec, tt.wantInput.Recurrence, tt.wantInput.Recurrence.Spec)
 			}
-			if captured.Scope != tt.wantInput.Scope {
-				t.Errorf("Scope: got %q, want %q", captured.Scope, tt.wantInput.Scope)
+			if !reflect.DeepEqual(captured.Scope, tt.wantInput.Scope) {
+				t.Errorf("Scope: got %v, want %v", captured.Scope, tt.wantInput.Scope)
 			}
 		})
 	}

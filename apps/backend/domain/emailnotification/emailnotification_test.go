@@ -2,27 +2,46 @@ package emailnotification_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
+	"github.com/Haya372/ai-trial/backend/domain/user"
 )
 
 var baseTime = time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
 
-func newPending(t *testing.T) emailnotification.EmailNotification {
+func newRecipient(t *testing.T) user.User {
 	t.Helper()
-	recipient, err := emailnotification.NewRecipientEmail("sakura@example.com")
+	email, err := user.NewEmail("sakura@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return emailnotification.New(
-		uuid.New(), uuid.New(), recipient, kindReset,
+	return user.New(uuid.New(), email, "Sakura", "hash")
+}
+
+func newRegistry(t *testing.T) emailnotification.TemplateRegistry {
+	t.Helper()
+	return emailnotification.NewTemplateRegistry(map[emailnotification.EmailKind]emailnotification.EmailTemplate{
+		kindReset: mustTemplate(t, "Hi", bodyURL, keyURL),
+	})
+}
+
+func newPending(t *testing.T) emailnotification.EmailNotification {
+	t.Helper()
+	n, err := emailnotification.New(
+		uuid.New(), newRecipient(t), kindReset,
 		emailnotification.NewTemplateParams(map[string]string{keyURL: testURL}),
-		baseTime,
+		newRegistry(t), baseTime,
 	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 // claimTimes claims n repeatedly, as if each earlier attempt failed
@@ -61,17 +80,20 @@ func assertTerminal(t *testing.T, n emailnotification.EmailNotification, status 
 }
 
 func TestNew_initialState(t *testing.T) {
-	id, userID := uuid.New(), uuid.New()
-	recipient, _ := emailnotification.NewRecipientEmail("sakura@example.com")
+	id := uuid.New()
+	u := newRecipient(t)
 	params := emailnotification.NewTemplateParams(map[string]string{keyURL: testURL})
 
-	n := emailnotification.New(id, userID, recipient, kindReset, params, baseTime)
-
-	if n.ID() != id || n.UserID() != userID {
-		t.Errorf("ID/UserID = %v/%v, want %v/%v", n.ID(), n.UserID(), id, userID)
+	n, err := emailnotification.New(id, u, kindReset, params, newRegistry(t), baseTime)
+	if err != nil {
+		t.Fatalf("New error = %v", err)
 	}
-	if n.Recipient() != recipient {
-		t.Errorf("Recipient() = %v", n.Recipient())
+
+	if n.ID() != id || n.UserID() != u.ID() {
+		t.Errorf("ID/UserID = %v/%v, want %v/%v", n.ID(), n.UserID(), id, u.ID())
+	}
+	if n.Recipient().String() != string(u.Email()) {
+		t.Errorf("Recipient() = %v, want the user's address", n.Recipient())
 	}
 	if n.Kind() != kindReset {
 		t.Errorf("Kind() = %v", n.Kind())
@@ -96,6 +118,90 @@ func TestNew_initialState(t *testing.T) {
 	}
 	if n.TemplateParams().Values()[keyURL] != testURL {
 		t.Errorf("TemplateParams() = %v", n.TemplateParams().Values())
+	}
+}
+
+func TestNew_rejectsInvalidRequests(t *testing.T) {
+	const paramValue = "https://example.com/reset?t=abc"
+	tests := []struct {
+		name      string
+		recipient user.User
+		kind      emailnotification.EmailKind
+		params    map[string]string
+		wantErr   error
+	}{
+		{
+			"no recipient", nil, kindReset, map[string]string{keyURL: paramValue},
+			emailnotification.ErrNoRecipient,
+		},
+		{
+			"unregistered kind", newRecipient(t), "account_locked", map[string]string{keyURL: paramValue},
+			emailnotification.ErrEmailTemplateNotRegistered,
+		},
+		{
+			"missing key", newRecipient(t), kindReset, map[string]string{},
+			emailnotification.ErrInvalidTemplateParams,
+		},
+		{
+			"extra key", newRecipient(t), kindReset, map[string]string{keyURL: paramValue, keyName: paramValue},
+			emailnotification.ErrInvalidTemplateParams,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			n, err := emailnotification.New(
+				uuid.New(), tt.recipient, tt.kind,
+				emailnotification.NewTemplateParams(tt.params), newRegistry(t), baseTime,
+			)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("New error = %v, want %v", err, tt.wantErr)
+			}
+			if n != nil {
+				t.Errorf("New returned a notification with an error: %v", n)
+			}
+			// The params carry values such as reset URLs, and the address
+			// is personal data; neither may leak into error logs.
+			if msg := err.Error(); strings.Contains(msg, paramValue) || strings.Contains(msg, "sakura@example.com") {
+				t.Errorf("error %q leaks a param value or the address", msg)
+			}
+		})
+	}
+}
+
+// A nil User or an unvalidated address means the caller did not pass a
+// User loaded from user.Repository, which is a bug. DomainErrors are the
+// expected business errors handlers map to responses, so these must not be
+// DomainErrors (same as ErrNotPending).
+func TestRecipientErrors_areNotDomainErrors(t *testing.T) {
+	for _, err := range []error{emailnotification.ErrNoRecipient, emailnotification.ErrInvalidRecipient} {
+		if de, ok := errors.AsType[*domain.DomainError](err); ok {
+			t.Errorf("%v is a DomainError with code %q", err, de.Code())
+		}
+	}
+}
+
+// A stored row with an invalid address cannot be restored, so the worker
+// could never claim or fail it and every later email would wait behind it.
+func TestNew_rejectsInvalidRecipientAddress(t *testing.T) {
+	const badAddress = "not-an-address"
+	u := user.New(uuid.New(), user.Email(badAddress), "Sakura", "hash")
+
+	n, err := emailnotification.New(
+		uuid.New(), u, kindReset,
+		emailnotification.NewTemplateParams(map[string]string{keyURL: testURL}), newRegistry(t), baseTime,
+	)
+
+	if !errors.Is(err, emailnotification.ErrInvalidRecipient) {
+		t.Fatalf("New error = %v, want ErrInvalidRecipient", err)
+	}
+	if n != nil {
+		t.Errorf("New returned a notification with an error: %v", n)
+	}
+	if strings.Contains(err.Error(), badAddress) {
+		t.Errorf("error %q leaks the address", err)
+	}
+	if _, ok := errors.AsType[*domain.DomainError](err); ok {
+		t.Errorf("error %v wraps a DomainError", err)
 	}
 }
 

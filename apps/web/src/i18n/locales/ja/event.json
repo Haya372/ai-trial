@@ -47,32 +47,40 @@
     "tooFewOccurrences": "この条件では繰り返しが2回以上になりません"
   },
   "recurrence": {
-    "countSuffix": "回",
-    "options": {
-      "none": "繰り返さない",
+    "pattern": {
       "daily": "毎日",
       "weekly": "毎週 {{weekday}}",
       "biweekly": "隔週 {{weekday}}",
       "monthlyDay": "毎月 {{day}}日",
-      "monthlyNth": "毎月 {{nth}}{{weekday}}"
+      "monthlyNthWeekday": "毎月 第{{nth}}{{weekday}}",
+      "monthlyLastWeekday": "毎月 最終{{weekday}}"
     },
     "nth": {
-      "1": "第1",
-      "2": "第2",
-      "3": "第3",
-      "4": "第4",
-      "last": "最終"
-    },
-    "weekdays": {
-      "0": "日曜日",
-      "1": "月曜日",
-      "2": "火曜日",
-      "3": "水曜日",
-      "4": "木曜日",
-      "5": "金曜日",
-      "6": "土曜日"
+      "1": "1",
+      "2": "2",
+      "3": "3",
+      "4": "4"
     },
     "end": {
+      "indefinite": "無期限",
+      "untilDate": "{{year}}/{{month}}/{{day}}まで",
+      "count": "{{count}}回"
+    },
+    "summary": "{{pattern}}・{{end}}",
+    "weekday": {
+      "sun": "日曜日",
+      "mon": "月曜日",
+      "tue": "火曜日",
+      "wed": "水曜日",
+      "thu": "木曜日",
+      "fri": "金曜日",
+      "sat": "土曜日"
+    }
+  },
+  "recurrenceForm": {
+    "repeatNone": "繰り返さない",
+    "countSuffix": "回",
+    "endType": {
       "indefinite": "無期限",
       "untilDate": "終了日を指定",
       "count": "回数を指定"

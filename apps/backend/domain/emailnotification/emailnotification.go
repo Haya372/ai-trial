@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Haya372/ai-trial/backend/domain/user"
 )
 
 const (
@@ -19,11 +21,15 @@ const (
 // retryDelays[i] is the delay after the (i+1)th attempt fails transiently.
 var retryDelays = [MaxAttempts - 1]time.Duration{10 * time.Second, 20 * time.Second}
 
-// These are not DomainErrors: the worker only transitions notifications it
-// has just claimed, so hitting them means a bug, not bad input.
+// These are not DomainErrors: hitting them means a bug, not bad input. The
+// worker only transitions notifications it has just claimed, and a use
+// case passes New a User loaded from user.Repository, which has a
+// validated address (a missing user fails at the load).
 var (
-	ErrNotPending = errors.New("email notification is not pending")
-	ErrNotClaimed = errors.New("email notification has not been claimed")
+	ErrNotPending       = errors.New("email notification is not pending")
+	ErrNotClaimed       = errors.New("email notification has not been claimed")
+	ErrNoRecipient      = errors.New("email notification has no recipient user")
+	ErrInvalidRecipient = errors.New("email notification recipient address is invalid")
 
 	errBrokenInvariant = errors.New("email notification invariant broken")
 )
@@ -78,21 +84,39 @@ type notificationEntity struct {
 	params          TemplateParams
 }
 
-// New creates a pending notification that is due immediately. The caller
-// checks the kind and params against TemplateRegistry first.
+// New validates a send request and creates a pending notification that is
+// due immediately. Saving it with Repository.Create in the requesting use
+// case's transaction is the send request (outbox, ADR-038). Pass a User
+// loaded from user.Repository, never one built with user.New: the types do
+// not stop a caller from building a User with any address, so this rule is
+// what keeps emails going only to registered addresses (SPEC-010).
 func New(
-	id, userID uuid.UUID, recipient RecipientEmail, kind EmailKind, params TemplateParams, now time.Time,
-) EmailNotification {
+	id uuid.UUID, recipient user.User, kind EmailKind, params TemplateParams,
+	templates TemplateRegistry, now time.Time,
+) (EmailNotification, error) {
+	if recipient == nil {
+		return nil, ErrNoRecipient
+	}
+	// The repository restores the address with NewRecipientEmail, so an
+	// address it rejects would leave a row the worker can never claim. The
+	// cause is dropped because it is a DomainError that quotes the address.
+	address, err := NewRecipientEmail(string(recipient.Email()))
+	if err != nil {
+		return nil, ErrInvalidRecipient
+	}
+	if err := templates.CheckRequest(kind, params); err != nil {
+		return nil, err
+	}
 	return &notificationEntity{
 		id:            id,
-		userID:        userID,
-		recipient:     recipient,
+		userID:        recipient.ID(),
+		recipient:     address,
 		kind:          kind,
 		status:        StatusPending,
 		requestedAt:   now,
 		nextAttemptAt: &now,
 		params:        params,
-	}
+	}, nil
 }
 
 type RestoreParams struct {

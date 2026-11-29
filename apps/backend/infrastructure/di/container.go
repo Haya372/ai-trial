@@ -160,8 +160,10 @@ func newUpdateEventExecutor(
 	return eventuc.NewUpdateEventCommand(r, sr, tr, tx, logger)
 }
 
-func newDeleteEventExecutor(r event.Repository, logger *slog.Logger) handler.DeleteEventExecutor {
-	return eventuc.NewDeleteEventCommand(r, logger)
+func newDeleteEventExecutor(
+	r event.Repository, sr rs.Repository, tx usecase.TransactionManager, logger *slog.Logger,
+) handler.DeleteEventExecutor {
+	return eventuc.NewDeleteEventCommand(r, sr, tx, logger)
 }
 
 func newListTagsExecutor(s taguc.QueryService) handler.ListTagsExecutor {
