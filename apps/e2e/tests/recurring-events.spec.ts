@@ -140,17 +140,18 @@ test.describe('繰り返し予定', () => {
     }) => {
       await editSecondOccurrenceTitle(page, 'この予定のみ変更')
 
-      await expectOccurrence(page, FIRST, TITLE, { recurring: true })
+      // 変わった回を先に確かめて再取得を待ち、変わらない回が再取得前の表示で通らないようにする
       await expectOccurrence(page, SECOND, EDITED_TITLE, { recurring: false })
+      await expectOccurrence(page, FIRST, TITLE, { recurring: true })
       await expectOccurrence(page, THIRD, TITLE, { recurring: true })
     })
 
     test('「以降すべて変更」では、その回以降が変わる', async ({ page }) => {
       await editSecondOccurrenceTitle(page, '以降すべて変更')
 
-      await expectOccurrence(page, FIRST, TITLE, { recurring: true })
       await expectOccurrence(page, SECOND, EDITED_TITLE, { recurring: true })
       await expectOccurrence(page, THIRD, EDITED_TITLE, { recurring: true })
+      await expectOccurrence(page, FIRST, TITLE, { recurring: true })
     })
 
     test('「すべて変更」では、すべての回が変わる', async ({ page }) => {
@@ -171,17 +172,17 @@ test.describe('繰り返し予定', () => {
     test('「この予定のみ削除」では、その回だけが消える', async ({ page }) => {
       await deleteSecondOccurrence(page, 'この予定のみ削除')
 
-      await expectOccurrence(page, FIRST, TITLE, { recurring: true })
       await expectNoEvent(page, SECOND)
+      await expectOccurrence(page, FIRST, TITLE, { recurring: true })
       await expectOccurrence(page, THIRD, TITLE, { recurring: true })
     })
 
     test('「以降すべて削除」では、その回以降が消える', async ({ page }) => {
       await deleteSecondOccurrence(page, '以降すべて削除')
 
-      await expectOccurrence(page, FIRST, TITLE, { recurring: true })
       await expectNoEvent(page, SECOND)
       await expectNoEvent(page, THIRD)
+      await expectOccurrence(page, FIRST, TITLE, { recurring: true })
     })
 
     test('「すべて削除」では、すべての回が消える', async ({ page }) => {
