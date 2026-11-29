@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -385,18 +386,12 @@ func (h *EventHandler) DeleteEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The command validates a single value, as it does for the PUT body;
-	// only the query can carry an empty or repeated value.
-	scopes, sent := r.URL.Query()["scope"]
-	if sent && (len(scopes) != 1 || scopes[0] == "") {
-		response.WriteValidationError(w, []response.ErrorDetail{{
-			Field: "scope", Code: "INVALID_FORMAT", Message: "scope must be single, future or all",
-		}})
-		return
-	}
 	in := eventuc.DeleteEventInput{ID: id}
-	if sent {
-		in.Scope = scopes[0]
+	// Joined with commas, repeated values make no valid scope, so the
+	// command rejects them along with every other invalid value.
+	if scopes, sent := r.URL.Query()["scope"]; sent {
+		scope := strings.Join(scopes, ",")
+		in.Scope = &scope
 	}
 	if err := h.deleteEvent.Execute(r.Context(), u.ID(), in); err != nil {
 		h.writeEventError(w, r, err)
@@ -480,7 +475,8 @@ func decodeUpdateEventInput(r *http.Request, id uuid.UUID) (eventuc.UpdateEventI
 		Spec:    toRecurrenceInput(body.Recurrence),
 	}
 	if body.Scope != nil {
-		in.Scope = string(*body.Scope)
+		scope := string(*body.Scope)
+		in.Scope = &scope
 	}
 	return in, nil
 }

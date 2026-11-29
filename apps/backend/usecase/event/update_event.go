@@ -36,8 +36,8 @@ type UpdateEventInput struct {
 	// tags are replaced with this slice (empty slice removes all tags).
 	TagIDs     *[]uuid.UUID
 	Recurrence RecurrenceUpdate
-	// Scope is "" when omitted. The command validates the value.
-	Scope string
+	// Scope is nil when omitted. The command validates the value.
+	Scope *string
 }
 
 type UpdateEventOutput struct {
@@ -122,7 +122,7 @@ func validateUpdateRequest(userID uuid.UUID, in UpdateEventInput) (*rs.Recurrenc
 func (c *UpdateEventCommand) updateOneOff(
 	ctx context.Context, userID uuid.UUID, in UpdateEventInput, existing domainevent.Event, rule *rs.RecurrenceRule,
 ) (UpdateEventOutput, error) {
-	if err := checkOneOffScope(in.Scope); err != nil {
+	if err := checkOneOffScope(scopeOf(in.Scope)); err != nil {
 		return UpdateEventOutput{}, err
 	}
 	if rule != nil {
@@ -147,7 +147,7 @@ func (c *UpdateEventCommand) updateOccurrence(
 	rule *rs.RecurrenceRule,
 ) (UpdateEventOutput, error) {
 	stopsRepeating := in.Recurrence.Present && in.Recurrence.Spec == nil
-	switch in.Scope {
+	switch scopeOf(in.Scope) {
 	case "":
 		return UpdateEventOutput{}, scopeRequired()
 	case scopeSingle:
@@ -188,7 +188,7 @@ func (c *UpdateEventCommand) updateRange(
 	}
 	// A rule sent back unchanged is not a change, so its range is not checked.
 	keepsRule := rule == nil || rule.Equal(series.Rule())
-	if in.Scope == scopeFuture && !isFirst {
+	if scopeOf(in.Scope) == scopeFuture && !isFirst {
 		if keepsRule {
 			return c.splitKeepingRule(ctx, userID, t)
 		}

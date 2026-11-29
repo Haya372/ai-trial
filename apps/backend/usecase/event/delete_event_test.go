@@ -19,8 +19,13 @@ func (f *scopeFixture) deleteCommand() *eventuc.DeleteEventCommand {
 	return eventuc.NewDeleteEventCommand(f.repo, f.seriesRepo, &testutil.StubTxManager{}, testLogger)
 }
 
+// deleteInput omits the scope when scope is "".
 func (f *scopeFixture) deleteInput(scope string) eventuc.DeleteEventInput {
-	return eventuc.DeleteEventInput{ID: f.eventID, Scope: scope}
+	in := eventuc.DeleteEventInput{ID: f.eventID}
+	if scope != "" {
+		in.Scope = &scope
+	}
+	return in
 }
 
 func TestDeleteEventCommand_Execute_OneOff_DeletesEvent(t *testing.T) {
@@ -86,6 +91,20 @@ func TestDeleteEventCommand_Execute_InvalidScope_ReturnsInvalidFormat(t *testing
 	// Checked before the transaction: no repository call is expected.
 	err := f.deleteCommand().Execute(context.Background(), f.userID, f.deleteInput("weekly"))
 	assertValidationDetail(t, err, fieldScope, codeInvalidFormat)
+}
+
+func TestDeleteEventCommand_Execute_InvalidScopeValues_ReturnInvalidFormat(t *testing.T) {
+	// "" is ?scope=, and the handler joins repeated values with commas.
+	for _, scope := range []string{"", "single,all"} {
+		t.Run("scope="+scope, func(t *testing.T) {
+			f := newScopeFixture(t)
+			in := eventuc.DeleteEventInput{ID: f.eventID, Scope: &scope}
+
+			// Checked before the transaction: no repository call is expected.
+			err := f.deleteCommand().Execute(context.Background(), f.userID, in)
+			assertValidationDetail(t, err, fieldScope, codeInvalidFormat)
+		})
+	}
 }
 
 func TestDeleteEventCommand_Execute_OneOff_FutureOrAll_ReturnsNotInSeries(t *testing.T) {

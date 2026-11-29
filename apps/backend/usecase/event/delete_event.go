@@ -14,8 +14,8 @@ import (
 
 type DeleteEventInput struct {
 	ID uuid.UUID
-	// Scope is "" when omitted. The command validates the value.
-	Scope string
+	// Scope is nil when omitted. The command validates the value.
+	Scope *string
 }
 
 type DeleteEventCommand struct {
@@ -42,9 +42,9 @@ func (c *DeleteEventCommand) Execute(ctx context.Context, userID uuid.UUID, in D
 			return err
 		}
 		if series == nil {
-			return c.deleteOneOff(ctx, in.Scope, existing)
+			return c.deleteOneOff(ctx, scopeOf(in.Scope), existing)
 		}
-		return c.deleteOccurrence(ctx, in.Scope, existing, series)
+		return c.deleteOccurrence(ctx, scopeOf(in.Scope), existing, series)
 	})
 }
 

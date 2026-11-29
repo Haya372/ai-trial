@@ -845,8 +845,8 @@ func TestEventHandler_DeleteEvent_Success_Returns204(t *testing.T) {
 			if in.ID != eventID {
 				t.Errorf("eventID mismatch: got %v, want %v", in.ID, eventID)
 			}
-			if in.Scope != "" {
-				t.Errorf("scope: got %q, want empty when omitted", in.Scope)
+			if in.Scope != nil {
+				t.Errorf("scope: got %q, want nil when omitted", *in.Scope)
 			}
 			return nil
 		},
@@ -1403,28 +1403,44 @@ func TestEventHandler_UpdateEvent_UTCDateTimeWithMilliseconds_PassedToUseCase(t 
 	}
 }
 
+// TestEventHandler_DeleteEvent_PassesScope covers the query values the
+// command validates: it also rejects the empty and the repeated ones.
 func TestEventHandler_DeleteEvent_PassesScope(t *testing.T) {
-	var got string
-	stub := &stubDeleteEventExec{
-		fn: func(_ context.Context, _ uuid.UUID, in eventuc.DeleteEventInput) error {
-			got = in.Scope
-			return nil
-		},
-	}
-	h := handler.NewEventHandler(&stubListEventsExec{}, &stubCreateEventExec{}, &stubUpdateEventExec{}, stub, testLogger)
+	for name, tt := range map[string]struct {
+		query string
+		want  string
+	}{
+		"single value": {query: "scope=future", want: "future"},
+		"empty":        {query: "scope=", want: ""},
+		"bare key":     {query: fieldScope, want: ""},
+		"repeated":     {query: "scope=single&scope=all", want: "single,all"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got *string
+			stub := &stubDeleteEventExec{
+				fn: func(_ context.Context, _ uuid.UUID, in eventuc.DeleteEventInput) error {
+					got = in.Scope
+					return nil
+				},
+			}
+			h := handler.NewEventHandler(
+				&stubListEventsExec{}, &stubCreateEventExec{}, &stubUpdateEventExec{}, stub, testLogger,
+			)
 
-	req := deleteEventRequestWithQuery(t, uuid.New().String(), "scope=future")
-	u := newStubUser(uuid.New(), "user@example.com", "User")
-	req = req.WithContext(context.WithValue(req.Context(), ctxkey.User, u))
-	w := httptest.NewRecorder()
+			req := deleteEventRequestWithQuery(t, uuid.New().String(), tt.query)
+			u := newStubUser(uuid.New(), "user@example.com", "User")
+			req = req.WithContext(context.WithValue(req.Context(), ctxkey.User, u))
+			w := httptest.NewRecorder()
 
-	h.DeleteEvent(w, req)
+			h.DeleteEvent(w, req)
 
-	if w.Code != http.StatusNoContent {
-		t.Fatalf("expected 204, got %d: %s", w.Code, w.Body.String())
-	}
-	if got != "future" {
-		t.Errorf("scope: got %q, want future", got)
+			if w.Code != http.StatusNoContent {
+				t.Fatalf("expected 204, got %d: %s", w.Code, w.Body.String())
+			}
+			if got == nil || *got != tt.want {
+				t.Errorf("scope: got %v, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -1459,47 +1475,5 @@ func TestEventHandler_DeleteEvent_ValidationError_Returns400WithDetails(t *testi
 	if body.Code != codeValidationError || len(body.Details) != 1 ||
 		body.Details[0].Field != fieldScope || body.Details[0].Code != codeRequired {
 		t.Errorf("body: got %+v", body)
-	}
-}
-
-func TestEventHandler_DeleteEvent_EmptyOrRepeatedScope_Returns400InvalidFormat(t *testing.T) {
-	for name, query := range map[string]string{
-		"empty":    "scope=",
-		"repeated": "scope=single&scope=all",
-	} {
-		t.Run(name, func(t *testing.T) {
-			stub := &stubDeleteEventExec{
-				fn: func(context.Context, uuid.UUID, eventuc.DeleteEventInput) error {
-					t.Error("expected the handler to reject the scope before the command")
-					return nil
-				},
-			}
-			h := handler.NewEventHandler(
-				&stubListEventsExec{}, &stubCreateEventExec{}, &stubUpdateEventExec{}, stub, testLogger,
-			)
-
-			req := deleteEventRequestWithQuery(t, uuid.New().String(), query)
-			u := newStubUser(uuid.New(), "user@example.com", "User")
-			req = req.WithContext(context.WithValue(req.Context(), ctxkey.User, u))
-			w := httptest.NewRecorder()
-
-			h.DeleteEvent(w, req)
-
-			if w.Code != http.StatusBadRequest {
-				t.Fatalf("expected 400, got %d: %s", w.Code, w.Body.String())
-			}
-			var body struct {
-				Details []struct {
-					Field string `json:"field"`
-					Code  string `json:"code"`
-				} `json:"details"`
-			}
-			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-				t.Fatalf("decode body: %v", err)
-			}
-			if len(body.Details) != 1 || body.Details[0].Field != fieldScope || body.Details[0].Code != "INVALID_FORMAT" {
-				t.Errorf("details: got %+v", body.Details)
-			}
-		})
 	}
 }
