@@ -22,8 +22,9 @@
 
 ### 送信要求と集約の生成
 
-- 送信要求は `UserID`・`EmailKind`・`TemplateParams` を取り、以下を満たすときだけ EmailNotification を生成できる
-  - 指定した `UserID` のユーザーが存在すること（存在しなければ要求はエラーになり、集約は生成しない）
+- 送信要求は宛先の `User`・`EmailKind`・`TemplateParams` を取り、以下を満たすときだけ EmailNotification を生成できる
+  - 宛先の `User` が渡されていること（宛先ユーザーの存在は、呼び出し元ユースケースが `user.Repository` から取得する時点で確かめる）
+  - 宛先の `User` の登録アドレスがメールアドレスの形式であること（形式が正しくないアドレスで保存すると、送信ワーカーがその行を復元できない）
   - `EmailKind` に対応する `EmailTemplate` が登録されていること
   - `TemplateParams` のキーが `EmailTemplate` の定義と一致すること（不足・余分がないこと）
 - 生成直後の EmailNotification は以下を満たす
@@ -31,7 +32,7 @@
   - `recipient_email` は要求時点のユーザーの登録アドレスのスナップショットで、以降変更しない
   - `requested_at = next_attempt_at = now`（即時に送信試行可）
   - `template_params` には要求で受け取ったパラメータを格納する
-- EmailNotification の生成は、送信を要求した側のユースケースが張るトランザクション（`TransactionManager.RunInTx`）に参加し、業務データの永続化と送信履歴の作成を同一トランザクションで扱う（アウトボックス方式）
+- 送信を要求するユースケースは、自分が張るトランザクション（`TransactionManager.RunInTx`）の中で EmailNotification を生成・保存し、業務データの永続化と送信履歴の作成を同一トランザクションで扱う（アウトボックス方式）
 
 ### 状態遷移
 
@@ -70,7 +71,6 @@
 
 | エラー | 発生条件 |
 |---|---|
-| `ErrEmailRecipientNotFound` | 送信要求時の `UserID` に対応するユーザーが存在しない |
 | `ErrEmailTemplateNotRegistered` | 指定した `EmailKind` に対応する `EmailTemplate` が登録されていない |
 | `ErrInvalidTemplateParams` | `TemplateParams` のキーが `EmailTemplate` の定義と一致しない |
 

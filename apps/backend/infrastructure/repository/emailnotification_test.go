@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	en "github.com/Haya372/ai-trial/backend/domain/emailnotification"
+	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
@@ -29,16 +30,27 @@ func dbNow() time.Time {
 
 func newTestNotification(t *testing.T, userID uuid.UUID, now time.Time) en.EmailNotification {
 	t.Helper()
-	recipient, err := en.NewRecipientEmail("to@example.com")
+	email, err := user.NewEmail("to@example.com")
 	if err != nil {
-		t.Fatalf("build recipient: %v", err)
+		t.Fatalf("build email: %v", err)
 	}
 	kind, err := en.NewEmailKind("password_reset")
 	if err != nil {
 		t.Fatalf("build kind: %v", err)
 	}
+	tmpl, err := en.NewEmailTemplate("Reset", "{{.reset_url}}", []string{"reset_url"})
+	if err != nil {
+		t.Fatalf("build template: %v", err)
+	}
 	params := en.NewTemplateParams(map[string]string{"reset_url": "https://example.com/reset?t=abc"})
-	return en.New(uuid.New(), userID, recipient, kind, params, now)
+	n, err := en.New(
+		uuid.New(), user.New(userID, email, "To", "hash"), kind, params,
+		en.NewTemplateRegistry(map[en.EmailKind]en.EmailTemplate{kind: tmpl}), now,
+	)
+	if err != nil {
+		t.Fatalf("build notification: %v", err)
+	}
+	return n
 }
 
 func createTestNotification(t *testing.T, userID uuid.UUID, now time.Time) en.EmailNotification {

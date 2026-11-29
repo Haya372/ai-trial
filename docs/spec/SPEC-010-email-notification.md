@@ -111,10 +111,10 @@
 ### ドメインモデル
 
 - `EmailNotification`（エンティティ、集約ルート）— 送信履歴1件を表す。用語・集約の不変条件・状態遷移のルールは [EmailNotification ドメイン](../domain/emailnotification.md) を参照
-- 送信要求は `UserID`・`EmailKind`・`TemplateParams` を受け取るユースケース層のコマンド（`SendEmailCommand`）として公開し、呼び出し元ユースケースのトランザクションに参加する（トランザクショナルアウトボックス方式）。これにより、業務データの永続化と送信履歴の `pending` 作成が原子的になる（[ADR-024](../adr/ADR-024-transaction-management.md)・[ADR-038](../adr/ADR-038-email-async-outbox.md)）
+- 送信要求は、メールを送りたいユースケースが自分のトランザクション内で `emailnotification.New` で集約を生成し、`emailnotification.Repository.Create` で保存して行う。`email_notifications` テーブルがアウトボックスを兼ねるため、保存がそのまま送信要求になり、業務データの永続化と送信履歴の `pending` 作成が原子的になる（[ADR-024](../adr/ADR-024-transaction-management.md)・[ADR-038](../adr/ADR-038-email-async-outbox.md)）
 - 実際の送信・再送・状態遷移・本文に入れる値のクリアは、送信ワーカー（APIサーバーと同一プロセス内の常駐コンポーネント）が担う。ワーカーは `pending` の履歴を `FOR UPDATE SKIP LOCKED` で1件確保して試行回数を加算し、確保をコミットしてから `EmailTransport` インターフェース経由でメールを送り、結果を別のトランザクションで記録する。`EmailTransport` の呼び出し中はDBのトランザクションを開かない（[ADR-038](../adr/ADR-038-email-async-outbox.md)）
 - `EmailTransport` は宛先・差出人・件名・本文を受け取り、「受け付けた」「一時的な失敗」「恒久的な失敗」のいずれかを返す。失敗のときは失敗コード（「制約条件」の表）を返す。送信サービス・送信プロトコルに依存する処理はこの実装に閉じ込める
-- `EmailKind` と対応する `EmailTemplate`（件名・本文・埋め込むパラメータのキー）はアプリケーション起動時に静的レジストリへ登録する。登録のない `EmailKind`、またはキーがテンプレートの定義と一致しない `TemplateParams` を指定した送信要求はエラーにし、集約を生成しない。宛先アドレスは `user.Repository.FindByID` で取得する。テンプレートの形式とテンプレートエンジンは [ADR-041](../adr/ADR-041-email-template-format.md) を参照
+- `EmailKind` と対応する `EmailTemplate`（件名・本文・埋め込むパラメータのキー）はアプリケーション起動時に静的レジストリへ登録する。登録のない `EmailKind`、またはキーがテンプレートの定義と一致しない `TemplateParams` を指定した送信要求は `emailnotification.New` がエラーにし、集約を生成しない。宛先アドレスは `New` に渡した `User` の登録アドレスになる。呼び出し元ユースケースは `user.Repository`（`FindByID` 等）から取得した `User` だけを渡し、`user.New` で組み立てた `User` を渡さない。テンプレートの形式とテンプレートエンジンは [ADR-041](../adr/ADR-041-email-template-format.md) を参照
 
 ### DB設計
 
@@ -144,9 +144,10 @@
 
 追加・変更するHTTPエンドポイントはない。
 
-バックエンド内部のユースケース層は以下のインターフェースを公開する。
+バックエンド内部では以下のインターフェースを公開する。
 
-- `SendEmailCommand.Execute(ctx, SendEmailInput{UserID, Kind, TemplateParams})` — 送信履歴を `pending` で永続化する。呼び出し元のユースケースが張るトランザクションに参加する
+- `emailnotification.New(id, User, Kind, TemplateParams, TemplateRegistry, now)` — 送信要求を検証し、`pending` の送信履歴を生成する。テンプレート未登録なら `ErrEmailTemplateNotRegistered`、パラメータのキー不一致なら `ErrInvalidTemplateParams` を返す
+- `emailnotification.Repository.Create(ctx, EmailNotification)` — 送信履歴を保存する。呼び出し元のユースケースが張るトランザクションに参加する
 - `EmailSenderWorker.Run(ctx)` — APIサーバーと同一プロセスの常駐goroutine。`pending` の履歴をポーリングし、送信・再送・状態遷移・本文に入れる値のクリアを行う（[ADR-038](../adr/ADR-038-email-async-outbox.md)）
 - `EmailTransport.Send(ctx, Email{To, From, Subject, Body})` — メールを送る。結果は「受け付けた」「一時的な失敗」「恒久的な失敗」のいずれかで、失敗のときは失敗コードを返す
 
@@ -159,24 +160,24 @@
 ```mermaid
 sequenceDiagram
     participant UC as 呼び出し元ユースケース<br/>(例: パスワードリセット)
-    participant Send as SendEmailCommand
     participant TX as TransactionManager
     participant Users as user.Repository
+    participant Domain as emailnotification.New
     participant Repo as EmailNotificationRepository
     participant DB
 
     UC->>TX: RunInTx 開始
     activate TX
     UC->>UC: 業務データの永続化<br/>(例: リセットトークン発行)
-    UC->>Send: Execute(UserID, Kind, TemplateParams)
-    Send->>Send: EmailTemplate[Kind] の登録と、TemplateParams のキーを検証
-    Send->>Users: FindByID(UserID) で宛先アドレスを取得
-    Users-->>Send: User{email}
-    Send->>Repo: Insert(pending, next_attempt_at = NOW, template_params = …)
+    UC->>Users: FindByID(UserID) で宛先ユーザーを取得
+    Users-->>UC: User{email}
+    UC->>Domain: New(id, User, Kind, TemplateParams, TemplateRegistry, now)
+    Domain->>Domain: EmailTemplate[Kind] の登録と、TemplateParams のキーを検証
+    Domain-->>UC: EmailNotification(pending, next_attempt_at = now)
+    UC->>Repo: Create(EmailNotification)
     Repo->>DB: INSERT INTO email_notifications
     DB-->>Repo: ok
-    Repo-->>Send: EmailNotificationID
-    Send-->>UC: ok
+    Repo-->>UC: ok
     UC->>TX: Commit
     deactivate TX
     Note over TX,DB: 業務データと送信履歴が同一トランザクションでコミット
