@@ -19,7 +19,6 @@ import {
   RECURRENCE_END_TYPES,
   type RepeatOption,
   repeatOptionLabel,
-  SERVER_CHECKED_FIELDS,
 } from '../recurrence'
 import type { EventFormValues } from '../types'
 
@@ -55,7 +54,6 @@ export default function RecurrenceFields({
       <FormField
         control={control}
         name="repeat"
-        rules={{ deps: SERVER_CHECKED_FIELDS }}
         render={({ field, fieldState }) => (
           <FormItem>
             <FormLabel>{t('fields.repeat')}</FormLabel>
@@ -93,7 +91,6 @@ export default function RecurrenceFields({
         <FormField
           control={control}
           name="endType"
-          rules={{ deps: [...SERVER_CHECKED_FIELDS, 'repeat'] }}
           render={({ field }) => (
             <FormItem>
               <FormLabel>{t('fields.recurrenceEnd')}</FormLabel>

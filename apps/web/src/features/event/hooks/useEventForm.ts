@@ -91,6 +91,9 @@ function toFieldError(
   }
 }
 
+// The fields toFieldError can put a recurrence error from the server on.
+const SERVER_JUDGED_FIELDS = ['untilDate', 'count', 'repeat'] as const
+
 function useRecurrenceStartAt(startAt: string): Date {
   const [lastValid, setLastValid] = useState(() => new Date(startAt))
   const parsed = new Date(startAt)
@@ -132,7 +135,10 @@ export function useEventForm(
 
   useRevalidateOnLanguageChange(form)
 
-  const startAtValue = useWatch({ control: form.control, name: 'startAt' })
+  const [startAtValue, repeatValue, endTypeValue] = useWatch({
+    control: form.control,
+    name: ['startAt', 'repeat', 'endType'],
+  })
   const recurrenceStartAt = useRecurrenceStartAt(startAtValue)
   const recurrenceEditable = mode === 'create'
 
@@ -147,6 +153,19 @@ export function useEventForm(
     // form is left out because useForm returns the same object every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recurrenceStartAt.getTime()])
+
+  // react-hook-form revalidates only the changed field, so an error that the
+  // server judged against the start and the pattern would outlive the change
+  // that fixed it. Recheck only the fields that have one, so untouched fields
+  // do not show errors before the user fills them in.
+  useEffect(() => {
+    const erroneous = SERVER_JUDGED_FIELDS.filter(
+      (name) => form.getFieldState(name).error,
+    )
+    if (erroneous.length > 0) form.trigger(erroneous)
+    // form is left out because useForm returns the same object every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startAtValue, repeatValue, endTypeValue])
 
   // Events added via a share link are read-only, so their tags are never sent.
   const tagsEditable = !(mode === 'edit' && event?.isSubscribed)

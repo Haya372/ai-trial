@@ -737,6 +737,24 @@ describe('EventFormModal', () => {
       await screen.findByText('この条件では繰り返しが2回以上になりません')
     }
 
+    it('「終了日を指定」に切り替えた直後は、まだ入力していない終了日にエラーを出さない', async () => {
+      renderModal()
+      fillFields()
+      await selectOption('繰り返し', '毎週 火曜日')
+      // A browser blurs the trigger when the popup takes focus, which marks
+      // the field as touched; jsdom does not, so blur it by hand.
+      fireEvent.blur(screen.getByRole('combobox', { name: '終了' }))
+      await selectOption('終了', '終了日を指定')
+
+      expect(screen.getByLabelText('終了日')).toHaveAttribute(
+        'aria-invalid',
+        'false',
+      )
+      expect(
+        screen.queryByText('終了日を入力してください'),
+      ).not.toBeInTheDocument()
+    })
+
     it('サーバーのエラーを表示した後に「繰り返し」を変えると、終了日のエラーを再検証して消す', async () => {
       renderModal()
       await showTooFewOccurrencesError()

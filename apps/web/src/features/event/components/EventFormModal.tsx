@@ -19,7 +19,6 @@ import { useTranslation } from 'react-i18next'
 import type { EventResponse } from '../../../api/generated'
 import EventTagSelector from '../../tag/components/EventTagSelector'
 import { useEventForm } from '../hooks/useEventForm'
-import { SERVER_CHECKED_FIELDS } from '../recurrence'
 import RecurrenceFields from './RecurrenceFields'
 import type { EventFormMode } from '../types'
 
@@ -90,7 +89,6 @@ export default function EventFormModal({
             <FormField
               control={form.control}
               name="startAt"
-              rules={{ deps: SERVER_CHECKED_FIELDS }}
               render={({ field, fieldState }) => (
                 <FormItem>
                   <FormLabel>{t('fields.startAt')}</FormLabel>
