@@ -65,6 +65,13 @@ func NewLoginPassword(plain string) (LoginPassword, error) {
 	return LoginPassword{plain: plain}, nil
 }
 
+// ValidatePassword applies NewPassword's format rules without hashing, so a
+// caller can reject a malformed password before doing work that must not run
+// for one, such as looking up a reset token (SPEC-011).
+func ValidatePassword(plain string) error {
+	return validatePlain(plain)
+}
+
 // validatePlain checks the format rules shared by NewPassword and NewLoginPassword.
 func validatePlain(plain string) error {
 	for _, b := range []byte(plain) {

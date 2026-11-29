@@ -173,3 +173,32 @@ func TestRejectMalformedPassword_returnsMismatch(t *testing.T) {
 		})
 	}
 }
+
+func TestValidatePassword(t *testing.T) {
+	cases := []struct {
+		name  string
+		plain string
+		want  error
+	}{
+		{"valid", "SecurePass1!", nil},
+		{"empty", "", user.ErrPasswordTooShort},
+		{"too short", "Sec1!aa", user.ErrPasswordTooShort},
+		{"too long", "SecurePass1!" + strings.Repeat("a", 61), user.ErrPasswordTooLong},
+		{"not ascii", "SecurePass1!あ", user.ErrPasswordNotASCII},
+		{"no symbol", "NoSymbols1234A", user.ErrPasswordInsufficientComplexity},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := user.ValidatePassword(tc.plain)
+			if tc.want == nil {
+				if err != nil {
+					t.Fatalf("ValidatePassword() unexpected error: %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, tc.want) {
+				t.Errorf("ValidatePassword() error = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
