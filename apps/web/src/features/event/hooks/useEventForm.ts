@@ -88,11 +88,16 @@ const recurrenceErrorKeys: Record<string, RecurrenceErrorKey> = {
   'recurrence:TOO_FEW_OCCURRENCES': 'validation.tooFewOccurrences',
 }
 
-// The scope dialog only offers the scopes these rules allow, so these come up
-// only when the client and server disagree (e.g. different tz data).
+// The scope dialog only offers the scopes these rules allow, so the first two
+// come up only when the client and server disagree (e.g. different tz data).
+// The Nth weekday is checked against the edited occurrence's start, but an
+// "all" change rebuilds the series from its first occurrence, which the client
+// does not know, so the server's verdict is explained here instead.
 const scopeErrorKeys = {
   'startAt:DATE_CHANGE_NOT_ALLOWED': 'validation.dateChangeNotAllowed',
   'scope:SCOPE_NOT_ALLOWED': 'validation.scopeNotAllowed',
+  'recurrence.pattern.monthlyNth:INVALID_FORMAT':
+    'validation.repeatNotOnFirstOccurrence',
 } as const satisfies Record<string, string>
 
 const RECURRENCE_FIELDS = ['repeat', 'endType', 'untilDate', 'count'] as const

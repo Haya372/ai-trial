@@ -47,7 +47,8 @@
     "tooFewOccurrences": "この条件では繰り返しが2回以上になりません",
     "dateChangeNotAllowed": "この予定のみ変更するときだけ、日付を変更できます",
     "scopeNotAllowed": "この範囲では変更できません。繰り返し設定を確認してください",
-    "repeatNotOnStartDate": "開始日に当てはまらない繰り返しです。繰り返しを選び直してください"
+    "repeatNotOnStartDate": "開始日に当てはまらない繰り返しです。繰り返しを選び直してください",
+    "repeatNotOnFirstOccurrence": "最初の回の日付に当てはまらない繰り返しです。「以降すべて変更」を選ぶか、繰り返しを選び直してください"
   },
   "recurrence": {
     "pattern": {

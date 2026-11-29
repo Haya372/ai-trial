@@ -47,7 +47,8 @@
     "tooFewOccurrences": "These settings do not produce 2 or more occurrences",
     "dateChangeNotAllowed": "The date can only be changed for this event alone.",
     "scopeNotAllowed": "This change is not allowed for the selected events. Check the repeat settings.",
-    "repeatNotOnStartDate": "This repeat does not match the start date. Choose it again."
+    "repeatNotOnStartDate": "This repeat does not match the start date. Choose it again.",
+    "repeatNotOnFirstOccurrence": "This repeat does not match the date of the first event. Choose \"This and following events\" or pick another repeat."
   },
   "recurrence": {
     "pattern": {

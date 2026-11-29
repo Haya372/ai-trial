@@ -1277,6 +1277,30 @@ describe('EventFormModal', () => {
         )
       })
 
+      it('最初の回の日付に当てはまらない第N曜日の 400 はダイアログ内に専用の文言で表示する', async () => {
+        mockUpdateResponse(400, {
+          code: 'VALIDATION_ERROR',
+          message: 'Validation error',
+          details: [
+            {
+              field: 'recurrence.pattern.monthlyNth',
+              code: 'INVALID_FORMAT',
+              message: 'invalid',
+            },
+          ],
+        })
+        renderModal({ mode: 'edit', event: recurringEvent })
+        await selectOption('繰り返し', '毎月 第4火曜日')
+        const dialog = await save()
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'すべて変更' }),
+        )
+
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+          '最初の回の日付に当てはまらない繰り返しです。「以降すべて変更」を選ぶか、繰り返しを選び直してください',
+        )
+      })
+
       it('エラー後に開き直したダイアログには前回のエラーを表示しない', async () => {
         mockUpdateResponse(404, { code: 'NOT_FOUND', message: 'not found' })
         renderModal({ mode: 'edit', event: recurringEvent })
