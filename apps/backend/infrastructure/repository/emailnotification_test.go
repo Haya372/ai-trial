@@ -519,7 +519,8 @@ func TestEmailNotificationRepository_MarkInvalidRecord_FailsAnUnrestorableRowAnd
 	healthy := createTestNotification(t, u.ID(), now)
 
 	repo := newEmailNotificationRepo()
-	runInTestTx(t, func(ctx context.Context) {
+	// Committed, unlike runInTestTx, so the stored row can be checked after.
+	err = db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
 		_, err := repo.FindDueForUpdate(ctx, now)
 		var unrestorable *en.UnrestorableRecordError
 		if !errors.As(err, &unrestorable) || unrestorable.ID != brokenID || unrestorable.UserID != u.ID() {
@@ -529,7 +530,11 @@ func TestEmailNotificationRepository_MarkInvalidRecord_FailsAnUnrestorableRowAnd
 		if err != nil || !ok {
 			t.Fatalf("mark invalid record = (%v, %v), want (true, nil)", ok, err)
 		}
+		return nil
 	})
+	if err != nil {
+		t.Fatalf("mark invalid record tx: %v", err)
+	}
 
 	r := readStoredRow(t, brokenID)
 	if r.status != "failed" || r.lastFailureCode == nil || *r.lastFailureCode != "invalid_record" ||
