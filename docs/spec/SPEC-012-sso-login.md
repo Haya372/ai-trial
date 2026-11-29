@@ -356,19 +356,23 @@
 | HTTPステータス | code | details[].code | 発生条件 |
 |---|---|---|---|
 | 400 | VALIDATION_ERROR | - | リクエストボディの JSON デコードに失敗した、または `password` が空 |
-| 401 | UNAUTHORIZED | - | `password` が不一致、アカウントがロック中、照合に使った `password_hash` が users 行をロックして読み直した値と異なる（照合中に再設定された）、またはユーザーが削除済み。SPEC-011 と同じく区別せず同一の 401 を返す。パスワード不一致の場合だけ失敗回数を加算し、5回目ならロックしてロック通知メールの送信要求を同一トランザクションで出す |
-| 410 | GONE | - | Cookie `sso_link` がない、`sha256(token)` に一致する行がない、または `expires_at <= NOW()`。SPAはこの応答で「連携の有効期限が切れました」を表示し「ログイン画面へ戻る」リンクを出す |
+| 401 | UNAUTHORIZED | - | `password` が不一致、アカウントがロック中、または照合に使った `password_hash` が users 行をロックして読み直した値と異なる（照合中に再設定された）。SPEC-011 と同じく区別せず同一の 401 を返す。ロック中でなく、照合に使ったハッシュが現在の値と同じで不一致だった場合だけ失敗回数を加算し、5回目ならロックしてロック通知メールの送信要求を同一トランザクションで出す |
+| 410 | GONE | - | Cookie `sso_link` がない、`sha256(token)` に一致する行がない、`expires_at <= NOW()`、または対象のユーザーが削除済み（連携待ちを参照した後、users 行をロックする前に削除された場合を含む）。SPAはこの応答で「連携の有効期限が切れました」を表示し「ログイン画面へ戻る」リンクを出す |
 | 409 | CONFLICT | SSO_EMAIL_ANOTHER_METHOD | 連携時に `user_identities` への INSERT が UNIQUE (`provider`, `subject`) で失敗した（callback と連携確定の間に、同じIdPアカウントが別のアカウントに連携された）。SPAは「このメールアドレスのアカウントには、別の方法でログインしてください。」を表示する |
 | 500 | INTERNAL_ERROR | - | DB障害・bcrypt 比較失敗・セッショントークン生成失敗・レスポンスのマーシャリング失敗など内部エラー |
 
 ##### 処理順序（要点）
 
+SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持つ前に1回だけ行い、行ロック後は読み直した値で判定する。
+
 1. Cookie `sso_link` と `password` の存在検証（400）
-2. `sha256(token)` で `sso_link_requests` を参照（期限切れ・未存在なら 410）
-3. `password` の形式が不正でもダミーハッシュと1回 bcrypt 照合する（タイミング攻撃対策、[SPEC-011](./SPEC-011-account-lock-password-reset.md)）
-4. BEGIN → `users` 行を `SELECT ... FOR UPDATE` → `sso_link_requests` を `SELECT ... FOR UPDATE`（users 行を先にロック、SPEC-011 と同じデッドロック回避順）
-5. `password_hash` を読み直して bcrypt 照合。一致なら user_identities INSERT・failed_login_count=0・locked_until=NULL・sso_link_requests DELETE・sessions INSERT → COMMIT
-6. 不一致なら SPEC-011 の `RecordLoginFailure` を呼び、ロック時は `account_locked` の送信要求を同一トランザクションで INSERT → COMMIT。`sso_link_requests` は削除しない（詳細仕様「連携待ちの状態は有効期限まで残す」）
+2. `sha256(token)` で `sso_link_requests` を参照する（期限切れ・未存在なら 410）
+3. 連携待ちの `user_id` でユーザーを取得する（ユーザーがいなければ 410）
+4. 取得した `password_hash` と bcrypt で1回照合する。`password` の形式が不正な場合は、ダミーハッシュと照合してから不一致として扱う（タイミング対策、[SPEC-011](./SPEC-011-account-lock-password-reset.md)）
+5. BEGIN → `users` 行を `SELECT ... FOR UPDATE` → `sso_link_requests` を `SELECT ... FOR UPDATE`（users 行を先にロック、SPEC-011 と同じデッドロック回避順）。users 行・連携待ちのどちらかがなくなっていれば ROLLBACK して 410
+6. ロック中、または読み直した `password_hash` が4で照合に使った値と異なる場合は、失敗回数・ロックを変えずに COMMIT して 401
+7. 4で一致していれば user_identities INSERT・failed_login_count=0・locked_until=NULL・sso_link_requests DELETE・sessions INSERT → COMMIT
+8. 4で不一致なら SPEC-011 の `RecordLoginFailure` を呼び、ロック時は `account_locked` の送信要求を同一トランザクションで INSERT → COMMIT して 401。`sso_link_requests` は削除しない（詳細仕様「連携待ちの状態は有効期限まで残す」）
 
 #### DELETE /auth/sso/links/current
 
@@ -557,14 +561,22 @@ sequenceDiagram
         API-->>UI: 410 GONE
         UI->>User: 「連携の有効期限が切れました…」
     else 有効
-        UC->>UC: password の形式を検証（不正ならダミーハッシュと bcrypt 照合してから不一致扱い）
+        UC->>DB: FindByID(user_id)
+        DB-->>UC: User(password_hash, …) または NotFound（NotFound なら 410 GONE）
+        UC->>UC: bcrypt 照合を1回（読んだ password_hash と照合。形式不正はダミーハッシュと照合してから不一致扱い）
         UC->>DB: BEGIN
         UC->>DB: SELECT password_hash, failed_login_count, locked_until FROM users<br/>WHERE id=user_id FOR UPDATE
         UC->>DB: SELECT ... FROM sso_link_requests WHERE token_hash=? FOR UPDATE
         alt users 行がない・sso_link_requests 行がなくなった
             UC->>DB: ROLLBACK
-            API-->>UI: 401 UNAUTHORIZED（users削除） or 410 GONE（link削除）
-        else BEGIN 前の bcrypt 照合で一致 かつ ロック中でない
+            API-->>UI: 410 GONE
+            UI->>User: 「連携の有効期限が切れました…」
+        else ロック中、または password_hash が照合に使った値と異なる
+            Note over UC,DB: 失敗回数・ロック・通知メールのいずれも変更しない
+            UC->>DB: COMMIT
+            API-->>UI: 401 UNAUTHORIZED
+            UI->>User: 「パスワードが正しくありません」を表示
+        else BEGIN 前の bcrypt 照合で一致
             UC->>DB: INSERT user_identities (user_id, provider, subject)
             alt UNIQUE違反（別アカウントに同じIdPアカウントが連携された）
                 UC->>DB: ROLLBACK
@@ -577,8 +589,8 @@ sequenceDiagram
                 API-->>UI: 200 {id, email, displayName} + Set-Cookie: session_id + sso_link失効
                 UI->>User: カレンダー画面へ遷移
             end
-        else 不一致 または ロック中
-            Note over UC,DB: SPEC-011 と同じ: ロック中は加算しない、<br/>不一致で加算後5ならロックして account_locked メール送信要求
+        else BEGIN 前の bcrypt 照合で不一致
+            Note over UC,DB: SPEC-011 と同じ: 失敗回数を1加算し、<br/>加算後5ならロックして account_locked メール送信要求
             UC->>DB: UPDATE users SET failed_login_count=…, locked_until=… WHERE id=?
             alt このリクエストでロックした
                 UC->>Domain: New(id, FindByID の User, account_locked, {resetRequestUrl}, …)
