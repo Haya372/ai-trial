@@ -69,6 +69,9 @@ func claimInTx(t *testing.T, now time.Time) en.EmailNotification {
 	if err != nil {
 		t.Fatalf("claim: %v", err)
 	}
+	if claimed == nil {
+		t.Fatal("no due notification to claim")
+	}
 	return claimed
 }
 
