@@ -385,8 +385,19 @@ func (h *EventHandler) DeleteEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The command validates scope, as it does for the PUT body.
-	in := eventuc.DeleteEventInput{ID: id, Scope: r.URL.Query().Get("scope")}
+	// The command validates a single value, as it does for the PUT body;
+	// only the query can carry an empty or repeated value.
+	scopes, sent := r.URL.Query()["scope"]
+	if sent && (len(scopes) != 1 || scopes[0] == "") {
+		response.WriteValidationError(w, []response.ErrorDetail{{
+			Field: "scope", Code: "INVALID_FORMAT", Message: "scope must be single, future or all",
+		}})
+		return
+	}
+	in := eventuc.DeleteEventInput{ID: id}
+	if sent {
+		in.Scope = scopes[0]
+	}
 	if err := h.deleteEvent.Execute(r.Context(), u.ID(), in); err != nil {
 		h.writeEventError(w, r, err)
 		return

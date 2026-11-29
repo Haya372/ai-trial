@@ -1461,3 +1461,45 @@ func TestEventHandler_DeleteEvent_ValidationError_Returns400WithDetails(t *testi
 		t.Errorf("body: got %+v", body)
 	}
 }
+
+func TestEventHandler_DeleteEvent_EmptyOrRepeatedScope_Returns400InvalidFormat(t *testing.T) {
+	for name, query := range map[string]string{
+		"empty":    "scope=",
+		"repeated": "scope=single&scope=all",
+	} {
+		t.Run(name, func(t *testing.T) {
+			stub := &stubDeleteEventExec{
+				fn: func(context.Context, uuid.UUID, eventuc.DeleteEventInput) error {
+					t.Error("expected the handler to reject the scope before the command")
+					return nil
+				},
+			}
+			h := handler.NewEventHandler(
+				&stubListEventsExec{}, &stubCreateEventExec{}, &stubUpdateEventExec{}, stub, testLogger,
+			)
+
+			req := deleteEventRequestWithQuery(t, uuid.New().String(), query)
+			u := newStubUser(uuid.New(), "user@example.com", "User")
+			req = req.WithContext(context.WithValue(req.Context(), ctxkey.User, u))
+			w := httptest.NewRecorder()
+
+			h.DeleteEvent(w, req)
+
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d: %s", w.Code, w.Body.String())
+			}
+			var body struct {
+				Details []struct {
+					Field string `json:"field"`
+					Code  string `json:"code"`
+				} `json:"details"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode body: %v", err)
+			}
+			if len(body.Details) != 1 || body.Details[0].Field != fieldScope || body.Details[0].Code != "INVALID_FORMAT" {
+				t.Errorf("details: got %+v", body.Details)
+			}
+		})
+	}
+}
