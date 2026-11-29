@@ -35,6 +35,14 @@ export interface RecurrenceFormValues {
   count: string
 }
 
+// Fields that can carry a 400 error from POST /events (useEventForm). The
+// server judges them against the start and the pattern, so they are checked
+// again when those change instead of keeping a stale server message.
+export const SERVER_CHECKED_FIELDS: (keyof RecurrenceFormValues)[] = [
+  'untilDate',
+  'count',
+]
+
 const NTH_PREFIX = 'monthly_nth_'
 const SPAN_YEARS = 2
 const NUMBERED_NTHS = ['1', '2', '3', '4'] as const

@@ -725,6 +725,46 @@ describe('EventFormModal', () => {
       expect(mockToastError).not.toHaveBeenCalled()
     })
 
+    async function showTooFewOccurrencesError() {
+      mockValidationError('recurrence', 'TOO_FEW_OCCURRENCES')
+      fillFields('2026-09-30')
+      await selectOption('繰り返し', '毎月 30日')
+      await selectOption('終了', '終了日を指定')
+      fireEvent.change(screen.getByLabelText('終了日'), {
+        target: { value: '2026-10-29' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+      await screen.findByText('この条件では繰り返しが2回以上になりません')
+    }
+
+    it('サーバーのエラーを表示した後に「繰り返し」を変えると、終了日のエラーを再検証して消す', async () => {
+      renderModal()
+      await showTooFewOccurrencesError()
+
+      await selectOption('繰り返し', '毎週 水曜日')
+
+      await waitFor(() =>
+        expect(
+          screen.queryByText('この条件では繰り返しが2回以上になりません'),
+        ).not.toBeInTheDocument(),
+      )
+    })
+
+    it('サーバーのエラーを表示した後に開始日時を変えると、終了日のエラーを再検証して消す', async () => {
+      renderModal()
+      await showTooFewOccurrencesError()
+
+      fireEvent.change(screen.getByLabelText('開始日時'), {
+        target: { value: '2026-09-01T10:00' },
+      })
+
+      await waitFor(() =>
+        expect(
+          screen.queryByText('この条件では繰り返しが2回以上になりません'),
+        ).not.toBeInTheDocument(),
+      )
+    })
+
     it('開始日を変えて選択中の第N曜日が候補外になると、新しい開始日の候補に置き換える', async () => {
       renderModal()
       fillFields('2026-09-24')
