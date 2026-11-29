@@ -791,6 +791,41 @@ describe('EventFormModal', () => {
       })
     })
 
+    it('閉じて開き直すと、サーバーのメッセージは消えている', async () => {
+      mockValidationError('recurrence', 'TOO_FEW_OCCURRENCES')
+      const props = {
+        mode: 'create' as const,
+        event: null,
+        onClose: vi.fn(),
+      }
+      const { rerender } = render(<EventFormModal open={true} {...props} />, {
+        wrapper: createWrapper(),
+      })
+      await submitUntilDate()
+      await screen.findByRole('alert')
+
+      rerender(<EventFormModal open={false} {...props} />)
+      rerender(<EventFormModal open={true} {...props} />)
+      await selectOption('繰り返し', '毎日')
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('言語を切り替えると、サーバーのメッセージは消えずに訳し直される', async () => {
+      mockValidationError('recurrence', 'TOO_FEW_OCCURRENCES')
+      renderModal()
+      await submitUntilDate()
+      await screen.findByRole('alert')
+
+      await i18n.changeLanguage('en')
+
+      await waitFor(() =>
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          'These settings do not produce 2 or more occurrences',
+        ),
+      )
+    })
+
     it('送信中に「終了」を変えても、サーバーのメッセージを表示し、トーストは出さない', async () => {
       let respond: (value: unknown) => void = () => {}
       vi.mocked(createEvent).mockReturnValueOnce(

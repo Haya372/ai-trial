@@ -132,8 +132,10 @@ export function useEventForm(
   const [recurrenceErrorKey, setRecurrenceErrorKey] =
     useState<RecurrenceErrorKey | null>(null)
 
+  // Cleared on close rather than on open: the content is not rendered while
+  // closed, so the first render after reopening never shows the old message.
   useEffect(() => {
-    if (open) setRecurrenceErrorKey(null)
+    if (!open) setRecurrenceErrorKey(null)
   }, [open])
 
   function handleError(data: unknown): boolean {
