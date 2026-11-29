@@ -151,6 +151,13 @@ const unsubscribeCodeToKey: Record<string, ParseKeys<['event', 'common']>> = {
   NOT_FOUND: 'errors.subscriptionNotFound',
 }
 
+export function getEventFallbackMessage(
+  mode: EventFormMode | 'delete' | 'unsubscribe',
+  t: EventTFunction,
+): string {
+  return t(fallbackKeyByMode[mode])
+}
+
 export function getEventErrorMessage(
   error: unknown,
   mode: EventFormMode | 'delete' | 'unsubscribe',

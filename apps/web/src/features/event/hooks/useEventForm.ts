@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from '@repo/ui'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type {
@@ -36,6 +37,7 @@ import {
 } from '../types'
 import {
   getEventErrorMessage,
+  getEventFallbackMessage,
   toCreateEventRequest,
   toFormValues,
   toIsoString,
@@ -230,6 +232,34 @@ export function useEventForm(
     setScopeError(null)
   }, [open])
 
+  // Bumped on every close so a response to a submit made before the form was
+  // closed can tell that the form now on screen is not the one it came from.
+  const sessionRef = useRef(0)
+  useEffect(() => {
+    if (!open) sessionRef.current += 1
+  }, [open])
+
+  const openEditIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    openEditIdRef.current = open && mode === 'edit' ? (event?.id ?? null) : null
+  }, [open, mode, event])
+
+  // Captures the form a save was submitted from.
+  function startSave() {
+    const session = sessionRef.current
+    const savedId = mode === 'edit' ? event?.id : undefined
+    const isStale = () => sessionRef.current !== session
+    return {
+      isStale,
+      // The event was saved even though the form was closed, so the list is
+      // still refreshed and the toast still tells the user it was saved.
+      // A reopened edit form for the same event was filled from the event as
+      // it was before this save, so it is closed rather than left to
+      // overwrite the save with those old values.
+      shouldClose: () => !isStale() || openEditIdRef.current === savedId,
+    }
+  }
+
   // Shows the errors that belong to a form field next to it and returns their
   // message, or null when the error is not about a field.
   function showFieldError(data: unknown): string | null {
@@ -244,6 +274,20 @@ export function useEventForm(
     if (!key) return null
     setRecurrenceErrorKey(key)
     return t(key)
+  }
+
+  // For an error that arrives after the form was closed: it belongs to a
+  // discarded form and must not mark the reopened one. The default toast
+  // still reports the failure, except for a validation error, whose "check
+  // your input" message has no input left to point at.
+  function handleStaleError(data: unknown): boolean {
+    const keys = validationDetails(data).map((d) => `${d.field}:${d.code}`)
+    if (keys.includes('tagIds:NOT_FOUND')) {
+      queryClient.invalidateQueries({ queryKey: tagsKeys.all })
+    }
+    if (!hasErrorCode(data) || data.code !== 'VALIDATION_ERROR') return false
+    toast.error(getEventFallbackMessage(mode, t))
+    return true
   }
 
   function scopeErrorMessage(data: unknown): string {
@@ -274,6 +318,7 @@ export function useEventForm(
       setScopeValues(data)
       return
     }
+    const save = startSave()
     setRecurrenceErrorKey(null)
     const recurrence = recurrenceForRequest(data)
     const payload = toRequestPayload(data, tagsEditable, recurrence)
@@ -296,13 +341,19 @@ export function useEventForm(
       successMessage:
         mode === 'create' ? t('toast.createSuccess') : t('toast.updateSuccess'),
       t,
-      onSuccess: onSaved,
-      handleError: (error) => showFieldError(error) !== null,
+      onSuccess: () => {
+        if (save.shouldClose()) onSaved()
+      },
+      handleError: (error) =>
+        save.isStale()
+          ? handleStaleError(error)
+          : showFieldError(error) !== null,
     })
   }
 
   const onSelectScope = async (scope: UpdateEventRequestScope) => {
     if (!scopeValues || !event) return
+    const save = startSave()
     setScopeError(null)
     setRecurrenceErrorKey(null)
     setPendingScope(scope)
@@ -319,11 +370,12 @@ export function useEventForm(
       successMessage: t('toast.updateSuccess'),
       t,
       onSuccess: () => {
-        setScopeValues(null)
-        onSaved()
+        if (!save.isStale()) setScopeValues(null)
+        if (save.shouldClose()) onSaved()
       },
       // SPEC-009: every error stays inside the open scope dialog.
       handleError: (data) => {
+        if (save.isStale()) return handleStaleError(data)
         setScopeError(scopeErrorMessage(data))
         return true
       },
