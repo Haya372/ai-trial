@@ -1,6 +1,7 @@
 package user_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -50,44 +51,48 @@ func TestNew_startsUnlockedWithNoFailures(t *testing.T) {
 
 func TestRestore_returnsStoredValues(t *testing.T) {
 	for _, count := range []int{0, 4} {
-		lockedUntil := lockTestNow.Add(time.Minute)
-		email, _ := user.NewEmail("test@example.com")
-		id := uuid.New()
-		u, err := user.Restore(user.RestoreParams{
-			ID:               id,
-			Email:            email,
-			DisplayName:      testDisplayName,
-			PasswordHash:     testPasswordHash,
-			FailedLoginCount: count,
-			LockedUntil:      &lockedUntil,
+		t.Run(fmt.Sprintf("count %d", count), func(t *testing.T) {
+			lockedUntil := lockTestNow.Add(time.Minute)
+			email, _ := user.NewEmail("test@example.com")
+			id := uuid.New()
+			u, err := user.Restore(user.RestoreParams{
+				ID:               id,
+				Email:            email,
+				DisplayName:      testDisplayName,
+				PasswordHash:     testPasswordHash,
+				FailedLoginCount: count,
+				LockedUntil:      &lockedUntil,
+			})
+			if err != nil {
+				t.Fatalf("Restore() unexpected error: %v", err)
+			}
+			if u.ID() != id || u.Email() != email || u.DisplayName() != testDisplayName || u.PasswordHash() != testPasswordHash {
+				t.Error("Restore() returned unexpected identity fields")
+			}
+			if u.FailedLoginCount() != count {
+				t.Errorf("FailedLoginCount() = %d, want %d", u.FailedLoginCount(), count)
+			}
+			if u.LockedUntil() == nil || !u.LockedUntil().Equal(lockedUntil) {
+				t.Errorf("LockedUntil() = %v, want %v", u.LockedUntil(), lockedUntil)
+			}
 		})
-		if err != nil {
-			t.Fatalf("Restore(count=%d) unexpected error: %v", count, err)
-		}
-		if u.ID() != id || u.Email() != email || u.DisplayName() != testDisplayName || u.PasswordHash() != testPasswordHash {
-			t.Errorf("Restore(count=%d) returned unexpected identity fields", count)
-		}
-		if u.FailedLoginCount() != count {
-			t.Errorf("FailedLoginCount() = %d, want %d", u.FailedLoginCount(), count)
-		}
-		if u.LockedUntil() == nil || !u.LockedUntil().Equal(lockedUntil) {
-			t.Errorf("LockedUntil() = %v, want %v", u.LockedUntil(), lockedUntil)
-		}
 	}
 }
 
 func TestRestore_rejectsFailedLoginCountOutOfRange(t *testing.T) {
 	for _, count := range []int{-1, 5} {
-		email, _ := user.NewEmail("test@example.com")
-		_, err := user.Restore(user.RestoreParams{
-			ID:               uuid.New(),
-			Email:            email,
-			PasswordHash:     testPasswordHash,
-			FailedLoginCount: count,
+		t.Run(fmt.Sprintf("count %d", count), func(t *testing.T) {
+			email, _ := user.NewEmail("test@example.com")
+			_, err := user.Restore(user.RestoreParams{
+				ID:               uuid.New(),
+				Email:            email,
+				PasswordHash:     testPasswordHash,
+				FailedLoginCount: count,
+			})
+			if err == nil {
+				t.Error("Restore() expected error, got nil")
+			}
 		})
-		if err == nil {
-			t.Errorf("Restore(count=%d) expected error, got nil", count)
-		}
 	}
 }
 
@@ -126,19 +131,21 @@ func TestIsLocked(t *testing.T) {
 
 func TestRecordLoginFailure_belowThresholdIncrementsCount(t *testing.T) {
 	for _, before := range []int{0, 3} {
-		u := restoreUser(t, before, nil)
+		t.Run(fmt.Sprintf("count %d", before), func(t *testing.T) {
+			u := restoreUser(t, before, nil)
 
-		updated, locked := u.RecordLoginFailure(lockTestNow)
+			updated, locked := u.RecordLoginFailure(lockTestNow)
 
-		if locked {
-			t.Errorf("count %d: locked = true, want false", before)
-		}
-		if updated.FailedLoginCount() != before+1 {
-			t.Errorf("FailedLoginCount() = %d, want %d", updated.FailedLoginCount(), before+1)
-		}
-		if updated.LockedUntil() != nil {
-			t.Errorf("LockedUntil() = %v, want nil", updated.LockedUntil())
-		}
+			if locked {
+				t.Error("locked = true, want false")
+			}
+			if updated.FailedLoginCount() != before+1 {
+				t.Errorf("FailedLoginCount() = %d, want %d", updated.FailedLoginCount(), before+1)
+			}
+			if updated.LockedUntil() != nil {
+				t.Errorf("LockedUntil() = %v, want nil", updated.LockedUntil())
+			}
+		})
 	}
 }
 
