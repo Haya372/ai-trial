@@ -1,10 +1,13 @@
 import { tagColorVars } from '../tag/tagColorTokens'
+import { RecurringIcon } from './RecurringIcon'
 import type { TagColorKey } from '../tag/tagColorTokens'
 
 interface CalendarEventContentProps {
   timeText: string
   title: string
   tagColors?: TagColorKey[]
+  isRecurring?: boolean
+  recurringLabel?: string
   timeClass?: string
   titleClass?: string
 }
@@ -13,6 +16,8 @@ export function CalendarEventContent({
   timeText,
   title,
   tagColors,
+  isRecurring,
+  recurringLabel,
   timeClass,
   titleClass,
 }: CalendarEventContentProps) {
@@ -30,7 +35,14 @@ export function CalendarEventContent({
     // the event inner (gap, column stacking in week view, title truncation).
     <>
       {timeText && <div className={timeClass}>{timeText}</div>}
-      <div className={titleClass}>{title}</div>
+      <div className={titleClass}>
+        {isRecurring && (
+          <>
+            <RecurringIcon label={recurringLabel} />{' '}
+          </>
+        )}
+        {title}
+      </div>
       {dotColors.length > 0 && (
         <div
           data-slot="calendar-event-tag-dots"

@@ -293,6 +293,77 @@ describe('CalendarPage', () => {
     })
   })
 
+  describe('繰り返し予定のカレンダー表示', () => {
+    const recurringSeries = {
+      id: 'series-1',
+      pattern: { type: 'weekly' as const },
+      end: { type: 'indefinite' as const },
+      timezone: 'Asia/Tokyo',
+    }
+    const recurringEvent: EventResponse = {
+      ...fullEvent,
+      id: 'event-recurring',
+      recurringSeries,
+    }
+    // The API returns null for subscriptions; the UI hides it even if not.
+    const subscribedRecurringEvent: EventResponse = {
+      ...fullEvent,
+      id: 'event-subscribed',
+      isSubscribed: true,
+      subscriptionId: 'subscription-1',
+      recurringSeries,
+    }
+
+    async function setup(view: 'month' | 'week') {
+      const { useCalendarStore } = await import('../../../stores/calendarStore')
+      vi.mocked(useCalendarStore).mockImplementation(
+        (selector: (state: CalendarState) => unknown) => {
+          const state: CalendarState = {
+            view,
+            currentDate: new Date(2026, 8, 13),
+            setView: vi.fn(),
+            setCurrentDate: vi.fn(),
+          }
+          return selector ? selector(state) : state
+        },
+      )
+      const { useEventsQuery } = await import('../../../hooks/useEventsQuery')
+      vi.mocked(useEventsQuery).mockReturnValue({
+        data: {
+          events: [fullEvent, recurringEvent, subscribedRecurringEvent],
+        },
+        isPending: false,
+        isError: false,
+        isSuccess: true,
+        error: null,
+      } as never)
+      render(<CalendarPage />, { wrapper: createWrapper() })
+    }
+
+    function expectRecurringFlags(props: {
+      events: Array<{ id: string; isRecurring?: boolean }>
+      labels?: { recurring: string }
+    }) {
+      const byId = (id: string) => props.events.find((e) => e.id === id)
+      expect(byId('event-recurring')?.isRecurring).toBe(true)
+      expect(byId('event-1')?.isRecurring).toBe(false)
+      expect(byId('event-subscribed')?.isRecurring).toBe(false)
+      expect(props.labels).toEqual({ recurring: '繰り返し予定' })
+    }
+
+    it('MonthCalendarにisRecurringとアイコンのラベルを渡す', async () => {
+      await setup('month')
+      const { MonthCalendar } = await import('@repo/ui')
+      expectRecurringFlags(getLatestCallProps(MonthCalendar))
+    })
+
+    it('WeekCalendarにisRecurringとアイコンのラベルを渡す', async () => {
+      await setup('week')
+      const { WeekCalendar } = await import('@repo/ui')
+      expectRecurringFlags(getLatestCallProps(WeekCalendar))
+    })
+  })
+
   describe('タグ色のカレンダー表示', () => {
     it('MonthCalendarに渡すイベントのtagColorsがtagsのcolorを付与順に持つ', async () => {
       const { useCalendarStore } = await import('../../../stores/calendarStore')

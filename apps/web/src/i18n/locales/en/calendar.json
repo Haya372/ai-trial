@@ -29,12 +29,14 @@
     "confirmDeleteDescription": "This action cannot be undone.",
     "removeFromCalendar": "Remove from calendar",
     "confirmRemoveTitle": "Remove this event from your calendar?",
-    "confirmRemoveDescription": "You can add it again anytime from the share link."
+    "confirmRemoveDescription": "You can add it again anytime from the share link.",
+    "recurrenceLabel": "Repeats"
   },
   "page": {
     "createButton": "Create",
     "loading": "Loading...",
-    "loadError": "Failed to load events"
+    "loadError": "Failed to load events",
+    "recurringIconLabel": "Recurring event"
   },
   "timeline": {
     "title": "Today's timeline",

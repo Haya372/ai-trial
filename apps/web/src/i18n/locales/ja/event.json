@@ -42,5 +42,36 @@
     "editFallback": "予定の更新に失敗しました",
     "deleteFallback": "予定の削除に失敗しました",
     "unsubscribeFallback": "カレンダーからの削除に失敗しました"
+  },
+  "recurrence": {
+    "pattern": {
+      "daily": "毎日",
+      "weekly": "毎週 {{weekday}}",
+      "biweekly": "隔週 {{weekday}}",
+      "monthlyDay": "毎月 {{day}}日",
+      "monthlyNthWeekday": "毎月 第{{nth}}{{weekday}}",
+      "monthlyLastWeekday": "毎月 最終{{weekday}}"
+    },
+    "nth": {
+      "1": "1",
+      "2": "2",
+      "3": "3",
+      "4": "4"
+    },
+    "end": {
+      "indefinite": "無期限",
+      "untilDate": "{{year}}/{{month}}/{{day}}まで",
+      "count": "{{count}}回"
+    },
+    "summary": "{{pattern}}・{{end}}",
+    "weekday": {
+      "sun": "日曜日",
+      "mon": "月曜日",
+      "tue": "火曜日",
+      "wed": "水曜日",
+      "thu": "木曜日",
+      "fri": "金曜日",
+      "sat": "土曜日"
+    }
   }
 }
