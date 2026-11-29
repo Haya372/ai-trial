@@ -170,8 +170,9 @@ export function useEventForm(
   // Events added via a share link are read-only, so their tags are never sent.
   const tagsEditable = !(mode === 'edit' && event?.isSubscribed)
 
-  function handleError(data: unknown): boolean {
-    const values = form.getValues()
+  // Takes the submitted values: the form may have changed while the request
+  // was in flight, and the error belongs to what the server judged.
+  function handleError(data: unknown, values: EventFormValues): boolean {
     const target = validationDetails(data)
       .map((detail) => toFieldError(detail, values))
       .find((found) => found !== null)
@@ -202,7 +203,7 @@ export function useEventForm(
         mode === 'create' ? t('toast.createSuccess') : t('toast.updateSuccess'),
       t,
       onSuccess: onSaved,
-      handleError,
+      handleError: (error) => handleError(error, data),
     })
   }
 
