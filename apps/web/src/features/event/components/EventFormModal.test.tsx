@@ -783,6 +783,43 @@ describe('EventFormModal', () => {
       )
     })
 
+    it('回数が2年に収まらないエラーを表示した後に「繰り返し」を変えると、回数のエラーを再検証して消す', async () => {
+      mockValidationError('recurrence.end.count', 'OUT_OF_RANGE')
+      renderModal()
+      fillFields()
+      await selectOption('繰り返し', '毎日')
+      await selectOption('終了', '回数を指定')
+      fireEvent.change(screen.getByLabelText('回数'), {
+        target: { value: '800' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+      await screen.findByText('開始日から2年以内に収まる回数にしてください')
+
+      await selectOption('繰り返し', '毎週 火曜日')
+
+      await waitFor(() =>
+        expect(
+          screen.queryByText('開始日から2年以内に収まる回数にしてください'),
+        ).not.toBeInTheDocument(),
+      )
+    })
+
+    it('サーバーのエラーを表示した後に「終了」を変えると、終了日のエラーを再検証して消す', async () => {
+      renderModal()
+      await showTooFewOccurrencesError()
+
+      await selectOption('終了', '回数を指定')
+      await selectOption('終了', '終了日を指定')
+
+      expect(screen.getByLabelText('終了日')).toHaveAttribute(
+        'aria-invalid',
+        'false',
+      )
+      expect(
+        screen.queryByText('この条件では繰り返しが2回以上になりません'),
+      ).not.toBeInTheDocument()
+    })
+
     it('送信中に「終了」を変えても、エラーは送信した終了条件の欄に付け、「繰り返し」には出さない', async () => {
       let respond: (value: unknown) => void = () => {}
       vi.mocked(createEvent).mockReturnValueOnce(
