@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+
+	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 )
 
 // ErrInvalidWebAppOrigin never quotes the rejected value, so a mistyped
@@ -39,4 +41,11 @@ func NewWebAppOrigin(raw string) (WebAppOrigin, error) {
 // account lock email.
 func (o WebAppOrigin) ResetRequestURL() string {
 	return o.origin + "/password-reset/request"
+}
+
+// ResetURL is the password reset page with the plaintext token in the
+// fragment, which browsers do not send to servers or put in Referer
+// (SPEC-011). The result must not be logged.
+func (o WebAppOrigin) ResetURL(token passwordresettoken.Token) string {
+	return o.origin + "/password-reset#token=" + token.String()
 }

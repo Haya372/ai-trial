@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 )
 
@@ -26,6 +27,17 @@ func TestNewWebAppOrigin_valid(t *testing.T) {
 				t.Errorf("ResetRequestURL() = %q, want %q", got, tt.wantResetRequest)
 			}
 		})
+	}
+}
+
+func TestWebAppOrigin_ResetURL(t *testing.T) {
+	o, err := authuc.NewWebAppOrigin("https://app.example.com:8443")
+	if err != nil {
+		t.Fatalf("NewWebAppOrigin() unexpected error: %v", err)
+	}
+	got := o.ResetURL(passwordresettoken.NewToken("abc-_123"))
+	if want := "https://app.example.com:8443/password-reset#token=abc-_123"; got != want {
+		t.Errorf("ResetURL() = %q, want %q", got, want)
 	}
 }
 
