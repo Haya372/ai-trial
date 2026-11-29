@@ -145,14 +145,19 @@ export function useEventForm(
     if (!open) sessionRef.current += 1
   }, [open])
 
-  function handleError(data: unknown): boolean {
+  // `stale` is true when the form was closed after the submit: the error then
+  // belongs to a discarded form and must not mark the reopened one, so the
+  // default toast is left to tell the user the save failed.
+  function handleError(data: unknown, stale: boolean): boolean {
     const keys = validationDetails(data).map((d) => `${d.field}:${d.code}`)
     if (keys.includes('tagIds:NOT_FOUND')) {
-      form.setError('tagIds', { message: t('validation.tagNotFound') })
       // A selected tag may have been deleted in another tab.
       queryClient.invalidateQueries({ queryKey: tagsKeys.all })
+      if (stale) return false
+      form.setError('tagIds', { message: t('validation.tagNotFound') })
       return true
     }
+    if (stale) return false
     const key = keys.map((k) => recurrenceErrorKeys[k]).find(Boolean)
     if (!key) return false
     setRecurrenceErrorKey(key)
@@ -184,9 +189,7 @@ export function useEventForm(
       onSuccess: () => {
         if (!isStale()) onSaved()
       },
-      // After closing, the error belongs to a discarded form and must not mark
-      // the reopened one; the default toast still tells the user it failed.
-      handleError: (error) => !isStale() && handleError(error),
+      handleError: (error) => handleError(error, isStale()),
     })
   }
 

@@ -16,7 +16,7 @@ import {
   listTags,
   updateEvent,
 } from '../../../api/generated'
-import { eventsKeys } from '../../../lib/queryKeys'
+import { eventsKeys, tagsKeys } from '../../../lib/queryKeys'
 import EventFormModal from './EventFormModal'
 
 vi.mock('../../../api/generated', async (importOriginal) => {
@@ -1010,6 +1010,21 @@ describe('EventFormModal', () => {
           '削除されたタグが選択されています。外してから保存してください',
         ),
       ).not.toBeInTheDocument()
+    })
+
+    it('削除済みタグの応答は、開き直したフォームのタグの選択肢を取り直す', async () => {
+      const respond = pendingCreate()
+      const { invalidateQueries, reopen } = renderReopenable()
+      await submitFilledForm()
+
+      reopen()
+      respond(validationError('tagIds', 'NOT_FOUND'))
+
+      await waitFor(() =>
+        expect(invalidateQueries).toHaveBeenCalledWith({
+          queryKey: tagsKeys.all,
+        }),
+      )
     })
 
     it('繰り返し設定のエラーの応答は、開き直したフォームにメッセージを出さず、保存の失敗をトーストで知らせる', async () => {
