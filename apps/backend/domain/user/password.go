@@ -77,14 +77,11 @@ func validatePlain(plain string) error {
 	}
 	// bcrypt silently truncates input beyond 72 bytes; we reject to avoid
 	// two different passwords producing the same hash.
-	if len(plain) > bcryptMaxBytes {
+	if len(plain) > 72 {
 		return fmt.Errorf("%w", ErrPasswordTooLong)
 	}
 	return checkComplexity(plain)
 }
-
-// bcryptMaxBytes is the longest input bcrypt accepts.
-const bcryptMaxBytes = 72
 
 // dummyHash is a bcrypt hash of a fixed, unpublished secret. It is never the
 // hash of any real user's password and exists only so CompareDummyPassword
@@ -104,19 +101,10 @@ func CompareDummyPassword(password LoginPassword) error {
 // Spending the bcrypt cost keeps a malformed password from answering faster
 // than a wrong one (#240).
 func RejectMalformedPassword(plain string) error {
-	_ = bcrypt.CompareHashAndPassword([]byte(dummyHash), bcryptInput(plain))
+	// The dummy hash never matches, so the comparison result carries no
+	// information; only its cost matters.
+	_ = compareHash(dummyHash, plain)
 	return fmt.Errorf("%w", ErrPasswordMismatch)
-}
-
-// bcryptInput truncates plain to bcryptMaxBytes because bcrypt rejects longer
-// input without hashing, which would skip the cost RejectMalformedPassword
-// exists to pay.
-func bcryptInput(plain string) []byte {
-	b := []byte(plain)
-	if len(b) > bcryptMaxBytes {
-		return b[:bcryptMaxBytes]
-	}
-	return b
 }
 
 // compareHash runs the bcrypt comparison shared by ComparePassword and
