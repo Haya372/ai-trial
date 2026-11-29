@@ -26,6 +26,7 @@ import {
   isRecurringEvent,
 } from '../../event/recurrence'
 import { useSubscriptionDelete } from '../hooks/useSubscriptionDelete'
+import DeleteScopeDialog from './DeleteScopeDialog'
 import LabeledField from './LabeledField'
 
 interface EventDetailModalProps {
@@ -61,8 +62,17 @@ export default function EventDetailModal({
   const { t } = useTranslation('calendar')
   const { t: tEvent } = useTranslation('event')
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const { handleDelete, isDeleting } = useEventDelete(event, () => {
+  const [scopeDialogOpen, setScopeDialogOpen] = useState(false)
+  const {
+    handleDelete,
+    isDeleting,
+    handleScopedDelete,
+    pendingScope,
+    scopeError,
+    clearScopeError,
+  } = useEventDelete(event, () => {
     setConfirmOpen(false)
+    setScopeDialogOpen(false)
     onClose()
   })
   const { handleDelete: handleRemove, isDeleting: isRemoving } =
@@ -75,6 +85,16 @@ export default function EventDetailModal({
 
   const isBusy = event.isSubscribed ? isRemoving : isDeleting
   const confirmAction = event.isSubscribed ? handleRemove : handleDelete
+  const isRecurring = isRecurringEvent(event)
+
+  const openDeleteDialog = () => {
+    if (isRecurring) {
+      clearScopeError()
+      setScopeDialogOpen(true)
+    } else {
+      setConfirmOpen(true)
+    }
+  }
 
   return (
     <>
@@ -100,7 +120,7 @@ export default function EventDetailModal({
             <LabeledField label={t('eventDetail.endLabel')}>
               {formatDateTime(t, event.endAt)}
             </LabeledField>
-            {isRecurringEvent(event) && (
+            {isRecurring && (
               <LabeledField label={t('eventDetail.recurrenceLabel')}>
                 <span className="inline-flex items-center gap-1 align-middle">
                   <RecurringIcon />
@@ -160,10 +180,7 @@ export default function EventDetailModal({
             </DialogFooter>
           ) : (
             <DialogFooter>
-              <Button
-                variant="destructive"
-                onClick={() => setConfirmOpen(true)}
-              >
+              <Button variant="destructive" onClick={openDeleteDialog}>
                 {t('eventDetail.delete')}
               </Button>
               <Button variant="secondary" onClick={() => onEdit(event)}>
@@ -197,7 +214,7 @@ export default function EventDetailModal({
             </AlertDialogCancel>
             <Button
               variant="destructive"
-              onClick={confirmAction}
+              onClick={() => confirmAction()}
               loading={isBusy}
             >
               {t(
@@ -209,6 +226,14 @@ export default function EventDetailModal({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <DeleteScopeDialog
+        open={scopeDialogOpen}
+        onOpenChange={setScopeDialogOpen}
+        onSelect={handleScopedDelete}
+        pendingScope={pendingScope}
+        errorMessage={scopeError}
+      />
     </>
   )
 }

@@ -9,7 +9,7 @@ export function useSubscriptionDelete(
   const { t } = useTranslation(['event', 'common'])
   return useDeleteMutation(
     subscriptionId,
-    deleteSubscription,
+    (id) => deleteSubscription(id),
     'unsubscribe',
     t('toast.removeFromCalendarSuccess'),
     onDeleted,
