@@ -23,11 +23,13 @@ var retryDelays = [MaxAttempts - 1]time.Duration{10 * time.Second, 20 * time.Sec
 
 // These are not DomainErrors: hitting them means a bug, not bad input. The
 // worker only transitions notifications it has just claimed, and a use
-// case passes New a User it has loaded (a missing user fails at the load).
+// case passes New a User loaded from user.Repository, which has a
+// validated address (a missing user fails at the load).
 var (
-	ErrNotPending  = errors.New("email notification is not pending")
-	ErrNotClaimed  = errors.New("email notification has not been claimed")
-	ErrNoRecipient = errors.New("email notification has no recipient user")
+	ErrNotPending       = errors.New("email notification is not pending")
+	ErrNotClaimed       = errors.New("email notification has not been claimed")
+	ErrNoRecipient      = errors.New("email notification has no recipient user")
+	ErrInvalidRecipient = errors.New("email notification recipient address is invalid")
 
 	errBrokenInvariant = errors.New("email notification invariant broken")
 )
@@ -95,13 +97,20 @@ func New(
 	if recipient == nil {
 		return nil, ErrNoRecipient
 	}
+	// The repository restores the address with NewRecipientEmail, so an
+	// address it rejects would leave a row the worker can never claim. The
+	// cause is dropped because it is a DomainError that quotes the address.
+	address, err := NewRecipientEmail(string(recipient.Email()))
+	if err != nil {
+		return nil, ErrInvalidRecipient
+	}
 	if err := templates.CheckRequest(kind, params); err != nil {
 		return nil, err
 	}
 	return &notificationEntity{
 		id:            id,
 		userID:        recipient.ID(),
-		recipient:     RecipientEmail{value: recipient.Email()},
+		recipient:     address,
 		kind:          kind,
 		status:        StatusPending,
 		requestedAt:   now,

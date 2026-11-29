@@ -168,11 +168,40 @@ func TestNew_rejectsInvalidRequests(t *testing.T) {
 	}
 }
 
-// A nil User means the caller skipped loading the recipient, which is a
-// bug, so the error must not reach clients as a DomainError (4xx).
-func TestErrNoRecipient_isNotDomainError(t *testing.T) {
-	if de, ok := errors.AsType[*domain.DomainError](emailnotification.ErrNoRecipient); ok {
-		t.Fatalf("ErrNoRecipient is a DomainError with code %q", de.Code())
+// A nil User or an unvalidated address means the caller did not pass a
+// User loaded from user.Repository, which is a bug. DomainErrors are the
+// expected business errors handlers map to responses, so these must not be
+// DomainErrors (same as ErrNotPending).
+func TestRecipientErrors_areNotDomainErrors(t *testing.T) {
+	for _, err := range []error{emailnotification.ErrNoRecipient, emailnotification.ErrInvalidRecipient} {
+		if de, ok := errors.AsType[*domain.DomainError](err); ok {
+			t.Errorf("%v is a DomainError with code %q", err, de.Code())
+		}
+	}
+}
+
+// A stored row with an invalid address cannot be restored, so the worker
+// could never claim or fail it and every later email would wait behind it.
+func TestNew_rejectsInvalidRecipientAddress(t *testing.T) {
+	const badAddress = "not-an-address"
+	u := user.New(uuid.New(), user.Email(badAddress), "Sakura", "hash")
+
+	n, err := emailnotification.New(
+		uuid.New(), u, kindReset,
+		emailnotification.NewTemplateParams(map[string]string{keyURL: testURL}), newRegistry(t), baseTime,
+	)
+
+	if !errors.Is(err, emailnotification.ErrInvalidRecipient) {
+		t.Fatalf("New error = %v, want ErrInvalidRecipient", err)
+	}
+	if n != nil {
+		t.Errorf("New returned a notification with an error: %v", n)
+	}
+	if strings.Contains(err.Error(), badAddress) {
+		t.Errorf("error %q leaks the address", err)
+	}
+	if _, ok := errors.AsType[*domain.DomainError](err); ok {
+		t.Errorf("error %v wraps a DomainError", err)
 	}
 }
 

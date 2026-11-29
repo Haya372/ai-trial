@@ -24,6 +24,7 @@
 
 - 送信要求は宛先の `User`・`EmailKind`・`TemplateParams` を取り、以下を満たすときだけ EmailNotification を生成できる
   - 宛先の `User` が渡されていること（宛先ユーザーの存在は、呼び出し元ユースケースが `user.Repository` から取得する時点で確かめる）
+  - 宛先の `User` の登録アドレスがメールアドレスの形式であること（形式が正しくないアドレスで保存すると、送信ワーカーがその行を復元できない）
   - `EmailKind` に対応する `EmailTemplate` が登録されていること
   - `TemplateParams` のキーが `EmailTemplate` の定義と一致すること（不足・余分がないこと）
 - 生成直後の EmailNotification は以下を満たす
