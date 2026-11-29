@@ -9,6 +9,7 @@ import {
 } from './recurrence'
 
 const COUNT_PATTERN = /^\d+$/
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const MIN_RECURRENCE_COUNT = 2
 
 export function createEventFormSchema(t: TFunction<'event'>) {
@@ -43,11 +44,15 @@ export function createEventFormSchema(t: TFunction<'event'>) {
         // datetime-local values are in device local time, so their date part
         // is the start date the recurrence is computed from.
         const startDate = data.startAt.slice(0, 10)
+        // Zod still runs this after a startAt error. Without a start date
+        // there is no range to check, and startAt shows its own error. A year
+        // beyond 4 digits also fails the pattern and is left to the server.
+        const hasStartDate = DATE_PATTERN.test(startDate)
         if (!data.untilDate) {
           issue('untilDate', t('validation.untilDateRequired'))
-        } else if (data.untilDate < startDate) {
+        } else if (hasStartDate && data.untilDate < startDate) {
           issue('untilDate', t('validation.untilDateBeforeStart'))
-        } else if (data.untilDate > spanLimitDate(startDate)) {
+        } else if (hasStartDate && data.untilDate > spanLimitDate(startDate)) {
           issue('untilDate', t('validation.untilDateTooFar'))
         }
       }

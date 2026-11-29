@@ -160,6 +160,20 @@ describe('eventFormSchema', () => {
       },
     )
 
+    it('開始日時が空の場合は終了日の範囲を検査しない', () => {
+      expect(
+        messagesOf(
+          {
+            ...weekly,
+            startAt: '',
+            endType: 'until_date',
+            untilDate: '2026-10-01',
+          },
+          'untilDate',
+        ),
+      ).toEqual([])
+    })
+
     it('回数が空の場合はエラーになる', () => {
       expect(messagesOf({ ...weekly, endType: 'count' }, 'count')).toEqual([
         '回数を入力してください',
