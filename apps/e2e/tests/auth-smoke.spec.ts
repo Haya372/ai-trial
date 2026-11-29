@@ -1,9 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 
 test('サインアップ後、同じ認証情報でログインし、ログアウトできる', async ({
   page,
 }) => {
-  const email = `e2e-${Date.now()}@example.com`
+  const email = `e2e-${randomUUID()}@example.com`
   const password = 'Passw0rd!1234'
 
   await page.goto('/signup')

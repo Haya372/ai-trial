@@ -7,8 +7,10 @@ const isCI = !!process.env.CI
 
 export default defineConfig({
   testDir: './tests',
+  fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
+  workers: isCI ? '100%' : undefined,
   reporter: isCI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://localhost:${webPort}`,
