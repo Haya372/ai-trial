@@ -1,13 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
-import { useForm } from 'react-hook-form'
+import { useEffect, useMemo, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { CreateEventRequest, EventResponse } from '../../../api/generated'
 import { createEvent, updateEvent } from '../../../api/generated'
 import { useRevalidateOnLanguageChange } from '../../../hooks/useRevalidateOnLanguageChange'
 import { hasErrorCode } from '../../../lib/errorMessage'
 import { tagsKeys } from '../../../lib/queryKeys'
+import {
+  getRepeatOptions,
+  monthlyNthCandidates,
+  nthRepeatOption,
+  toRecurrenceSpec,
+} from '../recurrence'
 import { runEventMutation } from '../runEventMutation'
 import {
   createEventFormSchema,
@@ -19,6 +25,7 @@ import { toCreateEventRequest, toFormValues, toIsoString } from '../utils'
 function toRequestPayload(
   data: EventFormValues,
   includeTags: boolean,
+  includeRecurrence: boolean,
 ): CreateEventRequest {
   const payload = toCreateEventRequest({
     title: data.title,
@@ -28,17 +35,75 @@ function toRequestPayload(
     location: data.location,
     url: data.url,
   })
-  return includeTags ? { ...payload, tagIds: data.tagIds } : payload
+  const recurrence = includeRecurrence
+    ? toRecurrenceSpec(data, Intl.DateTimeFormat().resolvedOptions().timeZone)
+    : null
+  return {
+    ...payload,
+    ...(includeTags && { tagIds: data.tagIds }),
+    ...(recurrence && { recurrence }),
+  }
 }
 
-function hasDeletedTagError(data: unknown): boolean {
-  if (!hasErrorCode(data) || data.code !== 'VALIDATION_ERROR') return false
-  const { details } = data as { details?: { field: string; code: string }[] }
-  return (
-    details?.some(
-      (detail) => detail.field === 'tagIds' && detail.code === 'NOT_FOUND',
-    ) ?? false
-  )
+interface ValidationDetail {
+  field: string
+  code: string
+}
+
+function validationDetails(data: unknown): ValidationDetail[] {
+  if (!hasErrorCode(data) || data.code !== 'VALIDATION_ERROR') return []
+  return (data as { details?: ValidationDetail[] }).details ?? []
+}
+
+type FieldErrorTarget = {
+  field: 'tagIds' | 'count' | 'untilDate' | 'repeat'
+  messageKey:
+    | 'validation.tagNotFound'
+    | 'validation.countTooLarge'
+    | 'validation.untilDateOutOfRange'
+    | 'validation.tooFewOccurrences'
+}
+
+// Maps the 400 details the form can point at a field to that field. Errors the
+// UI already prevents (pattern, timezone, …) fall through to the toast.
+function toFieldError(
+  detail: ValidationDetail,
+  values: EventFormValues,
+): FieldErrorTarget | null {
+  const key = `${detail.field}:${detail.code}`
+  switch (key) {
+    case 'tagIds:NOT_FOUND':
+      return { field: 'tagIds', messageKey: 'validation.tagNotFound' }
+    case 'recurrence.end.count:OUT_OF_RANGE':
+      return { field: 'count', messageKey: 'validation.countTooLarge' }
+    case 'recurrence.end.untilDate:OUT_OF_RANGE':
+      return {
+        field: 'untilDate',
+        messageKey: 'validation.untilDateOutOfRange',
+      }
+    case 'recurrence:TOO_FEW_OCCURRENCES':
+      return {
+        field: values.endType === 'until_date' ? 'untilDate' : 'repeat',
+        messageKey: 'validation.tooFewOccurrences',
+      }
+    default:
+      return null
+  }
+}
+
+function useRecurrenceStartAt(startAt: string): Date {
+  const [lastValid, setLastValid] = useState(() => new Date(startAt))
+  const parsed = new Date(startAt)
+  // While the start field is empty or half-typed, keep the options of the
+  // last valid start instead of collapsing them.
+  if (
+    Number.isFinite(parsed.getTime()) &&
+    parsed.getTime() !== lastValid.getTime()
+  ) {
+    setLastValid(parsed)
+    return parsed
+  }
+  return lastValid
 }
 
 export function useEventForm(
@@ -67,20 +132,39 @@ export function useEventForm(
 
   useRevalidateOnLanguageChange(form)
 
+  const startAtValue = useWatch({ control: form.control, name: 'startAt' })
+  const recurrenceStartAt = useRecurrenceStartAt(startAtValue)
+  const recurrenceEditable = mode === 'create'
+
+  useEffect(() => {
+    const repeat = form.getValues('repeat')
+    if (getRepeatOptions(recurrenceStartAt).includes(repeat)) return
+    // Only a monthly_nth_* option can drop out; move to the nth the new start
+    // date falls on so the pattern stays "monthly by weekday".
+    const [nth] = monthlyNthCandidates(recurrenceStartAt)
+    form.setValue('repeat', nthRepeatOption(nth))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recurrenceStartAt.getTime()])
+
   // Events added via a share link are read-only, so their tags are never sent.
   const tagsEditable = !(mode === 'edit' && event?.isSubscribed)
 
-  // A selected tag may have been deleted in another tab; point at the tag field
-  // and refresh the tag list instead of showing a generic validation toast.
   function handleError(data: unknown): boolean {
-    if (!hasDeletedTagError(data)) return false
-    form.setError('tagIds', { message: t('validation.tagNotFound') })
-    queryClient.invalidateQueries({ queryKey: tagsKeys.all })
+    const values = form.getValues()
+    const target = validationDetails(data)
+      .map((detail) => toFieldError(detail, values))
+      .find((found) => found !== null)
+    if (!target) return false
+    form.setError(target.field, { message: t(target.messageKey) })
+    // A selected tag may have been deleted in another tab.
+    if (target.field === 'tagIds') {
+      queryClient.invalidateQueries({ queryKey: tagsKeys.all })
+    }
     return true
   }
 
   const onSubmit = async (data: EventFormValues) => {
-    const payload = toRequestPayload(data, tagsEditable)
+    const payload = toRequestPayload(data, tagsEditable, recurrenceEditable)
     let request: ReturnType<typeof createEvent> | ReturnType<typeof updateEvent>
     if (mode === 'create') {
       request = createEvent(payload)
@@ -101,5 +185,11 @@ export function useEventForm(
     })
   }
 
-  return { form, onSubmit, tagsEditable }
+  return {
+    form,
+    onSubmit,
+    tagsEditable,
+    recurrenceEditable,
+    recurrenceStartAt,
+  }
 }
