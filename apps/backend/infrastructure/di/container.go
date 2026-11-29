@@ -13,7 +13,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/dig"
 
-	en "github.com/Haya372/ai-trial/backend/domain/emailnotification"
+	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/event"
 	"github.com/Haya372/ai-trial/backend/domain/eventshare"
 	"github.com/Haya372/ai-trial/backend/domain/eventsubscription"
@@ -50,7 +50,6 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newTxManager,
 		newClock,
 		repository.NewEmailNotificationRepository,
-		newTemplateRegistry,
 		newEmailSenderWorker,
 		repository.NewUserRepository,
 		repository.NewSessionRepository,
@@ -61,6 +60,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		repository.NewEventShareRepository,
 		repository.NewEventSubscriptionRepository,
 		repository.NewRecurringEventSeriesRepository,
+		emailnotification.NewDefaultTemplateRegistry,
 		newShareTokenLoader,
 		newGetShareByTokenExecutor,
 		newSubscribeToShareExecutor,
@@ -89,6 +89,11 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		if err := c.Provide(p); err != nil {
 			return nil, fmt.Errorf("provide: %w", err)
 		}
+	}
+	// Eagerly validate the template registry so that a bad template text
+	// fails at startup instead of on the first email send.
+	if err := c.Invoke(func(emailnotification.TemplateRegistry) {}); err != nil {
+		return nil, fmt.Errorf("validate template registry: %w", err)
 	}
 	return c, nil
 }
@@ -128,19 +133,14 @@ func newTxManager(pool *pgxpool.Pool) usecase.TransactionManager {
 	return db.NewPgxTxManager(pool)
 }
 
-func newTemplateRegistry() en.TemplateRegistry {
-	// Template kinds are registered by feature-specific specs (SPEC-011 etc.).
-	return en.NewTemplateRegistry(nil)
-}
-
 func newEmailSenderWorker(
-	repo en.Repository,
+	repo emailnotification.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 	logger *slog.Logger,
 	tp trace.TracerProvider,
 	mp metric.MeterProvider,
-	registry en.TemplateRegistry,
+	registry emailnotification.TemplateRegistry,
 ) (*worker.EmailSenderWorker, error) {
 	return BuildEmailSenderWorker(nil, EmailWorkerDeps{
 		Repo:           repo,

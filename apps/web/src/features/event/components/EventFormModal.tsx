@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import type { EventResponse } from '../../../api/generated'
 import EventTagSelector from '../../tag/components/EventTagSelector'
 import { useEventForm } from '../hooks/useEventForm'
+import RecurrenceFields from './RecurrenceFields'
 import type { EventFormMode } from '../types'
 
 interface EventFormModalProps {
@@ -38,13 +39,14 @@ export default function EventFormModal({
 }: EventFormModalProps) {
   const { t } = useTranslation(['event', 'tag'])
   const tagLabelId = useId()
-  const { form, onSubmit, tagsEditable } = useEventForm(
-    open,
-    mode,
-    event,
-    initialStart,
-    onClose,
-  )
+  const {
+    form,
+    onSubmit,
+    tagsEditable,
+    recurrenceEditable,
+    recurrenceStartAt,
+    recurrenceError,
+  } = useEventForm(open, mode, event, initialStart, onClose)
 
   useEffect(() => {
     if (open) form.setFocus('title')
@@ -167,6 +169,13 @@ export default function EventFormModal({
                 </FormItem>
               )}
             />
+            {recurrenceEditable && (
+              <RecurrenceFields
+                control={form.control}
+                startAt={recurrenceStartAt}
+                serverError={recurrenceError}
+              />
+            )}
             {tagsEditable && (
               <FormField
                 control={form.control}
