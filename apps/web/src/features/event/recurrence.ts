@@ -40,7 +40,10 @@ function zonedFormatter(timeZone: string): Intl.DateTimeFormat {
   }
 }
 
-export function toZonedDateParts(iso: string, timeZone: string): ZonedDateParts {
+export function toZonedDateParts(
+  iso: string,
+  timeZone: string,
+): ZonedDateParts {
   const parts = zonedFormatter(timeZone).formatToParts(new Date(iso))
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((p) => p.type === type)?.value ?? ''
