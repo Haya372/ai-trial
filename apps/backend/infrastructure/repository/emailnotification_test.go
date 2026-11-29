@@ -429,9 +429,14 @@ func TestEmailNotificationRepository_ConcurrentClaimsNeverClaimTheSameRow(t *tes
 	var done sync.WaitGroup
 	for range workers {
 		done.Go(func() {
+			// A worker whose transaction fails to begin must still release
+			// the others, or they wait forever holding their connections.
+			var once sync.Once
+			markTried := func() { once.Do(tried.Done) }
+			defer markTried()
 			err := txm.RunInTx(context.Background(), func(ctx context.Context) error {
 				found, err := repo.FindDueForUpdate(ctx, now)
-				tried.Done()
+				markTried()
 				if err != nil || found == nil {
 					return err
 				}
