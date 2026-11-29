@@ -5,7 +5,11 @@
     "endAt": "終了日時",
     "description": "メモ",
     "location": "場所",
-    "url": "URL"
+    "url": "URL",
+    "repeat": "繰り返し",
+    "recurrenceEnd": "終了",
+    "untilDate": "終了日",
+    "count": "回数"
   },
   "form": {
     "createTitle": "予定を作成",
@@ -32,16 +36,15 @@
     "endAtRequired": "終了日時を入力してください",
     "endAtAfterStart": "終了日時は開始日時より後に設定してください",
     "tagNotFound": "削除されたタグが選択されています。外してから保存してください",
-    "tooManyTags": "タグは1つの予定に{{max}}個まで付与できます"
-  },
-  "errors": {
-    "notFound": "予定が見つかりませんでした（削除された可能性があります）",
-    "subscriptionNotFound": "この予定は既にカレンダーから削除されています",
-    "unauthorized": "ログインが必要です",
-    "createFallback": "予定の登録に失敗しました",
-    "editFallback": "予定の更新に失敗しました",
-    "deleteFallback": "予定の削除に失敗しました",
-    "unsubscribeFallback": "カレンダーからの削除に失敗しました"
+    "tooManyTags": "タグは1つの予定に{{max}}個まで付与できます",
+    "untilDateRequired": "終了日を入力してください",
+    "untilDateBeforeStart": "終了日は開始日以降に設定してください",
+    "untilDateTooFar": "終了日は開始日から2年以内に設定してください",
+    "untilDateOutOfRange": "終了日は開始日から2年以内の日付に設定してください",
+    "countRequired": "回数を入力してください",
+    "countTooSmall": "回数は2以上の整数で入力してください",
+    "countTooLarge": "開始日から2年以内に収まる回数にしてください",
+    "tooFewOccurrences": "この条件では繰り返しが2回以上になりません"
   },
   "recurrence": {
     "pattern": {
@@ -73,5 +76,23 @@
       "fri": "金曜日",
       "sat": "土曜日"
     }
+  },
+  "recurrenceForm": {
+    "repeatNone": "繰り返さない",
+    "countSuffix": "回",
+    "endType": {
+      "indefinite": "無期限",
+      "untilDate": "終了日を指定",
+      "count": "回数を指定"
+    }
+  },
+  "errors": {
+    "notFound": "予定が見つかりませんでした（削除された可能性があります）",
+    "subscriptionNotFound": "この予定は既にカレンダーから削除されています",
+    "unauthorized": "ログインが必要です",
+    "createFallback": "予定の登録に失敗しました",
+    "editFallback": "予定の更新に失敗しました",
+    "deleteFallback": "予定の削除に失敗しました",
+    "unsubscribeFallback": "カレンダーからの削除に失敗しました"
   }
 }
