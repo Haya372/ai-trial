@@ -128,7 +128,7 @@
 - [PasswordResetToken ドメイン](../domain/passwordresettoken.md) — 再設定トークン1件を表す新規集約ルート。`User` 集約とは別集約で、トークンハッシュ・有効期限を持つ
   - `Token`: `crypto/rand` による32バイトのランダム値を base64url（パディングなし）でエンコードした平文トークン。メール本文のリンクに1度だけ埋め込む
   - `TokenHash`: `Token` の SHA-256（16進文字列）。DBにはこちらのみ保存する（[ADR-033](../adr/ADR-033-session-token-hashing.md) と同一パターン）
-- [EmailNotification ドメイン](../domain/emailnotification.md) — ロック通知・再設定リンクの送信は [SPEC-010](./SPEC-010-email-notification.md) の `SendEmailCommand` を呼び出し元のトランザクションで呼ぶ（アウトボックス方式、[ADR-038](../adr/ADR-038-email-async-outbox.md)）。本仕様で `EmailKind` に以下2つを追加する
+- [EmailNotification ドメイン](../domain/emailnotification.md) — ロック通知・再設定リンクの送信は、`LoginCommand`・`RequestPasswordResetCommand` が自分のトランザクション内で `emailnotification.New` で集約を生成し、`emailnotification.Repository.Create` で保存して要求する（[SPEC-010](./SPEC-010-email-notification.md)、アウトボックス方式、[ADR-038](../adr/ADR-038-email-async-outbox.md)）。宛先の `User` には `FindByEmail` で取得した `User` を渡す。本仕様で `EmailKind` に以下2つを追加する
 
 | `EmailKind` | 用途 | `TemplateParams` のキー |
 |---|---|---|
@@ -236,8 +236,9 @@ sequenceDiagram
     participant UI as ログイン画面
     participant API as /auth/login
     participant UC as LoginCommand
+    participant Domain as emailnotification.New
+    participant Repo as EmailNotificationRepository
     participant DB
-    participant Send as SendEmailCommand
 
     User->>UI: email, password を入力して送信
     UI->>API: POST /auth/login { email, password }
@@ -260,8 +261,10 @@ sequenceDiagram
             Note over UC,DB: 失敗回数を1加算する。加算後の失敗回数が5以上なら、<br/>locked_until = NOW + 15分、failed_login_count = 0 を設定する（ロックする）
             UC->>DB: UPDATE users SET failed_login_count=…, locked_until=… WHERE id=?
             alt このリクエストでロックした
-                UC->>Send: Execute(UserID, account_locked, {resetRequestUrl})
-                Send->>DB: INSERT email_notifications（pending, kind=account_locked）
+                UC->>Domain: New(id, FindByEmail の User, account_locked, {resetRequestUrl}, TemplateRegistry, now)
+                Domain-->>UC: EmailNotification(pending)
+                UC->>Repo: Create(EmailNotification)
+                Repo->>DB: INSERT email_notifications（pending, kind=account_locked）
             end
             UC->>DB: COMMIT
             UC-->>API: ErrPasswordMismatch
@@ -289,8 +292,9 @@ sequenceDiagram
     participant UI as 再設定申請画面
     participant API as /auth/password-reset/requests
     participant UC as RequestPasswordResetCommand
+    participant Domain as emailnotification.New
+    participant Repo as EmailNotificationRepository
     participant DB
-    participant Send as SendEmailCommand
 
     User->>UI: email を入力して送信
     UI->>API: POST /auth/password-reset/requests { email }
@@ -308,8 +312,10 @@ sequenceDiagram
             UC->>DB: DELETE FROM password_reset_tokens WHERE user_id=?（既存の未使用トークンを無効化）
             UC->>UC: Token = base64url(crypto/rand.Read(32)); TokenHash = sha256(Token)
             UC->>DB: INSERT password_reset_tokens (user_id, token_hash, expires_at=NOW+30min)
-            UC->>Send: Execute(UserID, password_reset, {resetUrl = WEB_APP_ORIGIN + "/password-reset#token=" + Token})
-            Send->>DB: INSERT email_notifications (pending, kind=password_reset, …)
+            UC->>Domain: New(id, FindByEmail の User, password_reset, {resetUrl = WEB_APP_ORIGIN + "/password-reset#token=" + Token}, TemplateRegistry, now)
+            Domain-->>UC: EmailNotification(pending)
+            UC->>Repo: Create(EmailNotification)
+            Repo->>DB: INSERT email_notifications (pending, kind=password_reset, …)
             UC->>DB: COMMIT
         end
     end
