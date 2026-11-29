@@ -303,7 +303,7 @@
 | 500 | INTERNAL_ERROR | - | DB障害・セッショントークン生成失敗・レスポンスのマーシャリング失敗など内部エラー |
 
 - `sso_authorizations` の照合・削除は、`state_hash` で `SELECT ... FOR UPDATE` → 行があれば DELETE → COMMIT の順に行い、同じ `state` の同時使用を直列化する（one-shot）。失効・無効の場合はトランザクションをロールバックして `SSO_STATE_INVALID` を返す
-- `status = registered` のときは、UUID v4のユーザーID生成・users への `INSERT`（`password_hash = NULL`）・user_identities への `INSERT`・sessions への `INSERT`・`sso_authorizations` からの DELETE を同一トランザクション（[ADR-024](../adr/ADR-024-transaction-management.md)）で行う
+- `status = registered` のときは、UUID v4のユーザーID生成・users への `INSERT`（`password_hash = NULL`）・user_identities への `INSERT`・sessions への `INSERT` を同一トランザクション（[ADR-024](../adr/ADR-024-transaction-management.md)）で行う
 - `status = link_required` のときは、`sso_link_requests` の該当 `user_id` の既存レコードを DELETE してから新しい行を INSERT する（UNIQUE (`user_id`) の衝突回避、詳細仕様「古い連携待ちの状態を削除し、新しい連携待ちの状態で連携画面を表示する」）。この DELETE と INSERT も同じトランザクションで行う
 - IdPのトークンエンドポイント呼び出しは `context.Context` の `WithTimeout` で2秒を設定する。JWKSはIdPごとにキャッシュし、IDトークンの `kid` がキャッシュにない場合だけ取得し直す（[ADR-043](../adr/ADR-043-oidc-identity-provider-abstraction.md)）（詳細仕様「非機能要件の3秒以内を満たすため」）
 
