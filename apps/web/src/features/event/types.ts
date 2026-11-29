@@ -68,8 +68,10 @@ export function createEventFormSchema(
       }
       const issue = (path: 'repeat' | 'untilDate' | 'count', message: string) =>
         ctx.addIssue({ code: 'custom', path: [path], message })
-      // Editing a series keeps its pattern selectable after the occurrence
-      // moves to another week, where that Nth weekday no longer applies.
+      // The API rejects an Nth weekday the start date does not fall on. The
+      // create form re-picks it when the start moves, but editing a series
+      // keeps the series' pattern selectable after the occurrence moves to
+      // another week, so it is checked for every form, not only that case.
       const startParts = localValueToZonedParts(
         data.startAt,
         options.recurrenceTimezone,
