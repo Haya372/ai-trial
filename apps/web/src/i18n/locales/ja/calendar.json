@@ -30,7 +30,12 @@
     "removeFromCalendar": "カレンダーから削除",
     "confirmRemoveTitle": "この予定をカレンダーから削除しますか？",
     "confirmRemoveDescription": "いつでも共有リンクから再度追加できます。",
-    "recurrenceLabel": "繰り返し"
+    "recurrenceLabel": "繰り返し",
+    "deleteScopeTitle": "繰り返し予定の削除",
+    "deleteScopeDescription": "削除する範囲を選んでください。この操作は取り消せません。",
+    "deleteScopeSingle": "この予定のみ削除",
+    "deleteScopeFuture": "以降すべて削除",
+    "deleteScopeAll": "すべて削除"
   },
   "page": {
     "createButton": "新規作成",

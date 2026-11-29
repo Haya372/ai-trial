@@ -30,7 +30,12 @@
     "removeFromCalendar": "Remove from calendar",
     "confirmRemoveTitle": "Remove this event from your calendar?",
     "confirmRemoveDescription": "You can add it again anytime from the share link.",
-    "recurrenceLabel": "Repeats"
+    "recurrenceLabel": "Repeats",
+    "deleteScopeTitle": "Delete recurring event",
+    "deleteScopeDescription": "Choose which events to delete. This action cannot be undone.",
+    "deleteScopeSingle": "Delete this event",
+    "deleteScopeFuture": "Delete this and following events",
+    "deleteScopeAll": "Delete all events"
   },
   "page": {
     "createButton": "Create",
