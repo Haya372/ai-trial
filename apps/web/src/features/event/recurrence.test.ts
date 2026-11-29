@@ -9,15 +9,23 @@ import {
   formatRecurrenceEnd,
   formatRecurrencePattern,
   formatRecurrenceSummary,
+  getEditScopeAvailability,
+  getRepeatItems,
   getRepeatOptions,
+  isRecurrenceChanged,
   isRecurringEvent,
   monthlyNthCandidates,
   type RecurrenceFormValues,
   repeatOptionLabel,
   spanLimitDate,
+  toDateString,
+  toRecurrenceFormValues,
   toRecurrenceSpec,
   toZonedDateParts,
+  toZonedDateString,
+  type ZonedDateParts,
 } from './recurrence'
+import { toDateTimeLocalValue } from './utils'
 
 const t = i18next.getFixedT('ja', 'event')
 const tEn = i18next.getFixedT('en', 'event')
@@ -200,8 +208,14 @@ describe('formatRecurrenceSummary', () => {
   })
 })
 
-function local(value: string): Date {
-  return new Date(`${value}T10:00`)
+function local(value: string): ZonedDateParts {
+  const [year, month, day] = value.split('-').map(Number)
+  return {
+    year,
+    month,
+    day,
+    weekday: new Date(Date.UTC(year, month - 1, day)).getUTCDay(),
+  }
 }
 
 describe('monthlyNthCandidates', () => {
@@ -323,5 +337,276 @@ describe('toRecurrenceSpec', () => {
       toRecurrenceSpec({ ...base, endType: 'count', count: '10' }, 'Asia/Tokyo')
         ?.end,
     ).toEqual({ type: 'count', count: 10 })
+  })
+})
+
+describe('toDateString', () => {
+  it('ZonedDateParts を YYYY-MM-DD にする', () => {
+    expect(toDateString(local('2026-09-05'))).toBe('2026-09-05')
+  })
+})
+
+describe('toRecurrenceFormValues', () => {
+  it.each<[RecurrencePattern, RecurrenceFormValues['repeat']]>([
+    [{ type: 'daily' }, 'daily'],
+    [{ type: 'weekly' }, 'weekly'],
+    [{ type: 'biweekly' }, 'biweekly'],
+    [{ type: 'monthly_day' }, 'monthly_day'],
+    [{ type: 'monthly_nth_weekday', monthlyNth: '2' }, 'monthly_nth_2'],
+    [{ type: 'monthly_nth_weekday', monthlyNth: 'last' }, 'monthly_nth_last'],
+  ])('パターン %j は %s になる', (pattern, repeat) => {
+    expect(
+      toRecurrenceFormValues(series(pattern, { type: 'indefinite' })),
+    ).toEqual({ repeat, endType: 'indefinite', untilDate: '', count: '' })
+  })
+
+  it('終了日はそのまま入れる', () => {
+    expect(
+      toRecurrenceFormValues(
+        series(
+          { type: 'weekly' },
+          { type: 'until_date', untilDate: '2027-03-31' },
+        ),
+      ),
+    ).toEqual({
+      repeat: 'weekly',
+      endType: 'until_date',
+      untilDate: '2027-03-31',
+      count: '',
+    })
+  })
+
+  it('引き継いだ1回を含め回数を文字列にする', () => {
+    expect(
+      toRecurrenceFormValues(
+        series({ type: 'weekly' }, { type: 'count', count: 1 }),
+      ),
+    ).toEqual({ repeat: 'weekly', endType: 'count', untilDate: '', count: '1' })
+  })
+})
+
+describe('isRecurrenceChanged', () => {
+  const initial: RecurrenceFormValues = {
+    repeat: 'weekly',
+    endType: 'count',
+    untilDate: '',
+    count: '10',
+  }
+
+  it('同じ設定なら false', () => {
+    expect(isRecurrenceChanged({ ...initial }, initial)).toBe(false)
+  })
+
+  it('パターンを変えると true', () => {
+    expect(isRecurrenceChanged({ ...initial, repeat: 'daily' }, initial)).toBe(
+      true,
+    )
+  })
+
+  it('終了条件の種類を変えると true', () => {
+    expect(
+      isRecurrenceChanged({ ...initial, endType: 'indefinite' }, initial),
+    ).toBe(true)
+  })
+
+  it('回数を変えると true', () => {
+    expect(isRecurrenceChanged({ ...initial, count: '5' }, initial)).toBe(true)
+  })
+
+  it('回数は数値で比べる', () => {
+    expect(isRecurrenceChanged({ ...initial, count: '010' }, initial)).toBe(
+      false,
+    )
+  })
+
+  it('終了日を変えると true', () => {
+    const untilInitial: RecurrenceFormValues = {
+      ...initial,
+      endType: 'until_date',
+      untilDate: '2027-03-31',
+      count: '',
+    }
+    expect(
+      isRecurrenceChanged(
+        { ...untilInitial, untilDate: '2027-04-30' },
+        untilInitial,
+      ),
+    ).toBe(true)
+  })
+
+  it('使われていない欄の違いは比べない', () => {
+    const indefinite: RecurrenceFormValues = {
+      ...initial,
+      endType: 'indefinite',
+      count: '',
+    }
+    expect(
+      isRecurrenceChanged(
+        { ...indefinite, count: '3', untilDate: '2027-01-01' },
+        indefinite,
+      ),
+    ).toBe(false)
+  })
+
+  it('どちらも繰り返さないなら終了条件の違いは比べない', () => {
+    expect(
+      isRecurrenceChanged(
+        { ...initial, repeat: 'none', endType: 'indefinite' },
+        { ...initial, repeat: 'none' },
+      ),
+    ).toBe(false)
+  })
+})
+
+describe('getEditScopeAvailability', () => {
+  const initial: RecurrenceFormValues = {
+    repeat: 'weekly',
+    endType: 'indefinite',
+    untilDate: '',
+    count: '',
+  }
+  // 2026-12-07 (Mon) 10:00 Asia/Tokyo
+  const originalStartAt = MONDAY_10AM_TOKYO
+  const timezone = 'Asia/Tokyo'
+  const sameStart = toDateTimeLocalValue(originalStartAt)
+
+  function availability(
+    values: Partial<RecurrenceFormValues> & { startAt?: string },
+  ) {
+    return getEditScopeAvailability({
+      values: { ...initial, startAt: sameStart, ...values },
+      initial,
+      originalStartAt,
+      timezone,
+    })
+  }
+
+  it('変更がなければ3つの範囲すべてを選べる', () => {
+    expect(availability({})).toEqual({
+      scopes: ['single', 'future', 'all'],
+      dateChanged: false,
+    })
+  })
+
+  it('同じ日のうちに時刻を変えても3つの範囲すべてを選べる', () => {
+    // 2026-12-07 15:00 Asia/Tokyo
+    expect(
+      availability({ startAt: toDateTimeLocalValue('2026-12-07T06:00:00Z') }),
+    ).toEqual({ scopes: ['single', 'future', 'all'], dateChanged: false })
+  })
+
+  it('繰り返し設定を変えると以降すべて・すべてだけを選べる', () => {
+    expect(availability({ repeat: 'daily' })).toEqual({
+      scopes: ['future', 'all'],
+      dateChanged: false,
+    })
+  })
+
+  it('繰り返さないに変えると以降すべてだけを選べる', () => {
+    expect(availability({ repeat: 'none' })).toEqual({
+      scopes: ['future'],
+      dateChanged: false,
+    })
+  })
+
+  it('繰り返し設定を変えずに日付を変えるとこの予定のみを選べる', () => {
+    // 2026-12-08 10:00 Asia/Tokyo
+    expect(
+      availability({ startAt: toDateTimeLocalValue('2026-12-08T01:00:00Z') }),
+    ).toEqual({ scopes: ['single'], dateChanged: true })
+  })
+
+  it('時刻の変更でもシリーズのタイムゾーンで日付が変わるとこの予定のみを選べる', () => {
+    // 2026-12-07 23:30 Asia/Tokyo -> 2026-12-08 00:30 Asia/Tokyo
+    // (the device may be in any zone; only the series zone decides the date)
+    expect(
+      getEditScopeAvailability({
+        values: {
+          ...initial,
+          startAt: toDateTimeLocalValue('2026-12-07T15:30:00Z'),
+        },
+        initial,
+        originalStartAt: '2026-12-07T14:30:00Z',
+        timezone,
+      }),
+    ).toEqual({ scopes: ['single'], dateChanged: true })
+  })
+
+  it('繰り返し設定と日付を両方変えると以降すべて・すべてを選べる', () => {
+    expect(
+      availability({
+        repeat: 'daily',
+        startAt: toDateTimeLocalValue('2026-12-08T01:00:00Z'),
+      }),
+    ).toEqual({ scopes: ['future', 'all'], dateChanged: false })
+  })
+})
+
+describe('getRepeatItems', () => {
+  it('kept がなければ現在の開始日の選択肢とラベルを返す', () => {
+    expect(getRepeatItems(local('2026-09-29'), null, t)).toEqual([
+      { value: 'none', label: '繰り返さない' },
+      { value: 'daily', label: '毎日' },
+      { value: 'weekly', label: '毎週 火曜日' },
+      { value: 'biweekly', label: '隔週 火曜日' },
+      { value: 'monthly_day', label: '毎月 29日' },
+      { value: 'monthly_nth_last', label: '毎月 最終火曜日' },
+    ])
+  })
+
+  it('kept の値のラベルは元の開始日から作る', () => {
+    // moved from Mon 2026-09-07 to Tue 2026-09-08
+    const items = getRepeatItems(
+      local('2026-09-08'),
+      { option: 'weekly', parts: local('2026-09-07') },
+      t,
+    )
+    expect(items.find((i) => i.value === 'weekly')?.label).toBe('毎週 月曜日')
+    expect(items.find((i) => i.value === 'biweekly')?.label).toBe('隔週 火曜日')
+  })
+
+  it('kept の parts に現在の開始日を渡すと、そのラベルも現在の開始日から作る', () => {
+    // the series' last-Tuesday pattern after the rule changed, start on the 2nd Tuesday
+    const items = getRepeatItems(
+      local('2026-09-08'),
+      { option: 'monthly_nth_last', parts: local('2026-09-08') },
+      t,
+    )
+    expect(items.at(-1)).toEqual({
+      value: 'monthly_nth_last',
+      label: '毎月 最終火曜日',
+    })
+  })
+
+  it('現在の開始日の候補にない kept の値は末尾に加える', () => {
+    // 2nd Monday moved to the 5th week
+    const items = getRepeatItems(
+      local('2026-09-29'),
+      { option: 'monthly_nth_2', parts: local('2026-09-14') },
+      t,
+    )
+    expect(items.map((i) => i.value)).toEqual([
+      'none',
+      'daily',
+      'weekly',
+      'biweekly',
+      'monthly_day',
+      'monthly_nth_last',
+      'monthly_nth_2',
+    ])
+    expect(items.at(-1)?.label).toBe('毎月 第2月曜日')
+  })
+})
+
+describe('toZonedDateString', () => {
+  it('datetime-local の値を指定タイムゾーンの日付にする', () => {
+    // 2026-09-22 15:30 UTC = 2026-09-23 00:30 Asia/Tokyo
+    const value = toDateTimeLocalValue('2026-09-22T15:30:00Z')
+    expect(toZonedDateString(value, 'Asia/Tokyo')).toBe('2026-09-23')
+    expect(toZonedDateString(value, 'America/Los_Angeles')).toBe('2026-09-22')
+  })
+
+  it('解釈できない値は空文字を返す', () => {
+    expect(toZonedDateString('', 'Asia/Tokyo')).toBe('')
   })
 })

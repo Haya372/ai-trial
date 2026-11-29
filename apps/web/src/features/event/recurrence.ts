@@ -7,6 +7,7 @@ import type {
   RecurrencePatternMonthlyNth,
   RecurrenceSpec,
   RecurringSeriesResponse,
+  UpdateEventRequestScope,
 } from '../../api/generated'
 import { pad } from '../../lib/dateFormat'
 
@@ -165,16 +166,41 @@ function daysInMonth(year: number, monthIndex: number): number {
   return new Date(year, monthIndex + 1, 0).getDate()
 }
 
+export function toDateString(parts: ZonedDateParts): string {
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`
+}
+
+export function deviceTimezone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
+// value is a datetime-local value (device local time). Returns null while it
+// is empty or half-typed.
+export function localValueToZonedParts(
+  value: string,
+  timeZone: string,
+): ZonedDateParts | null {
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return null
+  return toZonedDateParts(date.toISOString(), timeZone)
+}
+
+export function toZonedDateString(value: string, timeZone: string): string {
+  const parts = localValueToZonedParts(value, timeZone)
+  return parts ? toDateString(parts) : ''
+}
+
 // Same rule as the backend's MonthlyNthCandidates, so the offered options are
-// exactly the ones POST /events accepts for this start date.
+// exactly the ones the API accepts for this start date. The date must be in
+// the series timezone, which is what the backend checks against.
 export function monthlyNthCandidates(
-  date: Date,
+  parts: ZonedDateParts,
 ): RecurrencePatternMonthlyNth[] {
-  const day = date.getDate()
+  const { day } = parts
   const out: RecurrencePatternMonthlyNth[] = []
   const week = Math.floor((day - 1) / 7)
   if (week < NUMBERED_NTHS.length) out.push(NUMBERED_NTHS[week])
-  if (day + 7 > daysInMonth(date.getFullYear(), date.getMonth())) {
+  if (day + 7 > daysInMonth(parts.year, parts.month - 1)) {
     out.push('last')
   }
   return out
@@ -186,14 +212,14 @@ export function nthRepeatOption(
   return `${NTH_PREFIX}${nth}`
 }
 
-export function getRepeatOptions(startAt: Date): RepeatOption[] {
+export function getRepeatOptions(parts: ZonedDateParts): RepeatOption[] {
   return [
     'none',
     'daily',
     'weekly',
     'biweekly',
     'monthly_day',
-    ...monthlyNthCandidates(startAt).map(nthRepeatOption),
+    ...monthlyNthCandidates(parts).map(nthRepeatOption),
   ]
 }
 
@@ -204,19 +230,44 @@ function nthOf(option: RepeatOption): RecurrencePatternMonthlyNth | null {
 }
 
 // Labels each option the way the detail view summarizes a series, using the
-// start in device local time (the timezone the series will be created in).
+// start date in the timezone the series is (or will be) computed in.
 export function repeatOptionLabel(
   option: RepeatOption,
-  startAt: Date,
+  parts: ZonedDateParts,
   t: TFunction<'event'>,
 ): string {
   if (option === 'none') return t('recurrenceForm.repeatNone')
-  return formatRecurrencePattern(t, toPattern(option), {
-    year: startAt.getFullYear(),
-    month: startAt.getMonth() + 1,
-    day: startAt.getDate(),
-    weekday: startAt.getDay(),
-  })
+  return formatRecurrencePattern(t, toPattern(option), parts)
+}
+
+export interface RepeatItem {
+  value: RepeatOption
+  label: string
+}
+
+// kept is the series' own pattern while the user has not changed it. Its
+// label comes from the original start so the form shows the series as it is,
+// even after this occurrence is moved to another day, and it stays selectable
+// when the move drops it from the current start's candidates.
+export function getRepeatItems(
+  current: ZonedDateParts,
+  kept: { option: RepeatOption; parts: ZonedDateParts } | null,
+  t: TFunction<'event'>,
+): RepeatItem[] {
+  const items = getRepeatOptions(current).map((value) => ({
+    value,
+    label:
+      value === kept?.option
+        ? repeatOptionLabel(value, kept.parts, t)
+        : repeatOptionLabel(value, current, t),
+  }))
+  if (kept && !items.some((item) => item.value === kept.option)) {
+    items.push({
+      value: kept.option,
+      label: repeatOptionLabel(kept.option, kept.parts, t),
+    })
+  }
+  return items
 }
 
 // Same rule as the backend's spanLimit: a start on Feb 29 is capped at the
@@ -253,4 +304,63 @@ export function toRecurrenceSpec(
 ): RecurrenceSpec | null {
   if (values.repeat === 'none') return null
   return { pattern: toPattern(values.repeat), end: toEnd(values), timezone }
+}
+
+export function toRecurrenceFormValues(
+  series: RecurringSeriesResponse,
+): RecurrenceFormValues {
+  const { pattern, end } = series
+  return {
+    repeat:
+      pattern.type === 'monthly_nth_weekday'
+        ? nthRepeatOption(pattern.monthlyNth ?? '1')
+        : pattern.type,
+    endType: end.type,
+    untilDate: end.type === 'until_date' ? (end.untilDate ?? '') : '',
+    count: end.type === 'count' && end.count != null ? String(end.count) : '',
+  }
+}
+
+// Compares only the fields the request would carry, so a leftover value in a
+// hidden input does not count as a change.
+export function isRecurrenceChanged(
+  values: RecurrenceFormValues,
+  initial: RecurrenceFormValues,
+): boolean {
+  if (values.repeat !== initial.repeat) return true
+  if (values.repeat === 'none') return false
+  if (values.endType !== initial.endType) return true
+  switch (values.endType) {
+    case 'until_date':
+      return values.untilDate !== initial.untilDate
+    case 'count':
+      return Number(values.count) !== Number(initial.count)
+    default:
+      return false
+  }
+}
+
+export interface EditScopeAvailability {
+  scopes: UpdateEventRequestScope[]
+  dateChanged: boolean
+}
+
+export function getEditScopeAvailability(params: {
+  values: RecurrenceFormValues & { startAt: string }
+  initial: RecurrenceFormValues
+  originalStartAt: string
+  timezone: string
+}): EditScopeAvailability {
+  const { values, initial, originalStartAt, timezone } = params
+  if (values.repeat === 'none')
+    return { scopes: ['future'], dateChanged: false }
+  if (isRecurrenceChanged(values, initial)) {
+    return { scopes: ['future', 'all'], dateChanged: false }
+  }
+  // The backend keeps every occurrence on its date in the series timezone, so
+  // the date is compared there, not in device local time.
+  const newDate = toZonedDateString(values.startAt, timezone)
+  const originalDate = toDateString(toZonedDateParts(originalStartAt, timezone))
+  if (newDate !== originalDate) return { scopes: ['single'], dateChanged: true }
+  return { scopes: ['single', 'future', 'all'], dateChanged: false }
 }

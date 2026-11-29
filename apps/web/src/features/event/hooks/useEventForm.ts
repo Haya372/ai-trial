@@ -4,16 +4,30 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from '@repo/ui'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import type { CreateEventRequest, EventResponse } from '../../../api/generated'
+import type {
+  CreateEventRequest,
+  EventResponse,
+  RecurrenceSpec,
+  UpdateEventRequestScope,
+} from '../../../api/generated'
 import { createEvent, updateEvent } from '../../../api/generated'
 import { useRevalidateOnLanguageChange } from '../../../hooks/useRevalidateOnLanguageChange'
 import { hasErrorCode } from '../../../lib/errorMessage'
 import { tagsKeys } from '../../../lib/queryKeys'
 import {
+  deviceTimezone,
+  type EditScopeAvailability,
+  getEditScopeAvailability,
+  getRepeatItems,
   getRepeatOptions,
+  isRecurrenceChanged,
+  isRecurringEvent,
   monthlyNthCandidates,
   nthRepeatOption,
+  type RecurrenceFormValues,
+  toRecurrenceFormValues,
   toRecurrenceSpec,
+  toZonedDateParts,
 } from '../recurrence'
 import { runEventMutation } from '../runEventMutation'
 import {
@@ -22,16 +36,18 @@ import {
   type EventFormValues,
 } from '../types'
 import {
+  getEventErrorMessage,
   getEventFallbackMessage,
   toCreateEventRequest,
   toFormValues,
   toIsoString,
 } from '../utils'
 
+// undefined leaves recurrence out of the request; null stops repeating.
 function toRequestPayload(
   data: EventFormValues,
   includeTags: boolean,
-  includeRecurrence: boolean,
+  recurrence: RecurrenceSpec | null | undefined,
 ): CreateEventRequest {
   const payload = toCreateEventRequest({
     title: data.title,
@@ -41,15 +57,14 @@ function toRequestPayload(
     location: data.location,
     url: data.url,
   })
-  const recurrence = includeRecurrence
-    ? toRecurrenceSpec(data, Intl.DateTimeFormat().resolvedOptions().timeZone)
-    : null
   return {
     ...payload,
     ...(includeTags && { tagIds: data.tagIds }),
-    ...(recurrence && { recurrence }),
+    ...(recurrence !== undefined && { recurrence }),
   }
 }
+
+const NO_SCOPES: EditScopeAvailability = { scopes: [], dateChanged: false }
 
 interface ValidationDetail {
   field: string
@@ -75,6 +90,20 @@ const recurrenceErrorKeys: Record<string, RecurrenceErrorKey> = {
   'recurrence:TOO_FEW_OCCURRENCES': 'validation.tooFewOccurrences',
 }
 
+// The scope dialog only offers the scopes these rules allow, so the first two
+// come up only when the client and server disagree (e.g. different tz data).
+// The Nth weekday is checked against the edited occurrence's start, but an
+// "all" change rebuilds the series from its first occurrence, which the client
+// does not know, so the server's verdict is explained here instead.
+const scopeErrorKeys = {
+  'startAt:DATE_CHANGE_NOT_ALLOWED': 'validation.dateChangeNotAllowed',
+  'scope:SCOPE_NOT_ALLOWED': 'validation.scopeNotAllowed',
+  'recurrence.pattern.monthlyNth:INVALID_FORMAT':
+    'validation.repeatNotOnFirstOccurrence',
+} as const satisfies Record<string, string>
+
+const RECURRENCE_FIELDS = ['repeat', 'endType', 'untilDate', 'count'] as const
+
 function useRecurrenceStartAt(startAt: string): Date {
   const [lastValid, setLastValid] = useState(() => new Date(startAt))
   const parsed = new Date(startAt)
@@ -99,7 +128,22 @@ export function useEventForm(
 ) {
   const { t } = useTranslation(['event', 'common'])
   const queryClient = useQueryClient()
-  const schema = useMemo(() => createEventFormSchema(t), [t])
+  // Editing an occurrence of a series works in the series' timezone: the
+  // backend compares the timezone as part of the rule, and keeps every
+  // occurrence on its date there.
+  const series =
+    mode === 'edit' && event && isRecurringEvent(event)
+      ? event.recurringSeries
+      : null
+  const recurrenceTimezone = series?.timezone ?? deviceTimezone()
+  const initialRecurrence = useMemo(
+    () => (series ? toRecurrenceFormValues(series) : null),
+    [series],
+  )
+  const schema = useMemo(
+    () => createEventFormSchema(t, { recurrenceTimezone, initialRecurrence }),
+    [t, recurrenceTimezone, initialRecurrence],
+  )
   const form = useForm<EventFormValues>({
     resolver: zodResolver(schema),
     mode: 'onTouched',
@@ -118,30 +162,74 @@ export function useEventForm(
 
   const startAtValue = useWatch({ control: form.control, name: 'startAt' })
   const recurrenceStartAt = useRecurrenceStartAt(startAtValue)
-  const recurrenceEditable = mode === 'create'
+  // Events added via a share link are read-only, so their tags and recurrence
+  // are never sent.
+  const tagsEditable = !(mode === 'edit' && event?.isSubscribed)
+  const recurrenceEditable = tagsEditable
+
+  const [repeat, endType, untilDate, count] = useWatch({
+    control: form.control,
+    name: RECURRENCE_FIELDS,
+  })
+  const keepsSeriesRule = (values: RecurrenceFormValues) =>
+    initialRecurrence !== null &&
+    !isRecurrenceChanged(values, initialRecurrence)
+  const currentParts = toZonedDateParts(
+    recurrenceStartAt.toISOString(),
+    recurrenceTimezone,
+  )
+  // The series' own pattern stays selectable even when the occurrence moves
+  // off its weekday, so the user can always go back to an unchanged rule.
+  // Its label shows the series as it is until the rule changes; after that
+  // the server computes from the new start, and so does the label.
+  const keepsRule = keepsSeriesRule({ repeat, endType, untilDate, count })
+  const repeatItems = getRepeatItems(
+    currentParts,
+    initialRecurrence && event
+      ? {
+          option: initialRecurrence.repeat,
+          parts: keepsRule
+            ? toZonedDateParts(event.startAt, recurrenceTimezone)
+            : currentParts,
+        }
+      : null,
+    t,
+  )
 
   useEffect(() => {
-    const repeat = form.getValues('repeat')
-    if (getRepeatOptions(recurrenceStartAt).includes(repeat)) return
+    // Replacing the series' own pattern would count as a recurrence change and
+    // rule out "this event only", which is how an occurrence is moved.
+    if (keepsSeriesRule(form.getValues())) return
+    const parts = toZonedDateParts(
+      recurrenceStartAt.toISOString(),
+      recurrenceTimezone,
+    )
+    if (getRepeatOptions(parts).includes(form.getValues('repeat'))) return
     // Only a monthly_nth_* option can drop out; move to the nth the new start
     // date falls on so the pattern stays "monthly by weekday".
-    const [nth] = monthlyNthCandidates(recurrenceStartAt)
+    const [nth] = monthlyNthCandidates(parts)
     form.setValue('repeat', nthRepeatOption(nth))
     // Keyed on the time, not the Date, so it runs only when the start moves;
     // form is left out because useForm returns the same object every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recurrenceStartAt.getTime()])
-
-  // Events added via a share link are read-only, so their tags are never sent.
-  const tagsEditable = !(mode === 'edit' && event?.isSubscribed)
+  }, [recurrenceStartAt.getTime(), recurrenceTimezone])
 
   const [recurrenceErrorKey, setRecurrenceErrorKey] =
     useState<RecurrenceErrorKey | null>(null)
 
+  // Holds the validated values while the scope dialog is open.
+  const [scopeValues, setScopeValues] = useState<EventFormValues | null>(null)
+  const [pendingScope, setPendingScope] =
+    useState<UpdateEventRequestScope | null>(null)
+  const [scopeError, setScopeError] = useState<string | null>(null)
+
   // Cleared on close rather than on open: the content is not rendered while
   // closed, so the first render after reopening never shows the old message.
   useEffect(() => {
-    if (!open) setRecurrenceErrorKey(null)
+    if (open) return
+    setRecurrenceErrorKey(null)
+    setScopeValues(null)
+    setScopeError(null)
   }, [open])
 
   // Bumped on every close so a response to a submit made before the form was
@@ -156,43 +244,94 @@ export function useEventForm(
     openEditIdRef.current = open && mode === 'edit' ? (event?.id ?? null) : null
   }, [open, mode, event])
 
-  // `stale` is true when the form was closed after the submit: the error then
-  // belongs to a discarded form and must not mark the reopened one. The
-  // default toast still reports the failure, except for a validation error,
-  // whose "check your input" message has no input left to point at.
-  function handleError(data: unknown, stale: boolean): boolean {
+  // Captures the form a save was submitted from.
+  function startSave() {
+    const session = sessionRef.current
+    const savedId = mode === 'edit' ? event?.id : undefined
+    const isStale = () => sessionRef.current !== session
+    return {
+      isStale,
+      // The event was saved even though the form was closed, so the list is
+      // still refreshed and the toast still tells the user it was saved.
+      // A reopened edit form for the same event was filled from the event as
+      // it was before this save, so it is closed rather than left to
+      // overwrite the save with those old values.
+      shouldClose: () => !isStale() || openEditIdRef.current === savedId,
+    }
+  }
+
+  // Shows the errors that belong to a form field next to it and returns their
+  // message, or null when the error is not about a field.
+  function showFieldError(data: unknown): string | null {
     const keys = validationDetails(data).map((d) => `${d.field}:${d.code}`)
     if (keys.includes('tagIds:NOT_FOUND')) {
+      form.setError('tagIds', { message: t('validation.tagNotFound') })
       // A selected tag may have been deleted in another tab.
       queryClient.invalidateQueries({ queryKey: tagsKeys.all })
-    }
-    if (stale) {
-      if (!hasErrorCode(data) || data.code !== 'VALIDATION_ERROR') return false
-      toast.error(getEventFallbackMessage(mode, t))
-      return true
-    }
-    if (keys.includes('tagIds:NOT_FOUND')) {
-      form.setError('tagIds', { message: t('validation.tagNotFound') })
-      return true
+      return t('validation.tagNotFound')
     }
     const key = keys.map((k) => recurrenceErrorKeys[k]).find(Boolean)
-    if (!key) return false
+    if (!key) return null
     setRecurrenceErrorKey(key)
+    return t(key)
+  }
+
+  // For an error that arrives after the form was closed: it belongs to a
+  // discarded form and must not mark the reopened one. The default toast
+  // still reports the failure, except for a validation error, whose "check
+  // your input" message has no input left to point at.
+  function handleStaleError(data: unknown): boolean {
+    const keys = validationDetails(data).map((d) => `${d.field}:${d.code}`)
+    if (keys.includes('tagIds:NOT_FOUND')) {
+      queryClient.invalidateQueries({ queryKey: tagsKeys.all })
+    }
+    if (!hasErrorCode(data) || data.code !== 'VALIDATION_ERROR') return false
+    toast.error(getEventFallbackMessage(mode, t))
     return true
   }
 
+  function scopeErrorMessage(data: unknown): string {
+    const fieldMessage = showFieldError(data)
+    if (fieldMessage) return fieldMessage
+    const scopeKey = validationDetails(data)
+      .map(
+        (d) =>
+          scopeErrorKeys[`${d.field}:${d.code}` as keyof typeof scopeErrorKeys],
+      )
+      .find(Boolean)
+    return scopeKey ? t(scopeKey) : getEventErrorMessage(data, 'edit', t)
+  }
+
+  function recurrenceForRequest(
+    data: EventFormValues,
+  ): RecurrenceSpec | null | undefined {
+    if (!recurrenceEditable) return undefined
+    if (!series) return toRecurrenceSpec(data, deviceTimezone()) ?? undefined
+    if (data.repeat === 'none') return null
+    if (keepsSeriesRule(data)) return undefined
+    return toRecurrenceSpec(data, series.timezone)
+  }
+
   const onSubmit = async (data: EventFormValues) => {
-    const session = sessionRef.current
-    const isStale = () => sessionRef.current !== session
-    const savedId = mode === 'edit' ? event?.id : undefined
+    if (series) {
+      setScopeError(null)
+      setScopeValues(data)
+      return
+    }
+    const save = startSave()
     setRecurrenceErrorKey(null)
-    const payload = toRequestPayload(data, tagsEditable, recurrenceEditable)
+    const recurrence = recurrenceForRequest(data)
+    const payload = toRequestPayload(data, tagsEditable, recurrence)
     let request: ReturnType<typeof createEvent> | ReturnType<typeof updateEvent>
     if (mode === 'create') {
       request = createEvent(payload)
     } else {
       if (!event) return
-      request = updateEvent(event.id, payload)
+      // Turning a one-off event into a series skips the scope dialog.
+      request = updateEvent(event.id, {
+        ...payload,
+        ...(recurrence && { scope: 'single' }),
+      })
     }
     await runEventMutation({
       queryClient,
@@ -202,16 +341,46 @@ export function useEventForm(
       successMessage:
         mode === 'create' ? t('toast.createSuccess') : t('toast.updateSuccess'),
       t,
-      // The event was saved even though the form was closed, so the list is
-      // still refreshed and the toast still tells the user it was saved.
-      // A reopened edit form for the same event was filled from the event as
-      // it was before this save, so it is closed rather than left to
-      // overwrite the save with those old values.
       onSuccess: () => {
-        if (!isStale() || openEditIdRef.current === savedId) onSaved()
+        if (save.shouldClose()) onSaved()
       },
-      handleError: (error) => handleError(error, isStale()),
+      handleError: (error) =>
+        save.isStale()
+          ? handleStaleError(error)
+          : showFieldError(error) !== null,
     })
+  }
+
+  const onSelectScope = async (scope: UpdateEventRequestScope) => {
+    if (!scopeValues || !event) return
+    const save = startSave()
+    setScopeError(null)
+    setRecurrenceErrorKey(null)
+    setPendingScope(scope)
+    const payload = toRequestPayload(
+      scopeValues,
+      tagsEditable,
+      recurrenceForRequest(scopeValues),
+    )
+    await runEventMutation({
+      queryClient,
+      request: updateEvent(event.id, { ...payload, scope }),
+      expectedStatus: 200,
+      mode: 'edit',
+      successMessage: t('toast.updateSuccess'),
+      t,
+      onSuccess: () => {
+        if (!save.isStale()) setScopeValues(null)
+        if (save.shouldClose()) onSaved()
+      },
+      // SPEC-009: every error stays inside the open scope dialog.
+      handleError: (data) => {
+        if (save.isStale()) return handleStaleError(data)
+        setScopeError(scopeErrorMessage(data))
+        return true
+      },
+    })
+    setPendingScope(null)
   }
 
   return {
@@ -219,7 +388,25 @@ export function useEventForm(
     onSubmit,
     tagsEditable,
     recurrenceEditable,
-    recurrenceStartAt,
+    repeatItems,
     recurrenceError: recurrenceErrorKey ? t(recurrenceErrorKey) : null,
+    scopeDialog: {
+      open: scopeValues !== null,
+      availability:
+        scopeValues && event && initialRecurrence
+          ? getEditScopeAvailability({
+              values: scopeValues,
+              initial: initialRecurrence,
+              originalStartAt: event.startAt,
+              timezone: recurrenceTimezone,
+            })
+          : NO_SCOPES,
+      pendingScope,
+      errorMessage: scopeError,
+      onSelect: onSelectScope,
+      onOpenChange: (nextOpen: boolean) => {
+        if (!nextOpen) setScopeValues(null)
+      },
+    },
   }
 }

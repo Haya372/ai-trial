@@ -2,7 +2,11 @@ import type { ParseKeys, TFunction } from 'i18next'
 import type { CreateEventRequest, EventResponse } from '../../api/generated'
 import { pad } from '../../lib/dateFormat'
 import { mapErrorToMessage } from '../../lib/errorMessage'
-import type { RecurrenceFormValues } from './recurrence'
+import {
+  isRecurringEvent,
+  type RecurrenceFormValues,
+  toRecurrenceFormValues,
+} from './recurrence'
 import type { EventFormMode, EventFormValues } from './types'
 
 export function defaultExpiresAtValue(event: EventResponse): string {
@@ -113,7 +117,9 @@ export function toFormValues(
     location: event.location ?? '',
     url: event.url ?? '',
     tagIds: event.tags.map((tag) => tag.id),
-    ...DEFAULT_RECURRENCE_VALUES,
+    ...(isRecurringEvent(event)
+      ? toRecurrenceFormValues(event.recurringSeries)
+      : DEFAULT_RECURRENCE_VALUES),
   }
 }
 
