@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from '@repo/ui'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { CreateEventRequest, EventResponse } from '../../../api/generated'
@@ -20,7 +21,12 @@ import {
   type EventFormMode,
   type EventFormValues,
 } from '../types'
-import { toCreateEventRequest, toFormValues, toIsoString } from '../utils'
+import {
+  getEventFallbackMessage,
+  toCreateEventRequest,
+  toFormValues,
+  toIsoString,
+} from '../utils'
 
 function toRequestPayload(
   data: EventFormValues,
@@ -151,18 +157,24 @@ export function useEventForm(
   }, [open, mode, event])
 
   // `stale` is true when the form was closed after the submit: the error then
-  // belongs to a discarded form and must not mark the reopened one, so the
-  // default toast is left to tell the user the save failed.
+  // belongs to a discarded form and must not mark the reopened one. The
+  // default toast still reports the failure, except for a validation error,
+  // whose "check your input" message has no input left to point at.
   function handleError(data: unknown, stale: boolean): boolean {
     const keys = validationDetails(data).map((d) => `${d.field}:${d.code}`)
     if (keys.includes('tagIds:NOT_FOUND')) {
       // A selected tag may have been deleted in another tab.
       queryClient.invalidateQueries({ queryKey: tagsKeys.all })
-      if (stale) return false
+    }
+    if (stale) {
+      if (!hasErrorCode(data) || data.code !== 'VALIDATION_ERROR') return false
+      toast.error(getEventFallbackMessage(mode, t))
+      return true
+    }
+    if (keys.includes('tagIds:NOT_FOUND')) {
       form.setError('tagIds', { message: t('validation.tagNotFound') })
       return true
     }
-    if (stale) return false
     const key = keys.map((k) => recurrenceErrorKeys[k]).find(Boolean)
     if (!key) return false
     setRecurrenceErrorKey(key)

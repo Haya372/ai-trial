@@ -1048,9 +1048,7 @@ describe('EventFormModal', () => {
       respond(validationError('tagIds', 'NOT_FOUND'))
 
       await waitFor(() =>
-        expect(mockToastError).toHaveBeenCalledWith(
-          '入力内容を確認してください',
-        ),
+        expect(mockToastError).toHaveBeenCalledWith('予定の登録に失敗しました'),
       )
       expect(
         screen.queryByText(
@@ -1074,6 +1072,25 @@ describe('EventFormModal', () => {
       )
     })
 
+    it('編集の保存のバリデーションエラーは、予定の更新の失敗としてトーストで知らせる', async () => {
+      let respond: (value: unknown) => void = () => {}
+      vi.mocked(updateEvent).mockReturnValueOnce(
+        new Promise((resolve) => {
+          respond = resolve
+        }) as never,
+      )
+      const { close } = renderReopenable({ mode: 'edit', event: existingEvent })
+      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+      await waitFor(() => expect(updateEvent).toHaveBeenCalled())
+
+      close()
+      respond(validationError('tagIds', 'NOT_FOUND'))
+
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith('予定の更新に失敗しました'),
+      )
+    })
+
     it('繰り返し設定のエラーの応答は、開き直したフォームにメッセージを出さず、保存の失敗をトーストで知らせる', async () => {
       const respond = pendingCreate()
       const { reopen } = renderReopenable()
@@ -1082,9 +1099,7 @@ describe('EventFormModal', () => {
       reopen()
       respond(validationError('recurrence', 'TOO_FEW_OCCURRENCES'))
       await waitFor(() =>
-        expect(mockToastError).toHaveBeenCalledWith(
-          '入力内容を確認してください',
-        ),
+        expect(mockToastError).toHaveBeenCalledWith('予定の登録に失敗しました'),
       )
 
       fireEvent.click(screen.getByRole('combobox', { name: '繰り返し' }))
