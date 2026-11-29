@@ -14,6 +14,7 @@ import { useRevalidateOnLanguageChange } from '../../../hooks/useRevalidateOnLan
 import { hasErrorCode } from '../../../lib/errorMessage'
 import { tagsKeys } from '../../../lib/queryKeys'
 import {
+  deviceTimezone,
   type EditScopeAvailability,
   getEditScopeAvailability,
   getRepeatItems,
@@ -95,8 +96,6 @@ const scopeErrorKeys = {
 } as const satisfies Record<string, string>
 
 const RECURRENCE_FIELDS = ['repeat', 'endType', 'untilDate', 'count'] as const
-
-const deviceTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
 function useRecurrenceStartAt(startAt: string): Date {
   const [lastValid, setLastValid] = useState(() => new Date(startAt))

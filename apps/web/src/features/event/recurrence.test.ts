@@ -22,6 +22,7 @@ import {
   toRecurrenceFormValues,
   toRecurrenceSpec,
   toZonedDateParts,
+  toZonedDateString,
   type ZonedDateParts,
 } from './recurrence'
 import { toDateTimeLocalValue } from './utils'
@@ -581,5 +582,18 @@ describe('getRepeatItems', () => {
       'monthly_nth_2',
     ])
     expect(items.at(-1)?.label).toBe('毎月 第2月曜日')
+  })
+})
+
+describe('toZonedDateString', () => {
+  it('datetime-local の値を指定タイムゾーンの日付にする', () => {
+    // 2026-09-22 15:30 UTC = 2026-09-23 00:30 Asia/Tokyo
+    const value = toDateTimeLocalValue('2026-09-22T15:30:00Z')
+    expect(toZonedDateString(value, 'Asia/Tokyo')).toBe('2026-09-23')
+    expect(toZonedDateString(value, 'America/Los_Angeles')).toBe('2026-09-22')
+  })
+
+  it('解釈できない値は空文字を返す', () => {
+    expect(toZonedDateString('', 'Asia/Tokyo')).toBe('')
   })
 })

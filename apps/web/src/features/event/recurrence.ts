@@ -170,6 +170,26 @@ export function toDateString(parts: ZonedDateParts): string {
   return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`
 }
 
+export function deviceTimezone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
+// value is a datetime-local value (device local time). Returns null while it
+// is empty or half-typed.
+export function localValueToZonedParts(
+  value: string,
+  timeZone: string,
+): ZonedDateParts | null {
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return null
+  return toZonedDateParts(date.toISOString(), timeZone)
+}
+
+export function toZonedDateString(value: string, timeZone: string): string {
+  const parts = localValueToZonedParts(value, timeZone)
+  return parts ? toDateString(parts) : ''
+}
+
 // Same rule as the backend's MonthlyNthCandidates, so the offered options are
 // exactly the ones the API accepts for this start date. The date must be in
 // the series timezone, which is what the backend checks against.
@@ -339,9 +359,7 @@ export function getEditScopeAvailability(params: {
   }
   // The backend keeps every occurrence on its date in the series timezone, so
   // the date is compared there, not in device local time.
-  const newDate = toDateString(
-    toZonedDateParts(new Date(values.startAt).toISOString(), timezone),
-  )
+  const newDate = toZonedDateString(values.startAt, timezone)
   const originalDate = toDateString(toZonedDateParts(originalStartAt, timezone))
   if (newDate !== originalDate) return { scopes: ['single'], dateChanged: true }
   return { scopes: ['single', 'future', 'all'], dateChanged: false }

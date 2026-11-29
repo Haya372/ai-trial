@@ -3,14 +3,15 @@ import { z } from 'zod'
 import type { EventResponse } from '../../api/generated'
 import { EVENT_TAG_LIMIT } from '../tag/types'
 import {
+  deviceTimezone,
   getRepeatOptions,
   isRecurrenceChanged,
+  localValueToZonedParts,
   RECURRENCE_END_TYPES,
   type RecurrenceFormValues,
   REPEAT_OPTIONS,
   spanLimitDate,
   toDateString,
-  toZonedDateParts,
 } from './recurrence'
 
 const COUNT_PATTERN = /^\d+$/
@@ -25,16 +26,10 @@ export interface EventFormSchemaOptions {
   initialRecurrence: RecurrenceFormValues | null
 }
 
-function zonedStartDate(startAt: string, timeZone: string): string {
-  const start = new Date(startAt)
-  if (!Number.isFinite(start.getTime())) return ''
-  return toDateString(toZonedDateParts(start.toISOString(), timeZone))
-}
-
 export function createEventFormSchema(
   t: TFunction<'event'>,
   options: EventFormSchemaOptions = {
-    recurrenceTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    recurrenceTimezone: deviceTimezone(),
     initialRecurrence: null,
   },
 ) {
@@ -75,23 +70,18 @@ export function createEventFormSchema(
         ctx.addIssue({ code: 'custom', path: [path], message })
       // Editing a series keeps its pattern selectable after the occurrence
       // moves to another week, where that Nth weekday no longer applies.
-      const start = new Date(data.startAt)
-      if (
-        Number.isFinite(start.getTime()) &&
-        !getRepeatOptions(
-          toZonedDateParts(start.toISOString(), options.recurrenceTimezone),
-        ).includes(data.repeat)
-      ) {
+      const startParts = localValueToZonedParts(
+        data.startAt,
+        options.recurrenceTimezone,
+      )
+      if (startParts && !getRepeatOptions(startParts).includes(data.repeat)) {
         issue('repeat', t('validation.repeatNotOnStartDate'))
       }
       if (data.endType === 'until_date') {
         // The backend checks the end date against the start date in the
         // series timezone, which differs from device local time when editing
         // a series created elsewhere.
-        const startDate = zonedStartDate(
-          data.startAt,
-          options.recurrenceTimezone,
-        )
+        const startDate = startParts ? toDateString(startParts) : ''
         // Zod still runs this after a startAt error. Without a start date
         // there is no range to check, and startAt shows its own error. A year
         // beyond 4 digits also fails the pattern and is left to the server.
