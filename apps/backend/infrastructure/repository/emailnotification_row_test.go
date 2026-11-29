@@ -2,6 +2,7 @@
 package repository
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -96,6 +97,20 @@ func TestEmailNotificationFromRow_RejectsInvalidRows(t *testing.T) {
 				t.Error("expected an error")
 			}
 		})
+	}
+}
+
+func TestEmailNotificationFromRow_KeepsRecipientOutOfError(t *testing.T) {
+	row := pendingRow(time.Now().UTC())
+	row.RecipientEmail = "secret-address"
+
+	_, err := emailNotificationFromRow(row)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	// The error is logged, and the recipient is personal data (SPEC-010).
+	if strings.Contains(err.Error(), "secret-address") {
+		t.Errorf("error %q contains the recipient", err)
 	}
 }
 

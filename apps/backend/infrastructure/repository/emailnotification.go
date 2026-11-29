@@ -24,6 +24,8 @@ const emailNotificationsTable = "email_notifications"
 // transaction should still hold the lock FindDueForUpdate took.
 var errClaimedRowMissing = errors.New("claimed email notification not found")
 
+var errInvalidStoredRecipient = errors.New("reconstruct recipient: stored address is not a valid email")
+
 type emailNotificationRepository struct {
 	baseRepository
 
@@ -142,7 +144,9 @@ func (r *emailNotificationRepository) RecordResult(ctx context.Context, n en.Ema
 func emailNotificationFromRow(row query.EmailNotification) (en.EmailNotification, error) {
 	recipient, err := en.NewRecipientEmail(row.RecipientEmail)
 	if err != nil {
-		return nil, fmt.Errorf("reconstruct recipient: %w", err)
+		// Not wrapped: the validation error quotes the address, and this error
+		// is logged (SPEC-010 keeps the recipient out of logs).
+		return nil, errInvalidStoredRecipient
 	}
 	kind, err := en.NewEmailKind(row.Kind)
 	if err != nil {
