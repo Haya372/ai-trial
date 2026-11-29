@@ -9,13 +9,18 @@ import {
 import i18n from 'i18next'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { EventResponse, TagResponse } from '../../../api/generated'
+import type {
+  EventResponse,
+  RecurringSeriesResponse,
+  TagResponse,
+} from '../../../api/generated'
 import {
   createEvent,
   createTag,
   listTags,
   updateEvent,
 } from '../../../api/generated'
+import { toDateTimeLocalValue } from '../utils'
 import EventFormModal from './EventFormModal'
 
 vi.mock('../../../api/generated', async (importOriginal) => {
@@ -887,22 +892,345 @@ describe('EventFormModal', () => {
       })
     })
 
-    it('editモードでは「繰り返し」欄を表示せず、recurrence を送らない', async () => {
-      vi.mocked(updateEvent).mockResolvedValueOnce({
-        data: existingEvent,
-        status: 200,
-        headers: new Headers(),
-      } as never)
-      renderModal({ mode: 'edit', event: existingEvent })
-      expect(
-        screen.queryByRole('combobox', { name: '繰り返し' }),
-      ).not.toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    describe('単発の予定の編集', () => {
+      function mockUpdated() {
+        vi.mocked(updateEvent).mockResolvedValueOnce({
+          data: existingEvent,
+          status: 200,
+          headers: new Headers(),
+        } as never)
+      }
 
-      await waitFor(() => expect(updateEvent).toHaveBeenCalled())
-      expect(vi.mocked(updateEvent).mock.calls[0][1]).not.toHaveProperty(
-        'recurrence',
-      )
+      it('「繰り返さない」のままなら recurrence と scope を送らない', async () => {
+        mockUpdated()
+        renderModal({ mode: 'edit', event: existingEvent })
+        expect(
+          screen.getByRole('combobox', { name: '繰り返し' }),
+        ).toHaveTextContent('繰り返さない')
+        fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+        await waitFor(() => expect(updateEvent).toHaveBeenCalled())
+        const payload = vi.mocked(updateEvent).mock.calls[0][1]
+        expect(payload).not.toHaveProperty('recurrence')
+        expect(payload).not.toHaveProperty('scope')
+      })
+
+      it('繰り返しを選んで保存すると、ダイアログを出さず端末のタイムゾーンと scope: single で updateEvent を呼ぶ', async () => {
+        mockUpdated()
+        const { onClose } = renderModal({ mode: 'edit', event: existingEvent })
+        await selectOption('繰り返し', '毎日')
+        fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+        await waitFor(() => expect(updateEvent).toHaveBeenCalled())
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+        expect(vi.mocked(updateEvent).mock.calls[0][1]).toEqual(
+          expect.objectContaining({
+            recurrence: {
+              pattern: { type: 'daily' },
+              end: { type: 'indefinite' },
+              timezone,
+            },
+            scope: 'single',
+          }),
+        )
+        await waitFor(() => expect(onClose).toHaveBeenCalled())
+      })
+    })
+
+    describe('繰り返し予定の回の編集', () => {
+      // 2026-09-22 (Tue) 10:00-11:00 in Asia/Tokyo
+      const weeklySeries: RecurringSeriesResponse = {
+        id: 'series-1',
+        pattern: { type: 'weekly' },
+        end: { type: 'count', count: 10 },
+        timezone: 'Asia/Tokyo',
+      }
+      const recurringEvent: EventResponse = {
+        ...existingEvent,
+        recurringSeries: weeklySeries,
+      }
+
+      function setStart(iso: string, durationMs = 60 * 60 * 1000) {
+        fireEvent.change(screen.getByLabelText('開始日時'), {
+          target: { value: toDateTimeLocalValue(iso) },
+        })
+        fireEvent.change(screen.getByLabelText('終了日時'), {
+          target: {
+            value: toDateTimeLocalValue(
+              new Date(new Date(iso).getTime() + durationMs).toISOString(),
+            ),
+          },
+        })
+      }
+
+      async function save() {
+        fireEvent.click(screen.getByRole('button', { name: '保存' }))
+        return screen.findByRole('alertdialog')
+      }
+
+      function mockUpdateResponse(status: number, data: unknown) {
+        vi.mocked(updateEvent).mockResolvedValueOnce({
+          data,
+          status,
+          headers: new Headers(),
+        } as never)
+      }
+
+      it('シリーズの繰り返し設定を初期表示する', () => {
+        renderModal({ mode: 'edit', event: recurringEvent })
+        expect(
+          screen.getByRole('combobox', { name: '繰り返し' }),
+        ).toHaveTextContent('毎週 火曜日')
+        expect(
+          screen.getByRole('combobox', { name: '終了' }),
+        ).toHaveTextContent('回数を指定')
+        expect(screen.getByLabelText('回数')).toHaveValue(10)
+      })
+
+      it('保存すると変更範囲の選択ダイアログを開き、まだ updateEvent を呼ばない', async () => {
+        renderModal({ mode: 'edit', event: recurringEvent })
+        const dialog = await save()
+
+        for (const name of [
+          'この予定のみ変更',
+          '以降すべて変更',
+          'すべて変更',
+        ]) {
+          expect(within(dialog).getByRole('button', { name })).toBeEnabled()
+        }
+        expect(updateEvent).not.toHaveBeenCalled()
+      })
+
+      it('繰り返し設定を変えずに範囲を選ぶと、recurrence を送らず scope 付きで updateEvent を呼び、モーダルを閉じる', async () => {
+        mockUpdateResponse(200, recurringEvent)
+        const { onClose } = renderModal({ mode: 'edit', event: recurringEvent })
+        const dialog = await save()
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'この予定のみ変更' }),
+        )
+
+        await waitFor(() => expect(onClose).toHaveBeenCalled())
+        expect(updateEvent).toHaveBeenCalledWith(
+          'event-1',
+          expect.objectContaining({ scope: 'single' }),
+        )
+        expect(vi.mocked(updateEvent).mock.calls[0][1]).not.toHaveProperty(
+          'recurrence',
+        )
+      })
+
+      it('同じ日のうちに時刻だけ変えると3つの範囲すべてを選べる', async () => {
+        renderModal({ mode: 'edit', event: recurringEvent })
+        // 14:00 on the same day in Asia/Tokyo
+        setStart('2026-09-22T05:00:00.000Z')
+        const dialog = await save()
+
+        for (const name of [
+          'この予定のみ変更',
+          '以降すべて変更',
+          'すべて変更',
+        ]) {
+          expect(within(dialog).getByRole('button', { name })).toBeEnabled()
+        }
+      })
+
+      it('繰り返し設定を変えると「この予定のみ変更」は選べず、シリーズのタイムゾーンで recurrence を送る', async () => {
+        mockUpdateResponse(200, recurringEvent)
+        renderModal({ mode: 'edit', event: recurringEvent })
+        fireEvent.change(screen.getByLabelText('回数'), {
+          target: { value: '5' },
+        })
+        const dialog = await save()
+
+        expect(
+          within(dialog).getByRole('button', { name: 'この予定のみ変更' }),
+        ).toBeDisabled()
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'すべて変更' }),
+        )
+
+        await waitFor(() => expect(updateEvent).toHaveBeenCalled())
+        expect(vi.mocked(updateEvent).mock.calls[0][1]).toEqual(
+          expect.objectContaining({
+            recurrence: {
+              pattern: { type: 'weekly' },
+              end: { type: 'count', count: 5 },
+              timezone: 'Asia/Tokyo',
+            },
+            scope: 'all',
+          }),
+        )
+      })
+
+      it('「繰り返さない」に変えると「以降すべて変更」だけを選べ、recurrence: null を送る', async () => {
+        mockUpdateResponse(200, existingEvent)
+        renderModal({ mode: 'edit', event: recurringEvent })
+        await selectOption('繰り返し', '繰り返さない')
+        const dialog = await save()
+
+        expect(
+          within(dialog).getByRole('button', { name: 'この予定のみ変更' }),
+        ).toBeDisabled()
+        expect(
+          within(dialog).getByRole('button', { name: 'すべて変更' }),
+        ).toBeDisabled()
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: '以降すべて変更' }),
+        )
+
+        await waitFor(() => expect(updateEvent).toHaveBeenCalled())
+        expect(vi.mocked(updateEvent).mock.calls[0][1]).toEqual(
+          expect.objectContaining({ recurrence: null, scope: 'future' }),
+        )
+      })
+
+      it('開始日を変えると「この予定のみ変更」だけを選べ、注記を表示する', async () => {
+        renderModal({ mode: 'edit', event: recurringEvent })
+        // the next day in Asia/Tokyo
+        setStart('2026-09-23T01:00:00.000Z')
+        const dialog = await save()
+
+        expect(
+          within(dialog).getByText(
+            '繰り返しの日付が変わるため、この予定のみ変更できます',
+          ),
+        ).toBeInTheDocument()
+        expect(
+          within(dialog).getByRole('button', { name: 'この予定のみ変更' }),
+        ).toBeEnabled()
+        expect(
+          within(dialog).getByRole('button', { name: '以降すべて変更' }),
+        ).toBeDisabled()
+        expect(
+          within(dialog).getByRole('button', { name: 'すべて変更' }),
+        ).toBeDisabled()
+      })
+
+      it('第N曜日の回を別の週に動かしても「繰り返し」の値を置き換えない', async () => {
+        renderModal({
+          mode: 'edit',
+          event: {
+            ...recurringEvent,
+            recurringSeries: {
+              ...weeklySeries,
+              pattern: { type: 'monthly_nth_weekday', monthlyNth: '4' },
+            },
+          },
+        })
+        // 2026-09-29 is the last (5th) Tuesday in Asia/Tokyo
+        setStart('2026-09-29T01:00:00.000Z')
+
+        const dialog = await save()
+        expect(
+          screen.getByRole('combobox', { name: '繰り返し', hidden: true }),
+        ).toHaveTextContent('毎月 第4火曜日')
+        expect(
+          within(dialog).getByRole('button', { name: 'この予定のみ変更' }),
+        ).toBeEnabled()
+      })
+
+      it('キャンセルするとダイアログだけを閉じ、入力した値を残す', async () => {
+        const { onClose } = renderModal({ mode: 'edit', event: recurringEvent })
+        fireEvent.change(screen.getByLabelText('タイトル'), {
+          target: { value: '変更後' },
+        })
+        const dialog = await save()
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'キャンセル' }),
+        )
+
+        await waitFor(() =>
+          expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+        )
+        expect(screen.getByLabelText('タイトル')).toHaveValue('変更後')
+        expect(updateEvent).not.toHaveBeenCalled()
+        expect(onClose).not.toHaveBeenCalled()
+      })
+
+      it('404 のときダイアログ内にエラーを表示し、ダイアログ・モーダルを閉じない', async () => {
+        mockUpdateResponse(404, { code: 'NOT_FOUND', message: 'not found' })
+        const { onClose } = renderModal({ mode: 'edit', event: recurringEvent })
+        const dialog = await save()
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'すべて変更' }),
+        )
+
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+          '予定が見つかりませんでした（削除された可能性があります）',
+        )
+        expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+        expect(onClose).not.toHaveBeenCalled()
+        expect(mockToastError).not.toHaveBeenCalled()
+      })
+
+      it('繰り返し設定の 400 はダイアログ内に同じ文言で表示する', async () => {
+        mockUpdateResponse(400, {
+          code: 'VALIDATION_ERROR',
+          message: 'Validation error',
+          details: [
+            {
+              field: 'recurrence.end.count',
+              code: 'OUT_OF_RANGE',
+              message: 'invalid',
+            },
+          ],
+        })
+        renderModal({ mode: 'edit', event: recurringEvent })
+        fireEvent.change(screen.getByLabelText('回数'), {
+          target: { value: '500' },
+        })
+        const dialog = await save()
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'すべて変更' }),
+        )
+
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+          '開始日から2年以内に収まる回数にしてください',
+        )
+        expect(mockToastError).not.toHaveBeenCalled()
+      })
+
+      it('日付の変更が拒否された 400 はダイアログ内に専用の文言で表示する', async () => {
+        mockUpdateResponse(400, {
+          code: 'VALIDATION_ERROR',
+          message: 'Validation error',
+          details: [
+            {
+              field: 'startAt',
+              code: 'DATE_CHANGE_NOT_ALLOWED',
+              message: 'invalid',
+            },
+          ],
+        })
+        renderModal({ mode: 'edit', event: recurringEvent })
+        const dialog = await save()
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'すべて変更' }),
+        )
+
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+          'この予定のみ変更するときだけ、日付を変更できます',
+        )
+      })
+
+      it('エラー後に開き直したダイアログには前回のエラーを表示しない', async () => {
+        mockUpdateResponse(404, { code: 'NOT_FOUND', message: 'not found' })
+        renderModal({ mode: 'edit', event: recurringEvent })
+        let dialog = await save()
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'すべて変更' }),
+        )
+        await within(dialog).findByRole('alert')
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'キャンセル' }),
+        )
+        await waitFor(() =>
+          expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+        )
+
+        dialog = await save()
+        expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+      })
     })
   })
 })

@@ -1,6 +1,7 @@
 import i18next from 'i18next'
 import { describe, expect, it } from 'vitest'
 import { createEventFormSchema, createQuickRegistrationSchema } from './types'
+import { toDateTimeLocalValue } from './utils'
 
 const t = i18next.getFixedT('ja', 'event')
 const eventFormSchema = createEventFormSchema(t)
@@ -192,6 +193,59 @@ describe('eventFormSchema', () => {
           .success,
       ).toBe(true)
     })
+  })
+})
+
+describe('eventFormSchema（繰り返し予定の回の編集）', () => {
+  const initialRecurrence = {
+    repeat: 'weekly' as const,
+    endType: 'count' as const,
+    untilDate: '',
+    count: '1',
+  }
+  const schema = createEventFormSchema(t, {
+    recurrenceTimezone: 'Asia/Tokyo',
+    initialRecurrence,
+  })
+  const data = { ...validData, ...initialRecurrence }
+
+  it('シリーズの設定のままなら回数1でも終了条件を検査しない', () => {
+    expect(schema.safeParse(data).success).toBe(true)
+  })
+
+  it('繰り返し設定を変えると終了条件を検査する', () => {
+    const result = schema.safeParse({ ...data, repeat: 'daily' })
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.issues.map((i) => i.message)).toContain(
+        '回数は2以上の整数で入力してください',
+      )
+    }
+  })
+
+  it('終了日の検査の開始日は繰り返しのタイムゾーンの日付にする', () => {
+    // 2026-09-23 00:30 in Asia/Tokyo, 2026-09-22 08:30 in America/Los_Angeles
+    const startAt = toDateTimeLocalValue('2026-09-22T15:30:00Z')
+    const endAt = toDateTimeLocalValue('2026-09-22T16:30:00Z')
+    const until = {
+      ...data,
+      startAt,
+      endAt,
+      endType: 'until_date' as const,
+      untilDate: '2026-09-22',
+      count: '',
+    }
+    const options = (recurrenceTimezone: string) => ({
+      recurrenceTimezone,
+      initialRecurrence: null,
+    })
+    expect(
+      createEventFormSchema(t, options('Asia/Tokyo')).safeParse(until).success,
+    ).toBe(false)
+    expect(
+      createEventFormSchema(t, options('America/Los_Angeles')).safeParse(until)
+        .success,
+    ).toBe(true)
   })
 })
 

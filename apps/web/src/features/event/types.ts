@@ -3,16 +3,40 @@ import { z } from 'zod'
 import type { EventResponse } from '../../api/generated'
 import { EVENT_TAG_LIMIT } from '../tag/types'
 import {
+  isRecurrenceChanged,
   RECURRENCE_END_TYPES,
+  type RecurrenceFormValues,
   REPEAT_OPTIONS,
   spanLimitDate,
+  toDateString,
+  toZonedDateParts,
 } from './recurrence'
 
 const COUNT_PATTERN = /^\d+$/
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const MIN_RECURRENCE_COUNT = 2
 
-export function createEventFormSchema(t: TFunction<'event'>) {
+export interface EventFormSchemaOptions {
+  // The timezone the series is computed in: the series' own when editing one
+  // of its occurrences, the device's otherwise.
+  recurrenceTimezone: string
+  // The series' settings when editing one of its occurrences, otherwise null.
+  initialRecurrence: RecurrenceFormValues | null
+}
+
+function zonedStartDate(startAt: string, timeZone: string): string {
+  const start = new Date(startAt)
+  if (!Number.isFinite(start.getTime())) return ''
+  return toDateString(toZonedDateParts(start.toISOString(), timeZone))
+}
+
+export function createEventFormSchema(
+  t: TFunction<'event'>,
+  options: EventFormSchemaOptions = {
+    recurrenceTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    initialRecurrence: null,
+  },
+) {
   return z
     .object({
       title: z.string().min(1, t('validation.titleRequired')),
@@ -38,12 +62,24 @@ export function createEventFormSchema(t: TFunction<'event'>) {
     })
     .superRefine((data, ctx) => {
       if (data.repeat === 'none') return
+      // The series' unchanged settings are not sent, and a series that took
+      // over the remaining count can legitimately have a count of 1.
+      if (
+        options.initialRecurrence &&
+        !isRecurrenceChanged(data, options.initialRecurrence)
+      ) {
+        return
+      }
       const issue = (path: 'untilDate' | 'count', message: string) =>
         ctx.addIssue({ code: 'custom', path: [path], message })
       if (data.endType === 'until_date') {
-        // datetime-local values are in device local time, so their date part
-        // is the start date the recurrence is computed from.
-        const startDate = data.startAt.slice(0, 10)
+        // The backend checks the end date against the start date in the
+        // series timezone, which differs from device local time when editing
+        // a series created elsewhere.
+        const startDate = zonedStartDate(
+          data.startAt,
+          options.recurrenceTimezone,
+        )
         // Zod still runs this after a startAt error. Without a start date
         // there is no range to check, and startAt shows its own error. A year
         // beyond 4 digits also fails the pattern and is left to the server.

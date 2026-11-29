@@ -17,16 +17,15 @@ import { type Control, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { RecurrenceEndType } from '../../../api/generated'
 import {
-  getRepeatOptions,
   RECURRENCE_END_TYPES,
+  type RepeatItem,
   type RepeatOption,
-  repeatOptionLabel,
 } from '../recurrence'
 import type { EventFormValues } from '../types'
 
 interface RecurrenceFieldsProps {
   control: Control<EventFormValues>
-  startAt: Date
+  repeatItems: RepeatItem[]
   serverError: string | null // 400 from the server about the recurrence as a whole
 }
 
@@ -38,16 +37,12 @@ const endTypeLabelKey = {
 
 export default function RecurrenceFields({
   control,
-  startAt,
+  repeatItems,
   serverError,
 }: RecurrenceFieldsProps) {
   const { t } = useTranslation('event')
   const [repeat, endType] = useWatch({ control, name: ['repeat', 'endType'] })
 
-  const repeatItems = getRepeatOptions(startAt).map((value) => ({
-    value,
-    label: repeatOptionLabel(value, startAt, t),
-  }))
   const endTypeItems = RECURRENCE_END_TYPES.map((value) => ({
     value,
     label: t(endTypeLabelKey[value]),

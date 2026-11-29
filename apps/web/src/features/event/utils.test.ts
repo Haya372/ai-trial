@@ -37,6 +37,42 @@ describe('toIsoString', () => {
 })
 
 describe('toFormValues', () => {
+  const baseEvent: EventResponse = {
+    id: 'event-1',
+    title: '定例',
+    description: null,
+    startAt: '2026-09-22T01:00:00.000Z',
+    endAt: '2026-09-22T02:00:00.000Z',
+    location: null,
+    url: null,
+    isSubscribed: false,
+    subscriptionId: null,
+    tags: [],
+    recurringSeries: {
+      id: 'series-1',
+      pattern: { type: 'monthly_nth_weekday', monthlyNth: 'last' },
+      end: { type: 'count', count: 10 },
+      timezone: 'Asia/Tokyo',
+    },
+  }
+
+  it('繰り返し予定の回ではシリーズの繰り返し設定をフォーム値にする', () => {
+    expect(toFormValues(baseEvent)).toEqual(
+      expect.objectContaining({
+        repeat: 'monthly_nth_last',
+        endType: 'count',
+        untilDate: '',
+        count: '10',
+      }),
+    )
+  })
+
+  it('共有から追加した予定では繰り返し設定を初期値のままにする', () => {
+    expect(toFormValues({ ...baseEvent, isSubscribed: true })).toEqual(
+      expect.objectContaining({ repeat: 'none', endType: 'indefinite' }),
+    )
+  })
+
   it('eventがnullの場合、タイトル等は空文字のデフォルト値になる', () => {
     const values = toFormValues(null)
     expect(values.title).toBe('')
