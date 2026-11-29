@@ -149,7 +149,7 @@ func TestUpdateEventCommand_Execute_Future_NullRecurrence_EndsSeriesBeforeTheTar
 	)
 
 	in := f.input(moved)
-	in.Scope = scopeFuture
+	in.Scope = ptr(scopeFuture)
 	in.Recurrence = eventuc.RecurrenceUpdate{Present: true}
 	out, err := f.command().Execute(context.Background(), f.userID, in)
 	if err != nil {
@@ -180,7 +180,7 @@ func TestUpdateEventCommand_Execute_Future_NullRecurrence_FirstOccurrence_Delete
 	)
 
 	in := f.input(firstOccStart)
-	in.Scope = scopeFuture
+	in.Scope = ptr(scopeFuture)
 	in.Recurrence = eventuc.RecurrenceUpdate{Present: true}
 	if _, err := f.command().Execute(context.Background(), f.userID, in); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -247,7 +247,7 @@ func TestUpdateEventCommand_Execute_Future_KeepingRule_MovesFollowingOccurrences
 	)
 
 	in := f.input(newStart)
-	in.Scope = scopeFuture
+	in.Scope = ptr(scopeFuture)
 	out, err := f.command().Execute(context.Background(), f.userID, in)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -280,7 +280,7 @@ func TestUpdateEventCommand_Execute_Future_SameRuleObject_LastOccurrence_KeepsRu
 	f.seriesRepo.EXPECT().UpdateOccurrences(gomock.Any(), gomock.Len(1)).Return(nil)
 
 	in := f.input(secondOccStart)
-	in.Scope = scopeFuture
+	in.Scope = ptr(scopeFuture)
 	in.Recurrence = eventuc.RecurrenceUpdate{Present: true, Spec: weeklyCountInput(2)}
 	if _, err := f.command().Execute(context.Background(), f.userID, in); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -297,7 +297,7 @@ func TestUpdateEventCommand_Execute_FutureOrAll_KeepingRule_DateChanged_ReturnsD
 
 			// No write is expected.
 			in := f.input(secondOccStart.AddDate(0, 0, 1))
-			in.Scope = scope
+			in.Scope = ptr(scope)
 			_, err := f.command().Execute(context.Background(), f.userID, in)
 			if !errors.Is(err, rs.ErrRecurringOccurrenceDateChangeNotAllowed) {
 				t.Fatalf("expected ErrRecurringOccurrenceDateChangeNotAllowed, got %v", err)
@@ -360,7 +360,7 @@ func TestUpdateEventCommand_Execute_Future_NewRule_StartsANewSeriesFromTheTarget
 	).After(createSeries)
 
 	in := f.input(moved)
-	in.Scope = scopeFuture
+	in.Scope = ptr(scopeFuture)
 	in.Recurrence = eventuc.RecurrenceUpdate{Present: true, Spec: weeklyCountInput(3)}
 	out, err := f.command().Execute(context.Background(), f.userID, in)
 	if err != nil {
@@ -380,7 +380,7 @@ func TestUpdateEventCommand_Execute_FutureOrAll_NewRuleOutOfRange_ReturnsValidat
 			f.expectOccurrences(series, occs)
 
 			in := f.input(secondOccStart)
-			in.Scope = scope
+			in.Scope = ptr(scope)
 			in.Recurrence = eventuc.RecurrenceUpdate{Present: true, Spec: weeklyCountInput(1)}
 			_, err := f.command().Execute(context.Background(), f.userID, in)
 			assertValidationDetail(t, err, fieldCount, codeOutOfRange)
@@ -397,7 +397,7 @@ func TestUpdateEventCommand_Execute_Future_FirstOccurrence_KeepingRule_UpdatesEv
 	f.seriesRepo.EXPECT().UpdateOccurrences(gomock.Any(), gomock.Len(3)).Return(nil)
 
 	in := f.input(firstOccStart)
-	in.Scope = scopeFuture
+	in.Scope = ptr(scopeFuture)
 	out, err := f.command().Execute(context.Background(), f.userID, in)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -437,7 +437,7 @@ func TestUpdateEventCommand_Execute_All_KeepingRule_UpdatesEveryOccurrence(t *te
 	)
 
 	in := f.input(newStart)
-	in.Scope = scopeAll
+	in.Scope = ptr(scopeAll)
 	in.TagIDs = &[]uuid.UUID{newTag}
 	out, err := f.command().Execute(context.Background(), f.userID, in)
 	if err != nil {
@@ -461,7 +461,7 @@ func TestUpdateEventCommand_Execute_All_TagOfAnotherUser_ReturnsNotFoundWithoutW
 		Return([]tag.Tag{newStoredTag(t, foreign, uuid.New())}, nil)
 
 	in := f.input(secondOccStart)
-	in.Scope = scopeAll
+	in.Scope = ptr(scopeAll)
 	in.TagIDs = &[]uuid.UUID{foreign}
 	_, err := f.command().Execute(context.Background(), f.userID, in)
 	assertValidationDetail(t, err, "tagIds", "NOT_FOUND")
@@ -514,7 +514,7 @@ func TestUpdateEventCommand_Execute_All_NewRule_RegeneratesFromTheFirstOccurrenc
 	)
 
 	in := f.input(moved)
-	in.Scope = scopeAll
+	in.Scope = ptr(scopeAll)
 	in.Recurrence = eventuc.RecurrenceUpdate{Present: true, Spec: weeklyCountInput(3)}
 	out, err := f.command().Execute(context.Background(), f.userID, in)
 	if err != nil {
@@ -564,7 +564,7 @@ func TestUpdateEventCommand_Execute_All_NewRule_FirstStartOnARemovedDate_Returns
 	// Moving the target three days later moves the first occurrence to the
 	// removed 2011-12-30. No write is expected.
 	in := f.input(time.Date(2012, 1, 6, 10, 0, 0, 0, loc))
-	in.Scope = scopeAll
+	in.Scope = ptr(scopeAll)
 	in.Recurrence = eventuc.RecurrenceUpdate{Present: true, Spec: &eventuc.RecurrenceInput{
 		PatternType: patternWeekly, EndType: endCount, Count: ptr(2), Timezone: apia,
 	}}

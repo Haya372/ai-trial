@@ -59,9 +59,29 @@ delete:
       schema:
         type: string
         format: uuid
+    - name: scope
+      in: query
+      required: false
+      schema:
+        type: string
+        enum:
+          - single
+          - future
+          - all
+      description: >-
+        Required when the event belongs to a series. A one-off event accepts
+        only single or omission.
   responses:
     "204":
       description: Event deleted
+    "400":
+      description: >-
+        Validation error (the scope is not single, future or all, is omitted
+        for an occurrence of a series, or is future or all for a one-off event)
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
     "401":
       description: Not authenticated
       content:

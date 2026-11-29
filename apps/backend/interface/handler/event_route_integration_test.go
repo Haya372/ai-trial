@@ -41,7 +41,7 @@ func buildEventTestRouter() *chi.Mux {
 	listEvents := eventuc.NewListEventsQuery(eventQueryRepo)
 	createEvent := eventuc.NewCreateEventCommand(eventRepo, seriesRepo, tagRepo, txMgr)
 	updateEvent := eventuc.NewUpdateEventCommand(eventRepo, seriesRepo, tagRepo, txMgr, logger)
-	deleteEvent := eventuc.NewDeleteEventCommand(eventRepo, logger)
+	deleteEvent := eventuc.NewDeleteEventCommand(eventRepo, seriesRepo, txMgr, logger)
 
 	auth := handler.NewAuthHandler(signup, login, logout, logger)
 	ev := handler.NewEventHandler(listEvents, createEvent, updateEvent, deleteEvent, logger)

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -66,12 +67,8 @@ type UpdateEventExecutor interface {
 	Execute(ctx context.Context, userID uuid.UUID, in eventuc.UpdateEventInput) (eventuc.UpdateEventOutput, error)
 }
 
-// DeleteEventExecutor is a port deliberately kept separate from
-// DeleteSubscriptionExecutor: different usecase, coincidentally same shape.
-//
-//nolint:iface // separate ports for separate usecases, see above
 type DeleteEventExecutor interface {
-	Execute(ctx context.Context, userID uuid.UUID, id uuid.UUID) error
+	Execute(ctx context.Context, userID uuid.UUID, in eventuc.DeleteEventInput) error
 }
 
 type EventHandler struct {
@@ -389,7 +386,14 @@ func (h *EventHandler) DeleteEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.deleteEvent.Execute(r.Context(), u.ID(), id); err != nil {
+	in := eventuc.DeleteEventInput{ID: id}
+	// Joined with commas, repeated values make no valid scope, so the
+	// command rejects them along with every other invalid value.
+	if scopes, sent := r.URL.Query()["scope"]; sent {
+		scope := strings.Join(scopes, ",")
+		in.Scope = &scope
+	}
+	if err := h.deleteEvent.Execute(r.Context(), u.ID(), in); err != nil {
 		h.writeEventError(w, r, err)
 		return
 	}
@@ -471,7 +475,8 @@ func decodeUpdateEventInput(r *http.Request, id uuid.UUID) (eventuc.UpdateEventI
 		Spec:    toRecurrenceInput(body.Recurrence),
 	}
 	if body.Scope != nil {
-		in.Scope = string(*body.Scope)
+		scope := string(*body.Scope)
+		in.Scope = &scope
 	}
 	return in, nil
 }
