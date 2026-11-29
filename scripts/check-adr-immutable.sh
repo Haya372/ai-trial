@@ -33,7 +33,8 @@ status_line() {
 }
 
 without_status() {
-  grep -v -- "^${STATUS_PREFIX}" <<< "$1" || true
+  # status_line で選んだ最初の1行だけを除き、同じ書き出しの他の行は比較に残す
+  awk -v p="$STATUS_PREFIX" '!done && index($0, p) == 1 { done = 1; next } { print }' <<< "$1"
 }
 
 # ls-tree の失敗を違反なしとして扱わないよう、パイプラインの外で実行する

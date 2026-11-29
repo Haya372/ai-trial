@@ -112,6 +112,11 @@ git add "$APPROVED"
 assert_rejected "removing the status line of an approved ADR is rejected" "$APPROVED"
 
 reset_repo
+printf '%s\n' '- ステータス: 撤回' >> "$APPROVED"
+git add "$APPROVED"
+assert_rejected "adding another status-like line to an approved ADR is rejected" "$APPROVED"
+
+reset_repo
 git mv "$APPROVED" docs/adr/ADR-001-renamed.md
 replace_line docs/adr/ADR-001-renamed.md '本文' '書き換えた本文'
 git add docs/adr/ADR-001-renamed.md
