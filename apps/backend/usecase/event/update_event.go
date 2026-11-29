@@ -47,12 +47,6 @@ type UpdateEventOutput struct {
 	Series rs.RecurringEventSeries
 }
 
-const (
-	scopeSingle = "single"
-	scopeFuture = "future"
-	scopeAll    = "all"
-)
-
 type UpdateEventCommand struct {
 	repo       domainevent.Repository
 	seriesRepo rs.Repository
@@ -112,10 +106,8 @@ func validateUpdateRequest(userID uuid.UUID, in UpdateEventInput) (*rs.Recurrenc
 			return nil, toTagValidationError(err)
 		}
 	}
-	switch in.Scope {
-	case "", scopeSingle, scopeFuture, scopeAll:
-	default:
-		return nil, validationDetail("scope", "INVALID_FORMAT", "scope must be single, future or all")
+	if err := validateScope(in.Scope); err != nil {
+		return nil, err
 	}
 	if in.Recurrence.Spec == nil {
 		return nil, nil
@@ -130,8 +122,8 @@ func validateUpdateRequest(userID uuid.UUID, in UpdateEventInput) (*rs.Recurrenc
 func (c *UpdateEventCommand) updateOneOff(
 	ctx context.Context, userID uuid.UUID, in UpdateEventInput, existing domainevent.Event, rule *rs.RecurrenceRule,
 ) (UpdateEventOutput, error) {
-	if in.Scope == scopeFuture || in.Scope == scopeAll {
-		return UpdateEventOutput{}, validationDetail("scope", "NOT_IN_SERIES", "The event does not belong to a series")
+	if err := checkOneOffScope(in.Scope); err != nil {
+		return UpdateEventOutput{}, err
 	}
 	if rule != nil {
 		return c.convertToSeries(ctx, userID, in, existing, *rule)
@@ -157,7 +149,7 @@ func (c *UpdateEventCommand) updateOccurrence(
 	stopsRepeating := in.Recurrence.Present && in.Recurrence.Spec == nil
 	switch in.Scope {
 	case "":
-		return UpdateEventOutput{}, validationDetail("scope", "REQUIRED", "scope is required for an occurrence of a series")
+		return UpdateEventOutput{}, scopeRequired()
 	case scopeSingle:
 		// A rule sent back unchanged is not a change, so its range is not
 		// checked either.
@@ -434,10 +426,6 @@ func withOccurrenceChanges(
 		out[i] = changed.WithSeriesID(seriesID)
 	}
 	return out, nil
-}
-
-func scopeNotAllowed() error {
-	return validationDetail("scope", "SCOPE_NOT_ALLOWED", "The scope cannot apply this change to the recurrence")
 }
 
 // detach turns the occurrence into a one-off event and excludes its date from

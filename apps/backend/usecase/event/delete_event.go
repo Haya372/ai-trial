@@ -32,10 +32,8 @@ func NewDeleteEventCommand(
 }
 
 func (c *DeleteEventCommand) Execute(ctx context.Context, userID uuid.UUID, in DeleteEventInput) error {
-	switch in.Scope {
-	case "", scopeSingle, scopeFuture, scopeAll:
-	default:
-		return validationDetail("scope", "INVALID_FORMAT", "scope must be single, future or all")
+	if err := validateScope(in.Scope); err != nil {
+		return err
 	}
 
 	return c.txManager.RunInTx(ctx, func(ctx context.Context) error {
@@ -51,8 +49,8 @@ func (c *DeleteEventCommand) Execute(ctx context.Context, userID uuid.UUID, in D
 }
 
 func (c *DeleteEventCommand) deleteOneOff(ctx context.Context, scope string, existing domainevent.Event) error {
-	if scope == scopeFuture || scope == scopeAll {
-		return validationDetail("scope", "NOT_IN_SERIES", "The event does not belong to a series")
+	if err := checkOneOffScope(scope); err != nil {
+		return err
 	}
 	if err := c.repo.Delete(ctx, existing.ID()); err != nil {
 		return fmt.Errorf("delete event: %w", err)
@@ -77,7 +75,7 @@ func (c *DeleteEventCommand) deleteOccurrence(
 		}
 		return nil
 	default:
-		return validationDetail("scope", "REQUIRED", "scope is required for an occurrence of a series")
+		return scopeRequired()
 	}
 }
 
