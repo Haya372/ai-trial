@@ -42,5 +42,37 @@
     "editFallback": "Failed to update event",
     "deleteFallback": "Failed to delete event",
     "unsubscribeFallback": "Failed to remove from calendar"
+  },
+  "recurrence": {
+    "pattern": {
+      "daily": "Daily",
+      "weekly": "Weekly on {{weekday}}",
+      "biweekly": "Every 2 weeks on {{weekday}}",
+      "monthlyDay": "Monthly on day {{day}}",
+      "monthlyNthWeekday": "Monthly on the {{nth}} {{weekday}}",
+      "monthlyLastWeekday": "Monthly on the last {{weekday}}"
+    },
+    "nth": {
+      "1": "1st",
+      "2": "2nd",
+      "3": "3rd",
+      "4": "4th"
+    },
+    "end": {
+      "indefinite": "No end date",
+      "untilDate": "Until {{monthNumber}}/{{dayNumber}}/{{year}}",
+      "count_one": "{{count}} time",
+      "count_other": "{{count}} times"
+    },
+    "summary": "{{pattern}}, {{end}}",
+    "weekday": {
+      "sun": "Sunday",
+      "mon": "Monday",
+      "tue": "Tuesday",
+      "wed": "Wednesday",
+      "thu": "Thursday",
+      "fri": "Friday",
+      "sat": "Saturday"
+    }
   }
 }
