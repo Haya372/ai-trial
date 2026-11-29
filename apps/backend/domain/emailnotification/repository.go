@@ -31,8 +31,7 @@ type Repository interface {
 	RecordResult(ctx context.Context, n EmailNotification) (bool, error)
 	// MarkInvalidRecord sets a pending row to failed with failure code
 	// invalid_record and clears template_params in the same transaction as
-	// FindDueForUpdate (SPEC-010). It reports whether a row was updated;
-	// false means another worker has since claimed or deleted the row.
-	// Returns errNoTransaction when called outside a transaction.
-	MarkInvalidRecord(ctx context.Context, id uuid.UUID) (bool, error)
+	// FindDueForUpdate (SPEC-010). That transaction holds the row lock, so
+	// a row that is missing or no longer pending is an error.
+	MarkInvalidRecord(ctx context.Context, id uuid.UUID) error
 }

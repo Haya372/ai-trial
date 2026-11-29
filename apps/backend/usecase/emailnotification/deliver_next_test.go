@@ -22,10 +22,7 @@ const (
 	paramKeyResetURL  = "reset_url"
 )
 
-var (
-	errStoredAddressInvalidUC = errors.New("stored address is not a valid email")
-	errReconstructKind        = errors.New("reconstruct kind: unknown kind")
-)
+var errStoredAddressInvalidUC = errors.New("stored address is not a valid email")
 
 // fakeTransport is a controllable EmailTransport for tests.
 type fakeTransport struct {
@@ -125,7 +122,7 @@ func TestDeliverNextEmailCommand_Execute_FailedWhenUnrestorable_MarkSucceeds(t *
 		Err:    errStoredAddressInvalidUC,
 	}
 	repo.EXPECT().FindDueForUpdate(gomock.Any(), baseTime).Return(nil, unrestorable)
-	repo.EXPECT().MarkInvalidRecord(gomock.Any(), unrestorable.ID).Return(true, nil)
+	repo.EXPECT().MarkInvalidRecord(gomock.Any(), unrestorable.ID).Return(nil)
 
 	cmd := enuc.NewDeliverNextEmailCommand(enuc.DeliverNextEmailCommandParams{
 		Repo:        repo,
@@ -149,38 +146,6 @@ func TestDeliverNextEmailCommand_Execute_FailedWhenUnrestorable_MarkSucceeds(t *
 	}
 	if result.NotificationID != unrestorable.ID {
 		t.Errorf("notification id = %v, want %v", result.NotificationID, unrestorable.ID)
-	}
-}
-
-func TestDeliverNextEmailCommand_Execute_DiscardedWhenUnrestorable_MarkReturnsFalse(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	repo := enmock.NewMockRepository(ctrl)
-
-	unrestorable := &en.UnrestorableRecordError{
-		ID:     uuid.New(),
-		UserID: uuid.New(),
-		Kind:   kindPasswordReset,
-		Err:    errReconstructKind,
-	}
-	repo.EXPECT().FindDueForUpdate(gomock.Any(), baseTime).Return(nil, unrestorable)
-	repo.EXPECT().MarkInvalidRecord(gomock.Any(), unrestorable.ID).Return(false, nil)
-
-	cmd := enuc.NewDeliverNextEmailCommand(enuc.DeliverNextEmailCommandParams{
-		Repo:        repo,
-		Transport:   &fakeTransport{},
-		Tx:          &testutil.StubTxManager{},
-		Clock:       testutil.FixedClock{Time: baseTime},
-		Registry:    en.NewTemplateRegistry(nil),
-		Sender:      newSender(t),
-		SendTimeout: time.Second,
-	})
-
-	result, err := cmd.Execute(context.Background())
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Outcome != enuc.OutcomeDiscarded {
-		t.Errorf("outcome = %v, want Discarded", result.Outcome)
 	}
 }
 

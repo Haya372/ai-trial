@@ -148,18 +148,21 @@ func (r *emailNotificationRepository) RecordResult(ctx context.Context, n en.Ema
 	return updated > 0, nil
 }
 
-func (r *emailNotificationRepository) MarkInvalidRecord(ctx context.Context, id uuid.UUID) (bool, error) {
+func (r *emailNotificationRepository) MarkInvalidRecord(ctx context.Context, id uuid.UUID) error {
 	if _, ok := db.GetTx(ctx); !ok {
-		return false, fmt.Errorf("mark email notification invalid_record: %w", errNoTransaction)
+		return fmt.Errorf("mark email notification invalid_record: %w", errNoTransaction)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", emailNotificationsTable)
 	updated, err := r.querier(spanCtx).MarkEmailNotificationInvalidRecord(spanCtx, toPgUUID(id))
 	endDBSpan(span, err)
 	if err != nil {
 		r.logger.Error("mark email notification invalid_record query failed", "notification_id", id, "error", err)
-		return false, fmt.Errorf("mark email notification invalid_record: %w", err)
+		return fmt.Errorf("mark email notification invalid_record: %w", err)
 	}
-	return updated > 0, nil
+	if updated == 0 {
+		return fmt.Errorf("mark email notification %s invalid_record: %w", id, errClaimedRowMissing)
+	}
+	return nil
 }
 
 func emailNotificationFromRow(row query.EmailNotification) (en.EmailNotification, error) {

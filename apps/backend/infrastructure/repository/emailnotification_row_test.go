@@ -176,13 +176,7 @@ func TestFindDueForUpdate_ReturnsUnrestorableRecordError_ForInvalidRow(t *testin
 func TestMarkInvalidRecord_RequiresTransaction(t *testing.T) {
 	repo := newTestEmailNotificationRepository(t)
 	// pool is nil, but we expect the tx-check to fire first.
-	ok, err := repo.MarkInvalidRecord(context.Background(), uuid.New())
-	if err == nil {
-		t.Fatal("expected an error when called outside a transaction")
-	}
-	if ok {
-		t.Error("expected ok=false")
-	}
+	err := repo.MarkInvalidRecord(context.Background(), uuid.New())
 	if !errors.Is(err, errNoTransaction) {
 		t.Errorf("expected errNoTransaction, got %v", err)
 	}

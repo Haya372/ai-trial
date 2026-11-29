@@ -24,9 +24,8 @@ SET status = sqlc.arg('status'),
 WHERE id = sqlc.arg('id');
 
 -- name: MarkEmailNotificationInvalidRecord :execrows
--- Sets the row to failed with invalid_record inside the same transaction as
--- FindDueForUpdate (SPEC-010). WHERE uses status='pending' so a concurrent
--- claim or deletion results in 0 rows without an error.
+-- Run in the transaction where FindDueEmailNotificationForUpdate locked the
+-- row. The status check keeps a broken caller from failing a finished row.
 UPDATE email_notifications
 SET status          = 'failed',
     next_attempt_at = NULL,

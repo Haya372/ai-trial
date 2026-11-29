@@ -526,9 +526,8 @@ func TestEmailNotificationRepository_MarkInvalidRecord_FailsAnUnrestorableRowAnd
 		if !errors.As(err, &unrestorable) || unrestorable.ID != brokenID || unrestorable.UserID != u.ID() {
 			t.Fatalf("find due error = %v, want UnrestorableRecordError for %s", err, brokenID)
 		}
-		ok, err := repo.MarkInvalidRecord(ctx, brokenID)
-		if err != nil || !ok {
-			t.Fatalf("mark invalid record = (%v, %v), want (true, nil)", ok, err)
+		if err := repo.MarkInvalidRecord(ctx, brokenID); err != nil {
+			t.Fatalf("mark invalid record: %v", err)
 		}
 		return nil
 	})
@@ -546,7 +545,9 @@ func TestEmailNotificationRepository_MarkInvalidRecord_FailsAnUnrestorableRowAnd
 	}
 }
 
-func TestEmailNotificationRepository_MarkInvalidRecord_SkipsATerminalRow(t *testing.T) {
+// The row FindDueForUpdate locked cannot leave pending before
+// MarkInvalidRecord runs, so a non-pending row means broken data.
+func TestEmailNotificationRepository_MarkInvalidRecord_FailsForANonPendingRow(t *testing.T) {
 	setupTest(t)
 	u := createTestUser(t)
 	now := dbNow()
@@ -560,9 +561,8 @@ func TestEmailNotificationRepository_MarkInvalidRecord_SkipsATerminalRow(t *test
 	}
 
 	runInTestTx(t, func(ctx context.Context) {
-		ok, err := newEmailNotificationRepo().MarkInvalidRecord(ctx, sent.ID())
-		if err != nil || ok {
-			t.Errorf("mark invalid record = (%v, %v), want (false, nil)", ok, err)
+		if err := newEmailNotificationRepo().MarkInvalidRecord(ctx, sent.ID()); err == nil {
+			t.Error("mark invalid record succeeded for a sent row, want an error")
 		}
 	})
 	if r := readStoredRow(t, sent.ID()); r.status != "sent" {

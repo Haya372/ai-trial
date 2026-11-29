@@ -91,7 +91,6 @@ func NewDeliverNextEmailCommand(p DeliverNextEmailCommandParams) *DeliverNextEma
 type claimState struct {
 	claimed      en.EmailNotification
 	unrestorable *en.UnrestorableRecordError
-	marked       bool
 }
 
 // Execute processes one due notification. It returns OutcomeNone when no
@@ -131,11 +130,7 @@ func (c *DeliverNextEmailCommand) claimOrMark(ctx context.Context, now time.Time
 		n, err := c.repo.FindDueForUpdate(txCtx, now)
 		if err != nil {
 			if errors.As(err, &cs.unrestorable) {
-				// Mark invalid_record in the same transaction; capture whether
-				// a row was updated so the caller can decide Failed vs Discarded.
-				var markErr error
-				cs.marked, markErr = c.repo.MarkInvalidRecord(txCtx, cs.unrestorable.ID)
-				return markErr
+				return c.repo.MarkInvalidRecord(txCtx, cs.unrestorable.ID)
 			}
 			return err
 		}
@@ -155,17 +150,7 @@ func (c *DeliverNextEmailCommand) claimOrMark(ctx context.Context, now time.Time
 	return cs, err
 }
 
-// unrestorableResult builds a DeliveryResult for a row that could not be
-// restored. If MarkInvalidRecord updated a row (marked=true) the outcome is
-// Failed; otherwise another worker or a deletion raced ahead (Discarded).
 func unrestorableResult(cs claimState) (DeliveryResult, error) {
-	if !cs.marked {
-		return DeliveryResult{
-			Outcome:        OutcomeDiscarded,
-			NotificationID: cs.unrestorable.ID,
-			UserID:         cs.unrestorable.UserID,
-		}, nil
-	}
 	return DeliveryResult{
 		Outcome:        OutcomeFailed,
 		NotificationID: cs.unrestorable.ID,
