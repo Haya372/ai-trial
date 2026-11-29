@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { CreateEventRequest, EventResponse } from '../../../api/generated'
@@ -138,6 +138,13 @@ export function useEventForm(
     if (!open) setRecurrenceErrorKey(null)
   }, [open])
 
+  // Bumped on every close so a response to a submit made before the form was
+  // closed can tell that the form now on screen is not the one it came from.
+  const sessionRef = useRef(0)
+  useEffect(() => {
+    if (!open) sessionRef.current += 1
+  }, [open])
+
   function handleError(data: unknown): boolean {
     const keys = validationDetails(data).map((d) => `${d.field}:${d.code}`)
     if (keys.includes('tagIds:NOT_FOUND')) {
@@ -153,6 +160,8 @@ export function useEventForm(
   }
 
   const onSubmit = async (data: EventFormValues) => {
+    const session = sessionRef.current
+    const isStale = () => sessionRef.current !== session
     setRecurrenceErrorKey(null)
     const payload = toRequestPayload(data, tagsEditable, recurrenceEditable)
     let request: ReturnType<typeof createEvent> | ReturnType<typeof updateEvent>
@@ -170,8 +179,14 @@ export function useEventForm(
       successMessage:
         mode === 'create' ? t('toast.createSuccess') : t('toast.updateSuccess'),
       t,
-      onSuccess: onSaved,
-      handleError,
+      // The event was saved even though the form was closed, so the list is
+      // still refreshed and the toast still tells the user it was saved.
+      onSuccess: () => {
+        if (!isStale()) onSaved()
+      },
+      // Closing a form discards it, so a failure after closing has nothing
+      // left to report and must not mark the reopened form.
+      handleError: (error) => isStale() || handleError(error),
     })
   }
 
