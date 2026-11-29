@@ -118,6 +118,11 @@ func (w *EmailSenderWorker) tick(ctx context.Context) bool {
 
 	case enuc.OutcomeSent:
 		span.SetAttributes(attribute.String("notification_id", result.NotificationID.String()))
+		w.logger.Info("email notification sent",
+			"notification_id", result.NotificationID,
+			"user_id", result.UserID,
+			"kind", result.Kind,
+		)
 		dur := result.SentAt.Sub(result.RequestedAt).Seconds()
 		w.deliveryDur.Record(spanCtx, dur,
 			metric.WithAttributes(attribute.String("kind", result.Kind)),
@@ -140,6 +145,12 @@ func (w *EmailSenderWorker) tick(ctx context.Context) bool {
 
 	case enuc.OutcomeRetryScheduled:
 		span.SetAttributes(attribute.String("notification_id", result.NotificationID.String()))
+		w.logger.Warn("email notification retry scheduled",
+			"notification_id", result.NotificationID,
+			"user_id", result.UserID,
+			"kind", result.Kind,
+			"failure_code", result.FailureCode,
+		)
 
 	case enuc.OutcomeDiscarded:
 		w.logger.Warn("email notification result discarded",

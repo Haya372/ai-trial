@@ -299,6 +299,64 @@ func TestEmailSenderWorker_Run_LogsErrorWithoutNotificationBeforeClaim(t *testin
 	}
 }
 
+func TestEmailSenderWorker_Run_LogsOutcomes(t *testing.T) {
+	notifID, userID := uuid.New(), uuid.New()
+	for _, tc := range []struct {
+		name   string
+		result enuc.DeliveryResult
+		msg    string
+		level  string
+		want   map[string]any
+	}{
+		{
+			name: "retry scheduled",
+			result: enuc.DeliveryResult{
+				Outcome: enuc.OutcomeRetryScheduled, NotificationID: notifID, UserID: userID,
+				Kind: kindPasswordResetWorkerTest, FailureCode: en.FailureRateLimited,
+			},
+			msg:   "email notification retry scheduled",
+			level: "WARN",
+			want: map[string]any{
+				"notification_id": notifID.String(), "user_id": userID.String(),
+				"kind": kindPasswordResetWorkerTest, "failure_code": string(en.FailureRateLimited),
+			},
+		},
+		{
+			name: "sent",
+			result: enuc.DeliveryResult{
+				Outcome: enuc.OutcomeSent, NotificationID: notifID, UserID: userID,
+				Kind: kindPasswordResetWorkerTest, RequestedAt: time.Now().Add(-time.Second), SentAt: time.Now(),
+			},
+			msg:   "email notification sent",
+			level: "INFO",
+			want: map[string]any{
+				"notification_id": notifID.String(), "user_id": userID.String(), "kind": kindPasswordResetWorkerTest,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, buf := newTestWorkerWithLogs(t, &fakeExecutor{results: []enuc.DeliveryResult{tc.result}})
+
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+			w.Run(ctx)
+
+			l := findLog(logLines(t, buf), tc.msg)
+			if l == nil {
+				t.Fatalf("log %q not found", tc.msg)
+			}
+			if l["level"] != tc.level {
+				t.Errorf("level = %v, want %s", l["level"], tc.level)
+			}
+			for k, v := range tc.want {
+				if l[k] != v {
+					t.Errorf("%s = %v, want %v", k, l[k], v)
+				}
+			}
+		})
+	}
+}
+
 // findHistogram finds a histogram data point by metric name in ResourceMetrics.
 func findHistogram(rm metricdata.ResourceMetrics, name string) *metricdata.HistogramDataPoint[float64] {
 	for _, sm := range rm.ScopeMetrics {
