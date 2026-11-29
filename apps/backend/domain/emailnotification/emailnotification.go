@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Haya372/ai-trial/backend/domain/user"
 )
 
 const (
@@ -78,21 +80,31 @@ type notificationEntity struct {
 	params          TemplateParams
 }
 
-// New creates a pending notification that is due immediately. The caller
-// checks the kind and params against TemplateRegistry first.
+// New validates a send request and creates a pending notification that is
+// due immediately. Saving it with Repository.Create in the requesting use
+// case's transaction is the send request (outbox, ADR-038). Taking the
+// User instead of an address keeps callers from sending to an arbitrary
+// address.
 func New(
-	id, userID uuid.UUID, recipient RecipientEmail, kind EmailKind, params TemplateParams, now time.Time,
-) EmailNotification {
+	id uuid.UUID, recipient user.User, kind EmailKind, params TemplateParams,
+	templates TemplateRegistry, now time.Time,
+) (EmailNotification, error) {
+	if recipient == nil {
+		return nil, ErrEmailRecipientNotFound
+	}
+	if err := templates.CheckRequest(kind, params); err != nil {
+		return nil, err
+	}
 	return &notificationEntity{
 		id:            id,
-		userID:        userID,
-		recipient:     recipient,
+		userID:        recipient.ID(),
+		recipient:     RecipientEmail{value: recipient.Email()},
 		kind:          kind,
 		status:        StatusPending,
 		requestedAt:   now,
 		nextAttemptAt: &now,
 		params:        params,
-	}
+	}, nil
 }
 
 type RestoreParams struct {
