@@ -6,6 +6,10 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
@@ -76,5 +80,210 @@ func TestUserRepository_Create_duplicateEmail_returnsEmailTaken(t *testing.T) {
 	_, err = repo.Create(context.Background(), email, "User2", password)
 	if !errors.Is(err, user.ErrEmailTaken) {
 		t.Errorf("expected ErrEmailTaken, got %v", err)
+	}
+}
+
+func createLockTestUser(t *testing.T, repo user.Repository) user.User {
+	t.Helper()
+	email, _ := user.NewEmail("lock-" + uuid.New().String() + "@example.com")
+	password, _ := user.NewPassword("SecurePass1!")
+	u, err := repo.Create(context.Background(), email, "Lock User", password)
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	return u
+}
+
+// setLockColumns writes the lock columns directly so the read paths are
+// checked independently of Update.
+func setLockColumns(t *testing.T, id uuid.UUID, count int, lockedUntil *time.Time) {
+	t.Helper()
+	_, err := testPool.Exec(context.Background(),
+		"UPDATE users SET failed_login_count = $2, locked_until = $3 WHERE id = $1", id, count, lockedUntil)
+	if err != nil {
+		t.Fatalf("set lock columns: %v", err)
+	}
+}
+
+func assertLockState(t *testing.T, got user.User, wantCount int, wantLockedUntil *time.Time) {
+	t.Helper()
+	if got.FailedLoginCount() != wantCount {
+		t.Errorf("failed login count: got %d, want %d", got.FailedLoginCount(), wantCount)
+	}
+	gotLockedUntil := got.LockedUntil()
+	switch {
+	case wantLockedUntil == nil && gotLockedUntil != nil:
+		t.Errorf("locked until: got %v, want nil", *gotLockedUntil)
+	case wantLockedUntil != nil && gotLockedUntil == nil:
+		t.Errorf("locked until: got nil, want %v", *wantLockedUntil)
+	case wantLockedUntil != nil && !gotLockedUntil.Equal(*wantLockedUntil):
+		t.Errorf("locked until: got %v, want %v", *gotLockedUntil, *wantLockedUntil)
+	}
+}
+
+// lockTime is truncated to microseconds, the precision of TIMESTAMPTZ.
+func lockTime() time.Time {
+	return time.Now().Add(user.LockDuration).Truncate(time.Microsecond)
+}
+
+func TestUserRepository_NewUser_HasNoFailuresAndNoLock(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	u := createLockTestUser(t, repo)
+
+	got, err := repo.FindByID(context.Background(), u.ID())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	assertLockState(t, got, 0, nil)
+}
+
+func TestUserRepository_FailedLoginCountOutOfRange_RejectedByCheckConstraint(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	u := createLockTestUser(t, repo)
+
+	for _, count := range []int{-1, user.MaxFailedLoginAttempts} {
+		_, err := testPool.Exec(context.Background(),
+			"UPDATE users SET failed_login_count = $2 WHERE id = $1", u.ID(), count)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
+			t.Errorf("count %d: expected check violation, got %v", count, err)
+		}
+	}
+}
+
+func TestUserRepository_FindByEmail_RestoresLockColumns(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	u := createLockTestUser(t, repo)
+	lockedUntil := lockTime()
+	setLockColumns(t, u.ID(), 3, &lockedUntil)
+
+	got, err := repo.FindByEmail(context.Background(), u.Email())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	assertLockState(t, got, 3, &lockedUntil)
+}
+
+func TestUserRepository_FindByID_RestoresLockColumns(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	u := createLockTestUser(t, repo)
+	lockedUntil := lockTime()
+	setLockColumns(t, u.ID(), 4, &lockedUntil)
+
+	got, err := repo.FindByID(context.Background(), u.ID())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	assertLockState(t, got, 4, &lockedUntil)
+}
+
+func TestUserRepository_FindByIDForUpdate_ReturnsUserAndLocksRowUntilTxEnds(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	u := createLockTestUser(t, repo)
+	lockedUntil := lockTime()
+	setLockColumns(t, u.ID(), 2, &lockedUntil)
+
+	runInTestTx(t, func(ctx context.Context) {
+		got, err := repo.FindByIDForUpdate(ctx, u.ID())
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.ID() != u.ID() || got.Email() != u.Email() || got.PasswordHash() != u.PasswordHash() {
+			t.Errorf("user mismatch: got %v %s", got.ID(), got.Email())
+		}
+		assertLockState(t, got, 2, &lockedUntil)
+
+		_, err = testPool.Exec(context.Background(), "SELECT id FROM users WHERE id = $1 FOR UPDATE NOWAIT", u.ID())
+		if !isLockNotAvailable(err) {
+			t.Errorf("expected the users row to be locked, got %v", err)
+		}
+	})
+}
+
+func TestUserRepository_FindByIDForUpdate_NotFound_ReturnsErrUserNotFound(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+
+	runInTestTx(t, func(ctx context.Context) {
+		if _, err := repo.FindByIDForUpdate(ctx, uuid.New()); !errors.Is(err, user.ErrUserNotFound) {
+			t.Errorf("expected ErrUserNotFound, got %v", err)
+		}
+	})
+}
+
+func TestUserRepository_FindByIDForUpdate_OutsideTx_ReturnsError(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	u := createLockTestUser(t, repo)
+
+	if _, err := repo.FindByIDForUpdate(context.Background(), u.ID()); err == nil {
+		t.Error("expected an error outside a transaction")
+	}
+}
+
+func TestUserRepository_Update_PersistsLockStateAndPasswordHash(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	u := createLockTestUser(t, repo)
+	newPassword, _ := user.NewPassword("NewSecure2@")
+	now := time.Now().Truncate(time.Microsecond)
+
+	// Four failures leave the count at 4; the fifth locks and resets it.
+	locked := u
+	for range user.MaxFailedLoginAttempts {
+		locked, _ = locked.RecordLoginFailure(now)
+	}
+	if err := repo.Update(context.Background(), locked.ResetPassword(newPassword)); err != nil {
+		t.Fatalf("update reset: %v", err)
+	}
+	got, err := repo.FindByID(context.Background(), u.ID())
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	assertLockState(t, got, 0, nil)
+	if got.PasswordHash() != newPassword.Hash() {
+		t.Error("expected the password hash to be updated")
+	}
+
+	failed, _ := got.RecordLoginFailure(now)
+	failed, _ = failed.RecordLoginFailure(now)
+	if err := repo.Update(context.Background(), failed); err != nil {
+		t.Fatalf("update failures: %v", err)
+	}
+	got, err = repo.FindByID(context.Background(), u.ID())
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	assertLockState(t, got, 2, nil)
+
+	for range user.MaxFailedLoginAttempts - 2 {
+		failed, _ = failed.RecordLoginFailure(now)
+	}
+	if err := repo.Update(context.Background(), failed); err != nil {
+		t.Fatalf("update lock: %v", err)
+	}
+	got, err = repo.FindByID(context.Background(), u.ID())
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	wantLockedUntil := now.Add(user.LockDuration)
+	assertLockState(t, got, 0, &wantLockedUntil)
+}
+
+func TestUserRepository_Update_DeletedUser_ReturnsErrUserNotFound(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	u := createLockTestUser(t, repo)
+	if _, err := testPool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", u.ID()); err != nil {
+		t.Fatalf("delete user: %v", err)
+	}
+
+	if err := repo.Update(context.Background(), u.ClearLoginFailures()); !errors.Is(err, user.ErrUserNotFound) {
+		t.Errorf("expected ErrUserNotFound, got %v", err)
 	}
 }

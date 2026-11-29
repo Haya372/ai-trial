@@ -4,13 +4,24 @@ VALUES ($1, $2, $3)
 RETURNING id, email, display_name, created_at, updated_at;
 
 -- name: FindUserByEmail :one
-SELECT id, email, display_name, password_hash, created_at, updated_at
+SELECT id, email, display_name, password_hash, failed_login_count, locked_until
 FROM users
 WHERE email = $1
 LIMIT 1;
 
 -- name: FindUserByID :one
-SELECT id, email, display_name, password_hash, created_at, updated_at
+SELECT id, email, display_name, password_hash, failed_login_count, locked_until
 FROM users
 WHERE id = $1
 LIMIT 1;
+
+-- name: FindUserByIDForUpdate :one
+SELECT id, email, display_name, password_hash, failed_login_count, locked_until
+FROM users
+WHERE id = $1
+FOR UPDATE;
+
+-- name: UpdateUserAccountLock :execrows
+UPDATE users
+SET password_hash = $2, failed_login_count = $3, locked_until = $4
+WHERE id = $1;

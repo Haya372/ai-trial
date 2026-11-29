@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -11,14 +13,11 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	query "github.com/Haya372/ai-trial/backend/infrastructure/db/generated"
 )
 
 const usersTable = "users"
-
-// errUserLockColumnsNotImplemented marks repository methods that need the
-// users.failed_login_count and users.locked_until columns, which #491 adds.
-var errUserLockColumnsNotImplemented = errors.New("user lock columns are not implemented yet (#491)")
 
 type userRepository struct {
 	baseRepository
@@ -55,7 +54,8 @@ func (r *userRepository) FindByEmail(ctx context.Context, email user.Email) (use
 	if notFound, _, err := checkNotFound(err, user.ErrUserNotFound); notFound {
 		return nil, err
 	}
-	return user.New(uuid.UUID(row.ID.Bytes), email, row.DisplayName, row.PasswordHash), nil
+	// The generated row types are identical structs, one per query.
+	return userFromRow(query.FindUserByIDRow(row))
 }
 
 func (r *userRepository) FindByID(ctx context.Context, id uuid.UUID) (user.User, error) {
@@ -65,17 +65,64 @@ func (r *userRepository) FindByID(ctx context.Context, id uuid.UUID) (user.User,
 	if notFound, _, err := checkNotFound(err, user.ErrUserNotFound); notFound {
 		return nil, err
 	}
+	return userFromRow(row)
+}
+
+func (r *userRepository) FindByIDForUpdate(ctx context.Context, id uuid.UUID) (user.User, error) {
+	if _, ok := db.GetTx(ctx); !ok {
+		return nil, fmt.Errorf("find user for update: %w", errNoTransaction)
+	}
+	spanCtx, span := r.startDBSpan(ctx, "SELECT", usersTable)
+	row, err := r.querier(spanCtx).FindUserByIDForUpdate(spanCtx, toPgUUID(id))
+	endDBSpanNotFound(span, err)
+	if notFound, wasNoRows, mappedErr := checkNotFound(err, user.ErrUserNotFound); notFound {
+		if wasNoRows {
+			return nil, mappedErr
+		}
+		return nil, fmt.Errorf("find user for update: %w", mappedErr)
+	}
+	return userFromRow(query.FindUserByIDRow(row))
+}
+
+func (r *userRepository) Update(ctx context.Context, u user.User) error {
+	lockedUntil := u.LockedUntil()
+	spanCtx, span := r.startDBSpan(ctx, "UPDATE", usersTable)
+	rows, err := r.querier(spanCtx).UpdateUserAccountLock(spanCtx, query.UpdateUserAccountLockParams{
+		ID:           toPgUUID(u.ID()),
+		PasswordHash: u.PasswordHash(),
+		//nolint:gosec // the domain keeps the count within 0..4
+		FailedLoginCount: int32(u.FailedLoginCount()),
+		LockedUntil:      toPgTimestamptz(derefTime(lockedUntil), lockedUntil != nil),
+	})
+	endDBSpan(span, err)
+	if err != nil {
+		return fmt.Errorf("update user: %w", err)
+	}
+	// The user may have been deleted after the caller read it.
+	if rows == 0 {
+		return user.ErrUserNotFound
+	}
+	return nil
+}
+
+func userFromRow(row query.FindUserByIDRow) (user.User, error) {
 	email, err := user.NewEmail(row.Email)
 	if err != nil {
 		return nil, err
 	}
-	return user.New(uuid.UUID(row.ID.Bytes), email, row.DisplayName, row.PasswordHash), nil
+	return user.Restore(user.RestoreParams{
+		ID:               uuid.UUID(row.ID.Bytes),
+		Email:            email,
+		DisplayName:      row.DisplayName,
+		PasswordHash:     row.PasswordHash,
+		FailedLoginCount: int(row.FailedLoginCount),
+		LockedUntil:      fromPgTimestamptz(row.LockedUntil),
+	})
 }
 
-func (r *userRepository) FindByIDForUpdate(_ context.Context, _ uuid.UUID) (user.User, error) {
-	return nil, errUserLockColumnsNotImplemented
-}
-
-func (r *userRepository) Update(_ context.Context, _ user.User) error {
-	return errUserLockColumnsNotImplemented
+func derefTime(t *time.Time) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return *t
 }

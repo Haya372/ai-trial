@@ -123,3 +123,7 @@ CREATE TABLE email_notifications (
 
 CREATE INDEX idx_email_notifications_due ON email_notifications (next_attempt_at) WHERE status = 'pending';
 CREATE INDEX idx_email_notifications_user_id_requested_at ON email_notifications (user_id, requested_at DESC);
+
+ALTER TABLE users
+    ADD COLUMN failed_login_count INTEGER NOT NULL DEFAULT 0 CHECK (failed_login_count BETWEEN 0 AND 4),
+    ADD COLUMN locked_until TIMESTAMPTZ;
