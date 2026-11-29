@@ -198,18 +198,11 @@ func (c *DeliverNextEmailCommand) renderAndSend(
 
 	sendResult := c.sendWithTimeout(ctx, email)
 
-	switch sendResult.Outcome() {
-	case en.OutcomeAccepted:
+	code, failed := sendResult.FailureCode()
+	if !failed {
 		return c.markSentResult(ctx, n)
-	case en.OutcomeTransientFailure, en.OutcomePermanentFailure:
-		code, _ := sendResult.FailureCode()
-		return c.recordFailureResult(ctx, n, code)
-	default:
-		// A transport that returns the zero SendResult has no code; treat it as
-		// permanent rejection so an operator notices the misconfigured transport.
-		code, _ := sendResult.FailureCode()
-		return c.recordFailureResult(ctx, n, code)
 	}
+	return c.recordFailureResult(ctx, n, code)
 }
 
 // sendWithTimeout calls transport.Send on a detached context with a hard
