@@ -3,14 +3,17 @@ package di
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
+	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 )
 
 // The registry has no external dependencies, so this test does not need a
 // database or OTEL endpoint.
 func TestNewContainer_templateRegistryIsValid(t *testing.T) {
+	t.Setenv("WEB_APP_ORIGIN", "http://localhost:5173")
 	c, err := NewContainer(context.Background())
 	if err != nil {
 		t.Fatalf("NewContainer error = %v", err)
@@ -28,5 +31,32 @@ func TestNewContainer_templateRegistryIsValid(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("Invoke(TemplateRegistry) error = %v", err)
+	}
+}
+
+func TestNewContainer_rejectsMissingOrInvalidWebAppOrigin(t *testing.T) {
+	for _, raw := range []string{"", "https://app.example.com/"} {
+		t.Run(raw, func(t *testing.T) {
+			t.Setenv("WEB_APP_ORIGIN", raw)
+			if _, err := NewContainer(context.Background()); !errors.Is(err, authuc.ErrInvalidWebAppOrigin) {
+				t.Errorf("NewContainer error = %v, want ErrInvalidWebAppOrigin", err)
+			}
+		})
+	}
+}
+
+func TestNewContainer_providesWebAppOrigin(t *testing.T) {
+	t.Setenv("WEB_APP_ORIGIN", "https://app.example.com")
+	c, err := NewContainer(context.Background())
+	if err != nil {
+		t.Fatalf("NewContainer error = %v", err)
+	}
+	err = c.Invoke(func(o authuc.WebAppOrigin) {
+		if got, want := o.ResetRequestURL(), "https://app.example.com/password-reset/request"; got != want {
+			t.Errorf("ResetRequestURL() = %q, want %q", got, want)
+		}
+	})
+	if err != nil {
+		t.Fatalf("Invoke(WebAppOrigin) error = %v", err)
 	}
 }

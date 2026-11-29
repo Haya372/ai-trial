@@ -36,7 +36,7 @@ func buildEventTestRouter() *chi.Mux {
 	txMgr := db.NewPgxTxManager(routeTestPool)
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
-	login := authuc.NewLoginCommand(userRepo, sessRepo, usecase.RealClock{})
+	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
 	logout := authuc.NewLogoutCommand(sessRepo)
 	listEvents := eventuc.NewListEventsQuery(eventQueryRepo)
 	createEvent := eventuc.NewCreateEventCommand(eventRepo, seriesRepo, tagRepo, txMgr)

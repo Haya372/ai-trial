@@ -45,7 +45,7 @@ func buildEventSubscriptionTestRouter() eventSubscriptionTestDeps {
 	deleteSubscription := eventsubscriptionuc.NewDeleteSubscriptionCommand(subsRepo, logger)
 
 	auth := handler.NewAuthHandler(
-		signup, authuc.NewLoginCommand(userRepo, sessRepo, usecase.RealClock{}), authuc.NewLogoutCommand(sessRepo), logger,
+		signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr), authuc.NewLogoutCommand(sessRepo), logger,
 	)
 	sub := handler.NewEventSubscriptionHandler(subscribeToShare, deleteSubscription, logger)
 

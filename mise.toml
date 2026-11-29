@@ -16,6 +16,8 @@ semgrep       = "1.161.0"
 [env]
 _.file = ".env.example"
 DATABASE_URL = "postgres://{{env.DB_USER}}:{{env.DB_PASSWORD}}@{{env.DB_HOST}}:{{env.DB_PORT}}/{{env.DB_NAME}}?sslmode=disable"
+# The backend refuses to start without it; email links point at the Vite dev server.
+WEB_APP_ORIGIN = "http://localhost:5173"
 TURBO_TELEMETRY_DISABLED = "1"
 SEMGREP_ENABLE_VERSION_CHECK = "0"
 SEMGREP_SEND_METRICS = "off"

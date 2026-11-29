@@ -35,7 +35,7 @@ func buildTagTestRouter() *chi.Mux {
 	txMgr := db.NewPgxTxManager(routeTestPool)
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
-	login := authuc.NewLoginCommand(userRepo, sessRepo, usecase.RealClock{})
+	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
 	logout := authuc.NewLogoutCommand(sessRepo)
 
 	auth := handler.NewAuthHandler(signup, login, logout, logger)

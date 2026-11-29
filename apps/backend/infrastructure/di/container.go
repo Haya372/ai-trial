@@ -49,6 +49,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newPool,
 		newTxManager,
 		newClock,
+		newWebAppOrigin,
 		repository.NewEmailNotificationRepository,
 		newEmailSenderWorker,
 		repository.NewUserRepository,
@@ -94,6 +95,11 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 	// fails at startup instead of on the first email send.
 	if err := c.Invoke(func(emailnotification.TemplateRegistry) {}); err != nil {
 		return nil, fmt.Errorf("validate template registry: %w", err)
+	}
+	// Resolve WEB_APP_ORIGIN now so a missing or malformed value stops the
+	// server at startup instead of on the first account lock.
+	if err := c.Invoke(func(authuc.WebAppOrigin) {}); err != nil {
+		return nil, fmt.Errorf("validate WEB_APP_ORIGIN: %w", err)
 	}
 	return c, nil
 }
@@ -166,8 +172,24 @@ func newSignupExecutor(
 	return authuc.NewSignupCommand(ur, sr, tx, clock)
 }
 
-func newLoginExecutor(ur user.Repository, sr session.Repository, clock usecase.Clock) handler.LoginExecutor {
-	return authuc.NewLoginCommand(ur, sr, clock)
+func newWebAppOrigin() (authuc.WebAppOrigin, error) {
+	o, err := authuc.NewWebAppOrigin(os.Getenv("WEB_APP_ORIGIN"))
+	if err != nil {
+		return authuc.WebAppOrigin{}, fmt.Errorf("load web app origin: %w", err)
+	}
+	return o, nil
+}
+
+func newLoginExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+) handler.LoginExecutor {
+	return authuc.NewLoginCommand(ur, sr, nr, tx, clock, templates, origin)
 }
 
 func newLogoutExecutor(sr session.Repository) handler.LogoutExecutor {
