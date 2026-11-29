@@ -16,6 +16,10 @@ import (
 
 const usersTable = "users"
 
+// errUserLockColumnsNotImplemented marks repository methods that need the
+// users.failed_login_count and users.locked_until columns, which #491 adds.
+var errUserLockColumnsNotImplemented = errors.New("user lock columns are not implemented yet (#491)")
+
 type userRepository struct {
 	baseRepository
 }
@@ -66,4 +70,12 @@ func (r *userRepository) FindByID(ctx context.Context, id uuid.UUID) (user.User,
 		return nil, err
 	}
 	return user.New(uuid.UUID(row.ID.Bytes), email, row.DisplayName, row.PasswordHash), nil
+}
+
+func (r *userRepository) FindByIDForUpdate(_ context.Context, _ uuid.UUID) (user.User, error) {
+	return nil, errUserLockColumnsNotImplemented
+}
+
+func (r *userRepository) Update(_ context.Context, _ user.User) error {
+	return errUserLockColumnsNotImplemented
 }

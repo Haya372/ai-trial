@@ -12,4 +12,13 @@ type Repository interface {
 	Create(ctx context.Context, email Email, displayName string, password Password) (User, error)
 	FindByEmail(ctx context.Context, email Email) (User, error)
 	FindByID(ctx context.Context, id uuid.UUID) (User, error)
+	// FindByIDForUpdate behaves like FindByID but locks the users row
+	// (SELECT ... FOR UPDATE), so concurrent logins and password resets for
+	// the same account serialize and judge the lock on fresh values. It must
+	// be called inside a transaction (ADR-024).
+	FindByIDForUpdate(ctx context.Context, id uuid.UUID) (User, error)
+	// Update saves u's failed login count, lock time and password hash, or
+	// returns ErrUserNotFound if the row is gone. Call it in the same
+	// transaction as FindByIDForUpdate (ADR-024).
+	Update(ctx context.Context, u User) error
 }
