@@ -52,7 +52,9 @@ export default function DeleteScopeDialog({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{t('eventDetail.deleteScopeTitle')}</AlertDialogTitle>
+          <AlertDialogTitle>
+            {t('eventDetail.deleteScopeTitle')}
+          </AlertDialogTitle>
           <AlertDialogDescription>
             {t('eventDetail.deleteScopeDescription')}
           </AlertDialogDescription>
