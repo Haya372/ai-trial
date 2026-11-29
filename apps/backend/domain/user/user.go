@@ -32,6 +32,11 @@ type User interface {
 	// RecordLoginFailure reports whether this failure locked the account, so
 	// the caller sends the lock notification once per lock.
 	RecordLoginFailure(now time.Time) (updated User, locked bool)
+	// ClearLoginFailures is for a successful login.
+	ClearLoginFailures() User
+	// ResetPassword also unlocks the account, so a locked-out user can log in
+	// with the new password at once.
+	ResetPassword(password Password) User
 }
 
 type userEntity struct {
@@ -99,6 +104,21 @@ func (u *userEntity) RecordLoginFailure(now time.Time) (User, bool) {
 	c.failedLoginCount = 0
 	c.lockedUntil = &lockedUntil
 	return c, true
+}
+
+func (u *userEntity) ClearLoginFailures() User { return u.cleared() }
+
+func (u *userEntity) ResetPassword(password Password) User {
+	c := u.cleared()
+	c.passwordHash = password.Hash()
+	return c
+}
+
+func (u *userEntity) cleared() *userEntity {
+	c := u.clone()
+	c.failedLoginCount = 0
+	c.lockedUntil = nil
+	return c
 }
 
 func (u *userEntity) clone() *userEntity {

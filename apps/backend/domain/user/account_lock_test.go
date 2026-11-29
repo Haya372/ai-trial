@@ -202,3 +202,53 @@ func TestRecordLoginFailure_leavesReceiverUnchanged(t *testing.T) {
 		t.Errorf("receiver changed: count=%d lockedUntil=%v", u.FailedLoginCount(), u.LockedUntil())
 	}
 }
+
+func TestClearLoginFailures_resetsCountAndLock(t *testing.T) {
+	cases := []struct {
+		name        string
+		count       int
+		lockedUntil *time.Time
+	}{
+		{"with failures", 3, nil},
+		{"while locked", 0, ptr(lockTestNow.Add(time.Minute))},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			u := restoreUser(t, tc.count, tc.lockedUntil)
+
+			cleared := u.ClearLoginFailures()
+
+			if cleared.FailedLoginCount() != 0 || cleared.LockedUntil() != nil {
+				t.Errorf("got count=%d lockedUntil=%v, want 0 and nil",
+					cleared.FailedLoginCount(), cleared.LockedUntil())
+			}
+			if u.FailedLoginCount() != tc.count {
+				t.Errorf("receiver changed: count=%d, want %d", u.FailedLoginCount(), tc.count)
+			}
+		})
+	}
+}
+
+func TestResetPassword_replacesHashAndUnlocks(t *testing.T) {
+	u := restoreUser(t, 2, ptr(lockTestNow.Add(time.Minute)))
+	newPassword, err := user.NewPassword("NewSecure1!")
+	if err != nil {
+		t.Fatalf("NewPassword() unexpected error: %v", err)
+	}
+
+	reset := u.ResetPassword(newPassword)
+
+	if reset.PasswordHash() != newPassword.Hash() {
+		t.Errorf("PasswordHash() = %q, want %q", reset.PasswordHash(), newPassword.Hash())
+	}
+	if reset.FailedLoginCount() != 0 || reset.LockedUntil() != nil {
+		t.Errorf("got count=%d lockedUntil=%v, want 0 and nil", reset.FailedLoginCount(), reset.LockedUntil())
+	}
+	loginPassword, _ := user.NewLoginPassword("NewSecure1!")
+	if err := reset.ComparePassword(loginPassword); err != nil {
+		t.Errorf("ComparePassword() with new password returned error: %v", err)
+	}
+	if u.PasswordHash() != "$2a$10$hash" {
+		t.Errorf("receiver changed: PasswordHash()=%q", u.PasswordHash())
+	}
+}
