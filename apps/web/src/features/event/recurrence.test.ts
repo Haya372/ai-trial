@@ -565,6 +565,19 @@ describe('getRepeatItems', () => {
     expect(items.find((i) => i.value === 'biweekly')?.label).toBe('隔週 火曜日')
   })
 
+  it('kept の parts に現在の開始日を渡すと、そのラベルも現在の開始日から作る', () => {
+    // the series' last-Tuesday pattern after the rule changed, start on the 2nd Tuesday
+    const items = getRepeatItems(
+      local('2026-09-08'),
+      { option: 'monthly_nth_last', parts: local('2026-09-08') },
+      t,
+    )
+    expect(items.at(-1)).toEqual({
+      value: 'monthly_nth_last',
+      label: '毎月 最終火曜日',
+    })
+  })
+
   it('現在の開始日の候補にない kept の値は末尾に加える', () => {
     // 2nd Monday moved to the 5th week
     const items = getRepeatItems(

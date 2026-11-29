@@ -1160,6 +1160,26 @@ describe('EventFormModal', () => {
           ).toHaveTextContent('毎月 最終火曜日')
         })
 
+        it('エラーの後に開始日に当てはまる第N曜日を選び直すと、ダイアログを開ける', async () => {
+          renderModal({ mode: 'edit', event: lastTuesdayEvent })
+          setStart(secondTuesday)
+          await selectOption('終了', '無期限')
+          fireEvent.click(screen.getByRole('button', { name: '保存' }))
+          await screen.findByText(
+            '開始日に当てはまらない繰り返しです。繰り返しを選び直してください',
+          )
+
+          await selectOption('繰り返し', '毎月 第2火曜日')
+          const dialog = await save()
+
+          expect(
+            within(dialog).getByRole('button', { name: '以降すべて変更' }),
+          ).toBeEnabled()
+          expect(
+            within(dialog).getByRole('button', { name: 'すべて変更' }),
+          ).toBeEnabled()
+        })
+
         it('別のパターンを選んでも、シリーズのパターンに戻すと「この予定のみ変更」を選べる', async () => {
           renderModal({ mode: 'edit', event: lastTuesdayEvent })
           setStart(secondTuesday)
