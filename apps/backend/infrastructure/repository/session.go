@@ -58,3 +58,10 @@ func (r *sessionRepository) DeleteByTokenHash(ctx context.Context, tokenHash ses
 	endDBSpan(span, err)
 	return err
 }
+
+func (r *sessionRepository) DeleteByUserID(ctx context.Context, userID uuid.UUID) error {
+	spanCtx, span := r.startDBSpan(ctx, "DELETE", sessionsTable)
+	err := r.querier(spanCtx).DeleteSessionsByUserID(spanCtx, toPgUUID(userID))
+	endDBSpan(span, err)
+	return err
+}
