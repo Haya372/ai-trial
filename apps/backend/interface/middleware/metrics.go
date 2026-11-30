@@ -12,6 +12,12 @@ import (
 	"github.com/Haya372/ai-trial/backend/interface/route"
 )
 
+// durationBucketBoundaries are second-scale bounds for
+// http_request_duration_seconds. The OTel default bounds assume milliseconds,
+// which would put almost every request into a single bucket. 0.3 is the
+// latency SLO threshold (ADR-044); the SLI reads the le="0.3" bucket.
+var durationBucketBoundaries = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1, 2.5, 5, 10}
+
 // Metrics returns a middleware that records RED (Rate, Errors, Duration)
 // metrics for every HTTP request using the given MeterProvider.
 //
@@ -31,6 +37,7 @@ func Metrics(mp metric.MeterProvider) func(http.Handler) http.Handler {
 	durationSecs, _ := meter.Float64Histogram(
 		"http_request_duration_seconds",
 		metric.WithDescription("HTTP request latency in seconds"),
+		metric.WithExplicitBucketBoundaries(durationBucketBoundaries...),
 	)
 
 	return func(next http.Handler) http.Handler {

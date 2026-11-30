@@ -3,6 +3,7 @@ package middleware_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -150,5 +151,29 @@ func TestMetricsMW_usesRoutePattern_notRawPath(t *testing.T) {
 	}
 	if pathVal.AsString() != "/events/{id}" {
 		t.Errorf("expected path=/events/{id}, got path=%s", pathVal.AsString())
+	}
+}
+
+// The latency SLI counts requests that finish within 300ms via the le="0.3"
+// bucket, so the bucket boundaries must be second-scale and include 0.3.
+func TestMetricsMW_durationBuckets_includeLatencySLOThreshold(t *testing.T) {
+	fx := newMetricsFixture(t, "/test", http.StatusOK)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/test", nil)
+	fx.router.ServeHTTP(httptest.NewRecorder(), req)
+
+	rm := fx.collect(t)
+	m, ok := findMetric(&rm, "http_request_duration_seconds")
+	if !ok {
+		t.Fatal("http_request_duration_seconds metric not found")
+	}
+	hist, ok := m.Data.(metricdata.Histogram[float64])
+	if !ok || len(hist.DataPoints) == 0 {
+		t.Fatal("no data points in http_request_duration_seconds")
+	}
+
+	want := []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1, 2.5, 5, 10}
+	if !slices.Equal(hist.DataPoints[0].Bounds, want) {
+		t.Errorf("expected bounds %v, got %v", want, hist.DataPoints[0].Bounds)
 	}
 }
