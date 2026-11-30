@@ -1,29 +1,12 @@
-import type { Page, Response } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { expect, test } from '../fixtures'
-import { getLoginUrl } from '../support/generated/api'
+import { submitLogin } from '../support/auth'
 import { readPasswordResetPath } from '../support/mail'
 
 const NEW_PASSWORD = 'NewPassw0rd!5678'
 const WRONG_PASSWORD = 'Wr0ngPassword!'
 const LOCK_THRESHOLD = 5
 const LOGIN_FAILED_MESSAGE = 'メールアドレスまたはパスワードが正しくありません'
-
-/** ログイン画面でメールアドレスとパスワードを送信し、POST /api/auth/login の応答を返す */
-async function submitLogin(
-  page: Page,
-  email: string,
-  password: string,
-): Promise<Response> {
-  // 失敗のトーストは同じ文言が積み重なり、何回目の失敗かを画面で区別できないため、応答を待って1回ずつ送る
-  const response = page.waitForResponse(
-    (res) =>
-      res.url().endsWith(getLoginUrl()) && res.request().method() === 'POST',
-  )
-  await page.getByLabel('メールアドレス').fill(email)
-  await page.getByLabel('パスワード').fill(password)
-  await page.getByRole('button', { name: 'ログイン' }).click()
-  return response
-}
 
 /** 誤ったパスワードでロックがかかるまでログインし、ロック前の通常のログイン失敗のレスポンスボディを返す */
 async function lockAccount(page: Page, email: string): Promise<unknown> {
