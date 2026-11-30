@@ -22,6 +22,14 @@ linters:
     - nlreturn
     - mnd
   settings:
+    errcheck:
+      # A discarded error (`v, _ := f()`) hides the cause when a precondition
+      # breaks, so it must be handled or suppressed with a reason (#513).
+      check-blank: true
+      exclude-functions:
+        # Once the status is written there is nothing left to do with a
+        # failed body write: the client has gone away.
+        - (net/http.ResponseWriter).Write
     # ADR-040: a suppression must name the linter and say why it is safe.
     nolintlint:
       require-explanation: true
@@ -88,7 +96,6 @@ linters:
     rules:
       - path: _test\.go
         linters:
-          - errcheck
           - maintidx
           - cyclop
           - gocognit
