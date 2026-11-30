@@ -77,5 +77,5 @@ func newTestUser(t *testing.T, id uuid.UUID) user.User {
 	if err != nil {
 		t.Fatalf("user.NewEmail: %v", err)
 	}
-	return user.New(id, email, "U", "hash")
+	return user.New(id, email, "U", user.NewPasswordFromHash("hash"))
 }

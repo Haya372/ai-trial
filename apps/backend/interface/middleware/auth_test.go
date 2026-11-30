@@ -36,7 +36,7 @@ func setupValidSessionMocks(t *testing.T, ctrl *gomock.Controller) (
 	if err != nil {
 		t.Fatalf("user.NewEmail: %v", err)
 	}
-	u := user.New(userID, email, "U", "hash")
+	u := user.New(userID, email, "U", user.NewPasswordFromHash("hash"))
 
 	sessRepo := sessionmock.NewMockRepository(ctrl)
 	userRepo := usermock.NewMockRepository(ctrl)

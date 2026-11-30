@@ -49,8 +49,10 @@ type userEntity struct {
 	lockedUntil      *time.Time
 }
 
-func New(id uuid.UUID, email Email, displayName, passwordHash string) User {
-	return &userEntity{id: id, email: email, displayName: displayName, passwordHash: passwordHash}
+// New requires a Password so that every creation path except
+// NewWithoutPassword goes through the password rules (SPEC-012).
+func New(id uuid.UUID, email Email, displayName string, password Password) User {
+	return &userEntity{id: id, email: email, displayName: displayName, passwordHash: password.Hash()}
 }
 
 type RestoreParams struct {

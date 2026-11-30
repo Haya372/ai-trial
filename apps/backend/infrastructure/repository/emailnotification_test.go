@@ -44,7 +44,7 @@ func newTestNotification(t *testing.T, userID uuid.UUID, now time.Time) en.Email
 	}
 	params := en.NewTemplateParams(map[string]string{"reset_url": "https://example.com/reset?t=abc"})
 	n, err := en.New(
-		uuid.New(), user.New(userID, email, "To", "hash"), kind, params,
+		uuid.New(), user.New(userID, email, "To", user.NewPasswordFromHash("hash")), kind, params,
 		en.NewTemplateRegistry(map[en.EmailKind]en.EmailTemplate{kind: tmpl}), now,
 	)
 	if err != nil {
