@@ -6,48 +6,94 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/go-chi/chi/v5"
 )
+
+func TestRoute_Login_validCredentials_returns200_and_new_session_in_DB(t *testing.T) {
+	setupRouteTest(t)
+	router := buildRouteTestRouter()
+
+	signupAndGetCookie(t, router, "login@ex.com")
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, loginRequest(t, "login@ex.com"))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == testSessionCookieName {
+			assertSessionExistsInDB(t, c.Value)
+			return
+		}
+	}
+	t.Error("no session cookie in login response")
+}
+
+func TestRoute_Login_errorCases(t *testing.T) {
+	setupRouteTest(t)
+	router := buildRouteTestRouter()
+
+	// pre-create user for wrong password test
+	signupAndGetCookie(t, router, "wp@ex.com")
+
+	tests := []struct {
+		name     string
+		reqFn    func() *http.Request
+		wantCode int
+	}{
+		{
+			name: "wrong password returns 401",
+			reqFn: func() *http.Request {
+				return authBody(t, http.MethodPost, "/auth/login", map[string]string{
+					"email": "wp@ex.com", "password": "WrongPass1!",
+				})
+			},
+			wantCode: http.StatusUnauthorized,
+		},
+		{
+			name:     "unknown email returns 401",
+			reqFn:    func() *http.Request { return loginRequest(t, "nobody@ex.com") },
+			wantCode: http.StatusUnauthorized,
+		},
+		{
+			// "a@b" passes the OpenAPI email format but fails the domain email check.
+			name: "invalid email format returns 400",
+			reqFn: func() *http.Request {
+				return authBody(t, http.MethodPost, "/auth/login", map[string]string{
+					"email": "a@b", "password": testPassword,
+				})
+			},
+			wantCode: http.StatusBadRequest,
+		},
+		{
+			name: "invalid JSON returns 400",
+			reqFn: func() *http.Request {
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/auth/login",
+					strings.NewReader("not json"))
+				req.Header.Set("Content-Type", "application/json")
+				return req
+			},
+			wantCode: http.StatusBadRequest,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if code := responseCode(t, router, tt.reqFn()); code != tt.wantCode {
+				t.Fatalf("expected %d, got %d", tt.wantCode, code)
+			}
+		})
+	}
+}
 
 const (
 	lockTestWrongPassword = "WrongPass1!"
 	lockTestAttempts      = 5
 )
-
-type loginResult struct {
-	code int
-	body string
-}
-
-func postLogin(t *testing.T, router *chi.Mux, email, password string) loginResult {
-	t.Helper()
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, authBody(t, http.MethodPost, "/auth/login", map[string]string{
-		fieldEmail: email, fieldPassword: password,
-	}))
-	return loginResult{code: rec.Code, body: rec.Body.String()}
-}
-
-type lockState struct {
-	failedCount int
-	lockedUntil *time.Time
-}
-
-func userLockState(t *testing.T, email string) lockState {
-	t.Helper()
-	var s lockState
-	err := routeTestPool.QueryRow(context.Background(),
-		"SELECT failed_login_count, locked_until FROM users WHERE email = $1", email).
-		Scan(&s.failedCount, &s.lockedUntil)
-	if err != nil {
-		t.Fatalf("query user lock state: %v", err)
-	}
-	return s
-}
 
 func lockEmails(t *testing.T, email string) []string {
 	t.Helper()
@@ -71,17 +117,6 @@ func lockEmails(t *testing.T, email string) []string {
 		t.Fatalf("read lock emails: %v", err)
 	}
 	return urls
-}
-
-func sessionCountFor(t *testing.T, email string) int {
-	t.Helper()
-	var n int
-	err := routeTestPool.QueryRow(context.Background(), `
-		SELECT COUNT(*) FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = $1`, email).Scan(&n)
-	if err != nil {
-		t.Fatalf("count sessions: %v", err)
-	}
-	return n
 }
 
 func TestRoute_Login_fifthFailure_locksAccountAndRejectsCorrectPassword(t *testing.T) {

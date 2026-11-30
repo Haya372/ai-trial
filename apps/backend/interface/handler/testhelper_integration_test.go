@@ -3,8 +3,654 @@
 package handler_test
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/golang-migrate/migrate/v4"
+	_ "github.com/golang-migrate/migrate/v4/database/pgx/v5"
+	_ "github.com/golang-migrate/migrate/v4/source/file"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
+
+	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
+	domaineventshare "github.com/Haya372/ai-trial/backend/domain/eventshare"
+	"github.com/Haya372/ai-trial/backend/domain/service/occurrencetarget"
+	"github.com/Haya372/ai-trial/backend/domain/service/ownedevent"
+	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
+	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
+	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
+	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
+	"github.com/Haya372/ai-trial/backend/interface/handler"
+	mw "github.com/Haya372/ai-trial/backend/interface/middleware"
+	"github.com/Haya372/ai-trial/backend/usecase"
+	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
+	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
+	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
+	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
 )
 
 var testTracerProvider trace.TracerProvider = noop.NewTracerProvider()
+
+var routeTestPool *pgxpool.Pool
+
+func TestMain(m *testing.M) {
+	ctx := context.Background()
+
+	c, err := tcpostgres.Run(ctx, "postgres:17-alpine",
+		tcpostgres.WithDatabase("testdb"),
+		tcpostgres.WithUsername("test"),
+		tcpostgres.WithPassword("test"),
+		tcpostgres.BasicWaitStrategies(),
+	)
+	if err != nil {
+		panic("start postgres container: " + err.Error())
+	}
+	defer func() { _ = c.Terminate(ctx) }()
+
+	dsn, err := c.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		panic("get connection string: " + err.Error())
+	}
+
+	routeTestPool, err = db.NewPool(ctx, dsn)
+	if err != nil {
+		panic("connect to postgres: " + err.Error())
+	}
+	defer routeTestPool.Close()
+
+	migrateDSN := strings.Replace(dsn, "postgres://", "pgx5://", 1)
+	mg, err := migrate.New("file://../../db/migrations", migrateDSN)
+	if err != nil {
+		panic("create migrate: " + err.Error())
+	}
+	if err := mg.Up(); err != nil && err != migrate.ErrNoChange {
+		panic("migrate up: " + err.Error())
+	}
+
+	os.Exit(m.Run())
+}
+
+func buildRouteTestRouter() *chi.Mux {
+	userRepo := repository.NewUserRepository(routeTestPool, testTracerProvider)
+	sessRepo := repository.NewSessionRepository(routeTestPool, testTracerProvider)
+	txMgr := db.NewPgxTxManager(routeTestPool)
+
+	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
+	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
+	logout := authuc.NewLogoutCommand(sessRepo)
+	requestReset := newRouteTestRequestPasswordResetCommand(userRepo, txMgr)
+	resetPassword := authuc.NewResetPasswordCommand(
+		userRepo, repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider), sessRepo, txMgr,
+		usecase.RealClock{},
+	)
+
+	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
+	pwReset := handler.NewPasswordResetHandler(requestReset, resetPassword, testLogger)
+
+	r := chi.NewRouter()
+	r.Post("/auth/signup", auth.Signup)
+	r.Post("/auth/login", auth.Login)
+	r.Post("/auth/password-reset", pwReset.ResetPassword)
+	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post("/auth/logout", auth.Logout)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Get("/auth/me", auth.GetMe)
+	return r
+}
+
+const routeTestWebAppOrigin = "http://localhost:5173"
+
+func newRouteTestEmailDeps() (emailnotification.TemplateRegistry, authuc.WebAppOrigin) {
+	templates, err := emailnotification.NewDefaultTemplateRegistry()
+	if err != nil {
+		panic("build template registry: " + err.Error())
+	}
+	origin, err := authuc.NewWebAppOrigin(routeTestWebAppOrigin)
+	if err != nil {
+		panic("build web app origin: " + err.Error())
+	}
+	return templates, origin
+}
+
+func newRouteTestLoginCommand(
+	userRepo user.Repository, sessRepo session.Repository, txMgr usecase.TransactionManager,
+) *authuc.LoginCommand {
+	templates, origin := newRouteTestEmailDeps()
+	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
+	return authuc.NewLoginCommand(userRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin)
+}
+
+func newRouteTestRequestPasswordResetCommand(
+	userRepo user.Repository, txMgr usecase.TransactionManager,
+) *authuc.RequestPasswordResetCommand {
+	templates, origin := newRouteTestEmailDeps()
+	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
+	tokenRepo := repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider)
+	return authuc.NewRequestPasswordResetCommand(
+		userRepo, tokenRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
+	)
+}
+
+func setupRouteTest(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() {
+		_, err := routeTestPool.Exec(context.Background(), "TRUNCATE TABLE sessions, users RESTART IDENTITY CASCADE")
+		if err != nil {
+			t.Errorf("truncate tables: %v", err)
+		}
+	})
+}
+
+// sessionRowCount counts sessions stored for a cookie value. The DB holds only
+// the token hash (ADR-033), so the cookie value is hashed before lookup.
+func sessionRowCount(t *testing.T, cookieValue string) int {
+	t.Helper()
+	var count int
+	err := routeTestPool.QueryRow(context.Background(),
+		"SELECT COUNT(*) FROM sessions WHERE token_hash = $1",
+		session.NewToken(cookieValue).Hash().String()).Scan(&count)
+	if err != nil {
+		t.Fatalf("query session: %v", err)
+	}
+	return count
+}
+
+func assertSessionExistsInDB(t *testing.T, cookieValue string) {
+	t.Helper()
+	if sessionRowCount(t, cookieValue) == 0 {
+		t.Error("expected a session for the cookie value to exist in DB")
+	}
+	var plaintextRows int
+	err := routeTestPool.QueryRow(context.Background(),
+		"SELECT COUNT(*) FROM sessions WHERE token_hash = $1", cookieValue).Scan(&plaintextRows)
+	if err != nil {
+		t.Fatalf("query session: %v", err)
+	}
+	if plaintextRows != 0 {
+		t.Error("plaintext cookie value must not be stored in sessions.token_hash")
+	}
+}
+
+func assertSessionNotExistsInDB(t *testing.T, cookieValue string) {
+	t.Helper()
+	if sessionRowCount(t, cookieValue) != 0 {
+		t.Error("expected the session to be deleted from DB, but it still exists")
+	}
+}
+
+func authBody(t *testing.T, method, path string, body any) *http.Request {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	req := httptest.NewRequestWithContext(t.Context(), method, path, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	return req
+}
+
+func signupAndGetCookie(t *testing.T, router *chi.Mux, email string) *http.Cookie {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, signupRequest(t, email))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("signup failed: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == testSessionCookieName {
+			return c
+		}
+	}
+	t.Fatal("no session cookie in signup response")
+	return nil
+}
+
+func responseCode(t *testing.T, router *chi.Mux, req *http.Request) int {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec.Code
+}
+
+type loginResult struct {
+	code int
+	body string
+}
+
+func postLogin(t *testing.T, router *chi.Mux, email, password string) loginResult {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, authBody(t, http.MethodPost, "/auth/login", map[string]string{
+		fieldEmail: email, fieldPassword: password,
+	}))
+	return loginResult{code: rec.Code, body: rec.Body.String()}
+}
+
+type lockState struct {
+	failedCount int
+	lockedUntil *time.Time
+}
+
+func userLockState(t *testing.T, email string) lockState {
+	t.Helper()
+	var s lockState
+	err := routeTestPool.QueryRow(context.Background(),
+		"SELECT failed_login_count, locked_until FROM users WHERE email = $1", email).
+		Scan(&s.failedCount, &s.lockedUntil)
+	if err != nil {
+		t.Fatalf("query user lock state: %v", err)
+	}
+	return s
+}
+
+func sessionCountFor(t *testing.T, email string) int {
+	t.Helper()
+	var n int
+	err := routeTestPool.QueryRow(context.Background(), `
+		SELECT COUNT(*) FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = $1`, email).Scan(&n)
+	if err != nil {
+		t.Fatalf("count sessions: %v", err)
+	}
+	return n
+}
+
+const routeTestResetURLPrefix = routeTestWebAppOrigin + "/password-reset#token="
+
+type resetRequestResult struct {
+	code int
+	body string
+}
+
+func postResetRequest(t *testing.T, router *chi.Mux, email string) resetRequestResult {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, authBody(t, http.MethodPost, "/auth/password-reset/requests", map[string]string{
+		fieldEmail: email,
+	}))
+	return resetRequestResult{code: rec.Code, body: rec.Body.String()}
+}
+
+func storedResetTokenHashes(t *testing.T, email string) []string {
+	t.Helper()
+	return queryStrings(t, `
+		SELECT p.token_hash FROM password_reset_tokens p JOIN users u ON u.id = p.user_id
+		WHERE u.email = $1`, email)
+}
+
+func resetEmailURLs(t *testing.T, email string) []string {
+	t.Helper()
+	return queryStrings(t, `
+		SELECT n.template_params->>'resetUrl'
+		FROM email_notifications n JOIN users u ON u.id = n.user_id
+		WHERE u.email = $1 AND n.kind = 'password_reset' AND n.status = 'pending'
+		ORDER BY n.requested_at, n.id`, email)
+}
+
+func queryStrings(t *testing.T, sql string, args ...any) []string {
+	t.Helper()
+	rows, err := routeTestPool.Query(context.Background(), sql, args...)
+	if err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatalf("scan: %v", err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read rows: %v", err)
+	}
+	return out
+}
+
+func buildEventTestRouter() *chi.Mux {
+	logger := slog.New(slog.DiscardHandler)
+	userRepo := repository.NewUserRepository(routeTestPool, testTracerProvider)
+	sessRepo := repository.NewSessionRepository(routeTestPool, testTracerProvider)
+	eventQueryRepo := repository.NewEventQueryRepository(routeTestPool, logger, testTracerProvider)
+	eventRepo := repository.NewEventRepository(routeTestPool, logger, testTracerProvider)
+	tagRepo := repository.NewTagRepository(routeTestPool, logger, testTracerProvider)
+	seriesRepo := repository.NewRecurringEventSeriesRepository(routeTestPool, logger, testTracerProvider)
+	txMgr := db.NewPgxTxManager(routeTestPool)
+
+	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
+	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
+	logout := authuc.NewLogoutCommand(sessRepo)
+	listEvents := eventuc.NewListEventsQuery(eventQueryRepo)
+	createEvent := eventuc.NewCreateEventCommand(eventRepo, seriesRepo, tagRepo, txMgr)
+	target := occurrencetarget.NewLocker(ownedevent.NewFinder(eventRepo, logger), seriesRepo)
+	exclusion := seriesexclusion.NewDecider(seriesRepo)
+	updateEvent := eventuc.NewUpdateEventCommand(eventRepo, seriesRepo, tagRepo, target, exclusion, txMgr)
+	deleteEvent := eventuc.NewDeleteEventCommand(eventRepo, seriesRepo, target, exclusion, txMgr)
+
+	auth := handler.NewAuthHandler(signup, login, logout, logger)
+	ev := handler.NewEventHandler(listEvents, createEvent, updateEvent, deleteEvent, logger)
+
+	r := chi.NewRouter()
+	r.Post("/auth/signup", auth.Signup)
+	r.Post("/auth/login", auth.Login)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Put("/events/{id}", ev.UpdateEvent)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/events/{id}", ev.DeleteEvent)
+	return r
+}
+
+func insertRouteTestEvent(t *testing.T, userID, title string, start, end time.Time) string {
+	t.Helper()
+	var id string
+	err := routeTestPool.QueryRow(context.Background(),
+		"INSERT INTO events (user_id, title, start_at, end_at) VALUES ($1, $2, $3, $4) RETURNING id",
+		userID, title, start, end,
+	).Scan(&id)
+	if err != nil {
+		t.Fatalf("insert event: %v", err)
+	}
+	return id
+}
+
+func eventsRangePath(startAt, endAt time.Time) string {
+	return fmt.Sprintf("/events?startAt=%s&endAt=%s",
+		startAt.UTC().Format(time.RFC3339), endAt.UTC().Format(time.RFC3339))
+}
+
+func getUserIDFromCookie(t *testing.T, router *chi.Mux, cookie *http.Cookie) string {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/auth/me", nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /auth/me: expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode me response: %v", err)
+	}
+	return body.ID
+}
+
+type routeTestEventWithSeries struct {
+	ID              string          `json:"id"`
+	Title           string          `json:"title"`
+	StartAt         time.Time       `json:"startAt"`
+	RecurringSeries json.RawMessage `json:"recurringSeries"`
+}
+
+// postDailyCount3Series creates a daily/count=3 series starting at start and
+// returns the created first occurrence.
+func postDailyCount3Series(
+	t *testing.T, router *chi.Mux, cookie *http.Cookie, start time.Time,
+) routeTestEventWithSeries {
+	t.Helper()
+	body := fmt.Sprintf(`{
+		"title": "Daily series",
+		"startAt": "%s",
+		"endAt":   "%s",
+		"recurrence": {
+			"pattern":  {"type": "daily"},
+			"end":      {"type": "count", "count": 3},
+			"timezone": "Asia/Tokyo"
+		}
+	}`, start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339))
+
+	req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /events expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var created routeTestEventWithSeries
+	if err := json.NewDecoder(rec.Body).Decode(&created); err != nil {
+		t.Fatalf("decode create response: %v", err)
+	}
+	return created
+}
+
+func getEventsWithSeries(
+	t *testing.T, router *chi.Mux, cookie *http.Cookie, start, end time.Time,
+) []routeTestEventWithSeries {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, eventsRangePath(start, end), nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /events expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Events []routeTestEventWithSeries `json:"events"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode GET response: %v", err)
+	}
+	return body.Events
+}
+
+// putEventWithSeries sends PUT /events/{id} with times around start plus the
+// extra JSON members, and returns the recorder.
+func putEventWithSeries(
+	t *testing.T, router *chi.Mux, cookie *http.Cookie, id string, start time.Time, extra string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	body := fmt.Sprintf(`{"title": "Edited", "startAt": "%s", "endAt": "%s"%s}`,
+		start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339), extra)
+	req := httptest.NewRequest(http.MethodPut, "/events/"+id, strings.NewReader(body))
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+func decodeEventWithSeries(t *testing.T, rec *httptest.ResponseRecorder) routeTestEventWithSeries {
+	t.Helper()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT /events/{id} expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var ev routeTestEventWithSeries
+	if err := json.NewDecoder(rec.Body).Decode(&ev); err != nil {
+		t.Fatalf("decode PUT response: %v", err)
+	}
+	return ev
+}
+
+func countRouteTestSeries(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := routeTestPool.QueryRow(context.Background(),
+		"SELECT COUNT(*) FROM recurring_event_series").Scan(&n); err != nil {
+		t.Fatalf("count series: %v", err)
+	}
+	return n
+}
+
+type routeTestSeries struct {
+	ID  string `json:"id"`
+	End struct {
+		Type  string `json:"type"`
+		Count *int   `json:"count"`
+	} `json:"end"`
+}
+
+func decodeSeries(t *testing.T, raw json.RawMessage) routeTestSeries {
+	t.Helper()
+	var s routeTestSeries
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatalf("decode recurringSeries %s: %v", raw, err)
+	}
+	return s
+}
+
+// postDailyCount5Series creates a daily/count=5 series and returns its
+// occurrences in order of start.
+func postDailyCount5Series(
+	t *testing.T, router *chi.Mux, cookie *http.Cookie, start time.Time,
+) []routeTestEventWithSeries {
+	t.Helper()
+	body := fmt.Sprintf(`{
+		"title": "Daily series",
+		"startAt": "%s",
+		"endAt":   "%s",
+		"recurrence": {
+			"pattern":  {"type": "daily"},
+			"end":      {"type": "count", "count": 5},
+			"timezone": "Asia/Tokyo"
+		}
+	}`, start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339))
+	req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /events expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	occs := getEventsWithSeries(t, router, cookie, start.Add(-time.Hour), start.AddDate(0, 0, 5))
+	if len(occs) != 5 {
+		t.Fatalf("expected 5 occurrences, got %d", len(occs))
+	}
+	return occs
+}
+
+type eventSubscriptionTestDeps struct {
+	router         *chi.Mux
+	eventShareRepo domaineventshare.Repository
+}
+
+func buildEventSubscriptionTestRouter() eventSubscriptionTestDeps {
+	logger := slog.New(slog.DiscardHandler)
+	userRepo := repository.NewUserRepository(routeTestPool, testTracerProvider)
+	sessRepo := repository.NewSessionRepository(routeTestPool, testTracerProvider)
+	eventQueryRepo := repository.NewEventQueryRepository(routeTestPool, logger, testTracerProvider)
+	eventShareRepo := repository.NewEventShareRepository(routeTestPool, testTracerProvider)
+	subsRepo := repository.NewEventSubscriptionRepository(routeTestPool, testTracerProvider)
+	txMgr := db.NewPgxTxManager(routeTestPool)
+
+	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
+	subscribeToShare := eventsubscriptionuc.NewSubscribeToShareCommand(
+		validshare.NewFinder(eventShareRepo), eventQueryRepo, subsRepo,
+	)
+	deleteSubscription := eventsubscriptionuc.NewDeleteSubscriptionCommand(subsRepo, logger)
+
+	auth := handler.NewAuthHandler(
+		signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr), authuc.NewLogoutCommand(sessRepo), logger,
+	)
+	sub := handler.NewEventSubscriptionHandler(subscribeToShare, deleteSubscription, logger)
+
+	r := chi.NewRouter()
+	r.Post("/auth/signup", auth.Signup)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/shares/{token}/subscriptions", sub.SubscribeToShare)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/subscriptions/{id}", sub.DeleteSubscription)
+	return eventSubscriptionTestDeps{router: r, eventShareRepo: eventShareRepo}
+}
+
+// insertRouteTestShare creates an event share directly through the
+// repository (bypassing CreateShareCommand's future-only validation) so
+// tests can set up an already-expired share.
+func insertRouteTestShare(
+	t *testing.T, repo domaineventshare.Repository, eventID uuid.UUID, expiresAt time.Time,
+) string {
+	t.Helper()
+	token, err := domaineventshare.GenerateToken()
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	share, err := domaineventshare.New(uuid.New(), eventID, token.Hash(), expiresAt)
+	if err != nil {
+		t.Fatalf("build event share: %v", err)
+	}
+	if _, err := repo.Create(context.Background(), share); err != nil {
+		t.Fatalf("insert event share: %v", err)
+	}
+	return token.String()
+}
+
+func subscribeReq(token string, cookie *http.Cookie) *http.Request {
+	req := httptest.NewRequest(http.MethodPost, "/shares/"+token+"/subscriptions", nil)
+	req.AddCookie(cookie)
+	return req
+}
+
+func assertEventSubscriptionCountInDB(t *testing.T, eventID, userID string) int {
+	t.Helper()
+	var count int
+	err := routeTestPool.QueryRow(context.Background(),
+		"SELECT COUNT(*) FROM event_subscriptions WHERE event_id = $1 AND user_id = $2", eventID, userID,
+	).Scan(&count)
+	if err != nil {
+		t.Fatalf("query event_subscriptions: %v", err)
+	}
+	return count
+}
+
+func buildTagTestRouter() *chi.Mux {
+	logger := slog.New(slog.DiscardHandler)
+	userRepo := repository.NewUserRepository(routeTestPool, testTracerProvider)
+	sessRepo := repository.NewSessionRepository(routeTestPool, testTracerProvider)
+	tagRepo := repository.NewTagRepository(routeTestPool, logger, testTracerProvider)
+	txMgr := db.NewPgxTxManager(routeTestPool)
+
+	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
+	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
+	logout := authuc.NewLogoutCommand(sessRepo)
+
+	auth := handler.NewAuthHandler(signup, login, logout, logger)
+	tg := handler.NewTagHandler(
+		taguc.NewListTagsQuery(repository.NewTagQueryRepository(routeTestPool, logger, testTracerProvider)),
+		taguc.NewCreateTagCommand(tagRepo, txMgr),
+		taguc.NewUpdateTagCommand(tagRepo, txMgr),
+		taguc.NewDeleteTagCommand(tagRepo, txMgr),
+		logger,
+	)
+
+	r := chi.NewRouter()
+	r.Post("/auth/signup", auth.Signup)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/tags", tg.ListTags)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/tags", tg.CreateTag)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Put("/tags/{id}", tg.UpdateTag)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/tags/{id}", tg.DeleteTag)
+	return r
+}
+
+func insertRouteTestTag(t *testing.T, userID, name, color string, createdAt time.Time) string {
+	t.Helper()
+	var id string
+	if err := routeTestPool.QueryRow(context.Background(),
+		"INSERT INTO tags (user_id, name, color, created_at) VALUES ($1, $2, $3, $4) RETURNING id",
+		userID, name, color, createdAt,
+	).Scan(&id); err != nil {
+		t.Fatalf("insert tag: %v", err)
+	}
+	return id
+}
+
+func insertRouteTestEventTag(t *testing.T, eventID, tagID string, position int) {
+	t.Helper()
+	if _, err := routeTestPool.Exec(context.Background(),
+		"INSERT INTO event_tags (event_id, tag_id, position) VALUES ($1, $2, $3)",
+		eventID, tagID, position,
+	); err != nil {
+		t.Fatalf("insert event tag: %v", err)
+	}
+}

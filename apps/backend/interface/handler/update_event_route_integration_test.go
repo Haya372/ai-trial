@@ -3,7 +3,6 @@
 package handler_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,153 +11,193 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
-type routeTestEventWithSeries struct {
-	ID              string          `json:"id"`
-	Title           string          `json:"title"`
-	StartAt         time.Time       `json:"startAt"`
-	RecurringSeries json.RawMessage `json:"recurringSeries"`
-}
-
-// postDailyCount3Series creates a daily/count=3 series starting at start and
-// returns the created first occurrence.
-func postDailyCount3Series(
-	t *testing.T, router *chi.Mux, cookie *http.Cookie, start time.Time,
-) routeTestEventWithSeries {
-	t.Helper()
-	body := fmt.Sprintf(`{
-		"title": "Daily series",
-		"startAt": "%s",
-		"endAt":   "%s",
-		"recurrence": {
-			"pattern":  {"type": "daily"},
-			"end":      {"type": "count", "count": 3},
-			"timezone": "Asia/Tokyo"
-		}
-	}`, start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339))
-
-	req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
-	req.AddCookie(cookie)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("POST /events expected 201, got %d: %s", rec.Code, rec.Body.String())
-	}
-	var created routeTestEventWithSeries
-	if err := json.NewDecoder(rec.Body).Decode(&created); err != nil {
-		t.Fatalf("decode create response: %v", err)
-	}
-	return created
-}
-
-func getEventsWithSeries(
-	t *testing.T, router *chi.Mux, cookie *http.Cookie, start, end time.Time,
-) []routeTestEventWithSeries {
-	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, eventsRangePath(start, end), nil)
-	req.AddCookie(cookie)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /events expected 200, got %d: %s", rec.Code, rec.Body.String())
-	}
-	var body struct {
-		Events []routeTestEventWithSeries `json:"events"`
-	}
-	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
-		t.Fatalf("decode GET response: %v", err)
-	}
-	return body.Events
-}
-
-// GET /events returns, for every occurrence, the same recurringSeries that
-// POST /events returned when the series was created.
-func TestRoute_GetEvents_returnsRecurringSeriesOfEachOccurrence(t *testing.T) {
+func TestRoute_PutEvent_withoutSession_returns401(t *testing.T) {
 	setupRouteTest(t)
 	router := buildEventTestRouter()
-	cookie := signupAndGetCookie(t, router, "get-events-series@ex.com")
 
-	start := time.Date(2027, 1, 4, 1, 0, 0, 0, time.UTC)
-	created := postDailyCount3Series(t, router, cookie, start)
-	oneOffStart := start.Add(3 * time.Hour)
-	oneOffID := insertRouteTestEvent(t, getUserIDFromCookie(t, router, cookie), "One-off",
-		oneOffStart, oneOffStart.Add(time.Hour))
-
-	events := getEventsWithSeries(t, router, cookie, start.Add(-time.Hour), start.AddDate(0, 0, 3))
-	if len(events) != 4 {
-		t.Fatalf("expected 3 occurrences and 1 one-off event, got %d", len(events))
+	req := httptest.NewRequest(http.MethodPut, "/events/"+uuid.New().String(),
+		strings.NewReader(`{"title":"x","startAt":"2026-09-01T00:00:00Z","endAt":"2026-09-01T01:00:00Z"}`))
+	if code := responseCode(t, router, req); code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", code)
 	}
-	for _, e := range events {
-		if e.ID == oneOffID {
-			if string(e.RecurringSeries) != jsonNull {
-				t.Errorf("expected null recurringSeries for one-off event, got %s", e.RecurringSeries)
+}
+
+func TestRoute_PutEvent_updatesOwnEvent_returns200(t *testing.T) {
+	setupRouteTest(t)
+	router := buildEventTestRouter()
+
+	cookie := signupAndGetCookie(t, router, "put-event-owner@ex.com")
+	userID := getUserIDFromCookie(t, router, cookie)
+
+	now := time.Now().UTC().Truncate(time.Second)
+	eventID := insertRouteTestEvent(t, userID, "Original title", now, now.Add(time.Hour))
+
+	newStart := now.Add(2 * time.Hour)
+	newEnd := now.Add(3 * time.Hour)
+	bodyFmt := `{"title":"Updated title","description":"Updated desc",` +
+		`"startAt":"%s","endAt":"%s","location":"Tokyo","url":"https://example.com"}`
+	body := fmt.Sprintf(bodyFmt, newStart.Format(time.RFC3339), newEnd.Format(time.RFC3339))
+	req := httptest.NewRequest(http.MethodPut, "/events/"+eventID, strings.NewReader(body))
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var resp struct {
+		Title    string `json:"title"`
+		Location string `json:"location"`
+		URL      string `json:"url"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if resp.Title != "Updated title" {
+		t.Errorf("title mismatch: got %q", resp.Title)
+	}
+	if resp.Location != "Tokyo" {
+		t.Errorf("location mismatch: got %q", resp.Location)
+	}
+}
+
+func TestRoute_PutEvent_invalidDateRange_returns400(t *testing.T) {
+	setupRouteTest(t)
+	router := buildEventTestRouter()
+
+	cookie := signupAndGetCookie(t, router, "put-event-invalid@ex.com")
+	userID := getUserIDFromCookie(t, router, cookie)
+
+	now := time.Now().UTC().Truncate(time.Second)
+	eventID := insertRouteTestEvent(t, userID, "Original title", now, now.Add(time.Hour))
+
+	body := fmt.Sprintf(
+		`{"title":"Updated title","startAt":"%s","endAt":"%s"}`,
+		now.Add(time.Hour).Format(time.RFC3339), now.Format(time.RFC3339),
+	)
+	req := httptest.NewRequest(http.MethodPut, "/events/"+eventID, strings.NewReader(body))
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRoute_PutEvent_nonExistentEvent_returns404(t *testing.T) {
+	setupRouteTest(t)
+	router := buildEventTestRouter()
+
+	cookie := signupAndGetCookie(t, router, "put-event-notfound@ex.com")
+
+	body := `{"title":"x","startAt":"2026-09-01T00:00:00Z","endAt":"2026-09-01T01:00:00Z"}`
+	req := httptest.NewRequest(http.MethodPut, "/events/"+uuid.New().String(), strings.NewReader(body))
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRoute_PutEvent_otherUsersEvent_returns404(t *testing.T) {
+	setupRouteTest(t)
+	router := buildEventTestRouter()
+
+	ownerCookie := signupAndGetCookie(t, router, "put-event-owner2@ex.com")
+	ownerID := getUserIDFromCookie(t, router, ownerCookie)
+	otherCookie := signupAndGetCookie(t, router, "put-event-other@ex.com")
+
+	now := time.Now().UTC().Truncate(time.Second)
+	eventID := insertRouteTestEvent(t, ownerID, "Owner's event", now, now.Add(time.Hour))
+
+	body := `{"title":"Hijacked","startAt":"2026-09-01T00:00:00Z","endAt":"2026-09-01T01:00:00Z"}`
+	req := httptest.NewRequest(http.MethodPut, "/events/"+eventID, strings.NewReader(body))
+	req.AddCookie(otherCookie)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	// Ownership mismatches are reported as 404, the same as a missing event,
+	// to avoid leaking event existence to non-owners.
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRoute_PutEvent_pastEvent_canBeUpdated(t *testing.T) {
+	setupRouteTest(t)
+	router := buildEventTestRouter()
+
+	cookie := signupAndGetCookie(t, router, "put-event-past@ex.com")
+	userID := getUserIDFromCookie(t, router, cookie)
+
+	past := time.Now().Add(-48 * time.Hour).UTC().Truncate(time.Second)
+	eventID := insertRouteTestEvent(t, userID, "Past event", past, past.Add(time.Hour))
+
+	body := fmt.Sprintf(
+		`{"title":"Updated past event","startAt":"%s","endAt":"%s"}`,
+		past.Format(time.RFC3339), past.Add(2*time.Hour).Format(time.RFC3339),
+	)
+	req := httptest.NewRequest(http.MethodPut, "/events/"+eventID, strings.NewReader(body))
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRoute_PutEvent_offsetDatetime_returns400(t *testing.T) {
+	setupRouteTest(t)
+	router := buildEventTestRouter()
+
+	cookie := signupAndGetCookie(t, router, "put-event-offset@ex.com")
+	userID := getUserIDFromCookie(t, router, cookie)
+
+	now := time.Now().UTC().Truncate(time.Second)
+	eventID := insertRouteTestEvent(t, userID, "Original title", now, now.Add(time.Hour))
+
+	for _, endAt := range []string{"2026-11-01T10:00:00+09:00", "2026-11-01T01:00:00+00:00"} {
+		t.Run(endAt, func(t *testing.T) {
+			body := `{"title":"x","startAt":"2026-11-01T00:00:00Z","endAt":"` + endAt + `"}`
+			req := httptest.NewRequest(http.MethodPut, "/events/"+eventID, strings.NewReader(body))
+			req.AddCookie(cookie)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
 			}
-			continue
-		}
-		assertJSONEqual(t, e.RecurringSeries, string(created.RecurringSeries))
+		})
 	}
 }
 
-// A subscriber must not see the owner's series of a subscribed occurrence.
-func TestRoute_GetEvents_subscribedOccurrence_returnsNullRecurringSeries(t *testing.T) {
+func TestRoute_PutEvent_utcDatetimeWithMilliseconds_returns200(t *testing.T) {
 	setupRouteTest(t)
 	router := buildEventTestRouter()
-	ownerCookie := signupAndGetCookie(t, router, "series-owner@ex.com")
-	subscriberCookie := signupAndGetCookie(t, router, "series-subscriber@ex.com")
 
-	start := time.Date(2027, 1, 4, 1, 0, 0, 0, time.UTC)
-	created := postDailyCount3Series(t, router, ownerCookie, start)
-	insertRouteTestEventSubscription(t, created.ID, getUserIDFromCookie(t, router, subscriberCookie))
+	cookie := signupAndGetCookie(t, router, "put-event-millis@ex.com")
+	userID := getUserIDFromCookie(t, router, cookie)
 
-	events := getEventsWithSeries(t, router, subscriberCookie, start.Add(-time.Hour), start.AddDate(0, 0, 3))
-	if len(events) != 1 {
-		t.Fatalf("expected only the subscribed occurrence, got %d", len(events))
-	}
-	if events[0].ID != created.ID {
-		t.Fatalf("expected subscribed occurrence %s, got %s", created.ID, events[0].ID)
-	}
-	if string(events[0].RecurringSeries) != jsonNull {
-		t.Errorf("expected null recurringSeries for subscribed event, got %s", events[0].RecurringSeries)
-	}
-}
+	now := time.Now().UTC().Truncate(time.Second)
+	eventID := insertRouteTestEvent(t, userID, "Original title", now, now.Add(time.Hour))
 
-// putEventWithSeries sends PUT /events/{id} with times around start plus the
-// extra JSON members, and returns the recorder.
-func putEventWithSeries(
-	t *testing.T, router *chi.Mux, cookie *http.Cookie, id string, start time.Time, extra string,
-) *httptest.ResponseRecorder {
-	t.Helper()
-	body := fmt.Sprintf(`{"title": "Edited", "startAt": "%s", "endAt": "%s"%s}`,
-		start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339), extra)
-	req := httptest.NewRequest(http.MethodPut, "/events/"+id, strings.NewReader(body))
+	body := `{"title":"x","startAt":"2026-11-01T00:00:00.000Z","endAt":"2026-11-01T01:00:00.000Z"}`
+	req := httptest.NewRequest(http.MethodPut, "/events/"+eventID, strings.NewReader(body))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
-	return rec
-}
 
-func decodeEventWithSeries(t *testing.T, rec *httptest.ResponseRecorder) routeTestEventWithSeries {
-	t.Helper()
 	if rec.Code != http.StatusOK {
-		t.Fatalf("PUT /events/{id} expected 200, got %d: %s", rec.Code, rec.Body.String())
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	var ev routeTestEventWithSeries
-	if err := json.NewDecoder(rec.Body).Decode(&ev); err != nil {
-		t.Fatalf("decode PUT response: %v", err)
-	}
-	return ev
-}
-
-func countRouteTestSeries(t *testing.T) int {
-	t.Helper()
-	var n int
-	if err := routeTestPool.QueryRow(context.Background(),
-		"SELECT COUNT(*) FROM recurring_event_series").Scan(&n); err != nil {
-		t.Fatalf("count series: %v", err)
-	}
-	return n
 }
 
 // A recurrence on a one-off event makes it the first occurrence of a series.
@@ -282,53 +321,6 @@ func TestRoute_UpdateEvent_otherUsersOccurrence_returns404(t *testing.T) {
 	if n := countRouteTestSeries(t); n != 1 {
 		t.Errorf("expected the owner's series to remain, got %d series", n)
 	}
-}
-
-type routeTestSeries struct {
-	ID  string `json:"id"`
-	End struct {
-		Type  string `json:"type"`
-		Count *int   `json:"count"`
-	} `json:"end"`
-}
-
-func decodeSeries(t *testing.T, raw json.RawMessage) routeTestSeries {
-	t.Helper()
-	var s routeTestSeries
-	if err := json.Unmarshal(raw, &s); err != nil {
-		t.Fatalf("decode recurringSeries %s: %v", raw, err)
-	}
-	return s
-}
-
-// postDailyCount5Series creates a daily/count=5 series and returns its
-// occurrences in order of start.
-func postDailyCount5Series(
-	t *testing.T, router *chi.Mux, cookie *http.Cookie, start time.Time,
-) []routeTestEventWithSeries {
-	t.Helper()
-	body := fmt.Sprintf(`{
-		"title": "Daily series",
-		"startAt": "%s",
-		"endAt":   "%s",
-		"recurrence": {
-			"pattern":  {"type": "daily"},
-			"end":      {"type": "count", "count": 5},
-			"timezone": "Asia/Tokyo"
-		}
-	}`, start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339))
-	req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
-	req.AddCookie(cookie)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("POST /events expected 201, got %d: %s", rec.Code, rec.Body.String())
-	}
-	occs := getEventsWithSeries(t, router, cookie, start.Add(-time.Hour), start.AddDate(0, 0, 5))
-	if len(occs) != 5 {
-		t.Fatalf("expected 5 occurrences, got %d", len(occs))
-	}
-	return occs
 }
 
 // "future" without a recurrence keeps the rule: the occurrences from the
