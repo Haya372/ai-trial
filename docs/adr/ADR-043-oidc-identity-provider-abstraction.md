@@ -44,6 +44,10 @@ IdPとのやり取りから本サービスが必要とするのは、次の4つ�
 7. 実装には `golang.org/x/oauth2`（認可コードの交換・PKCE）と `github.com/coreos/go-oidc/v3`（ディスカバリ・JWKSの取得とキャッシュ・IDトークンの検証）を使う
 8. IdPのディスカバリは、そのIdPを初めて使うときに行い、失敗したら次のリクエストで再試行する。IdPに接続できなくても、バックエンドの起動とSSO以外の機能は止めない
 9. アカウントは、メールアドレスではなく `provider` と IDトークンの `sub` の組で識別する
+10. IdPとの通信の打ち切りは次のとおりにする
+    - `oidc.NewProvider` には、`oidc.ClientContext` で `Timeout` を設定した `http.Client` を渡す。ディスカバリと、`go-oidc` がJWKSを取得し直す処理は、このクライアントのタイムアウトで打ち切る（JWKSの取得はリクエストのコンテキストの期限では止まらないため。検証結果を参照）
+    - 認可コードの交換は、`oauth2.HTTPClient` に同じクライアントを設定し、期限つきのリクエストのコンテキストで呼び出す
+    - IdPごとの `oidc.Provider` は1つだけ作り、アプリケーション全体で共有する（JWKSのキャッシュを共有するため）
 
 ```mermaid
 flowchart LR
@@ -127,6 +131,7 @@ IdPが発行する署名付きのXMLアサーションで認証結果を受け�
   - `NewProvider` がディスカバリを行うこと
   - `IDTokenVerifier.Verify` が署名・`iss`・`aud`・`exp` を検証すること
   - `RemoteKeySet` が鍵をキャッシュし、`kid` が一致しない場合だけJWKSを取得し直すこと
+- `RemoteKeySet` は、作成時のコンテキストを `context.WithoutCancel` で保持し（`oidc/jwks.go` の `newRemoteKeySet`）、JWKSの取得をバックグラウンドの goroutine で実行する（`keysFromRemote`）。呼び出し元はコンテキストの期限で戻るが、取得そのものは止まらず、取得中の状態（`inflight`）が残る間は、`kid` がキャッシュにない以後の検証がすべて同じ取得を待つ。`Provider` が作る `RemoteKeySet` は `context.Background()` に `NewProvider` で渡した HTTP クライアントだけを載せたものであり（`oidc/oidc.go` の `remoteKeySet`）、JWKSの取得を打ち切れるのは、このクライアントのタイムアウトだけである（決定10）
 - `nonce` は `Verify` では照合されないため、返されたIDトークンの `Nonce` と保存した値をアプリケーションで照合する（決定3）
 
 ## 結果
