@@ -94,9 +94,12 @@ function PasswordResetForm({
                 autoComplete="new-password"
                 state={fieldState.error ? 'error' : 'default'}
                 aria-invalid={!!fieldState.error}
+                aria-describedby={`${field.name}-hint`}
                 {...field}
               />
-              <Text variant="caption">{t('passwordReset.passwordHint')}</Text>
+              <div id={`${field.name}-hint`}>
+                <Text variant="caption">{t('passwordReset.passwordHint')}</Text>
+              </div>
               <FormMessage />
             </FormItem>
           )}

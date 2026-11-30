@@ -340,12 +340,12 @@ describe('PasswordResetPage', () => {
     ).toHaveAttribute('href', '/login')
   })
 
-  it('shows the password conditions under the field', () => {
+  it('describes the password field with the password conditions', () => {
     render(<PasswordResetPage />)
     expect(
-      screen.getByText(
-        '8〜72文字で、英大文字・英小文字・数字・記号をそれぞれ1文字以上含めてください',
-      ),
-    ).toBeInTheDocument()
+      screen.getByLabelText(/新しいパスワード/),
+    ).toHaveAccessibleDescription(
+      '8〜72文字で、英大文字・英小文字・数字・記号をそれぞれ1文字以上含めてください',
+    )
   })
 })
