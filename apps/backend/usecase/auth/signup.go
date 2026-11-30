@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/Haya372/ai-trial/backend/domain"
@@ -64,9 +65,13 @@ func (c *SignupCommand) Execute(ctx context.Context, in SignupInput) (*AuthOutpu
 		if err != nil {
 			return err
 		}
-		token, err := issueSession(ctx, c.sessionRepo, u.ID(), c.clock.Now().Add(sessionExpiry))
+		token, err := session.GenerateToken()
 		if err != nil {
-			return err
+			return fmt.Errorf("generate session token: %w", err)
+		}
+		// Only the token's hash is stored (ADR-033).
+		if _, err := c.sessionRepo.Create(ctx, u.ID(), token.Hash(), session.ExpiresAt(c.clock.Now())); err != nil {
+			return fmt.Errorf("create session: %w", err)
 		}
 		out = &AuthOutput{User: u, SessionToken: token}
 		return nil
