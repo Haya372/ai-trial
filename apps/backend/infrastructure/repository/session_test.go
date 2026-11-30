@@ -201,7 +201,7 @@ func TestSessionRepository_Create_duplicateTokenHash_returnsError(t *testing.T) 
 	}
 }
 
-func TestSessionRepository_DeleteByUserID_removesOnlyThatUsersSessions(t *testing.T) {
+func TestSessionRepository_DeleteByUserID_keepsOtherUsersSessions(t *testing.T) {
 	setupTest(t)
 	sessRepo := repository.NewSessionRepository(testPool, testTracerProvider)
 	u := createSessionTestUser(t, "del-user@example.com")
@@ -214,7 +214,8 @@ func TestSessionRepository_DeleteByUserID_removesOnlyThatUsersSessions(t *testin
 		}
 	}
 	otherToken := session.NewToken("other-user-token")
-	if _, err := sessRepo.Create(context.Background(), other.ID(), otherToken.Hash(), time.Now().Add(time.Hour)); err != nil {
+	_, err := sessRepo.Create(context.Background(), other.ID(), otherToken.Hash(), time.Now().Add(time.Hour))
+	if err != nil {
 		t.Fatalf("create session: %v", err)
 	}
 

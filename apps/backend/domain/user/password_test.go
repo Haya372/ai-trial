@@ -180,12 +180,12 @@ func TestValidatePassword(t *testing.T) {
 		plain string
 		want  error
 	}{
-		{"valid", "SecurePass1!", nil},
+		{"valid", "Valid1!pass", nil},
 		{"empty", "", user.ErrPasswordTooShort},
 		{"too short", "Sec1!aa", user.ErrPasswordTooShort},
 		{"too long", "SecurePass1!" + strings.Repeat("a", 61), user.ErrPasswordTooLong},
 		{"not ascii", "SecurePass1!あ", user.ErrPasswordNotASCII},
-		{"no symbol", "NoSymbols1234A", user.ErrPasswordInsufficientComplexity},
+		{"no symbol", "NoSymbol1234B", user.ErrPasswordInsufficientComplexity},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

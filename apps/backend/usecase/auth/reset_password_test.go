@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	resetPlainToken = "plain-reset-token"
+	resetPlainToken = "plain-reset-token" //nolint:gosec // a fake token in a test, not a credential
 	newPassword     = "NewSecure2@"
 )
 
@@ -57,7 +57,9 @@ func (f *resetFixture) reset(token, password string) error {
 }
 
 // storedToken returns a token for userID issued issuedAgoMinutes before fixedNow.
-func (f *resetFixture) storedToken(t *testing.T, userID uuid.UUID, issuedAgoMinutes int) passwordresettoken.PasswordResetToken {
+func (f *resetFixture) storedToken(
+	t *testing.T, userID uuid.UUID, issuedAgoMinutes int,
+) passwordresettoken.PasswordResetToken {
 	t.Helper()
 	created := fixedNow.Add(-time.Duration(issuedAgoMinutes) * time.Minute)
 	tok, err := passwordresettoken.Restore(passwordresettoken.RestoreParams{
