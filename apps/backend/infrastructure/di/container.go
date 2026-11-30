@@ -19,6 +19,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/eventsubscription"
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 	rs "github.com/Haya372/ai-trial/backend/domain/recurringeventseries"
+	"github.com/Haya372/ai-trial/backend/domain/service/ownedevent"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -64,6 +65,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		repository.NewRecurringEventSeriesRepository,
 		repository.NewPasswordResetTokenRepository,
 		emailnotification.NewDefaultTemplateRegistry,
+		ownedevent.NewFinder,
 		newShareTokenLoader,
 		newGetShareByTokenExecutor,
 		newSubscribeToShareExecutor,
@@ -262,9 +264,9 @@ func newDeleteTagExecutor(r tag.Repository, tx usecase.TransactionManager) handl
 }
 
 func newCreateShareExecutor(
-	er event.Repository, sr eventshare.Repository, tx usecase.TransactionManager, logger *slog.Logger,
+	owned *ownedevent.Finder, sr eventshare.Repository, tx usecase.TransactionManager,
 ) handler.CreateShareExecutor {
-	return eventshareuc.NewCreateShareCommand(er, sr, tx, logger)
+	return eventshareuc.NewCreateShareCommand(owned, sr, tx)
 }
 
 func newShareTokenLoader(sr eventshare.Repository, qs eventuc.QueryService) *eventshareuc.ShareTokenLoader {

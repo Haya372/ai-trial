@@ -11,6 +11,7 @@ import (
 
 	domainevent "github.com/Haya372/ai-trial/backend/domain/event"
 	rs "github.com/Haya372/ai-trial/backend/domain/recurringeventseries"
+	"github.com/Haya372/ai-trial/backend/domain/service/ownedevent"
 )
 
 // errSeriesMissing is not a DomainError: an event row refers to its series
@@ -28,7 +29,7 @@ func lockTarget(
 	logger *slog.Logger,
 	id, userID uuid.UUID,
 ) (domainevent.Event, rs.RecurringEventSeries, error) {
-	ev, err := domainevent.FindOwned(ctx, repo, logger, id, userID)
+	ev, err := ownedevent.NewFinder(repo, logger).Find(ctx, id, userID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -40,7 +41,7 @@ func lockTarget(
 			return nil, nil, err
 		}
 	}
-	ev, err = domainevent.FindOwnedForUpdate(ctx, repo, logger, id, userID)
+	ev, err = ownedevent.NewFinder(repo, logger).FindForUpdate(ctx, id, userID)
 	if err != nil {
 		return nil, nil, err
 	}

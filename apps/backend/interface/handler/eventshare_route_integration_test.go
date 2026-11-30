@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/Haya372/ai-trial/backend/domain/service/ownedevent"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
@@ -32,7 +33,7 @@ func buildEventShareTestRouter() *chi.Mux {
 	txMgr := db.NewPgxTxManager(routeTestPool)
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
-	createShare := eventshareuc.NewCreateShareCommand(eventRepo, eventShareRepo, txMgr, logger)
+	createShare := eventshareuc.NewCreateShareCommand(ownedevent.NewFinder(eventRepo, logger), eventShareRepo, txMgr)
 
 	auth := handler.NewAuthHandler(
 		signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr), authuc.NewLogoutCommand(sessRepo), logger,

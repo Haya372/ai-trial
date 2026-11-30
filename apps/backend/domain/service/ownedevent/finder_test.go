@@ -1,4 +1,4 @@
-package event_test
+package ownedevent_test
 
 import (
 	"context"
@@ -12,11 +12,12 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/event"
 	eventmock "github.com/Haya372/ai-trial/backend/domain/event/generated"
+	"github.com/Haya372/ai-trial/backend/domain/service/ownedevent"
 )
 
 var testLogger = slog.New(slog.DiscardHandler)
 
-func TestFindOwned_Owner_ReturnsEvent(t *testing.T) {
+func TestFinder_Find_Owner_ReturnsEvent(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	repo := eventmock.NewMockRepository(ctrl)
 
@@ -28,7 +29,7 @@ func TestFindOwned_Owner_ReturnsEvent(t *testing.T) {
 
 	repo.EXPECT().FindByID(gomock.Any(), eventID).Return(ev, nil)
 
-	got, err := event.FindOwned(context.Background(), repo, testLogger, eventID, userID)
+	got, err := ownedevent.NewFinder(repo, testLogger).Find(context.Background(), eventID, userID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -37,20 +38,20 @@ func TestFindOwned_Owner_ReturnsEvent(t *testing.T) {
 	}
 }
 
-func TestFindOwned_NotFound_ReturnsEventNotFoundError(t *testing.T) {
+func TestFinder_Find_NotFound_ReturnsEventNotFoundError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	repo := eventmock.NewMockRepository(ctrl)
 
 	eventID := uuid.New()
 	repo.EXPECT().FindByID(gomock.Any(), eventID).Return(nil, event.ErrEventNotFound)
 
-	_, err := event.FindOwned(context.Background(), repo, testLogger, eventID, uuid.New())
+	_, err := ownedevent.NewFinder(repo, testLogger).Find(context.Background(), eventID, uuid.New())
 	if !errors.Is(err, event.ErrEventNotFound) {
 		t.Errorf("expected ErrEventNotFound, got %v", err)
 	}
 }
 
-func TestFindOwned_NotOwner_ReturnsEventNotFoundError(t *testing.T) {
+func TestFinder_Find_NotOwner_ReturnsEventNotFoundError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	repo := eventmock.NewMockRepository(ctrl)
 
@@ -65,13 +66,13 @@ func TestFindOwned_NotOwner_ReturnsEventNotFoundError(t *testing.T) {
 
 	// Ownership mismatches are reported the same way as a missing event
 	// to avoid leaking event existence to non-owners.
-	_, err := event.FindOwned(context.Background(), repo, testLogger, eventID, otherUserID)
+	_, err := ownedevent.NewFinder(repo, testLogger).Find(context.Background(), eventID, otherUserID)
 	if !errors.Is(err, event.ErrEventNotFound) {
 		t.Errorf("expected ErrEventNotFound, got %v", err)
 	}
 }
 
-func TestFindOwnedForUpdate_Owner_ReturnsEventFromLockingRead(t *testing.T) {
+func TestFinder_FindForUpdate_Owner_ReturnsEventFromLockingRead(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	repo := eventmock.NewMockRepository(ctrl)
 
@@ -82,7 +83,7 @@ func TestFindOwnedForUpdate_Owner_ReturnsEventFromLockingRead(t *testing.T) {
 
 	repo.EXPECT().FindByIDForUpdate(gomock.Any(), eventID).Return(ev, nil)
 
-	got, err := event.FindOwnedForUpdate(context.Background(), repo, testLogger, eventID, userID)
+	got, err := ownedevent.NewFinder(repo, testLogger).FindForUpdate(context.Background(), eventID, userID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -91,7 +92,7 @@ func TestFindOwnedForUpdate_Owner_ReturnsEventFromLockingRead(t *testing.T) {
 	}
 }
 
-func TestFindOwnedForUpdate_NotOwner_ReturnsEventNotFoundError(t *testing.T) {
+func TestFinder_FindForUpdate_NotOwner_ReturnsEventNotFoundError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	repo := eventmock.NewMockRepository(ctrl)
 
@@ -101,7 +102,7 @@ func TestFindOwnedForUpdate_NotOwner_ReturnsEventNotFoundError(t *testing.T) {
 
 	repo.EXPECT().FindByIDForUpdate(gomock.Any(), eventID).Return(ev, nil)
 
-	_, err := event.FindOwnedForUpdate(context.Background(), repo, testLogger, eventID, uuid.New())
+	_, err := ownedevent.NewFinder(repo, testLogger).FindForUpdate(context.Background(), eventID, uuid.New())
 	if !errors.Is(err, event.ErrEventNotFound) {
 		t.Errorf("expected ErrEventNotFound, got %v", err)
 	}
