@@ -229,7 +229,7 @@
 
 ##### ログイン失敗とアカウントロック
 
-登録済みなら現在のハッシュ、未登録ならダミーのハッシュで bcrypt 照合を1回行ってから、登録済みの場合だけ users 行をロックして判定する。
+登録済みなら現在のハッシュ、未登録・パスワードを持たないアカウント（[SPEC-012](./SPEC-012-sso-login.md)）ならダミーのハッシュで bcrypt 照合を1回行ってから、パスワードを持つ登録済みのアカウントの場合だけ users 行をロックして判定する。
 
 ```mermaid
 sequenceDiagram
@@ -246,11 +246,14 @@ sequenceDiagram
     API->>UC: Execute(email, password)
     UC->>DB: FindByEmail(email)
     DB-->>UC: User or NotFound
-    UC->>UC: bcrypt 照合（未登録はダミーハッシュ、登録済みは読んだ password_hash。形式不正はダミーハッシュと照合してから不一致として扱う）
+    UC->>UC: bcrypt 照合（未登録・パスワードを持たないアカウントはダミーハッシュ、登録済みは読んだ password_hash。形式不正はダミーハッシュと照合してから不一致として扱う）
     alt 未登録
         Note over UC: users テーブルは更新しない（未登録は数えない）
         UC-->>API: ErrPasswordMismatch
-    else 登録済み
+    else 登録済みで password_hash IS NULL（SSOで作成。SPEC-012）
+        Note over UC: users テーブルは更新しない（パスワードを持たないアカウントの失敗は数えない）
+        UC-->>API: ErrPasswordMismatch
+    else 登録済みでパスワードあり
         UC->>DB: BEGIN
         UC->>DB: SELECT password_hash, failed_login_count, locked_until FROM users WHERE id=? FOR UPDATE
         DB-->>UC: 現在の値（0行の場合あり）

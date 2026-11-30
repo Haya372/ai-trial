@@ -73,7 +73,7 @@
 
 - 表示名を空欄で送信した場合 → メールアドレスの `@` より前のローカルパートを表示名として使用する
 - 既に登録済みのメールアドレスでサインアップを試みた場合 → エラーメッセージを表示（「このメールアドレスは既に使用されています」）
-- 存在しないメールアドレスでログインを試みた場合 → 汎用エラー表示（ユーザー存在の有無を漏らさない）
+- 存在しないメールアドレスでログインを試みた場合 → パスワードが一致しない場合と同じ汎用エラー表示（ユーザー存在の有無を漏らさない）
 - パスワードが一致しない場合 → 汎用エラー表示（「メールアドレスまたはパスワードが正しくありません。SSOで登録した場合は「SSOでログイン」をお使いください。」。SSOの案内は [SPEC-012](./SPEC-012-sso-login.md) で追加）
 - SSOで作成したパスワードを持たないアカウントでログインを試みた場合 → パスワードが一致しない場合と同じ表示（[SPEC-012](./SPEC-012-sso-login.md)）
 - セッションCookieが改ざん・無効の場合 → ログイン画面へリダイレクト
@@ -95,7 +95,7 @@
 | users | id | UUID | PRIMARY KEY DEFAULT `uuid_generate_v4()` | |
 | users | email | TEXT | NOT NULL UNIQUE | インデックス `users_email_idx` |
 | users | display_name | TEXT | NOT NULL | |
-| users | password_hash | TEXT | NOT NULL | bcrypt ハッシュ |
+| users | password_hash | TEXT | NULL 許容、CHECK (`password_hash IS NULL OR password_hash <> ''`) | bcrypt ハッシュ。SSOで作成したパスワードを持たないアカウントは NULL（[SPEC-012](./SPEC-012-sso-login.md) で NOT NULL から変更） |
 | users | created_at | TIMESTAMPTZ | NOT NULL DEFAULT `NOW()` | |
 | users | updated_at | TIMESTAMPTZ | NOT NULL DEFAULT `NOW()` | トリガ `update_users_updated_at` で更新 |
 | sessions | id | UUID | PRIMARY KEY DEFAULT `uuid_generate_v4()` | 行識別子。Cookieには使わない |
