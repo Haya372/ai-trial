@@ -121,7 +121,7 @@ func TestEventShareRepository_FindByToken_ExpiredShare_ReturnsShareWithIsExpired
 
 	repo := repository.NewEventShareRepository(testPool, testTracerProvider)
 
-	const plainToken = "plain-token-expired"
+	const plainToken = "plain-token-expired" //nolint:gosec // a share token made up for the test, not a credential
 	past := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	s := newTestEventShare(t, eventID, plainToken, past)
 	if _, err := repo.Create(context.Background(), s); err != nil {

@@ -31,7 +31,7 @@ func TestRoute_DeleteEvent_withoutSession_returns401(t *testing.T) {
 	setupRouteTest(t)
 	router := buildEventTestRouter()
 
-	req := httptest.NewRequest(http.MethodDelete, "/events/"+uuid.New().String(), nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/events/"+uuid.New().String(), nil)
 	if code := responseCode(t, router, req); code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", code)
 	}
@@ -47,7 +47,7 @@ func TestRoute_DeleteEvent_deletesOwnEvent_returns204(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	eventID := insertRouteTestEvent(t, userID, "Original title", now, now.Add(time.Hour))
 
-	req := httptest.NewRequest(http.MethodDelete, "/events/"+eventID, nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/events/"+eventID, nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -66,7 +66,7 @@ func TestRoute_DeleteEvent_nonExistentEvent_returns404(t *testing.T) {
 
 	cookie := signupAndGetCookie(t, router, "delete-event-notfound@ex.com")
 
-	req := httptest.NewRequest(http.MethodDelete, "/events/"+uuid.New().String(), nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/events/"+uuid.New().String(), nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -87,7 +87,7 @@ func TestRoute_DeleteEvent_otherUsersEvent_returns404(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	eventID := insertRouteTestEvent(t, ownerID, "Owner's event", now, now.Add(time.Hour))
 
-	req := httptest.NewRequest(http.MethodDelete, "/events/"+eventID, nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/events/"+eventID, nil)
 	req.AddCookie(otherCookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -112,7 +112,7 @@ func TestRoute_DeleteEvent_pastEvent_canBeDeleted(t *testing.T) {
 	past := time.Now().Add(-48 * time.Hour).UTC().Truncate(time.Second)
 	eventID := insertRouteTestEvent(t, userID, "Past event", past, past.Add(time.Hour))
 
-	req := httptest.NewRequest(http.MethodDelete, "/events/"+eventID, nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/events/"+eventID, nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -130,7 +130,7 @@ func deleteEventWithScope(
 	if scope != "" {
 		target += "?scope=" + scope
 	}
-	req := httptest.NewRequest(http.MethodDelete, target, nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, target, nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)

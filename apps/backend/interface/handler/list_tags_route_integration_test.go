@@ -15,7 +15,7 @@ import (
 
 func getTags(t *testing.T, router *chi.Mux, cookie *http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "/tags", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/tags", nil)
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
@@ -61,8 +61,8 @@ func TestRoute_ListTags_returnsOwnTagsInCreationOrderWithEventCount(t *testing.T
 	now := time.Now().UTC()
 	// Inserted newest first so that insertion order alone cannot pass.
 	newer := insertRouteTestTag(t, userID, "Alpha", "blue", now)
-	older := insertRouteTestTag(t, userID, "Beta", "red", now.Add(-time.Hour))
-	othersTag := insertRouteTestTag(t, otherID, "Other", "green", now.Add(-2*time.Hour))
+	older := insertRouteTestTag(t, userID, "Beta", testTagColorRed, now.Add(-time.Hour))
+	othersTag := insertRouteTestTag(t, otherID, "Other", testTagColorGreen, now.Add(-2*time.Hour))
 	ev1 := insertRouteTestEvent(t, userID, "Meeting", now, now.Add(time.Hour))
 	ev2 := insertRouteTestEvent(t, userID, "Lunch", now, now.Add(time.Hour))
 	insertRouteTestEventTag(t, ev1, older, 1)
@@ -91,7 +91,7 @@ func TestRoute_ListTags_returnsOwnTagsInCreationOrderWithEventCount(t *testing.T
 		id, name, color string
 		eventCount      int
 	}{
-		{older, "Beta", "red", 2},
+		{older, "Beta", testTagColorRed, 2},
 		{newer, "Alpha", "blue", 1},
 	}
 	if len(body.Tags) != len(want) {

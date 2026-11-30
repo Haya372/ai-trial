@@ -26,6 +26,11 @@ const (
 	codeInvalidFormat = "INVALID_FORMAT"
 	testTagName       = "Work"
 	testTagColor      = "teal"
+	testTagColorRed   = "red"
+	testTagColorGreen = "green"
+	testTagPrivate    = "Private"
+	codeTagNameTaken  = "TAG_NAME_TAKEN"
+	codeTagLimit      = "TAG_LIMIT_EXCEEDED"
 	contentTypeJSON   = "application/json"
 )
 
@@ -174,8 +179,8 @@ func TestTagHandler_CreateTag_Conflict_Returns409WithReasonCode(t *testing.T) {
 		err      error
 		wantCode string
 	}{
-		{err: domaintag.ErrTagNameTaken, wantCode: "TAG_NAME_TAKEN"},
-		{err: domaintag.ErrTagLimitExceeded, wantCode: "TAG_LIMIT_EXCEEDED"},
+		{err: domaintag.ErrTagNameTaken, wantCode: codeTagNameTaken},
+		{err: domaintag.ErrTagLimitExceeded, wantCode: codeTagLimit},
 	}
 
 	for _, tc := range cases {
@@ -269,8 +274,8 @@ func TestTagHandler_ListTags_Success_Returns200InGivenOrder(t *testing.T) {
 				t.Errorf("userID: got %v, want %v", uid, userID)
 			}
 			return []taguc.TagReadModel{
-				{ID: first, Name: testTagName, Color: "green", EventCount: 3},
-				{ID: second, Name: "Private", Color: "red", EventCount: 0},
+				{ID: first, Name: testTagName, Color: testTagColorGreen, EventCount: 3},
+				{ID: second, Name: testTagPrivate, Color: testTagColorRed, EventCount: 0},
 			}, nil
 		},
 	}
@@ -299,8 +304,8 @@ func TestTagHandler_ListTags_Success_Returns200InGivenOrder(t *testing.T) {
 		color      string
 		eventCount int
 	}{
-		{first, testTagName, "green", 3},
-		{second, "Private", "red", 0},
+		{first, testTagName, testTagColorGreen, 3},
+		{second, testTagPrivate, testTagColorRed, 0},
 	}
 	for i, wt := range want {
 		got := body.Tags[i]
@@ -522,7 +527,7 @@ func TestTagHandler_UpdateTag_DomainErrors(t *testing.T) {
 		wantCode   string
 	}{
 		{err: domaintag.ErrTagNotFound, wantStatus: http.StatusNotFound, wantCode: "NOT_FOUND"},
-		{err: domaintag.ErrTagNameTaken, wantStatus: http.StatusConflict, wantCode: "TAG_NAME_TAKEN"},
+		{err: domaintag.ErrTagNameTaken, wantStatus: http.StatusConflict, wantCode: codeTagNameTaken},
 	}
 
 	for _, tc := range cases {

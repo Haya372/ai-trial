@@ -23,7 +23,11 @@ func setupPostgres(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("start postgres container: %v", err)
 	}
-	t.Cleanup(func() { _ = c.Terminate(context.Background()) })
+	t.Cleanup(func() {
+		if err := c.Terminate(context.Background()); err != nil {
+			t.Errorf("terminate postgres container: %v", err)
+		}
+	})
 
 	dsn, err := c.ConnectionString(ctx, "sslmode=disable")
 	if err != nil {

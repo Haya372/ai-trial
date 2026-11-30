@@ -64,8 +64,8 @@ func TestRoute_Signup_errorCases(t *testing.T) {
 		{
 			name: "invalid email returns 400 with validation error",
 			reqFn: func() *http.Request {
-				return authBody(t, http.MethodPost, "/auth/signup", map[string]string{
-					"email": "not-an-email", "password": testPassword,
+				return postJSON(t, "/auth/signup", map[string]string{
+					fieldEmail: "not-an-email", fieldPassword: testPassword,
 				})
 			},
 			wantCode:    http.StatusBadRequest,
@@ -74,8 +74,8 @@ func TestRoute_Signup_errorCases(t *testing.T) {
 		{
 			name: "weak password returns 400 with validation error",
 			reqFn: func() *http.Request {
-				return authBody(t, http.MethodPost, "/auth/signup", map[string]string{
-					"email": "weak@ex.com", "password": "password",
+				return postJSON(t, "/auth/signup", map[string]string{
+					fieldEmail: "weak@ex.com", fieldPassword: "password",
 				})
 			},
 			wantCode:    http.StatusBadRequest,
@@ -107,7 +107,9 @@ func TestRoute_Signup_errorCases(t *testing.T) {
 			}
 			if tt.wantErrCode != "" {
 				var body map[string]any
-				_ = json.NewDecoder(rec.Body).Decode(&body)
+				if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+					t.Fatalf("decode response: %v", err)
+				}
 				if body["code"] != tt.wantErrCode {
 					t.Errorf("expected %s, got %v", tt.wantErrCode, body["code"])
 				}

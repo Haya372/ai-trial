@@ -743,7 +743,7 @@ func TestEventHandler_UpdateEvent_RecurrenceAndScope_Mapped(t *testing.T) {
 			eventuc.UpdateEventInput{
 				Recurrence: eventuc.RecurrenceUpdate{Present: true, Spec: &eventuc.RecurrenceInput{
 					PatternType: "monthly_nth_weekday", MonthlyNth: new("last"),
-					EndType: "count", Count: new(3), Timezone: "Asia/Tokyo",
+					EndType: valCount, Count: new(3), Timezone: "Asia/Tokyo",
 				}},
 				Scope: new("future"),
 			},

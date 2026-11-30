@@ -22,12 +22,12 @@ func newTestEventSubscription(t *testing.T, eventID, userID uuid.UUID) eventsubs
 
 // setupSharedEvent creates an owner, a subscriber, and an event owned by
 // owner that subscriber can subscribe to.
-func setupSharedEvent(t *testing.T) (owner, subscriber user.User, eventID uuid.UUID) {
+func setupSharedEvent(t *testing.T) (user.User, user.User, uuid.UUID) {
 	t.Helper()
-	owner = createTestUser(t)
-	subscriber = createTestUser(t)
+	owner := createTestUser(t)
+	subscriber := createTestUser(t)
 	now := time.Now().UTC().Truncate(time.Second)
-	eventID = insertEvent(t, owner.ID(), "Shared event", now, now.Add(time.Hour))
+	eventID := insertEvent(t, owner.ID(), "Shared event", now, now.Add(time.Hour))
 	return owner, subscriber, eventID
 }
 

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -44,11 +45,23 @@ import (
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
 )
 
+const (
+	routeTestSeriesTitle = "Daily series"
+	routeTestEditedTitle = "Edited"
+	routeTestTagIndigo   = "indigo"
+)
+
 var testTracerProvider trace.TracerProvider = noop.NewTracerProvider()
 
 var routeTestPool *pgxpool.Pool
 
 func TestMain(m *testing.M) {
+	os.Exit(runTests(m))
+}
+
+// runTests holds the setup so that its deferred cleanup runs before
+// TestMain exits: os.Exit skips deferred calls.
+func runTests(m *testing.M) int {
 	ctx := context.Background()
 
 	c, err := tcpostgres.Run(ctx, "postgres:17-alpine",
@@ -60,7 +73,11 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic("start postgres container: " + err.Error())
 	}
-	defer func() { _ = c.Terminate(ctx) }()
+	defer func() {
+		if err := c.Terminate(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "terminate postgres container: %v\n", err)
+		}
+	}()
 
 	dsn, err := c.ConnectionString(ctx, "sslmode=disable")
 	if err != nil {
@@ -78,11 +95,11 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic("create migrate: " + err.Error())
 	}
-	if err := mg.Up(); err != nil && err != migrate.ErrNoChange {
+	if err := mg.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		panic("migrate up: " + err.Error())
 	}
 
-	os.Exit(m.Run())
+	return m.Run()
 }
 
 func buildRouteTestRouter() *chi.Mux {
@@ -192,10 +209,13 @@ func assertSessionNotExistsInDB(t *testing.T, cookieValue string) {
 	}
 }
 
-func authBody(t *testing.T, method, path string, body any) *http.Request {
+func postJSON(t *testing.T, path string, body any) *http.Request {
 	t.Helper()
-	b, _ := json.Marshal(body)
-	req := httptest.NewRequestWithContext(t.Context(), method, path, bytes.NewReader(b))
+	b, err := json.Marshal(body)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/json")
 	return req
 }
@@ -231,7 +251,7 @@ type loginResult struct {
 func postLogin(t *testing.T, router *chi.Mux, email, password string) loginResult {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, authBody(t, http.MethodPost, "/auth/login", map[string]string{
+	router.ServeHTTP(rec, postJSON(t, "/auth/login", map[string]string{
 		fieldEmail: email, fieldPassword: password,
 	}))
 	return loginResult{code: rec.Code, body: rec.Body.String()}
@@ -275,7 +295,7 @@ type resetRequestResult struct {
 func postResetRequest(t *testing.T, router *chi.Mux, email string) resetRequestResult {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, authBody(t, http.MethodPost, "/auth/password-reset/requests", map[string]string{
+	router.ServeHTTP(rec, postJSON(t, "/auth/password-reset/requests", map[string]string{
 		fieldEmail: email,
 	}))
 	return resetRequestResult{code: rec.Code, body: rec.Body.String()}
@@ -372,7 +392,7 @@ func eventsRangePath(startAt, endAt time.Time) string {
 
 func getUserIDFromCookie(t *testing.T, router *chi.Mux, cookie *http.Cookie) string {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "/auth/me", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/me", nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -403,17 +423,17 @@ func postDailyCount3Series(
 ) routeTestEventWithSeries {
 	t.Helper()
 	body := fmt.Sprintf(`{
-		"title": "Daily series",
+		"title": routeTestSeriesTitle,
 		"startAt": "%s",
 		"endAt":   "%s",
 		"recurrence": {
 			"pattern":  {"type": "daily"},
-			"end":      {"type": "count", "count": 3},
+			"end":      {"type": valCount, valCount: 3},
 			"timezone": "Asia/Tokyo"
 		}
 	}`, start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339))
 
-	req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events", strings.NewReader(body))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -431,7 +451,7 @@ func getEventsWithSeries(
 	t *testing.T, router *chi.Mux, cookie *http.Cookie, start, end time.Time,
 ) []routeTestEventWithSeries {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, eventsRangePath(start, end), nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, eventsRangePath(start, end), nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -455,7 +475,7 @@ func putEventWithSeries(
 	t.Helper()
 	body := fmt.Sprintf(`{"title": "Edited", "startAt": "%s", "endAt": "%s"%s}`,
 		start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339), extra)
-	req := httptest.NewRequest(http.MethodPut, "/events/"+id, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/events/"+id, strings.NewReader(body))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -508,16 +528,16 @@ func postDailyCount5Series(
 ) []routeTestEventWithSeries {
 	t.Helper()
 	body := fmt.Sprintf(`{
-		"title": "Daily series",
+		"title": routeTestSeriesTitle,
 		"startAt": "%s",
 		"endAt":   "%s",
 		"recurrence": {
 			"pattern":  {"type": "daily"},
-			"end":      {"type": "count", "count": 5},
+			"end":      {"type": valCount, valCount: 5},
 			"timezone": "Asia/Tokyo"
 		}
 	}`, start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339))
-	req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events", strings.NewReader(body))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -585,8 +605,9 @@ func insertRouteTestShare(
 	return token.String()
 }
 
-func subscribeReq(token string, cookie *http.Cookie) *http.Request {
-	req := httptest.NewRequest(http.MethodPost, "/shares/"+token+"/subscriptions", nil)
+func subscribeReq(t *testing.T, token string, cookie *http.Cookie) *http.Request {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/shares/"+token+"/subscriptions", nil)
 	req.AddCookie(cookie)
 	return req
 }

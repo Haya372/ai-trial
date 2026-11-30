@@ -15,7 +15,7 @@ import (
 
 func deleteTag(t *testing.T, router *chi.Mux, cookie *http.Cookie, id string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodDelete, "/tags/"+id, http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/tags/"+id, http.NoBody)
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
@@ -53,8 +53,8 @@ func TestRoute_DeleteTag_success_returns204AndDetachesTagFromEvents(t *testing.T
 	userID := getUserIDFromCookie(t, router, cookie)
 
 	now := time.Now().UTC()
-	tagID := insertRouteTestTag(t, userID, "Work", "red", now)
-	keptTagID := insertRouteTestTag(t, userID, "Private", "blue", now)
+	tagID := insertRouteTestTag(t, userID, "Work", testTagColorRed, now)
+	keptTagID := insertRouteTestTag(t, userID, testTagPrivate, "blue", now)
 	eventID := insertRouteTestEvent(t, userID, "Meeting", now, now.Add(time.Hour))
 	insertRouteTestEventTag(t, eventID, tagID, 1)
 	insertRouteTestEventTag(t, eventID, keptTagID, 2)
@@ -87,7 +87,7 @@ func TestRoute_DeleteTag_notOwnedOrMissing_returns404(t *testing.T) {
 	cookie := signupAndGetCookie(t, router, "tag-delete-404@ex.com")
 	otherCookie := signupAndGetCookie(t, router, "tag-delete-404-other@ex.com")
 	otherID := getUserIDFromCookie(t, router, otherCookie)
-	othersTag := insertRouteTestTag(t, otherID, "Other", "green", time.Now().UTC())
+	othersTag := insertRouteTestTag(t, otherID, "Other", testTagColorGreen, time.Now().UTC())
 
 	for name, id := range map[string]string{"another user's tag": othersTag, "missing tag": uuid.NewString()} {
 		t.Run(name, func(t *testing.T) {

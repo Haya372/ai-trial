@@ -150,8 +150,12 @@ func TestTagRepository_Update_PersistsChanges(t *testing.T) {
 	created := createTestTag(t, u.ID(), "Work")
 	repo := repository.NewTagRepository(testPool, testLogger, testTracerProvider)
 
-	color, _ := tag.NewTagColor("green")
-	if err := repo.Update(context.Background(), tag.New(created.ID(), u.ID(), mustTagName(t, "Office"), color)); err != nil {
+	color, err := tag.NewTagColor("green")
+	if err != nil {
+		t.Fatalf("tag.NewTagColor: %v", err)
+	}
+	updated := tag.New(created.ID(), u.ID(), mustTagName(t, "Office"), color)
+	if err := repo.Update(context.Background(), updated); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -181,7 +185,8 @@ func TestTagRepository_Update_OwnNameWithDifferentCase_Succeeds(t *testing.T) {
 	created := createTestTag(t, u.ID(), "Work")
 	repo := repository.NewTagRepository(testPool, testLogger, testTracerProvider)
 
-	if err := repo.Update(context.Background(), tag.New(created.ID(), u.ID(), mustTagName(t, "WORK"), created.Color())); err != nil {
+	updated := tag.New(created.ID(), u.ID(), mustTagName(t, "WORK"), created.Color())
+	if err := repo.Update(context.Background(), updated); err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
@@ -224,7 +229,8 @@ func TestTagsTable_UpdatedAt_IsRefreshedByTrigger(t *testing.T) {
 	}
 
 	var updatedAt time.Time
-	if err := testPool.QueryRow(ctx, "SELECT updated_at FROM tags WHERE id = $1", created.ID()).Scan(&updatedAt); err != nil {
+	err = testPool.QueryRow(ctx, "SELECT updated_at FROM tags WHERE id = $1", created.ID()).Scan(&updatedAt)
+	if err != nil {
 		t.Fatalf("select updated_at: %v", err)
 	}
 	if !updatedAt.After(past.Add(time.Minute)) {
@@ -320,7 +326,8 @@ func TestEventTagsTable_RejectsDuplicateTagAndPosition(t *testing.T) {
 
 func TestEventTagsTable_HasTagIDIndex(t *testing.T) {
 	setupTest(t)
-	n := countRows(t, "SELECT COUNT(*) FROM pg_indexes WHERE tablename = 'event_tags' AND indexname = 'idx_event_tags_tag_id'")
+	n := countRows(t,
+		"SELECT COUNT(*) FROM pg_indexes WHERE tablename = 'event_tags' AND indexname = 'idx_event_tags_tag_id'")
 	if n != 1 {
 		t.Errorf("expected idx_event_tags_tag_id to exist, got %d", n)
 	}

@@ -4,6 +4,8 @@ package repository_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"strings"
@@ -20,6 +22,8 @@ import (
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 )
 
+const testEventURL = "https://example.com"
+
 var (
 	testPool           *pgxpool.Pool
 	testLogger                              = slog.New(slog.DiscardHandler)
@@ -27,6 +31,12 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	os.Exit(runTests(m))
+}
+
+// runTests holds the setup so that its deferred cleanup runs before
+// TestMain exits: os.Exit skips deferred calls.
+func runTests(m *testing.M) int {
 	ctx := context.Background()
 
 	c, err := tcpostgres.Run(ctx, "postgres:17-alpine",
@@ -38,7 +48,11 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic("start postgres container: " + err.Error())
 	}
-	defer func() { _ = c.Terminate(ctx) }()
+	defer func() {
+		if err := c.Terminate(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "terminate postgres container: %v\n", err)
+		}
+	}()
 
 	dsn, err := c.ConnectionString(ctx, "sslmode=disable")
 	if err != nil {
@@ -57,11 +71,11 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic("create migrate: " + err.Error())
 	}
-	if err := mg.Up(); err != nil && err != migrate.ErrNoChange {
+	if err := mg.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		panic("migrate up: " + err.Error())
 	}
 
-	os.Exit(m.Run())
+	return m.Run()
 }
 
 func setupTest(t *testing.T) {

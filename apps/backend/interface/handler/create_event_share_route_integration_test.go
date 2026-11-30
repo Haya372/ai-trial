@@ -51,7 +51,7 @@ func TestRoute_CreateEventShare_withoutSession_returns401(t *testing.T) {
 	setupRouteTest(t)
 	router := buildEventShareTestRouter()
 
-	req := httptest.NewRequest(http.MethodPost, "/events/"+uuid.New().String()+"/shares", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events/"+uuid.New().String()+"/shares", nil)
 	if code := responseCode(t, router, req); code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", code)
 	}
@@ -67,7 +67,7 @@ func TestRoute_CreateEventShare_ownEvent_returns201WithShareURL(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	eventID := insertRouteTestEvent(t, userID, "Shared meeting", now, now.Add(time.Hour))
 
-	req := httptest.NewRequest(http.MethodPost, "/events/"+eventID+"/shares", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events/"+eventID+"/shares", nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -102,7 +102,7 @@ func TestRoute_CreateEventShare_otherUsersEvent_returns404(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	eventID := insertRouteTestEvent(t, ownerID, "Owner's meeting", now, now.Add(time.Hour))
 
-	req := httptest.NewRequest(http.MethodPost, "/events/"+eventID+"/shares", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events/"+eventID+"/shares", nil)
 	req.AddCookie(otherCookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -118,7 +118,7 @@ func TestRoute_CreateEventShare_nonExistentEvent_returns404(t *testing.T) {
 
 	cookie := signupAndGetCookie(t, router, "share-notfound@ex.com")
 
-	req := httptest.NewRequest(http.MethodPost, "/events/"+uuid.New().String()+"/shares", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events/"+uuid.New().String()+"/shares", nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -143,7 +143,7 @@ func TestRoute_CreateEventShare_offsetExpiresAt_returns400(t *testing.T) {
 		now.Add(time.Hour).Format("2006-01-02T15:04:05") + "+00:00",
 	} {
 		t.Run(expiresAt, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/events/"+eventID+"/shares",
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events/"+eventID+"/shares",
 				strings.NewReader(`{"expiresAt":"`+expiresAt+`"}`))
 			req.AddCookie(cookie)
 			rec := httptest.NewRecorder()
@@ -167,7 +167,7 @@ func TestRoute_CreateEventShare_utcExpiresAtWithMilliseconds_returns201(t *testi
 	eventID := insertRouteTestEvent(t, userID, "Shared meeting", now, now.Add(time.Hour))
 
 	expiresAt := now.Add(2 * time.Hour)
-	req := httptest.NewRequest(http.MethodPost, "/events/"+eventID+"/shares",
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events/"+eventID+"/shares",
 		strings.NewReader(`{"expiresAt":"`+expiresAt.Format("2006-01-02T15:04:05.000Z")+`"}`))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()

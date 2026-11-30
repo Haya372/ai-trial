@@ -16,7 +16,7 @@ func TestRoute_SubscribeToShare_withoutSession_returns401(t *testing.T) {
 	setupRouteTest(t)
 	deps := buildEventSubscriptionTestRouter()
 
-	req := httptest.NewRequest(http.MethodPost, "/shares/sometoken/subscriptions", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/shares/sometoken/subscriptions", nil)
 	if code := responseCode(t, deps.router, req); code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", code)
 	}
@@ -28,7 +28,7 @@ func TestRoute_SubscribeToShare_tokenNotFound_returns404(t *testing.T) {
 	cookie := signupAndGetCookie(t, deps.router, "sub-notfound@ex.com")
 
 	rec := httptest.NewRecorder()
-	deps.router.ServeHTTP(rec, subscribeReq("unknown-token", cookie))
+	deps.router.ServeHTTP(rec, subscribeReq(t, "unknown-token", cookie))
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
@@ -47,7 +47,7 @@ func TestRoute_SubscribeToShare_expiredToken_returns410(t *testing.T) {
 	token := insertRouteTestShare(t, deps.eventShareRepo, uuid.MustParse(eventID), now.Add(-time.Minute))
 
 	rec := httptest.NewRecorder()
-	deps.router.ServeHTTP(rec, subscribeReq(token, viewerCookie))
+	deps.router.ServeHTTP(rec, subscribeReq(t, token, viewerCookie))
 
 	if rec.Code != http.StatusGone {
 		t.Fatalf("expected 410, got %d: %s", rec.Code, rec.Body.String())
@@ -65,7 +65,7 @@ func TestRoute_SubscribeToShare_ownEvent_returns403(t *testing.T) {
 	token := insertRouteTestShare(t, deps.eventShareRepo, uuid.MustParse(eventID), now.Add(time.Hour))
 
 	rec := httptest.NewRecorder()
-	deps.router.ServeHTTP(rec, subscribeReq(token, ownerCookie))
+	deps.router.ServeHTTP(rec, subscribeReq(t, token, ownerCookie))
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403, got %d: %s", rec.Code, rec.Body.String())
@@ -85,7 +85,7 @@ func TestRoute_SubscribeToShare_notSubscribed_returns201AndPersists(t *testing.T
 	token := insertRouteTestShare(t, deps.eventShareRepo, uuid.MustParse(eventID), now.Add(time.Hour))
 
 	rec := httptest.NewRecorder()
-	deps.router.ServeHTTP(rec, subscribeReq(token, viewerCookie))
+	deps.router.ServeHTTP(rec, subscribeReq(t, token, viewerCookie))
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
@@ -118,7 +118,7 @@ func TestRoute_SubscribeToShare_alreadySubscribed_returns200Idempotent(t *testin
 	token := insertRouteTestShare(t, deps.eventShareRepo, uuid.MustParse(eventID), now.Add(time.Hour))
 
 	firstRec := httptest.NewRecorder()
-	deps.router.ServeHTTP(firstRec, subscribeReq(token, viewerCookie))
+	deps.router.ServeHTTP(firstRec, subscribeReq(t, token, viewerCookie))
 	if firstRec.Code != http.StatusCreated {
 		t.Fatalf("expected first request to return 201, got %d: %s", firstRec.Code, firstRec.Body.String())
 	}
@@ -130,7 +130,7 @@ func TestRoute_SubscribeToShare_alreadySubscribed_returns200Idempotent(t *testin
 	}
 
 	secondRec := httptest.NewRecorder()
-	deps.router.ServeHTTP(secondRec, subscribeReq(token, viewerCookie))
+	deps.router.ServeHTTP(secondRec, subscribeReq(t, token, viewerCookie))
 	if secondRec.Code != http.StatusOK {
 		t.Fatalf("expected second request to return 200, got %d: %s", secondRec.Code, secondRec.Body.String())
 	}

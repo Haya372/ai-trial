@@ -28,7 +28,7 @@ func insertRouteTestEventSubscription(t *testing.T, eventID, userID string) stri
 
 func getEventTitles(t *testing.T, router *chi.Mux, cookie *http.Cookie, path string) []string {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -137,7 +137,8 @@ func TestRoute_GetEvents_returnsDatetimesInUTC(t *testing.T) {
 	start := time.Date(2026, 10, 31, 20, 0, 0, 0, time.UTC)
 	insertRouteTestEvent(t, userID, "UTC response", start, start.Add(time.Hour))
 
-	req := httptest.NewRequest(http.MethodGet, eventsRangePath(start.Add(-time.Hour), start.Add(2*time.Hour)), nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+		eventsRangePath(start.Add(-time.Hour), start.Add(2*time.Hour)), nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -171,7 +172,7 @@ func TestRoute_GetEvents_offsetDatetime_returns400(t *testing.T) {
 
 	cookie := signupAndGetCookie(t, router, "events-offset@ex.com")
 
-	req := httptest.NewRequest(http.MethodGet,
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
 		"/events?startAt=2026-11-01T00:00:00%2B09:00&endAt=2026-12-01T00:00:00%2B09:00", nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
@@ -196,7 +197,8 @@ func TestRoute_GetEvents_includesSubscribedEvent(t *testing.T) {
 	sharedEventID := insertRouteTestEvent(t, ownerID, "Owner's shared meeting", now.Add(2*time.Hour), now.Add(3*time.Hour))
 	subscriptionID := insertRouteTestEventSubscription(t, sharedEventID, viewerID)
 
-	req := httptest.NewRequest(http.MethodGet, eventsRangePath(now.Add(-time.Hour), now.Add(24*time.Hour)), nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+		eventsRangePath(now.Add(-time.Hour), now.Add(24*time.Hour)), nil)
 	req.AddCookie(viewerCookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -267,7 +269,7 @@ func TestRoute_GetEvents_excludesSubscriptionAfterSourceEventDeleted(t *testing.
 	sharedEventID := insertRouteTestEvent(t, ownerID, "To be deleted", now, now.Add(time.Hour))
 	insertRouteTestEventSubscription(t, sharedEventID, viewerID)
 
-	deleteReq := httptest.NewRequest(http.MethodDelete, "/events/"+sharedEventID, nil)
+	deleteReq := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/events/"+sharedEventID, nil)
 	deleteReq.AddCookie(ownerCookie)
 	deleteRec := httptest.NewRecorder()
 	router.ServeHTTP(deleteRec, deleteReq)
@@ -279,7 +281,8 @@ func TestRoute_GetEvents_excludesSubscriptionAfterSourceEventDeleted(t *testing.
 		t.Fatalf("expected event_subscriptions row to be cascade-deleted, got count %d", count)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, eventsRangePath(now.Add(-time.Hour), now.Add(24*time.Hour)), nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+		eventsRangePath(now.Add(-time.Hour), now.Add(24*time.Hour)), nil)
 	req.AddCookie(viewerCookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -303,7 +306,8 @@ func TestRoute_GetEvents_withoutSession_returns401(t *testing.T) {
 	setupRouteTest(t)
 	router := buildEventTestRouter()
 
-	req := httptest.NewRequest(http.MethodGet, "/events?startAt=2026-09-01T00:00:00Z&endAt=2026-10-01T00:00:00Z", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+		"/events?startAt=2026-09-01T00:00:00Z&endAt=2026-10-01T00:00:00Z", nil)
 	if code := responseCode(t, router, req); code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", code)
 	}
@@ -315,7 +319,7 @@ func TestRoute_GetEvents_missingQueryParams_returns400(t *testing.T) {
 
 	cookie := signupAndGetCookie(t, router, "events-noparam@ex.com")
 
-	req := httptest.NewRequest(http.MethodGet, "/events", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/events", nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -338,7 +342,8 @@ func TestRoute_GetEvents_returnsOnlyAuthenticatedUsersEvents(t *testing.T) {
 	insertRouteTestEvent(t, userID1, "User1 meeting", now, now.Add(time.Hour))
 	insertRouteTestEvent(t, getUserIDFromCookie(t, router, cookie2), "User2 meeting", now, now.Add(time.Hour))
 
-	req := httptest.NewRequest(http.MethodGet, eventsRangePath(now.Add(-time.Hour), now.Add(24*time.Hour)), nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+		eventsRangePath(now.Add(-time.Hour), now.Add(24*time.Hour)), nil)
 	req.AddCookie(cookie1)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -380,7 +385,8 @@ func TestRoute_GetEvents_includesLocationAndUrl(t *testing.T) {
 		t.Fatalf("insert event: %v", err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, eventsRangePath(now.Add(-time.Hour), now.Add(24*time.Hour)), nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+		eventsRangePath(now.Add(-time.Hour), now.Add(24*time.Hour)), nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -416,7 +422,8 @@ func TestRoute_GetEvents_returnsEmptyListWhenNoEvents(t *testing.T) {
 
 	cookie := signupAndGetCookie(t, router, "empty-events@ex.com")
 
-	req := httptest.NewRequest(http.MethodGet, "/events?startAt=2026-09-01T00:00:00Z&endAt=2026-10-01T00:00:00Z", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+		"/events?startAt=2026-09-01T00:00:00Z&endAt=2026-10-01T00:00:00Z", nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
