@@ -43,6 +43,7 @@ SLI・SLOを定義し、既存のメトリクスから達成状況とエラー�
 - `docker-compose.yml` にPrometheusとGrafanaを追加する。ポートは `127.0.0.1` にだけ公開する
 - Prometheusはホストで起動したバックエンド（`host.docker.internal:8080`）の `/metrics` をスクレイプする。Bearerトークンは環境変数 `METRICS_BEARER_TOKEN` からCompose secretとして渡し、`credentials_file` で読み込む。トークンをファイルとしてリポジトリに置かない
 - Prometheusのデータ保持期間は、30日ウィンドウを計算できるよう35日とする
+- 可用性SLI専用のカウンター `http_slo_responses_total`（ラベルは `class` = `5xx` / `other` のみ）を追加し、`/health`・`/metrics` を除いて数える。両方の系列をミドルウェアの初期化時に0で出力する。Prometheusの `increase()` は系列の最初のサンプルを増分として数えないため、`http_requests_total` のように最初の5xxで初めて現れる系列では、その1件が失敗として数えられないため
 - `http_request_duration_seconds` のバケット境界を秒単位で明示し、レイテンシSLOのしきい値 `0.3` を含める。OpenTelemetryのデフォルト境界（0, 5, 10, 25, …）はミリ秒を想定しており、秒単位では大半のリクエストが1つのバケットに入り、300ms以内の比率を算出できないため
 
 ```mermaid

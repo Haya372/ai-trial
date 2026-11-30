@@ -176,6 +176,7 @@ if err != nil {
 | `http_requests_total` | Counter | `method`, `path`, `status` | リクエスト総数 |
 | `http_errors_total` | Counter | `method`, `path`, `status` | 4xx/5xx のエラー数 |
 | `http_request_duration_seconds` | Histogram | `method`, `path` | リクエスト処理時間。バケット境界は秒単位で、レイテンシSLOのしきい値 `0.3` を含む |
+| `http_slo_responses_total` | Counter | `class`（`5xx` / `other`） | 可用性SLOの対象（`/health`・`/metrics` 以外）のレスポンス数。起動時に両方の `class` を0で出力する |
 
 ### `/metrics` のアクセス制限
 
@@ -235,13 +236,15 @@ SLIの算出式（30日ウィンドウ）:
 
 ```promql
 # 可用性
-1 - sum(increase(http_requests_total{path!~"/health|/metrics",status=~"5.."}[30d]))
-  / sum(increase(http_requests_total{path!~"/health|/metrics"}[30d]))
+1 - sum(increase(http_slo_responses_total{job="backend",class="5xx"}[30d]))
+  / sum(increase(http_slo_responses_total{job="backend"}[30d]))
 
 # レイテンシ
-sum(increase(http_request_duration_seconds_bucket{path!~"/health|/metrics",le="0.3"}[30d]))
-  / sum(increase(http_request_duration_seconds_count{path!~"/health|/metrics"}[30d]))
+sum(increase(http_request_duration_seconds_bucket{job="backend",path!~"/health|/metrics",le="0.3"}[30d]))
+  / sum(increase(http_request_duration_seconds_count{job="backend",path!~"/health|/metrics"}[30d]))
 ```
+
+`increase()` は系列の最初のサンプルを増分として数えない。`http_requests_total` の5xx系列は最初の5xxで初めて現れ、その1件が失敗として数えられないため、可用性は `http_slo_responses_total` から算出する。
 
 ### エラーバジェット
 

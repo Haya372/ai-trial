@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"time"
@@ -17,6 +18,15 @@ import (
 // which would put almost every request into a single bucket. 0.3 is the
 // latency SLO threshold (ADR-044); the SLI reads the le="0.3" bucket.
 var durationBucketBoundaries = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1, 2.5, 5, 10}
+
+// sloExcludedPaths are probe endpoints, not user traffic, so they are outside
+// the availability SLO (ADR-044).
+var sloExcludedPaths = map[string]bool{"/health": true, "/metrics": true}
+
+var (
+	slo5xx   = metric.WithAttributes(attribute.String("class", "5xx"))
+	sloOther = metric.WithAttributes(attribute.String("class", "other"))
+)
 
 // Metrics returns a middleware that records RED (Rate, Errors, Duration)
 // metrics for every HTTP request using the given MeterProvider.
@@ -39,6 +49,15 @@ func Metrics(mp metric.MeterProvider) func(http.Handler) http.Handler {
 		metric.WithDescription("HTTP request latency in seconds"),
 		metric.WithExplicitBucketBoundaries(durationBucketBoundaries...),
 	)
+	sloResponses, _ := meter.Int64Counter(
+		"http_slo_responses_total",
+		metric.WithDescription("HTTP responses in scope of the availability SLO, by class (5xx or other)"),
+	)
+	// Export both series as 0 up front: Prometheus' increase() ignores the
+	// first sample of a series, so a series that first appears with value 1
+	// would drop the first 5xx.
+	sloResponses.Add(context.Background(), 0, slo5xx)
+	sloResponses.Add(context.Background(), 0, sloOther)
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +79,13 @@ func Metrics(mp metric.MeterProvider) func(http.Handler) http.Handler {
 			requestsTotal.Add(r.Context(), 1, attrOpt)
 			if status >= 400 {
 				errorsTotal.Add(r.Context(), 1, attrOpt)
+			}
+			if !sloExcludedPaths[routePattern] {
+				if status >= 500 {
+					sloResponses.Add(r.Context(), 1, slo5xx)
+				} else {
+					sloResponses.Add(r.Context(), 1, sloOther)
+				}
 			}
 			durationSecs.Record(r.Context(), elapsed,
 				metric.WithAttributes(

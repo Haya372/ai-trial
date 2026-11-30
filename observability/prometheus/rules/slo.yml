@@ -4,6 +4,8 @@
 # Every series carries a `slo` label ("availability" or "latency") so that
 # the error ratio and the objective can be joined with `on(slo)`.
 # /health and /metrics are probes, not user traffic, and are excluded.
+# Latency uses the histogram: a new series drops its first request from both
+# the le="0.3" bucket and the count, so the ratio stays nearly unbiased.
 groups:
   - name: slo-objectives
     rules:
@@ -18,27 +20,28 @@ groups:
 
   - name: slo-sli-error-ratio
     rules:
-      # Availability: share of responses that are 5xx. `or vector(0)` keeps the
-      # ratio at 0 while no 5xx series exists yet.
+      # Availability: share of responses that are 5xx. http_slo_responses_total
+      # already excludes /health and /metrics, and exports both classes as 0
+      # from startup so increase() does not drop the first 5xx.
       - record: slo:sli_error:ratio_rate5m
         expr: |
-          (sum(rate(http_requests_total{job="backend",path!~"/health|/metrics",status=~"5.."}[5m])) or vector(0))
+          sum(rate(http_slo_responses_total{job="backend",class="5xx"}[5m]))
           /
-          sum(rate(http_requests_total{job="backend",path!~"/health|/metrics"}[5m]))
+          sum(rate(http_slo_responses_total{job="backend"}[5m]))
         labels:
           slo: availability
       - record: slo:sli_error:ratio_rate1h
         expr: |
-          (sum(rate(http_requests_total{job="backend",path!~"/health|/metrics",status=~"5.."}[1h])) or vector(0))
+          sum(rate(http_slo_responses_total{job="backend",class="5xx"}[1h]))
           /
-          sum(rate(http_requests_total{job="backend",path!~"/health|/metrics"}[1h]))
+          sum(rate(http_slo_responses_total{job="backend"}[1h]))
         labels:
           slo: availability
       - record: slo:sli_error:ratio_rate30d
         expr: |
-          (sum(increase(http_requests_total{job="backend",path!~"/health|/metrics",status=~"5.."}[30d])) or vector(0))
+          sum(increase(http_slo_responses_total{job="backend",class="5xx"}[30d]))
           /
-          sum(increase(http_requests_total{job="backend",path!~"/health|/metrics"}[30d]))
+          sum(increase(http_slo_responses_total{job="backend"}[30d]))
         labels:
           slo: availability
 
