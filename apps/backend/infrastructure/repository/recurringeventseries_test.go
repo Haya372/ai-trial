@@ -28,7 +28,9 @@ func localDate(t *testing.T, y int, m time.Month, d int) rs.LocalDate {
 	return ld
 }
 
-func buildSeries(t *testing.T, id, userID uuid.UUID, pattern string, nth *string, end rs.RecurrenceEnd, excluded ...rs.LocalDate) rs.RecurringEventSeries {
+func buildSeries(
+	t *testing.T, id, userID uuid.UUID, pattern string, nth *string, end rs.RecurrenceEnd, excluded ...rs.LocalDate,
+) rs.RecurringEventSeries {
 	t.Helper()
 	p, err := rs.NewRecurrencePattern(pattern, nth)
 	if err != nil {
@@ -139,7 +141,8 @@ func TestRecurringSeriesRepository_Create_RoundTripsThroughFindByID(t *testing.T
 func TestRecurringSeriesRepository_FindByID_NotFound_ReturnsErrRecurringSeriesNotFound(t *testing.T) {
 	setupTest(t)
 
-	if _, err := newSeriesRepo().FindByID(context.Background(), uuid.New()); !errors.Is(err, rs.ErrRecurringSeriesNotFound) {
+	_, err := newSeriesRepo().FindByID(context.Background(), uuid.New())
+	if !errors.Is(err, rs.ErrRecurringSeriesNotFound) {
 		t.Errorf("expected ErrRecurringSeriesNotFound, got %v", err)
 	}
 }
@@ -158,8 +161,7 @@ func TestRecurringSeriesRepository_FindByIDForUpdate_ReturnsSeriesAndLocksRowUnt
 		}
 		assertSameSeries(t, got, want)
 
-		_, err = testPool.Exec(context.Background(),
-			"SELECT id FROM recurring_event_series WHERE id = $1 FOR UPDATE NOWAIT", want.ID())
+		err = lockOutsideTx("SELECT id FROM recurring_event_series WHERE id = $1 FOR UPDATE NOWAIT", want.ID())
 		if !isLockNotAvailable(err) {
 			t.Errorf("expected the series row to be locked, got %v", err)
 		}
@@ -411,17 +413,25 @@ func TestRecurringSeriesRepository_CreateOccurrences_Empty_DoesNothing(t *testin
 	}
 }
 
+// seededOccurrences is what seedOccurrences created.
+type seededOccurrences struct {
+	seriesID      uuid.UUID
+	otherSeriesID uuid.UUID
+	detachedID    uuid.UUID
+	base          time.Time
+}
+
 // seedOccurrences creates a series with occurrences on days 0..count-1 from
 // base, plus a detached event and an occurrence of another series that the
 // series operations must leave alone.
-func seedOccurrences(t *testing.T, count int) (seriesID, otherSeriesID, detachedID uuid.UUID, base time.Time) {
+func seedOccurrences(t *testing.T, count int) seededOccurrences {
 	t.Helper()
 	u := createTestUser(t)
 	s := buildSeries(t, uuid.New(), u.ID(), "daily", nil, rs.NewIndefiniteEnd())
 	other := buildSeries(t, uuid.New(), u.ID(), "daily", nil, rs.NewIndefiniteEnd())
 	createSeries(t, s)
 	createSeries(t, other)
-	base = time.Date(2026, time.November, 30, 1, 0, 0, 0, time.UTC)
+	base := time.Date(2026, time.November, 30, 1, 0, 0, 0, time.UTC)
 
 	occurrences := make([]event.Event, 0, count+1)
 	for day := range count {
@@ -437,12 +447,15 @@ func seedOccurrences(t *testing.T, count int) (seriesID, otherSeriesID, detached
 		Create(context.Background(), detached); err != nil {
 		t.Fatalf("create detached event: %v", err)
 	}
-	return s.ID(), other.ID(), detached.ID(), base
+	return seededOccurrences{
+		seriesID: s.ID(), otherSeriesID: other.ID(), detachedID: detached.ID(), base: base,
+	}
 }
 
 func TestRecurringSeriesRepository_FindOccurrences_ExcludesOtherSeriesAndDetachedEvents(t *testing.T) {
 	setupTest(t)
-	seriesID, _, detachedID, _ := seedOccurrences(t, 3)
+	seed := seedOccurrences(t, 3)
+	seriesID, detachedID := seed.seriesID, seed.detachedID
 
 	got, err := newSeriesRepo().FindOccurrences(context.Background(), seriesID)
 	if err != nil {
@@ -461,7 +474,8 @@ func TestRecurringSeriesRepository_FindOccurrences_ExcludesOtherSeriesAndDetache
 
 func TestRecurringSeriesRepository_FindOccurrencesForUpdate_ReturnsOccurrencesAndLocksRowsUntilTxEnds(t *testing.T) {
 	setupTest(t)
-	seriesID, otherSeriesID, detachedID, _ := seedOccurrences(t, 3)
+	seed := seedOccurrences(t, 3)
+	seriesID, otherSeriesID, detachedID := seed.seriesID, seed.otherSeriesID, seed.detachedID
 	repo := newSeriesRepo()
 
 	runInTestTx(t, func(ctx context.Context) {
@@ -477,21 +491,19 @@ func TestRecurringSeriesRepository_FindOccurrencesForUpdate_ReturnsOccurrencesAn
 			if i > 0 && e.StartAt().Before(got[i-1].StartAt()) {
 				t.Error("expected the occurrences in ascending order of start")
 			}
-			_, err := testPool.Exec(context.Background(),
-				"SELECT id FROM events WHERE id = $1 FOR UPDATE NOWAIT", e.ID())
+			err := lockOutsideTx("SELECT id FROM events WHERE id = $1 FOR UPDATE NOWAIT", e.ID())
 			if !isLockNotAvailable(err) {
 				t.Errorf("expected occurrence %v to be locked, got %v", e.ID(), err)
 			}
 		}
 
 		// Only the series' own rows are locked.
-		other, err := repo.FindOccurrences(context.Background(), otherSeriesID)
+		other, err := repo.FindOccurrences(ctx, otherSeriesID)
 		if err != nil {
 			t.Fatalf("find other occurrences: %v", err)
 		}
 		for _, id := range []uuid.UUID{other[0].ID(), detachedID} {
-			if _, err := testPool.Exec(context.Background(),
-				"SELECT id FROM events WHERE id = $1 FOR UPDATE NOWAIT", id); err != nil {
+			if err := lockOutsideTx("SELECT id FROM events WHERE id = $1 FOR UPDATE NOWAIT", id); err != nil {
 				t.Errorf("expected event %v not to be locked, got %v", id, err)
 			}
 		}
@@ -500,7 +512,7 @@ func TestRecurringSeriesRepository_FindOccurrencesForUpdate_ReturnsOccurrencesAn
 
 func TestRecurringSeriesRepository_FindOccurrencesForUpdate_OutsideTx_ReturnsError(t *testing.T) {
 	setupTest(t)
-	seriesID, _, _, _ := seedOccurrences(t, 2)
+	seriesID := seedOccurrences(t, 2).seriesID
 
 	if _, err := newSeriesRepo().FindOccurrencesForUpdate(context.Background(), seriesID); err == nil {
 		t.Error("expected an error outside a transaction")
@@ -509,7 +521,7 @@ func TestRecurringSeriesRepository_FindOccurrencesForUpdate_OutsideTx_ReturnsErr
 
 func TestRecurringSeriesRepository_CountOccurrences(t *testing.T) {
 	setupTest(t)
-	seriesID, _, _, _ := seedOccurrences(t, 3)
+	seriesID := seedOccurrences(t, 3).seriesID
 	repo := newSeriesRepo()
 
 	n, err := repo.CountOccurrences(context.Background(), seriesID)
@@ -531,7 +543,8 @@ func TestRecurringSeriesRepository_CountOccurrences(t *testing.T) {
 
 func TestRecurringSeriesRepository_DeleteOccurrencesFrom_DeletesFromTheGivenStartOnly(t *testing.T) {
 	setupTest(t)
-	seriesID, otherSeriesID, detachedID, base := seedOccurrences(t, 4)
+	seed := seedOccurrences(t, 4)
+	seriesID, otherSeriesID, detachedID, base := seed.seriesID, seed.otherSeriesID, seed.detachedID, seed.base
 	repo := newSeriesRepo()
 
 	if err := repo.DeleteOccurrencesFrom(context.Background(), seriesID, base.AddDate(0, 0, 2)); err != nil {
@@ -550,7 +563,8 @@ func TestRecurringSeriesRepository_DeleteOccurrencesFrom_DeletesFromTheGivenStar
 
 func TestRecurringSeriesRepository_DeleteOccurrences_KeepsSeries(t *testing.T) {
 	setupTest(t)
-	seriesID, otherSeriesID, detachedID, _ := seedOccurrences(t, 3)
+	seed := seedOccurrences(t, 3)
+	seriesID, otherSeriesID, detachedID := seed.seriesID, seed.otherSeriesID, seed.detachedID
 	repo := newSeriesRepo()
 
 	if err := repo.DeleteOccurrences(context.Background(), seriesID); err != nil {
@@ -605,7 +619,7 @@ func TestRecurringSeriesRepository_UpdateOccurrences_SavesContentTimesSeriesAndT
 	updated := make([]event.Event, 0, 2)
 	for _, e := range original[1:] {
 		start := e.StartAt().Add(2 * time.Hour)
-		moved, err := e.WithContent("Retro", "notes", start, start.Add(time.Hour), "", "https://example.com")
+		moved, err := e.WithContent("Retro", "notes", start, start.Add(time.Hour), "", testEventURL)
 		if err != nil {
 			t.Fatalf("change content: %v", err)
 		}
@@ -638,7 +652,7 @@ func TestRecurringSeriesRepository_UpdateOccurrences_SavesContentTimesSeriesAndT
 	}
 	for i, e := range got {
 		w := updated[i]
-		if e.ID() != w.ID() || e.Title() != "Retro" || e.Description() != "notes" || e.URL() != "https://example.com" {
+		if e.ID() != w.ID() || e.Title() != "Retro" || e.Description() != "notes" || e.URL() != testEventURL {
 			t.Errorf("occurrence[%d] content mismatch: %+v", i, e)
 		}
 		if !e.StartAt().Equal(w.StartAt()) || !e.EndAt().Equal(w.EndAt()) {
@@ -688,7 +702,8 @@ func TestRecurringSeriesRepository_UpdateOccurrences_WithNoTags_RemovesTags(t *t
 
 func TestRecurringSeriesRepository_UpdateOccurrences_WithoutSeriesID_WritesNothing(t *testing.T) {
 	setupTest(t)
-	seriesID, _, _, base := seedOccurrences(t, 2)
+	seed := seedOccurrences(t, 2)
+	seriesID, base := seed.seriesID, seed.base
 	repo := newSeriesRepo()
 	occs, err := repo.FindOccurrences(context.Background(), seriesID)
 	if err != nil {

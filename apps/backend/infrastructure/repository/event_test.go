@@ -21,8 +21,14 @@ import (
 func createTestUser(t *testing.T) user.User {
 	t.Helper()
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
-	email, _ := user.NewEmail("event-user-" + uuid.New().String() + "@example.com")
-	password, _ := user.NewPassword("SecurePass1!")
+	email, err := user.NewEmail("event-user-" + uuid.New().String() + "@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
+	password, err := user.NewPassword("SecurePass1!")
+	if err != nil {
+		t.Fatalf("user.NewPassword: %v", err)
+	}
 	u, err := repo.Create(context.Background(), email, "Event User", password)
 	if err != nil {
 		t.Fatalf("create test user: %v", err)
@@ -362,7 +368,7 @@ func TestEventRepository_Update_PersistsChanges(t *testing.T) {
 	newStart := now.Add(2 * time.Hour)
 	newEnd := now.Add(3 * time.Hour)
 	updated, err := event.New(
-		id, u.ID(), "Updated title", "Updated desc", newStart, newEnd, "Tokyo", "https://example.com",
+		id, u.ID(), "Updated title", "Updated desc", newStart, newEnd, "Tokyo", testEventURL,
 	)
 	if err != nil {
 		t.Fatalf("build updated event: %v", err)
@@ -385,7 +391,7 @@ func TestEventRepository_Update_PersistsChanges(t *testing.T) {
 	if got.Location() != "Tokyo" {
 		t.Errorf("location mismatch: got %q", got.Location())
 	}
-	if got.URL() != "https://example.com" {
+	if got.URL() != testEventURL {
 		t.Errorf("url mismatch: got %q", got.URL())
 	}
 	if !got.StartAt().Equal(newStart) {
@@ -454,7 +460,7 @@ func TestEventRepository_Create_PersistsEventAndReturnsIt(t *testing.T) {
 	endAt := now.Add(time.Hour)
 	id := uuid.New()
 
-	e, err := event.New(id, u.ID(), "Integration test event", "desc", startAt, endAt, "Tokyo", "https://example.com")
+	e, err := event.New(id, u.ID(), "Integration test event", "desc", startAt, endAt, "Tokyo", testEventURL)
 	if err != nil {
 		t.Fatalf("create domain event: %v", err)
 	}
@@ -479,7 +485,7 @@ func TestEventRepository_Create_PersistsEventAndReturnsIt(t *testing.T) {
 	if saved.Location() != "Tokyo" {
 		t.Errorf("Location mismatch: got %q", saved.Location())
 	}
-	if saved.URL() != "https://example.com" {
+	if saved.URL() != testEventURL {
 		t.Errorf("URL mismatch: got %q", saved.URL())
 	}
 	if !saved.StartAt().Equal(startAt) {
@@ -697,7 +703,7 @@ func TestEventRepository_FindByIDForUpdate_ReturnsEventAndLocksRowUntilTxEnds(t 
 		}
 		assertEventTags(t, got.Tags(), stored)
 
-		_, err = testPool.Exec(context.Background(), "SELECT id FROM events WHERE id = $1 FOR UPDATE NOWAIT", id)
+		err = lockOutsideTx("SELECT id FROM events WHERE id = $1 FOR UPDATE NOWAIT", id)
 		if !isLockNotAvailable(err) {
 			t.Errorf("expected the event row to be locked, got %v", err)
 		}

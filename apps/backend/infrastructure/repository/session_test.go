@@ -15,8 +15,14 @@ import (
 func createSessionTestUser(t *testing.T, email string) user.User {
 	t.Helper()
 	userRepo := repository.NewUserRepository(testPool, testTracerProvider)
-	e, _ := user.NewEmail(email)
-	password, _ := user.NewPassword("SecurePass1!")
+	e, err := user.NewEmail(email)
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
+	password, err := user.NewPassword("SecurePass1!")
+	if err != nil {
+		t.Fatalf("user.NewPassword: %v", err)
+	}
 	u, err := userRepo.Create(context.Background(), e, "Sess User", password)
 	if err != nil {
 		t.Fatalf("create user: %v", err)

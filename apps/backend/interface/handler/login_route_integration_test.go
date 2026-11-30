@@ -48,8 +48,8 @@ func TestRoute_Login_errorCases(t *testing.T) {
 		{
 			name: "wrong password returns 401",
 			reqFn: func() *http.Request {
-				return authBody(t, http.MethodPost, "/auth/login", map[string]string{
-					"email": "wp@ex.com", "password": "WrongPass1!",
+				return postJSON(t, "/auth/login", map[string]string{
+					fieldEmail: "wp@ex.com", fieldPassword: "WrongPass1!",
 				})
 			},
 			wantCode: http.StatusUnauthorized,
@@ -63,8 +63,8 @@ func TestRoute_Login_errorCases(t *testing.T) {
 			// "a@b" passes the OpenAPI email format but fails the domain email check.
 			name: "invalid email format returns 400",
 			reqFn: func() *http.Request {
-				return authBody(t, http.MethodPost, "/auth/login", map[string]string{
-					"email": "a@b", "password": testPassword,
+				return postJSON(t, "/auth/login", map[string]string{
+					fieldEmail: "a@b", fieldPassword: testPassword,
 				})
 			},
 			wantCode: http.StatusBadRequest,
@@ -193,7 +193,7 @@ func TestRoute_Login_concurrentFailures_requestOneLockEmail(t *testing.T) {
 	for i := range workers {
 		wg.Go(func() {
 			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, authBody(t, http.MethodPost, "/auth/login", map[string]string{
+			router.ServeHTTP(rec, postJSON(t, "/auth/login", map[string]string{
 				fieldEmail: email, fieldPassword: lockTestWrongPassword,
 			}))
 			codes[i] = rec.Code

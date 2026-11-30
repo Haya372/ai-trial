@@ -13,7 +13,8 @@ func TestRoute_GetMe_withoutSession_returns401(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
 
-	if code := responseCode(t, router, httptest.NewRequest(http.MethodGet, "/auth/me", nil)); code != http.StatusUnauthorized {
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/me", nil)
+	if code := responseCode(t, router, req); code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", code)
 	}
 }
@@ -24,7 +25,7 @@ func TestRoute_Signup_then_GetMe_returns_user(t *testing.T) {
 
 	cookie := signupAndGetCookie(t, router, "getme@ex.com")
 
-	req := httptest.NewRequest(http.MethodGet, "/auth/me", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/me", nil)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -36,7 +37,7 @@ func TestRoute_Signup_then_GetMe_returns_user(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if body["email"] != "getme@ex.com" {
-		t.Errorf("expected email getme@ex.com, got %v", body["email"])
+	if body[fieldEmail] != "getme@ex.com" {
+		t.Errorf("expected email getme@ex.com, got %v", body[fieldEmail])
 	}
 }

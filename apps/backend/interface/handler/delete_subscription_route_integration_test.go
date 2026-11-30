@@ -13,8 +13,9 @@ import (
 	"github.com/google/uuid"
 )
 
-func deleteSubscriptionReq(id string, cookie *http.Cookie) *http.Request {
-	req := httptest.NewRequest(http.MethodDelete, "/subscriptions/"+id, nil)
+func deleteSubscriptionReq(t *testing.T, id string, cookie *http.Cookie) *http.Request {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/subscriptions/"+id, nil)
 	req.AddCookie(cookie)
 	return req
 }
@@ -25,7 +26,7 @@ func deleteSubscriptionReq(id string, cookie *http.Cookie) *http.Request {
 func subscribeAndGetID(t *testing.T, router http.Handler, token string, cookie *http.Cookie) string {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, subscribeReq(token, cookie))
+	router.ServeHTTP(rec, subscribeReq(t, token, cookie))
 	if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
 		t.Fatalf("subscribe setup failed: %d: %s", rec.Code, rec.Body.String())
 	}
@@ -42,7 +43,7 @@ func TestRoute_DeleteSubscription_withoutSession_returns401(t *testing.T) {
 	setupRouteTest(t)
 	deps := buildEventSubscriptionTestRouter()
 
-	req := httptest.NewRequest(http.MethodDelete, "/subscriptions/"+uuid.New().String(), nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/subscriptions/"+uuid.New().String(), nil)
 	if code := responseCode(t, deps.router, req); code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", code)
 	}
@@ -54,7 +55,7 @@ func TestRoute_DeleteSubscription_notFound_returns404(t *testing.T) {
 	cookie := signupAndGetCookie(t, deps.router, "unsub-notfound@ex.com")
 
 	rec := httptest.NewRecorder()
-	deps.router.ServeHTTP(rec, deleteSubscriptionReq(uuid.New().String(), cookie))
+	deps.router.ServeHTTP(rec, deleteSubscriptionReq(t, uuid.New().String(), cookie))
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
@@ -75,12 +76,13 @@ func TestRoute_DeleteSubscription_notOwner_returns403(t *testing.T) {
 	subID := subscribeAndGetID(t, deps.router, token, viewerCookie)
 
 	rec := httptest.NewRecorder()
-	deps.router.ServeHTTP(rec, deleteSubscriptionReq(subID, otherCookie))
+	deps.router.ServeHTTP(rec, deleteSubscriptionReq(t, subID, otherCookie))
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if count := assertEventSubscriptionCountInDB(t, eventID, getUserIDFromCookie(t, deps.router, viewerCookie)); count != 1 {
+	viewerID := getUserIDFromCookie(t, deps.router, viewerCookie)
+	if count := assertEventSubscriptionCountInDB(t, eventID, viewerID); count != 1 {
 		t.Errorf("expected subscription to remain after another user's forbidden delete, got count %d", count)
 	}
 }
@@ -99,7 +101,7 @@ func TestRoute_DeleteSubscription_owner_returns204AndRemovesRow(t *testing.T) {
 	subID := subscribeAndGetID(t, deps.router, token, viewerCookie)
 
 	rec := httptest.NewRecorder()
-	deps.router.ServeHTTP(rec, deleteSubscriptionReq(subID, viewerCookie))
+	deps.router.ServeHTTP(rec, deleteSubscriptionReq(t, subID, viewerCookie))
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d: %s", rec.Code, rec.Body.String())

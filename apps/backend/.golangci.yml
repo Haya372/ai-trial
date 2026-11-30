@@ -1,5 +1,10 @@
 version: "2"
 
+run:
+  # Lint integration tests too; without the tag they are skipped (#532).
+  build-tags:
+    - integration
+
 linters:
   default: all
   disable:

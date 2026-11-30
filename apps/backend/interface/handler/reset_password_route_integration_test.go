@@ -27,7 +27,7 @@ type resetResult struct {
 func postReset(t *testing.T, router *chi.Mux, token, password string) resetResult {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, authBody(t, http.MethodPost, "/auth/password-reset", map[string]string{
+	router.ServeHTTP(rec, postJSON(t, "/auth/password-reset", map[string]string{
 		"token": token, fieldPassword: password,
 	}))
 	return resetResult{code: rec.Code, body: rec.Body.String(), cookie: rec.Header().Get("Set-Cookie")}

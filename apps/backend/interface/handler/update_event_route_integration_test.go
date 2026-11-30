@@ -18,7 +18,7 @@ func TestRoute_PutEvent_withoutSession_returns401(t *testing.T) {
 	setupRouteTest(t)
 	router := buildEventTestRouter()
 
-	req := httptest.NewRequest(http.MethodPut, "/events/"+uuid.New().String(),
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/events/"+uuid.New().String(),
 		strings.NewReader(`{"title":"x","startAt":"2026-09-01T00:00:00Z","endAt":"2026-09-01T01:00:00Z"}`))
 	if code := responseCode(t, router, req); code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", code)
@@ -40,7 +40,7 @@ func TestRoute_PutEvent_updatesOwnEvent_returns200(t *testing.T) {
 	bodyFmt := `{"title":"Updated title","description":"Updated desc",` +
 		`"startAt":"%s","endAt":"%s","location":"Tokyo","url":"https://example.com"}`
 	body := fmt.Sprintf(bodyFmt, newStart.Format(time.RFC3339), newEnd.Format(time.RFC3339))
-	req := httptest.NewRequest(http.MethodPut, "/events/"+eventID, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/events/"+eventID, strings.NewReader(body))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -79,7 +79,7 @@ func TestRoute_PutEvent_invalidDateRange_returns400(t *testing.T) {
 		`{"title":"Updated title","startAt":"%s","endAt":"%s"}`,
 		now.Add(time.Hour).Format(time.RFC3339), now.Format(time.RFC3339),
 	)
-	req := httptest.NewRequest(http.MethodPut, "/events/"+eventID, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/events/"+eventID, strings.NewReader(body))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -96,7 +96,8 @@ func TestRoute_PutEvent_nonExistentEvent_returns404(t *testing.T) {
 	cookie := signupAndGetCookie(t, router, "put-event-notfound@ex.com")
 
 	body := `{"title":"x","startAt":"2026-09-01T00:00:00Z","endAt":"2026-09-01T01:00:00Z"}`
-	req := httptest.NewRequest(http.MethodPut, "/events/"+uuid.New().String(), strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut,
+		"/events/"+uuid.New().String(), strings.NewReader(body))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -118,7 +119,7 @@ func TestRoute_PutEvent_otherUsersEvent_returns404(t *testing.T) {
 	eventID := insertRouteTestEvent(t, ownerID, "Owner's event", now, now.Add(time.Hour))
 
 	body := `{"title":"Hijacked","startAt":"2026-09-01T00:00:00Z","endAt":"2026-09-01T01:00:00Z"}`
-	req := httptest.NewRequest(http.MethodPut, "/events/"+eventID, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/events/"+eventID, strings.NewReader(body))
 	req.AddCookie(otherCookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -144,7 +145,7 @@ func TestRoute_PutEvent_pastEvent_canBeUpdated(t *testing.T) {
 		`{"title":"Updated past event","startAt":"%s","endAt":"%s"}`,
 		past.Format(time.RFC3339), past.Add(2*time.Hour).Format(time.RFC3339),
 	)
-	req := httptest.NewRequest(http.MethodPut, "/events/"+eventID, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/events/"+eventID, strings.NewReader(body))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -167,7 +168,7 @@ func TestRoute_PutEvent_offsetDatetime_returns400(t *testing.T) {
 	for _, endAt := range []string{"2026-11-01T10:00:00+09:00", "2026-11-01T01:00:00+00:00"} {
 		t.Run(endAt, func(t *testing.T) {
 			body := `{"title":"x","startAt":"2026-11-01T00:00:00Z","endAt":"` + endAt + `"}`
-			req := httptest.NewRequest(http.MethodPut, "/events/"+eventID, strings.NewReader(body))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/events/"+eventID, strings.NewReader(body))
 			req.AddCookie(cookie)
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
@@ -190,7 +191,7 @@ func TestRoute_PutEvent_utcDatetimeWithMilliseconds_returns200(t *testing.T) {
 	eventID := insertRouteTestEvent(t, userID, "Original title", now, now.Add(time.Hour))
 
 	body := `{"title":"x","startAt":"2026-11-01T00:00:00.000Z","endAt":"2026-11-01T01:00:00.000Z"}`
-	req := httptest.NewRequest(http.MethodPut, "/events/"+eventID, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/events/"+eventID, strings.NewReader(body))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -209,8 +210,9 @@ func TestRoute_UpdateEvent_oneOffWithRecurrence_convertsToSeries(t *testing.T) {
 	start := time.Date(2027, 1, 4, 1, 0, 0, 0, time.UTC)
 	id := insertRouteTestEvent(t, getUserIDFromCookie(t, router, cookie), "One-off", start, start.Add(time.Hour))
 
-	updated := decodeEventWithSeries(t, putEventWithSeries(t, router, cookie, id, start,
-		`, "scope": "single", "recurrence": {"pattern": {"type": "daily"}, "end": {"type": "count", "count": 3}, "timezone": "Asia/Tokyo"}`))
+	extra := `, "scope": "single", "recurrence": {"pattern": {"type": "daily"}, ` +
+		`"end": {"type": "count", "count": 3}, "timezone": "Asia/Tokyo"}`
+	updated := decodeEventWithSeries(t, putEventWithSeries(t, router, cookie, id, start, extra))
 	if updated.ID != id {
 		t.Errorf("expected the event to keep its id %s, got %s", id, updated.ID)
 	}
@@ -226,7 +228,7 @@ func TestRoute_UpdateEvent_oneOffWithRecurrence_convertsToSeries(t *testing.T) {
 		t.Errorf("expected the first occurrence to be %s, got %s", id, events[0].ID)
 	}
 	for _, e := range events {
-		if e.Title != "Edited" {
+		if e.Title != routeTestEditedTitle {
 			t.Errorf("occurrence %s: title %q", e.ID, e.Title)
 		}
 		assertJSONEqual(t, e.RecurringSeries, string(updated.RecurringSeries))
@@ -257,12 +259,12 @@ func TestRoute_UpdateEvent_singleScope_detachesOccurrence(t *testing.T) {
 	}
 	for _, e := range after {
 		if e.ID == second.ID {
-			if string(e.RecurringSeries) != jsonNull || !e.StartAt.Equal(moved) || e.Title != "Edited" {
+			if string(e.RecurringSeries) != jsonNull || !e.StartAt.Equal(moved) || e.Title != routeTestEditedTitle {
 				t.Errorf("detached event: %+v", e)
 			}
 			continue
 		}
-		if e.Title != "Daily series" {
+		if e.Title != routeTestSeriesTitle {
 			t.Errorf("occurrence %s changed: title %q", e.ID, e.Title)
 		}
 		assertJSONEqual(t, e.RecurringSeries, string(created.RecurringSeries))
@@ -299,8 +301,9 @@ func TestRoute_UpdateEvent_occurrenceWithoutScope_returns400(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), `"code":"REQUIRED"`) || !strings.Contains(rec.Body.String(), `"field":"scope"`) {
-		t.Errorf("expected scope REQUIRED in details, got %s", rec.Body.String())
+	body := rec.Body.String()
+	if !strings.Contains(body, `"code":"REQUIRED"`) || !strings.Contains(body, `"field":"scope"`) {
+		t.Errorf("expected scope REQUIRED in details, got %s", body)
 	}
 }
 
@@ -342,7 +345,7 @@ func TestRoute_UpdateEvent_futureScope_keepingRule_splitsSeries(t *testing.T) {
 	if updated.ID != before[2].ID || newSeries.ID == oldSeries.ID {
 		t.Fatalf("expected the target %s in a new series, got %s in %s", before[2].ID, updated.ID, newSeries.ID)
 	}
-	if newSeries.End.Type != "count" || newSeries.End.Count == nil || *newSeries.End.Count != 3 {
+	if newSeries.End.Type != valCount || newSeries.End.Count == nil || *newSeries.End.Count != 3 {
 		t.Errorf("expected the new series to have count 3, got %+v", newSeries.End)
 	}
 
@@ -356,12 +359,12 @@ func TestRoute_UpdateEvent_futureScope_keepingRule_splitsSeries(t *testing.T) {
 		}
 		s := decodeSeries(t, e.RecurringSeries)
 		if i < 2 {
-			if e.Title != "Daily series" || !e.StartAt.Equal(before[i].StartAt) || s.ID != oldSeries.ID {
+			if e.Title != routeTestSeriesTitle || !e.StartAt.Equal(before[i].StartAt) || s.ID != oldSeries.ID {
 				t.Errorf("event %d before the target changed: %+v", i, e)
 			}
 			continue
 		}
-		if e.Title != "Edited" || !e.StartAt.Equal(before[i].StartAt.Add(2*time.Hour)) || s.ID != newSeries.ID {
+		if e.Title != routeTestEditedTitle || !e.StartAt.Equal(before[i].StartAt.Add(2*time.Hour)) || s.ID != newSeries.ID {
 			t.Errorf("event %d from the target: %+v", i, e)
 		}
 	}
@@ -390,7 +393,7 @@ func TestRoute_UpdateEvent_allScope_keepingRule_updatesEveryOccurrence(t *testin
 	}
 	for _, e := range after {
 		if e.ID == before[1].ID {
-			if e.Title != "Edited" || string(e.RecurringSeries) != jsonNull ||
+			if e.Title != routeTestEditedTitle || string(e.RecurringSeries) != jsonNull ||
 				!e.StartAt.Equal(before[1].StartAt.AddDate(0, 0, 10)) {
 				t.Errorf("detached event changed: %+v", e)
 			}
@@ -402,7 +405,7 @@ func TestRoute_UpdateEvent_allScope_keepingRule_updatesEveryOccurrence(t *testin
 				orig = b
 			}
 		}
-		if orig.ID == "" || e.Title != "Edited" || !e.StartAt.Equal(orig.StartAt.Add(-30*time.Minute)) {
+		if orig.ID == "" || e.Title != routeTestEditedTitle || !e.StartAt.Equal(orig.StartAt.Add(-30*time.Minute)) {
 			t.Errorf("occurrence %s: %+v, want the original moved 30 minutes earlier", e.ID, e)
 		}
 	}
@@ -507,7 +510,7 @@ func TestRoute_UpdateEvent_allScope_otherUsersOccurrence_returns404(t *testing.T
 		t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
 	}
 	for _, e := range getEventsWithSeries(t, router, ownerCookie, start.Add(-time.Hour), start.AddDate(0, 0, 5)) {
-		if e.Title != "Daily series" {
+		if e.Title != routeTestSeriesTitle {
 			t.Errorf("owner's occurrence %s changed: %q", e.ID, e.Title)
 		}
 	}

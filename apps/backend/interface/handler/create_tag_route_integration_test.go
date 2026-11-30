@@ -19,7 +19,7 @@ import (
 
 func postTag(t *testing.T, router *chi.Mux, cookie *http.Cookie, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/tags", strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/tags", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if cookie != nil {
 		req.AddCookie(cookie)
@@ -83,7 +83,7 @@ func TestRoute_CreateTag_success_returns201AndStoresTrimmedName(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if body.Name != testTagName || body.Color != "indigo" {
+	if body.Name != testTagName || body.Color != routeTestTagIndigo {
 		t.Errorf("got name=%q color=%q, want Work/indigo", body.Name, body.Color)
 	}
 	if body.EventCount == nil || *body.EventCount != 0 {
@@ -96,7 +96,7 @@ func TestRoute_CreateTag_success_returns201AndStoresTrimmedName(t *testing.T) {
 	).Scan(&storedUserID, &storedName, &storedColor); err != nil {
 		t.Fatalf("select stored tag: %v", err)
 	}
-	if storedUserID != userID || storedName != testTagName || storedColor != "indigo" {
+	if storedUserID != userID || storedName != testTagName || storedColor != routeTestTagIndigo {
 		t.Errorf("stored row: got (%s, %q, %q), want (%s, Work, indigo)", storedUserID, storedName, storedColor, userID)
 	}
 }
@@ -143,7 +143,7 @@ func TestRoute_CreateTag_duplicateNameIgnoringCase_returns409(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("expected 409, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if code, _ := decodeErrorBody(t, rec); code != "TAG_NAME_TAKEN" {
+	if code, _ := decodeErrorBody(t, rec); code != codeTagNameTaken {
 		t.Errorf("code: got %q, want TAG_NAME_TAKEN", code)
 	}
 }
@@ -178,7 +178,7 @@ func TestRoute_CreateTag_atLimit_returns409(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("expected 409, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if code, _ := decodeErrorBody(t, rec); code != "TAG_LIMIT_EXCEEDED" {
+	if code, _ := decodeErrorBody(t, rec); code != codeTagLimit {
 		t.Errorf("code: got %q, want TAG_LIMIT_EXCEEDED", code)
 	}
 	if got := tagRowCount(t, userID); got != domaintag.MaxTagsPerUser {
@@ -198,7 +198,7 @@ func TestRoute_CreateTag_atLimitWithDuplicateName_returnsLimitExceeded(t *testin
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("expected 409, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if code, _ := decodeErrorBody(t, rec); code != "TAG_LIMIT_EXCEEDED" {
+	if code, _ := decodeErrorBody(t, rec); code != codeTagLimit {
 		t.Errorf("code: got %q, want TAG_LIMIT_EXCEEDED", code)
 	}
 }

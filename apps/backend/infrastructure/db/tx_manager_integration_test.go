@@ -38,6 +38,8 @@ func TestRunInTx_success_commits(t *testing.T) {
 	}
 }
 
+var errSentinel = errors.New("sentinel error")
+
 func TestRunInTx_error_rollsback(t *testing.T) {
 	dsn := setupPostgres(t)
 	pool, err := db.NewPool(context.Background(), dsn)
@@ -48,12 +50,11 @@ func TestRunInTx_error_rollsback(t *testing.T) {
 
 	mgr := db.NewPgxTxManager(pool)
 
-	sentinel := errors.New("sentinel error")
 	err = mgr.RunInTx(context.Background(), func(ctx context.Context) error {
-		return sentinel
+		return errSentinel
 	})
 
-	if !errors.Is(err, sentinel) {
+	if !errors.Is(err, errSentinel) {
 		t.Fatalf("expected sentinel error, got %v", err)
 	}
 }

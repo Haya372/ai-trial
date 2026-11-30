@@ -19,8 +19,14 @@ func TestUserRepository_Create_success(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
 
-	email, _ := user.NewEmail("test@example.com")
-	password, _ := user.NewPassword("SecurePass1!")
+	email, err := user.NewEmail("test@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
+	password, err := user.NewPassword("SecurePass1!")
+	if err != nil {
+		t.Fatalf("user.NewPassword: %v", err)
+	}
 
 	u, err := repo.Create(context.Background(), email, "Test User", password)
 	if err != nil {
@@ -38,9 +44,15 @@ func TestUserRepository_FindByEmail_success(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
 
-	email, _ := user.NewEmail("find@example.com")
-	password, _ := user.NewPassword("SecurePass1!")
-	_, err := repo.Create(context.Background(), email, "Find User", password)
+	email, err := user.NewEmail("find@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
+	password, err := user.NewPassword("SecurePass1!")
+	if err != nil {
+		t.Fatalf("user.NewPassword: %v", err)
+	}
+	_, err = repo.Create(context.Background(), email, "Find User", password)
 	if err != nil {
 		t.Fatalf("create user: %v", err)
 	}
@@ -58,8 +70,11 @@ func TestUserRepository_FindByEmail_notFound(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
 
-	email, _ := user.NewEmail("notfound@example.com")
-	_, err := repo.FindByEmail(context.Background(), email)
+	email, err := user.NewEmail("notfound@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
+	_, err = repo.FindByEmail(context.Background(), email)
 	if !errors.Is(err, user.ErrUserNotFound) {
 		t.Errorf("expected ErrUserNotFound, got %v", err)
 	}
@@ -69,10 +84,16 @@ func TestUserRepository_Create_duplicateEmail_returnsEmailTaken(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
 
-	email, _ := user.NewEmail("dup@example.com")
-	password, _ := user.NewPassword("SecurePass1!")
+	email, err := user.NewEmail("dup@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
+	password, err := user.NewPassword("SecurePass1!")
+	if err != nil {
+		t.Fatalf("user.NewPassword: %v", err)
+	}
 
-	_, err := repo.Create(context.Background(), email, "User1", password)
+	_, err = repo.Create(context.Background(), email, "User1", password)
 	if err != nil {
 		t.Fatalf("first create: %v", err)
 	}
@@ -85,8 +106,14 @@ func TestUserRepository_Create_duplicateEmail_returnsEmailTaken(t *testing.T) {
 
 func createLockTestUser(t *testing.T, repo user.Repository) user.User {
 	t.Helper()
-	email, _ := user.NewEmail("lock-" + uuid.New().String() + "@example.com")
-	password, _ := user.NewPassword("SecurePass1!")
+	email, err := user.NewEmail("lock-" + uuid.New().String() + "@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
+	password, err := user.NewPassword("SecurePass1!")
+	if err != nil {
+		t.Fatalf("user.NewPassword: %v", err)
+	}
 	u, err := repo.Create(context.Background(), email, "Lock User", password)
 	if err != nil {
 		t.Fatalf("create user: %v", err)
@@ -198,7 +225,7 @@ func TestUserRepository_FindByIDForUpdate_ReturnsUserAndLocksRowUntilTxEnds(t *t
 		}
 		assertLockState(t, got, 2, &lockedUntil)
 
-		_, err = testPool.Exec(context.Background(), "SELECT id FROM users WHERE id = $1 FOR UPDATE NOWAIT", u.ID())
+		err = lockOutsideTx("SELECT id FROM users WHERE id = $1 FOR UPDATE NOWAIT", u.ID())
 		if !isLockNotAvailable(err) {
 			t.Errorf("expected the users row to be locked, got %v", err)
 		}
@@ -230,7 +257,10 @@ func TestUserRepository_Update_PersistsLockStateAndPasswordHash(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
 	u := createLockTestUser(t, repo)
-	newPassword, _ := user.NewPassword("NewSecure2@")
+	newPassword, err := user.NewPassword("NewSecure2@")
+	if err != nil {
+		t.Fatalf("user.NewPassword: %v", err)
+	}
 	now := time.Now().Truncate(time.Microsecond)
 
 	// Four failures leave the count at 4; the fifth locks and resets it.

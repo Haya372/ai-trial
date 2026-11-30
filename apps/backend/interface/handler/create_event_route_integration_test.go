@@ -21,7 +21,7 @@ func TestRoute_PostEvent_offsetDatetime_returns400(t *testing.T) {
 	for _, startAt := range []string{"2026-11-01T09:00:00+09:00", "2026-11-01T00:00:00+00:00"} {
 		t.Run(startAt, func(t *testing.T) {
 			body := `{"title":"x","startAt":"` + startAt + `","endAt":testBodyEndAtUTC}`
-			req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events", strings.NewReader(body))
 			req.AddCookie(cookie)
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
@@ -46,7 +46,7 @@ func TestRoute_PostEvent_utcDatetime_returns201(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.startAt, func(t *testing.T) {
 			body := `{"title":"x","startAt":"` + tt.startAt + `","endAt":"` + tt.endAt + `"}`
-			req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events", strings.NewReader(body))
 			req.AddCookie(cookie)
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
@@ -80,7 +80,7 @@ func TestRoute_PostEvent_withRecurrence_Daily_Count3_returns201(t *testing.T) {
 		}
 	}`, start.Format(time.RFC3339), end.Format(time.RFC3339))
 
-	postReq := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
+	postReq := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events", strings.NewReader(body))
 	postReq.AddCookie(cookie)
 	postRec := httptest.NewRecorder()
 	router.ServeHTTP(postRec, postReq)
@@ -105,7 +105,7 @@ func TestRoute_PostEvent_withRecurrence_Daily_Count3_returns201(t *testing.T) {
 	if createResp.RecurringSeries == nil {
 		t.Fatal("expected recurringSeries in response, got null")
 	}
-	if createResp.RecurringSeries.End.Type != "count" {
+	if createResp.RecurringSeries.End.Type != valCount {
 		t.Errorf("end.type mismatch: got %q", createResp.RecurringSeries.End.Type)
 	}
 	if createResp.RecurringSeries.End.Count == nil || *createResp.RecurringSeries.End.Count != 3 {
@@ -118,7 +118,7 @@ func TestRoute_PostEvent_withRecurrence_Daily_Count3_returns201(t *testing.T) {
 	// GET /events covering all 3 occurrences (day 1–3)
 	rangeStart := start.Add(-time.Hour)
 	rangeEnd := start.Add(3*24*time.Hour + time.Hour)
-	getReq := httptest.NewRequest(http.MethodGet, eventsRangePath(rangeStart, rangeEnd), nil)
+	getReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, eventsRangePath(rangeStart, rangeEnd), nil)
 	getReq.AddCookie(cookie)
 	getRec := httptest.NewRecorder()
 	router.ServeHTTP(getRec, getReq)
@@ -138,7 +138,7 @@ func TestRoute_PostEvent_withRecurrence_Daily_Count3_returns201(t *testing.T) {
 		t.Fatalf("expected 3 occurrences, got %d: %+v", len(getResp.Events), getResp.Events)
 	}
 	for i, e := range getResp.Events {
-		if e.Title != "Daily series" {
+		if e.Title != routeTestSeriesTitle {
 			t.Errorf("occurrence[%d] title mismatch: got %q", i, e.Title)
 		}
 	}
@@ -167,7 +167,7 @@ func TestRoute_PostEvent_withRecurrence_InvalidTimezone_returns400(t *testing.T)
 		}
 	}`, start.Format(time.RFC3339), end.Format(time.RFC3339))
 
-	req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events", strings.NewReader(body))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -198,7 +198,7 @@ func TestRoute_PostEvent_withRecurrence_InvalidTimezone_returns400(t *testing.T)
 	// No events must have been created: list in a wide range returns nothing.
 	rangeStart := start.Add(-time.Hour)
 	rangeEnd := start.Add(10 * 24 * time.Hour)
-	getReq := httptest.NewRequest(http.MethodGet, eventsRangePath(rangeStart, rangeEnd), nil)
+	getReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, eventsRangePath(rangeStart, rangeEnd), nil)
 	getReq.AddCookie(cookie)
 	getRec := httptest.NewRecorder()
 	router.ServeHTTP(getRec, getReq)
