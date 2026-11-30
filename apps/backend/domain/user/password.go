@@ -108,9 +108,7 @@ func CompareDummyPassword(password LoginPassword) error {
 // Spending the bcrypt cost keeps a malformed password from answering faster
 // than a wrong one (#240).
 func RejectMalformedPassword(plain string) error {
-	// The dummy hash never matches, so the comparison result carries no
-	// information; only its cost matters.
-	_ = compareHash(dummyHash, plain)
+	_ = compareHash(dummyHash, plain) //nolint:errcheck // the dummy hash never matches; only the bcrypt cost matters
 	return fmt.Errorf("%w", ErrPasswordMismatch)
 }
 

@@ -1,11 +1,13 @@
 package middleware
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
 	chimw "github.com/go-chi/chi/v5/middleware"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
@@ -20,18 +22,23 @@ import (
 func Metrics(mp metric.MeterProvider) func(http.Handler) http.Handler {
 	meter := mp.Meter("github.com/Haya372/ai-trial/backend")
 
-	requestsTotal, _ := meter.Int64Counter(
+	requestsTotal, errRequests := meter.Int64Counter(
 		"http_requests_total",
 		metric.WithDescription("Total number of HTTP requests"),
 	)
-	errorsTotal, _ := meter.Int64Counter(
+	errorsTotal, errErrors := meter.Int64Counter(
 		"http_errors_total",
 		metric.WithDescription("Total number of HTTP 4xx/5xx responses"),
 	)
-	durationSecs, _ := meter.Float64Histogram(
+	durationSecs, errDuration := meter.Float64Histogram(
 		"http_request_duration_seconds",
 		metric.WithDescription("HTTP request latency in seconds"),
 	)
+	// An instrument returned with an error is a usable no-op, so report the
+	// error and keep serving requests without that metric.
+	if err := errors.Join(errRequests, errErrors, errDuration); err != nil {
+		otel.Handle(err)
+	}
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
