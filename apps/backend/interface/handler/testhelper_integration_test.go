@@ -423,12 +423,12 @@ func postDailyCount3Series(
 ) routeTestEventWithSeries {
 	t.Helper()
 	body := fmt.Sprintf(`{
-		"title": routeTestSeriesTitle,
+		"title": "Daily series",
 		"startAt": "%s",
 		"endAt":   "%s",
 		"recurrence": {
 			"pattern":  {"type": "daily"},
-			"end":      {"type": valCount, valCount: 3},
+			"end":      {"type": "count", "count": 3},
 			"timezone": "Asia/Tokyo"
 		}
 	}`, start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339))
@@ -528,12 +528,12 @@ func postDailyCount5Series(
 ) []routeTestEventWithSeries {
 	t.Helper()
 	body := fmt.Sprintf(`{
-		"title": routeTestSeriesTitle,
+		"title": "Daily series",
 		"startAt": "%s",
 		"endAt":   "%s",
 		"recurrence": {
 			"pattern":  {"type": "daily"},
-			"end":      {"type": valCount, valCount: 5},
+			"end":      {"type": "count", "count": 5},
 			"timezone": "Asia/Tokyo"
 		}
 	}`, start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339))

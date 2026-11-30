@@ -70,12 +70,12 @@ func TestRoute_PostEvent_withRecurrence_Daily_Count3_returns201(t *testing.T) {
 	start := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
 	end := start.Add(time.Hour)
 	body := fmt.Sprintf(`{
-		"title": routeTestSeriesTitle,
+		"title": "Daily series",
 		"startAt": "%s",
 		"endAt":   "%s",
 		"recurrence": {
 			"pattern":  {"type": "daily"},
-			"end":      {"type": valCount, valCount: 3},
+			"end":      {"type": "count", "count": 3},
 			"timezone": "UTC"
 		}
 	}`, start.Format(time.RFC3339), end.Format(time.RFC3339))
@@ -162,7 +162,7 @@ func TestRoute_PostEvent_withRecurrence_InvalidTimezone_returns400(t *testing.T)
 		"endAt":   "%s",
 		"recurrence": {
 			"pattern":  {"type": "daily"},
-			"end":      {"type": valCount, valCount: 3},
+			"end":      {"type": "count", "count": 3},
 			"timezone": "Invalid/Zone"
 		}
 	}`, start.Format(time.RFC3339), end.Format(time.RFC3339))
