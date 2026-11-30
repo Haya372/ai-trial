@@ -221,7 +221,7 @@
 |---|---|---|---|---|
 | 認可リクエストの期限切れ・不一致・使用済み | 400 | `VALIDATION_ERROR` | `SSO_STATE_INVALID` | 「SSOでのログインの有効期限が切れました。もう一度お試しください。」 |
 | IdPでメールアドレス未確認 | 400 | `VALIDATION_ERROR` | `SSO_EMAIL_UNVERIFIED` | 「IdPでメールアドレスが確認されていないため、SSOでログインできません。」 |
-| 同じメールアドレスのアカウントが別方法で登録済み（同じIdPの別のIdPアカウントが連携済み・パスワードを持たない） | 409 | `CONFLICT` | `SSO_EMAIL_ANOTHER_METHOD` | 「このメールアドレスのアカウントには、別の方法でログインしてください。」 |
+| 同じメールアドレスのアカウントが別方法で登録済み（同じIdPの別のIdPアカウントが連携済み・パスワードを持たない）、または大文字・小文字を区別せずに比較して一致するアカウントが2件以上ある | 409 | `CONFLICT` | `SSO_EMAIL_ANOTHER_METHOD` | 「このメールアドレスのアカウントには、別の方法でログインしてください。」 |
 | IdPとの通信失敗・IDトークン検証失敗・IDトークンのメールアドレス形式不正・サインアップ競合（詳細仕様のエッジケース「未登録のメールアドレスでのSSO登録が同時に2件」） | 502 | `IDP_ERROR` | `-` | 「SSOでのログインに失敗しました。もう一度お試しください。」 |
 
 - 502 `BAD_GATEWAY` + `code: IDP_ERROR` は本仕様固有のコード。IdP（および同等扱いの外部要因・一時的な競合）が起点のエラーをまとめて返す
@@ -494,7 +494,10 @@ sequenceDiagram
                     UI->>User: カレンダー画面へ遷移
                 else 未連携
                     UC->>DB: SELECT id, password_hash FROM users WHERE lower(email)=lower(?)
-                    alt メールアドレス未登録（status=registered）
+                    alt 大文字・小文字を区別せずに比較して2件以上一致
+                        API-->>UI: 409 CONFLICT / SSO_EMAIL_ANOTHER_METHOD
+                        UI->>User: 「このメールアドレスのアカウントには、別の方法でログインしてください。」
+                    else メールアドレス未登録（status=registered）
                         UC->>DB: BEGIN
                         UC->>DB: INSERT users (password_hash=NULL, display_name=サニタイズ後)
                         alt UNIQUE違反（同時に別のSSO登録が完了した）
