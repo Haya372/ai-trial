@@ -269,7 +269,7 @@ sum(increase(http_request_duration_seconds_bucket{job="backend",path!~"/health|/
 | `slo:error_budget_remaining:ratio` | エラーバジェット残量 |
 | `slo:burn_rate:rate1h` | 1時間ウィンドウのバーンレート |
 
-SLOのしきい値・対象範囲・メトリクス名を変更するときは、`slo.yml`・Grafanaダッシュボード（`observability/grafana/dashboards/slo.json`）・本セクションを合わせて更新する。レイテンシのしきい値を変える場合は、`http_request_duration_seconds` のバケット境界にも新しいしきい値を加える。
+SLOのしきい値・対象範囲・メトリクス名を変更するときは、`slo.yml`・Grafanaダッシュボード（`observability/grafana/dashboards/slo.json`）・本セクションを合わせて更新する。対象範囲を変える場合は、`http_slo_responses_total` から除外するパス（`apps/backend/interface/middleware/metrics.go` の `sloExcludedPaths`）も更新する。レイテンシのしきい値を変える場合は、`http_request_duration_seconds` のバケット境界にも新しいしきい値を加える。
 
 ### ローカル環境での確認
 
