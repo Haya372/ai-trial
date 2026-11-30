@@ -302,14 +302,14 @@
 | registered | `session_id=<平文トークン>; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000` |
 | link_required | `sso_link=<平文トークン>; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`（10分） |
 
-どの `status` でも、またエラー応答（400・409・502・500）でも、`Set-Cookie: sso_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` を付けて `sso_state` を失効させる（認可リクエストは1回の送信で使い終わるため）
+body の `state` が Cookie `sso_state` と一致した送信への応答では、`status` にかかわらず、またエラー応答（`SSO_STATE_INVALID`・409・502・500）でも、`Set-Cookie: sso_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` を付けて `sso_state` を失効させる（その state の認可リクエストは、使い終わったか、使えなくなっているため）。Cookie `sso_state` がない・body の `state` と一致しない送信と、`details` を返さない 400 には `Set-Cookie` を付けない（別のタブで進行中のSSOや、第三者に踏ませたリンクによって、進行中のSSOの `sso_state` を消さないため）
 
 ##### エラー
 
 | HTTPステータス | code | details[].code | 発生条件 |
 |---|---|---|---|
 | 400 | VALIDATION_ERROR | - | `provider` が許可リストにない、ボディの JSON デコードに失敗した、または `code`・`state` が空 |
-| 400 | VALIDATION_ERROR | SSO_STATE_INVALID | Cookie `sso_state` がない、body `state` と Cookie `sso_state` が不一致、`sha256(state)` が `sso_authorizations.state_hash` にない、`expires_at <= NOW()`、または処理中に別のリクエストが先に `state_hash` を削除した（使用済み） |
+| 400 | VALIDATION_ERROR | SSO_STATE_INVALID | Cookie `sso_state` がない、body `state` と Cookie `sso_state` が不一致、`sha256(state)` が `sso_authorizations.state_hash` にない、`expires_at <= NOW()`、認可リクエストの `provider` がパスの `{provider}` と一致しない（別のIdP向けに作った認可リクエスト）、または処理中に別のリクエストが先に `state_hash` を削除した（使用済み） |
 | 400 | VALIDATION_ERROR | SSO_EMAIL_UNVERIFIED | IDトークンの `email_verified` クレームが `true` でない（クレームがない場合を含む） |
 | 409 | CONFLICT | SSO_EMAIL_ANOTHER_METHOD | IDトークンのIdPアカウントが未連携で、同じメールアドレスのアカウントに (A) 同じIdPの別のIdPアカウントが連携済み、または (B) パスワードを持たない（別のIdPで作成した）、のいずれか。または、大文字・小文字を区別せずに比較してIDトークンのメールアドレスに一致するアカウントが2件以上ある。別のIdPだけが連携済みでパスワードを持つアカウントは `link_required` にする（IdPごとに1つまで連携できるため） |
 | 502 | IDP_ERROR | - | IdPのトークンエンドポイントがエラーを返した、IdPとのやり取り（ディスカバリ・JWKS・トークン）が2秒以内に終わらない・接続に失敗した、IDトークンの署名・`iss`・`aud`・`exp`・`nonce` 検証に失敗、IDトークンの `email` クレームがドメイン形式（`user.NewEmail`）に通らない、またはSSOでの登録時に users の UNIQUE (`email`) 違反・user_identities の UNIQUE (`provider`, `subject`) 違反で失敗した（詳細仕様のエッジケース） |
@@ -423,7 +423,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 | メトリクス | 種類 | ラベル | 説明 |
 |---|---|---|---|
-| `sso_callbacks_total` | Counter | `provider`, `result` | `POST /auth/sso/{provider}/callback` の結果ごとの件数。`result` ∈ `logged_in` / `registered` / `link_required` / `error_validation`（`SSO_STATE_INVALID` 以外の 400）/ `error_state_invalid` / `error_email_unverified` / `error_email_conflict` / `error_idp` / `error_internal`。返したすべての応答をいずれか1つに数える |
+| `sso_callbacks_total` | Counter | `provider`, `result` | `POST /auth/sso/{provider}/callback` の結果ごとの件数。`result` ∈ `logged_in` / `registered` / `link_required` / `error_validation`（`details` を返さない 400。`provider` が許可リストにない、ボディを解釈できない、`code`・`state` が空）/ `error_state_invalid` / `error_email_unverified` / `error_email_conflict` / `error_idp` / `error_internal`。返したすべての応答をいずれか1つに数える |
 | `sso_callback_duration_seconds` | Histogram | `provider` | `POST /auth/sso/{provider}/callback` の処理時間（非機能要件の3秒以内の確認用） |
 | `sso_link_completions_total` | Counter | `provider`, `result` | `POST /auth/sso/links/current` の結果ごとの件数。`result` ∈ `linked` / `password_mismatch`（ロック中でない不一致、照合中にパスワードが再設定された場合を含む）/ `locked` / `expired`（410）/ `conflict`（409）/ `error_validation`（400）/ `error_internal`（500）。返したすべての応答をいずれか1つに数える |
 
@@ -478,10 +478,14 @@ sequenceDiagram
         API->>UC: Execute(provider, code, state, cookieState)
         UC->>UC: cookieState と state の一致確認、sha256(state) を算出
         UC->>DB: BEGIN
-        UC->>DB: SELECT code_verifier, nonce, expires_at FROM sso_authorizations<br/>WHERE state_hash=? FOR UPDATE（期限切れはアプリで expires_at <= NOW として判定する）
-        alt 存在しない・期限切れ・cookie不一致
+        UC->>DB: SELECT provider, code_verifier, nonce, expires_at FROM sso_authorizations<br/>WHERE state_hash=? FOR UPDATE（期限切れはアプリで expires_at <= NOW として判定する）
+        alt cookie不一致・Cookieなし
             UC->>DB: ROLLBACK
-            API-->>UI: 400 VALIDATION_ERROR / SSO_STATE_INVALID
+            API-->>UI: 400 VALIDATION_ERROR / SSO_STATE_INVALID（Set-Cookie なし）
+            UI->>User: 「SSOでのログインの有効期限が切れました…」
+        else 存在しない・期限切れ・provider がパスの {provider} と不一致
+            UC->>DB: ROLLBACK
+            API-->>UI: 400 VALIDATION_ERROR / SSO_STATE_INVALID + sso_state 失効
             UI->>User: 「SSOでのログインの有効期限が切れました…」
         else 存在する
             UC->>DB: DELETE FROM sso_authorizations WHERE state_hash=?
