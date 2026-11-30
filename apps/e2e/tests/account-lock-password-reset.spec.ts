@@ -25,15 +25,22 @@ async function submitLogin(
   return response
 }
 
-/** 誤ったパスワードでロックがかかるまでログインし、ロック前の通常のログイン失敗の応答を返す */
-async function lockAccount(page: Page, email: string): Promise<Response> {
+/** 誤ったパスワードでロックがかかるまでログインし、ロック前の通常のログイン失敗のレスポンスボディを返す */
+async function lockAccount(page: Page, email: string): Promise<unknown> {
   const firstFailure = await submitLogin(page, email, WRONG_PASSWORD)
   expect(firstFailure.status()).toBe(401)
+  // ブラウザが保持するレスポンスボディは後続のリクエストで破棄されうるため、受け取った直後に読む
+  const firstFailureBody: unknown = await firstFailure.json()
   for (let i = 1; i < LOCK_THRESHOLD; i++) {
     const res = await submitLogin(page, email, WRONG_PASSWORD)
     expect(res.status()).toBe(401)
   }
-  return firstFailure
+  return firstFailureBody
+}
+
+/** 表示中のトーストをすべて閉じる。sonner の既定の表示時間（4秒）と閉じるアニメーションより長く時計を進める */
+async function dismissToasts(page: Page): Promise<void> {
+  await page.clock.runFor(5_000)
 }
 
 /** ログイン画面から再設定を申請し、再設定リンクを開いて新しいパスワードを設定する */
@@ -86,12 +93,15 @@ test.describe('アカウントロック・パスワード再設定', () => {
     user,
   }) => {
     await page.goto('/login')
-    const firstFailure = await lockAccount(page, user.email)
+    const firstFailureBody = await lockAccount(page, user.email)
+    // ロック前の失敗のトーストが残っていると、ロック中の試行で表示されたかを区別できないため、先に閉じる
+    await dismissToasts(page)
+    await expect(page.getByText(LOGIN_FAILED_MESSAGE)).toHaveCount(0)
 
     const lockedRes = await submitLogin(page, user.email, user.password)
     expect(lockedRes.status()).toBe(401)
-    expect(await lockedRes.json()).toEqual(await firstFailure.json())
-    await expect(page.getByText(LOGIN_FAILED_MESSAGE).first()).toBeVisible()
+    expect(await lockedRes.json()).toEqual(firstFailureBody)
+    await expect(page.getByText(LOGIN_FAILED_MESSAGE)).toBeVisible()
     await expect(page).toHaveURL('/login')
   })
 
