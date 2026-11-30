@@ -14,6 +14,7 @@ const (
 	fieldEmail            = "email"
 	fieldPassword         = "password"
 	codeValidationError   = "VALIDATION_ERROR"
+	codeGone              = "GONE"
 	codeInvalidDateRange  = "INVALID_DATE_RANGE"
 	fieldScope            = "scope"
 	codeRequired          = "REQUIRED"

@@ -200,3 +200,43 @@ func TestSessionRepository_Create_duplicateTokenHash_returnsError(t *testing.T) 
 		t.Fatal("expected a unique-constraint error for a duplicate token hash")
 	}
 }
+
+func TestSessionRepository_DeleteByUserID_keepsOtherUsersSessions(t *testing.T) {
+	setupTest(t)
+	sessRepo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createSessionTestUser(t, "del-user@example.com")
+	other := createSessionTestUser(t, "del-user-other@example.com")
+
+	mine := []session.Token{session.NewToken("user-token-1"), session.NewToken("user-token-2")}
+	for _, tk := range mine {
+		if _, err := sessRepo.Create(context.Background(), u.ID(), tk.Hash(), time.Now().Add(time.Hour)); err != nil {
+			t.Fatalf("create session: %v", err)
+		}
+	}
+	otherToken := session.NewToken("other-user-token")
+	_, err := sessRepo.Create(context.Background(), other.ID(), otherToken.Hash(), time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+
+	if err := sessRepo.DeleteByUserID(context.Background(), u.ID()); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+
+	for _, tk := range mine {
+		found, err := sessRepo.FindActiveByTokenHash(context.Background(), tk.Hash())
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if found != nil {
+			t.Errorf("expected session %s to be deleted", tk.String())
+		}
+	}
+	found, err := sessRepo.FindActiveByTokenHash(context.Background(), otherToken.Hash())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if found == nil {
+		t.Error("expected the other user's session to remain")
+	}
+}
