@@ -40,3 +40,14 @@ func TestSession_IsExpired_expired(t *testing.T) {
 		t.Error("IsExpired() = false, want true for past expiry")
 	}
 }
+
+func TestExpiresAt_isThirtyDaysAfterIssue(t *testing.T) {
+	issuedAt := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
+
+	got := session.ExpiresAt(issuedAt)
+
+	want := time.Date(2026, 1, 31, 9, 0, 0, 0, time.UTC)
+	if !got.Equal(want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
@@ -115,15 +116,23 @@ func (c *LoginCommand) judge(ctx context.Context, compared user.User, matchErr e
 	if matchErr != nil {
 		return nil, c.recordFailure(ctx, compared, current)
 	}
+	return c.succeed(ctx, current, now)
+}
 
+// succeed clears the counted failures and starts a session.
+func (c *LoginCommand) succeed(ctx context.Context, current user.User, now time.Time) (*AuthOutput, error) {
 	if current.FailedLoginCount() != 0 || current.LockedUntil() != nil {
 		if err := c.userRepo.Update(ctx, current.ClearLoginFailures()); err != nil {
 			return nil, fmt.Errorf("clear login failures: %w", err)
 		}
 	}
-	token, err := issueSession(ctx, c.sessionRepo, current.ID(), now.Add(sessionExpiry))
+	token, err := session.GenerateToken()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("generate session token: %w", err)
+	}
+	// Only the token's hash is stored (ADR-033).
+	if _, err := c.sessionRepo.Create(ctx, current.ID(), token.Hash(), session.ExpiresAt(now)); err != nil {
+		return nil, fmt.Errorf("create session: %w", err)
 	}
 	return &AuthOutput{User: current, SessionToken: token}, nil
 }

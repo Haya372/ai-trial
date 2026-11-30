@@ -27,3 +27,10 @@ func (s *sessionEntity) ID() uuid.UUID        { return s.id }
 func (s *sessionEntity) UserID() uuid.UUID    { return s.userID }
 func (s *sessionEntity) ExpiresAt() time.Time { return s.expiresAt }
 func (s *sessionEntity) IsExpired() bool      { return time.Now().After(s.expiresAt) }
+
+const lifetime = 30 * 24 * time.Hour
+
+// ExpiresAt returns when a session issued at issuedAt expires.
+func ExpiresAt(issuedAt time.Time) time.Time {
+	return issuedAt.Add(lifetime)
+}

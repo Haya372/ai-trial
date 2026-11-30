@@ -79,6 +79,15 @@ writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 - ドメイン固有の用語はコード・ドキュメント全体で統一する（`docs/domain/` 参照）
 - ビジネスルールはドメイン層に集約し、インフラ層に漏らさない
 
+#### ドメインサービス
+
+複数のUseCaseで共有するドメイン操作のうち、Repositoryからの読み込み、または複数の集約の組み合わせが必要なものはドメインサービスにする。Repositoryを使わない1集約内のロジックは、その集約のパッケージ（`domain/<集約>/`）に置く。
+
+- 置き場所: `apps/backend/domain/service/<名前>/` に構造体と `New...` コンストラクタを置き、`infrastructure/di/container.go` に登録する。UseCaseは構造体をコンストラクタ引数で受け取る
+- Repositoryは参照系（`Find*`・`*ForUpdate`・`Count*`）だけを呼ぶ。保存・更新・削除はドメインサービスでは行わず、判断の結果（更新後の集約、削除するかどうか等）を返す。UseCaseがその結果に従って `Create*` / `Update*` / `Delete*` を呼ぶ
+- Repositoryは `repo` または `〜Repo` という名前のフィールドに持つ。golangci-lintのforbidigoがこの名前で書き込みメソッドの呼び出しを検出する
+- テスト: ドメインサービスごとに単体テストを書く。UseCaseのテストでは、mockのRepositoryから実際のドメインサービスを組み立てて渡す
+
 ## フロントエンド設計
 
 ### UIコンポーネント設計

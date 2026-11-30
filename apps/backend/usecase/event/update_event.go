@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"time"
 
@@ -12,6 +11,8 @@ import (
 
 	domainevent "github.com/Haya372/ai-trial/backend/domain/event"
 	rs "github.com/Haya372/ai-trial/backend/domain/recurringeventseries"
+	"github.com/Haya372/ai-trial/backend/domain/service/occurrencetarget"
+	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/usecase"
 )
@@ -51,18 +52,20 @@ type UpdateEventCommand struct {
 	repo       domainevent.Repository
 	seriesRepo rs.Repository
 	tagRepo    tag.Repository
+	target     *occurrencetarget.Locker
+	exclusion  *seriesexclusion.Decider
 	txManager  usecase.TransactionManager
-	logger     *slog.Logger
 }
 
 func NewUpdateEventCommand(
 	r domainevent.Repository,
 	sr rs.Repository,
 	tr tag.Repository,
+	target *occurrencetarget.Locker,
+	exclusion *seriesexclusion.Decider,
 	tx usecase.TransactionManager,
-	logger *slog.Logger,
 ) *UpdateEventCommand {
-	return &UpdateEventCommand{repo: r, seriesRepo: sr, tagRepo: tr, txManager: tx, logger: logger}
+	return &UpdateEventCommand{repo: r, seriesRepo: sr, tagRepo: tr, target: target, exclusion: exclusion, txManager: tx}
 }
 
 func (c *UpdateEventCommand) Execute(
@@ -75,7 +78,7 @@ func (c *UpdateEventCommand) Execute(
 
 	var out UpdateEventOutput
 	err = c.txManager.RunInTx(ctx, func(ctx context.Context) error {
-		existing, series, err := lockTarget(ctx, c.repo, c.seriesRepo, c.logger, in.ID, userID)
+		existing, series, err := c.target.Lock(ctx, in.ID, userID)
 		if err != nil {
 			return err
 		}
@@ -235,7 +238,7 @@ func (c *UpdateEventCommand) endAsOneOff(
 		}
 		return UpdateEventOutput{Event: updated, Tags: views}, nil
 	}
-	if err := endSeriesBefore(ctx, c.seriesRepo, t.series, t.existing.StartAt()); err != nil {
+	if err := c.endSeriesBefore(ctx, t); err != nil {
 		return UpdateEventOutput{}, err
 	}
 	return UpdateEventOutput{Event: updated, Tags: views}, nil
@@ -310,7 +313,7 @@ func (c *UpdateEventCommand) splitWithNewRule(
 	if err != nil {
 		return UpdateEventOutput{}, err
 	}
-	if err := endSeriesBefore(ctx, c.seriesRepo, t.series, t.existing.StartAt()); err != nil {
+	if err := c.endSeriesBefore(ctx, t); err != nil {
 		return UpdateEventOutput{}, err
 	}
 	return UpdateEventOutput{Event: updated, Tags: views, Series: saved}, nil
@@ -448,8 +451,16 @@ func (c *UpdateEventCommand) detach(
 
 	// The stored start, not the edited one, names the date the pattern
 	// would produce, since "single" may move the event to another day.
-	if err := excludeOrDeleteSeries(ctx, c.seriesRepo, series, existing.StartAt()); err != nil {
+	d, err := c.exclusion.Decide(ctx, series, existing.StartAt())
+	if err != nil {
 		return UpdateEventOutput{}, err
+	}
+	if d.DeleteSeries {
+		if err := c.seriesRepo.Delete(ctx, series.ID()); err != nil {
+			return UpdateEventOutput{}, fmt.Errorf("delete empty series: %w", err)
+		}
+	} else if err := c.seriesRepo.Update(ctx, d.Excluded); err != nil {
+		return UpdateEventOutput{}, fmt.Errorf("update series: %w", err)
 	}
 	return UpdateEventOutput{Event: updated, Tags: views}, nil
 }
@@ -602,4 +613,18 @@ func (c *UpdateEventCommand) keepTagsInTx(
 		})
 	}
 	return kept, views, nil
+}
+
+// endSeriesBefore ends the series the day before the target and deletes the
+// occurrences from it on. The caller has moved the target out of the series
+// first, so that it survives.
+func (c *UpdateEventCommand) endSeriesBefore(ctx context.Context, t occurrenceTarget) error {
+	ended, _ := t.series.EndBefore(t.existing.StartAt())
+	if err := c.seriesRepo.Update(ctx, ended); err != nil {
+		return fmt.Errorf("end series: %w", err)
+	}
+	if err := c.seriesRepo.DeleteOccurrencesFrom(ctx, t.series.ID(), t.existing.StartAt()); err != nil {
+		return fmt.Errorf("delete following occurrences: %w", err)
+	}
+	return nil
 }

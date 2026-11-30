@@ -56,7 +56,7 @@ func newScopeFixture(t *testing.T) *scopeFixture {
 }
 
 func (f *scopeFixture) command() *eventuc.UpdateEventCommand {
-	return eventuc.NewUpdateEventCommand(f.repo, f.seriesRepo, f.tagRepo, &testutil.StubTxManager{}, testLogger)
+	return newUpdateEventCommand(f.repo, f.seriesRepo, f.tagRepo, &testutil.StubTxManager{})
 }
 
 func (f *scopeFixture) oneOff(t *testing.T, start time.Time) domainevent.Event {
@@ -103,7 +103,7 @@ func newSeries(t *testing.T, userID uuid.UUID, rule rs.RecurrenceRule) rs.Recurr
 	return s
 }
 
-// expectLockOccurrence stubs lockTarget for an occurrence: the unlocked read,
+// expectLockOccurrence stubs occurrencetarget.Locker for an occurrence: the unlocked read,
 // then the series row, then the event row, in this order.
 func (f *scopeFixture) expectLockOccurrence(occ domainevent.Event, series rs.RecurringEventSeries) {
 	gomock.InOrder(

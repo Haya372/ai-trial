@@ -19,6 +19,10 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/eventsubscription"
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 	rs "github.com/Haya372/ai-trial/backend/domain/recurringeventseries"
+	"github.com/Haya372/ai-trial/backend/domain/service/occurrencetarget"
+	"github.com/Haya372/ai-trial/backend/domain/service/ownedevent"
+	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
+	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -64,7 +68,10 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		repository.NewRecurringEventSeriesRepository,
 		repository.NewPasswordResetTokenRepository,
 		emailnotification.NewDefaultTemplateRegistry,
-		newShareTokenLoader,
+		ownedevent.NewFinder,
+		occurrencetarget.NewLocker,
+		seriesexclusion.NewDecider,
+		validshare.NewFinder,
 		newGetShareByTokenExecutor,
 		newSubscribeToShareExecutor,
 		newDeleteSubscriptionExecutor,
@@ -234,15 +241,24 @@ func newCreateEventExecutor(
 }
 
 func newUpdateEventExecutor(
-	r event.Repository, sr rs.Repository, tr tag.Repository, tx usecase.TransactionManager, logger *slog.Logger,
+	r event.Repository,
+	sr rs.Repository,
+	tr tag.Repository,
+	target *occurrencetarget.Locker,
+	exclusion *seriesexclusion.Decider,
+	tx usecase.TransactionManager,
 ) handler.UpdateEventExecutor {
-	return eventuc.NewUpdateEventCommand(r, sr, tr, tx, logger)
+	return eventuc.NewUpdateEventCommand(r, sr, tr, target, exclusion, tx)
 }
 
 func newDeleteEventExecutor(
-	r event.Repository, sr rs.Repository, tx usecase.TransactionManager, logger *slog.Logger,
+	r event.Repository,
+	sr rs.Repository,
+	target *occurrencetarget.Locker,
+	exclusion *seriesexclusion.Decider,
+	tx usecase.TransactionManager,
 ) handler.DeleteEventExecutor {
-	return eventuc.NewDeleteEventCommand(r, sr, tx, logger)
+	return eventuc.NewDeleteEventCommand(r, sr, target, exclusion, tx)
 }
 
 func newListTagsExecutor(s taguc.QueryService) handler.ListTagsExecutor {
@@ -262,27 +278,25 @@ func newDeleteTagExecutor(r tag.Repository, tx usecase.TransactionManager) handl
 }
 
 func newCreateShareExecutor(
-	er event.Repository, sr eventshare.Repository, tx usecase.TransactionManager, logger *slog.Logger,
+	owned *ownedevent.Finder, sr eventshare.Repository, tx usecase.TransactionManager,
 ) handler.CreateShareExecutor {
-	return eventshareuc.NewCreateShareCommand(er, sr, tx, logger)
-}
-
-func newShareTokenLoader(sr eventshare.Repository, qs eventuc.QueryService) *eventshareuc.ShareTokenLoader {
-	return eventshareuc.NewShareTokenLoader(sr, qs)
+	return eventshareuc.NewCreateShareCommand(owned, sr, tx)
 }
 
 func newGetShareByTokenExecutor(
-	l *eventshareuc.ShareTokenLoader,
+	vs *validshare.Finder,
+	qs eventuc.QueryService,
 	s eventsubscription.Repository,
 ) handler.GetShareByTokenExecutor {
-	return eventshareuc.NewGetShareByTokenQuery(l, s)
+	return eventshareuc.NewGetShareByTokenQuery(vs, qs, s)
 }
 
 func newSubscribeToShareExecutor(
-	l *eventshareuc.ShareTokenLoader,
+	vs *validshare.Finder,
+	qs eventuc.QueryService,
 	s eventsubscription.Repository,
 ) handler.SubscribeToShareExecutor {
-	return eventsubscriptionuc.NewSubscribeToShareCommand(l, s)
+	return eventsubscriptionuc.NewSubscribeToShareCommand(vs, qs, s)
 }
 
 func newDeleteSubscriptionExecutor(
