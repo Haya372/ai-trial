@@ -29,7 +29,10 @@ TDDで書くテストは主に**単体テスト**。統合テストは下記の�
 - テスト関数名は `TestRoute_<operationId>_<条件>_<期待結果>` にする
 - 新しいエンドポイントのテストはファイルを新設する。既存エンドポイントに機能を追加したときのテストは、そのエンドポイントの既存ファイルに追記する
 - 別ファイルのヘルパーを使う必要が出たら、ヘルパーを `testhelper_integration_test.go` へ移す
-- 配置は `integration_test_layout_test.go`（通常の `make test` で実行される）が検査する
+- `integration_test_layout_test.go`（通常の `make test` で実行される）が、`integration` ビルドタグを持つファイルと `*_integration_test.go` について次を検査する
+  - ファイル名がoperationIdに対応しているか
+  - テスト関数名がそのファイルのoperationIdで始まるか
+  - エンドポイントのファイルに定義したヘルパーを別のファイルから使っていないか
 
 ## テストケースの網羅観点
 

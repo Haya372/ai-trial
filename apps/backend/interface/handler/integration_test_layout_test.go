@@ -157,7 +157,82 @@ func routeITLayoutViolations(sources map[string]string, ops map[string]string) (
 			}
 		}
 	}
-	return violations, nil
+	return append(violations, misplacedHelperViolations(files)...), nil
+}
+
+// misplacedHelperViolations は、エンドポイントのファイルに定義したヘルパー（関数・型・変数・定数）を
+// 別のファイルから参照している箇所を返す。2ファイル以上で使うヘルパーは routeITHelper に置く。
+func misplacedHelperViolations(files map[string]*ast.File) []string {
+	definedIn := map[string]string{}
+	for name, f := range files {
+		if name == routeITHelper {
+			continue
+		}
+		for _, helper := range topLevelHelperNames(f) {
+			definedIn[helper] = name
+		}
+	}
+
+	var violations []string
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		for _, ref := range referencedIdents(files[name]) {
+			if def, ok := definedIn[ref]; ok && def != name {
+				violations = append(violations, fmt.Sprintf(
+					"%s: %s is defined in %s; move it to %s to share it", name, ref, def, routeITHelper))
+			}
+		}
+	}
+	return violations
+}
+
+func topLevelHelperNames(f *ast.File) []string {
+	var names []string
+	for _, d := range f.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			if d.Recv == nil && !strings.HasPrefix(d.Name.Name, "Test") {
+				names = append(names, d.Name.Name)
+			}
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				switch spec := spec.(type) {
+				case *ast.TypeSpec:
+					names = append(names, spec.Name.Name)
+				case *ast.ValueSpec:
+					for _, n := range spec.Names {
+						names = append(names, n.Name)
+					}
+				}
+			}
+		}
+	}
+	return names
+}
+
+// referencedIdents は、ファイル内で参照している識別子を重複なしで返す。
+// セレクタの右側（x.name）と構造体のフィールド名は、パッケージレベルの宣言を指さないので除く。
+func referencedIdents(f *ast.File) []string {
+	seen := map[string]bool{}
+	var visit func(n ast.Node) bool
+	visit = func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			ast.Inspect(n.X, visit)
+			return false
+		case *ast.Field:
+			if n.Type != nil {
+				ast.Inspect(n.Type, visit)
+			}
+			return false
+		case *ast.Ident:
+			seen[n.Name] = true
+		}
+		return true
+	}
+	for _, d := range f.Decls {
+		ast.Inspect(d, visit)
+	}
+	return slices.Sorted(maps.Keys(seen))
 }
 
 func TestRouteIntegrationTests_areSplitOneFilePerEndpoint(t *testing.T) {
@@ -214,6 +289,42 @@ func TestRouteITLayoutViolations_selectsFilesByIntegrationBuildTag(t *testing.T)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			violations := layoutViolationsOf(t, map[string]string{c.file: c.src})
+			if got := len(violations) > 0; got != c.wantViolation {
+				t.Errorf("violations = %v, wantViolation %v", violations, c.wantViolation)
+			}
+		})
+	}
+}
+
+func TestRouteITLayoutViolations_helperUsedFromAnotherFile(t *testing.T) {
+	const header = "//go:build integration\n\npackage handler_test\n\n"
+	const createEvent = header + `
+type eventFixture struct{ id string }
+
+func postEventHelper() eventFixture { return eventFixture{} }
+
+func TestRoute_CreateEvent_x(t *testing.T) { _ = postEventHelper() }
+`
+	updateEventTest := func(body string) string {
+		return header + "func TestRoute_UpdateEvent_x(t *testing.T) { " + body + " }\n"
+	}
+	cases := []struct {
+		name          string
+		updateEvent   string
+		wantViolation bool
+	}{
+		{"callsHelperOfAnotherFile", updateEventTest("_ = postEventHelper()"), true},
+		{"usesTypeOfAnotherFile", updateEventTest("var f eventFixture; _ = f"), true},
+		{"selectorWithSameName", updateEventTest("var s struct{ postEventHelper int }; _ = s.postEventHelper"), false},
+		{"usesOnlySharedHelper", updateEventTest("setupRouteTest(t)"), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			violations := layoutViolationsOf(t, map[string]string{
+				routeITHelper:                            header + "func setupRouteTest(t *testing.T) {}\n",
+				"create_event_route_integration_test.go": createEvent,
+				"update_event_route_integration_test.go": c.updateEvent,
+			})
 			if got := len(violations) > 0; got != c.wantViolation {
 				t.Errorf("violations = %v, wantViolation %v", violations, c.wantViolation)
 			}
