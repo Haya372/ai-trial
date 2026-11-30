@@ -22,6 +22,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/service/occurrencetarget"
 	"github.com/Haya372/ai-trial/backend/domain/service/ownedevent"
 	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
+	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -70,7 +71,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		ownedevent.NewFinder,
 		occurrencetarget.NewLocker,
 		seriesexclusion.NewDecider,
-		newShareTokenLoader,
+		validshare.NewFinder,
 		newGetShareByTokenExecutor,
 		newSubscribeToShareExecutor,
 		newDeleteSubscriptionExecutor,
@@ -282,22 +283,20 @@ func newCreateShareExecutor(
 	return eventshareuc.NewCreateShareCommand(owned, sr, tx)
 }
 
-func newShareTokenLoader(sr eventshare.Repository, qs eventuc.QueryService) *eventshareuc.ShareTokenLoader {
-	return eventshareuc.NewShareTokenLoader(sr, qs)
-}
-
 func newGetShareByTokenExecutor(
-	l *eventshareuc.ShareTokenLoader,
+	vs *validshare.Finder,
+	qs eventuc.QueryService,
 	s eventsubscription.Repository,
 ) handler.GetShareByTokenExecutor {
-	return eventshareuc.NewGetShareByTokenQuery(l, s)
+	return eventshareuc.NewGetShareByTokenQuery(vs, qs, s)
 }
 
 func newSubscribeToShareExecutor(
-	l *eventshareuc.ShareTokenLoader,
+	vs *validshare.Finder,
+	qs eventuc.QueryService,
 	s eventsubscription.Repository,
 ) handler.SubscribeToShareExecutor {
-	return eventsubscriptionuc.NewSubscribeToShareCommand(l, s)
+	return eventsubscriptionuc.NewSubscribeToShareCommand(vs, qs, s)
 }
 
 func newDeleteSubscriptionExecutor(

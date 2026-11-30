@@ -52,7 +52,7 @@ func newTestEvent(ownerID uuid.UUID) eventuc.EventReadModel {
 }
 
 // stubEventQueryService implements eventuc.QueryService with only the method
-// ShareTokenLoader needs (FindByID); List is unused by this package's tests.
+// the share use cases need (FindByID); List is unused by this package's tests.
 type stubEventQueryService struct {
 	findByIDFn func(context.Context, uuid.UUID) (eventuc.EventReadModel, error)
 }

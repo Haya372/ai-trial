@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
+
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
 
@@ -38,13 +40,17 @@ func buildQuery(
 		subsRepoFn(subsRepo)
 	}
 
-	loader := eventshareuc.NewShareTokenLoader(shareRepo, eventQuery)
-	return eventshareuc.NewGetShareByTokenQuery(loader, subsRepo)
+	return eventshareuc.NewGetShareByTokenQuery(validshare.NewFinder(shareRepo), eventQuery, subsRepo)
 }
+
+var errNotSharedEvent = errors.New("loaded an event other than the shared one")
 
 func findByIDReturning(ev eventuc.EventReadModel) func(*stubEventQueryService) {
 	return func(q *stubEventQueryService) {
-		q.findByIDFn = func(_ context.Context, _ uuid.UUID) (eventuc.EventReadModel, error) {
+		q.findByIDFn = func(_ context.Context, id uuid.UUID) (eventuc.EventReadModel, error) {
+			if id != ev.ID {
+				return eventuc.EventReadModel{}, errNotSharedEvent
+			}
 			return ev, nil
 		}
 	}

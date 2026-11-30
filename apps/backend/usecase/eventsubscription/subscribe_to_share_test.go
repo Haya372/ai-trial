@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
+
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
 
@@ -14,7 +16,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/eventsubscription"
 	subscriptionmock "github.com/Haya372/ai-trial/backend/domain/eventsubscription/generated"
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
-	eventshareuc "github.com/Haya372/ai-trial/backend/usecase/eventshare"
 	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
 )
 
@@ -46,7 +47,7 @@ func newTestShare(eventID uuid.UUID, expired bool) domaineventshare.EventShare {
 }
 
 // stubEventQueryService implements eventuc.QueryService with only the method
-// ShareTokenLoader needs (FindByID); List is unused by this package's tests.
+// the share use cases need (FindByID); List is unused by this package's tests.
 type stubEventQueryService struct {
 	findByIDFn func(context.Context, uuid.UUID) (eventuc.EventReadModel, error)
 }
@@ -62,9 +63,14 @@ func (s *stubEventQueryService) FindByID(ctx context.Context, id uuid.UUID) (eve
 	return s.findByIDFn(ctx, id)
 }
 
+var errNotSharedEvent = errors.New("loaded an event other than the shared one")
+
 func findByIDReturning(ev eventuc.EventReadModel) func(*stubEventQueryService) {
 	return func(q *stubEventQueryService) {
-		q.findByIDFn = func(_ context.Context, _ uuid.UUID) (eventuc.EventReadModel, error) {
+		q.findByIDFn = func(_ context.Context, id uuid.UUID) (eventuc.EventReadModel, error) {
+			if id != ev.ID {
+				return eventuc.EventReadModel{}, errNotSharedEvent
+			}
 			return ev, nil
 		}
 	}
@@ -101,8 +107,7 @@ func buildCommand(
 		subsRepoFn(subsRepo)
 	}
 
-	loader := eventshareuc.NewShareTokenLoader(shareRepo, eventQuery)
-	return eventsubscriptionuc.NewSubscribeToShareCommand(loader, subsRepo)
+	return eventsubscriptionuc.NewSubscribeToShareCommand(validshare.NewFinder(shareRepo), eventQuery, subsRepo)
 }
 
 func TestSubscribeToShareCommand_Execute_tokenNotFound_returns404error(t *testing.T) {
