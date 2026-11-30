@@ -72,6 +72,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newLoginExecutor,
 		newLogoutExecutor,
 		newRequestPasswordResetExecutor,
+		newResetPasswordExecutor,
 		newListEventsExecutor,
 		newCreateEventExecutor,
 		newUpdateEventExecutor,
@@ -212,6 +213,16 @@ func newRequestPasswordResetExecutor(
 	return authuc.NewRequestPasswordResetCommand(ur, tr, nr, tx, clock, templates, origin)
 }
 
+func newResetPasswordExecutor(
+	ur user.Repository,
+	tr passwordresettoken.Repository,
+	sr session.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.ResetPasswordExecutor {
+	return authuc.NewResetPasswordCommand(ur, tr, sr, tx, clock)
+}
+
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
 	return eventuc.NewListEventsQuery(s)
 }
@@ -305,6 +316,7 @@ func newRouter(
 		Handle("/metrics", telemetry.NewMetricsHandler(metricsReader))
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
+	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)

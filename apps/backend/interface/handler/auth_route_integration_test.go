@@ -78,13 +78,18 @@ func buildRouteTestRouter() *chi.Mux {
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
 	logout := authuc.NewLogoutCommand(sessRepo)
 	requestReset := newRouteTestRequestPasswordResetCommand(userRepo, txMgr)
+	resetPassword := authuc.NewResetPasswordCommand(
+		userRepo, repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider), sessRepo, txMgr,
+		usecase.RealClock{},
+	)
 
 	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
-	pwReset := handler.NewPasswordResetHandler(requestReset, testLogger)
+	pwReset := handler.NewPasswordResetHandler(requestReset, resetPassword, testLogger)
 
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
+	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Get("/auth/me", auth.GetMe)
