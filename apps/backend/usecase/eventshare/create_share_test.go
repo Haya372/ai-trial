@@ -40,7 +40,10 @@ func TestCreateShareCommand_Execute_ValidInput_CreatesAndReturnsShareWithToken(t
 	eventID := uuid.New()
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
-	ev, _ := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	ev, err := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	eventRepo.EXPECT().FindByID(gomock.Any(), eventID).Return(ev, nil)
 	shareRepo.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -79,7 +82,10 @@ func TestCreateShareCommand_Execute_ValidInput_RunsInsideTransaction(t *testing.
 	eventID := uuid.New()
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
-	ev, _ := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	ev, err := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	eventRepo.EXPECT().FindByID(gomock.Any(), eventID).Return(ev, nil)
 	shareRepo.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -121,7 +127,10 @@ func TestCreateShareCommand_Execute_WithExpiresAtOverride_UsesGivenExpiresAt(t *
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
 	override := end.Add(48 * time.Hour)
-	ev, _ := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	ev, err := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	eventRepo.EXPECT().FindByID(gomock.Any(), eventID).Return(ev, nil)
 	shareRepo.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -136,7 +145,7 @@ func TestCreateShareCommand_Execute_WithExpiresAtOverride_UsesGivenExpiresAt(t *
 	cmd := eventshareuc.NewCreateShareCommand(
 		ownedevent.NewFinder(eventRepo, testLogger), shareRepo, &testutil.StubTxManager{},
 	)
-	_, err := cmd.Execute(context.Background(), userID, eventshareuc.CreateShareInput{
+	_, err = cmd.Execute(context.Background(), userID, eventshareuc.CreateShareInput{
 		EventID: eventID, ExpiresAt: &override,
 	})
 	if err != nil {
@@ -171,14 +180,17 @@ func TestCreateShareCommand_Execute_NotOwner_ReturnsEventNotFoundError(t *testin
 	eventID := uuid.New()
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
-	ev, _ := domainevent.New(eventID, ownerID, "Meeting", "", start, end, "", "")
+	ev, err := domainevent.New(eventID, ownerID, "Meeting", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	eventRepo.EXPECT().FindByID(gomock.Any(), eventID).Return(ev, nil)
 
 	cmd := eventshareuc.NewCreateShareCommand(
 		ownedevent.NewFinder(eventRepo, testLogger), shareRepo, &testutil.StubTxManager{},
 	)
-	_, err := cmd.Execute(context.Background(), otherUserID, eventshareuc.CreateShareInput{EventID: eventID})
+	_, err = cmd.Execute(context.Background(), otherUserID, eventshareuc.CreateShareInput{EventID: eventID})
 	if !errors.Is(err, domainevent.ErrEventNotFound) {
 		t.Errorf("expected ErrEventNotFound, got %v", err)
 	}
@@ -194,14 +206,17 @@ func TestCreateShareCommand_Execute_ExpiresAtBeforeEventStart_ReturnsValidationE
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
 	tooEarly := start.Add(-time.Minute)
-	ev, _ := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	ev, err := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	eventRepo.EXPECT().FindByID(gomock.Any(), eventID).Return(ev, nil)
 
 	cmd := eventshareuc.NewCreateShareCommand(
 		ownedevent.NewFinder(eventRepo, testLogger), shareRepo, &testutil.StubTxManager{},
 	)
-	_, err := cmd.Execute(context.Background(), userID, eventshareuc.CreateShareInput{
+	_, err = cmd.Execute(context.Background(), userID, eventshareuc.CreateShareInput{
 		EventID: eventID, ExpiresAt: &tooEarly,
 	})
 	if _, ok := errors.AsType[*domain.ValidationError](err); !ok {
@@ -221,14 +236,17 @@ func TestCreateShareCommand_Execute_ExpiresAtNotInFuture_ReturnsValidationError(
 	start := time.Now().UTC().Add(-2 * time.Hour)
 	end := time.Now().UTC().Add(2 * time.Hour)
 	alreadyPast := time.Now().UTC().Add(-time.Minute)
-	ev, _ := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	ev, err := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	eventRepo.EXPECT().FindByID(gomock.Any(), eventID).Return(ev, nil)
 
 	cmd := eventshareuc.NewCreateShareCommand(
 		ownedevent.NewFinder(eventRepo, testLogger), shareRepo, &testutil.StubTxManager{},
 	)
-	_, err := cmd.Execute(context.Background(), userID, eventshareuc.CreateShareInput{
+	_, err = cmd.Execute(context.Background(), userID, eventshareuc.CreateShareInput{
 		EventID: eventID, ExpiresAt: &alreadyPast,
 	})
 	if _, ok := errors.AsType[*domain.ValidationError](err); !ok {
@@ -245,7 +263,10 @@ func TestCreateShareCommand_Execute_RepoCreateError_ReturnsError(t *testing.T) {
 	eventID := uuid.New()
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
-	ev, _ := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	ev, err := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	eventRepo.EXPECT().FindByID(gomock.Any(), eventID).Return(ev, nil)
 	shareRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil, errDBFailure)
@@ -253,7 +274,7 @@ func TestCreateShareCommand_Execute_RepoCreateError_ReturnsError(t *testing.T) {
 	cmd := eventshareuc.NewCreateShareCommand(
 		ownedevent.NewFinder(eventRepo, testLogger), shareRepo, &testutil.StubTxManager{},
 	)
-	_, err := cmd.Execute(context.Background(), userID, eventshareuc.CreateShareInput{EventID: eventID})
+	_, err = cmd.Execute(context.Background(), userID, eventshareuc.CreateShareInput{EventID: eventID})
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -268,7 +289,10 @@ func TestCreateShareCommand_Execute_ForeignKeyViolationOnCreate_ReturnsEventNotF
 	eventID := uuid.New()
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
-	ev, _ := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	ev, err := domainevent.New(eventID, userID, "Meeting", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	eventRepo.EXPECT().FindByID(gomock.Any(), eventID).Return(ev, nil)
 	// Simulates a concurrent deletion of the event: the repository translates
@@ -278,7 +302,7 @@ func TestCreateShareCommand_Execute_ForeignKeyViolationOnCreate_ReturnsEventNotF
 	cmd := eventshareuc.NewCreateShareCommand(
 		ownedevent.NewFinder(eventRepo, testLogger), shareRepo, &testutil.StubTxManager{},
 	)
-	_, err := cmd.Execute(context.Background(), userID, eventshareuc.CreateShareInput{EventID: eventID})
+	_, err = cmd.Execute(context.Background(), userID, eventshareuc.CreateShareInput{EventID: eventID})
 	if !errors.Is(err, domainevent.ErrEventNotFound) {
 		t.Errorf("expected ErrEventNotFound, got %v", err)
 	}

@@ -149,7 +149,9 @@ func TestAuthHandler_Signup_validationError_returns400(t *testing.T) {
 		t.Fatalf("expected 400, got %d", rec.Code)
 	}
 	var body map[string]any
-	_ = json.NewDecoder(rec.Body).Decode(&body)
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
 	if body["code"] != codeValidationError {
 		t.Errorf("expected code VALIDATION_ERROR, got %v", body["code"])
 	}

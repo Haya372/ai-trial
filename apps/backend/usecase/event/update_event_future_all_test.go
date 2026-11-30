@@ -421,7 +421,10 @@ func TestUpdateEventCommand_Execute_All_KeepingRule_UpdatesEveryOccurrence(t *te
 			if len(got) != len(occs) {
 				t.Fatalf("occurrences: got %d, want %d", len(got), len(occs))
 			}
-			wantTags, _ := domainevent.NewEventTags([]uuid.UUID{newTag})
+			wantTags, err := domainevent.NewEventTags([]uuid.UUID{newTag})
+			if err != nil {
+				t.Fatalf("domainevent.NewEventTags: %v", err)
+			}
 			for i, e := range got {
 				want := occs[i].StartAt().Add(-2 * time.Hour)
 				if e.ID() != occs[i].ID() || e.Title() != newTitle || !e.StartAt().Equal(want) {

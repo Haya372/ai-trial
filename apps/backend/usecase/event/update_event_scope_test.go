@@ -316,8 +316,11 @@ func TestUpdateEventCommand_Execute_Occurrence_Single_Detaches(t *testing.T) {
 	f := newScopeFixture(t)
 	series := newSeries(t, f.userID, weeklyCount(t, 3))
 	tagID := uuid.New()
-	occ := newTaggedEvent(t, f.eventID, f.userID, tagID)
-	occ, _ = occ.WithContent("Old title", "", secondOccStart, secondOccStart.Add(time.Hour), "", "")
+	occ, err := newTaggedEvent(t, f.eventID, f.userID, tagID).
+		WithContent("Old title", "", secondOccStart, secondOccStart.Add(time.Hour), "", "")
+	if err != nil {
+		t.Fatalf("WithContent: %v", err)
+	}
 	occ = occ.WithSeriesID(series.ID())
 	f.expectLockOccurrence(occ, series)
 	f.tagRepo.EXPECT().FindByIDsForShare(gomock.Any(), []uuid.UUID{tagID}).

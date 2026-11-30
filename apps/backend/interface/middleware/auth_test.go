@@ -24,15 +24,19 @@ type authMiddlewareFactory func(session.Repository, user.Repository, *slog.Logge
 
 // setupValidSessionMocks builds a session+user mock pair that resolves
 // successfully, shared by the "valid session" tests of both middlewares.
-func setupValidSessionMocks(ctrl *gomock.Controller) (
+func setupValidSessionMocks(t *testing.T, ctrl *gomock.Controller) (
 	session.Token, uuid.UUID, *sessionmock.MockRepository, *usermock.MockRepository,
 ) {
+	t.Helper()
 	sessID := uuid.New()
 	token := session.NewToken("test-session-token")
 	userID := uuid.New()
 	sess := session.New(sessID, userID, time.Now().Add(time.Hour))
-	email, _ := user.NewEmail("u@ex.com")
-	u := user.New(userID, email, "U", "hash")
+	email, err := user.NewEmail("u@ex.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
+	u := user.New(userID, email, "U", user.NewPasswordFromHash("hash"))
 
 	sessRepo := sessionmock.NewMockRepository(ctrl)
 	userRepo := usermock.NewMockRepository(ctrl)
@@ -46,7 +50,7 @@ func setupValidSessionMocks(ctrl *gomock.Controller) (
 func assertValidSessionSetsUser(t *testing.T, buildMW authMiddlewareFactory) {
 	t.Helper()
 	ctrl := gomock.NewController(t)
-	token, userID, sessRepo, userRepo := setupValidSessionMocks(ctrl)
+	token, userID, sessRepo, userRepo := setupValidSessionMocks(t, ctrl)
 
 	called := false
 	var capturedUser user.User

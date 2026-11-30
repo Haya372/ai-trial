@@ -1,7 +1,7 @@
 # ユーザー認証 仕様書
 
 - 作成日: 2026-09-07
-- 更新日: 2026-11-29（ログインの401の発生条件にアカウントロックを追記）
+- 更新日: 2026-11-30（SPEC-012 によるログイン失敗の表示の変更と、パスワードを持たないアカウントの扱いを追記）
 - ステータス: 承認済
 
 ## PRD参照
@@ -73,8 +73,9 @@
 
 - 表示名を空欄で送信した場合 → メールアドレスの `@` より前のローカルパートを表示名として使用する
 - 既に登録済みのメールアドレスでサインアップを試みた場合 → エラーメッセージを表示（「このメールアドレスは既に使用されています」）
-- 存在しないメールアドレスでログインを試みた場合 → 汎用エラー表示（ユーザー存在の有無を漏らさない）
-- パスワードが一致しない場合 → 汎用エラー表示（「メールアドレスまたはパスワードが正しくありません」）
+- 存在しないメールアドレスでログインを試みた場合 → パスワードが一致しない場合と同じ汎用エラー表示（ユーザー存在の有無を漏らさない）
+- パスワードが一致しない場合 → 汎用エラー表示（「メールアドレスまたはパスワードが正しくありません。SSOで登録した場合は「SSOでログイン」をお使いください。」。SSOの案内は [SPEC-012](./SPEC-012-sso-login.md) で追加）
+- SSOで作成したパスワードを持たないアカウントでログインを試みた場合 → パスワードが一致しない場合と同じ表示（[SPEC-012](./SPEC-012-sso-login.md)）
 - セッションCookieが改ざん・無効の場合 → ログイン画面へリダイレクト
 
 ## 設計
@@ -94,7 +95,7 @@
 | users | id | UUID | PRIMARY KEY DEFAULT `uuid_generate_v4()` | |
 | users | email | TEXT | NOT NULL UNIQUE | インデックス `users_email_idx` |
 | users | display_name | TEXT | NOT NULL | |
-| users | password_hash | TEXT | NOT NULL | bcrypt ハッシュ |
+| users | password_hash | TEXT | NULL 許容、CHECK (`password_hash IS NULL OR password_hash <> ''`) | bcrypt ハッシュ。SSOで作成したパスワードを持たないアカウントは NULL（[SPEC-012](./SPEC-012-sso-login.md) で NOT NULL から変更） |
 | users | created_at | TIMESTAMPTZ | NOT NULL DEFAULT `NOW()` | |
 | users | updated_at | TIMESTAMPTZ | NOT NULL DEFAULT `NOW()` | トリガ `update_users_updated_at` で更新 |
 | sessions | id | UUID | PRIMARY KEY DEFAULT `uuid_generate_v4()` | 行識別子。Cookieには使わない |
@@ -170,7 +171,7 @@
 |---|---|---|---|
 | 400 | VALIDATION_ERROR | - | リクエストボディの JSON デコードに失敗した（`email` を `net/mail.ParseAddress` で解釈できない場合を含む。例: `foo`） |
 | 400 | VALIDATION_ERROR | INVALID_FORMAT | `email` は `net/mail.ParseAddress` で解釈できるが、ドメインの形式チェック（`user.NewEmail`）に通らない（例: `a@b`） |
-| 401 | UNAUTHORIZED | - | `email` に該当するユーザーが存在しない、`password` が不一致、またはアカウントがロック中（[SPEC-011](./SPEC-011-account-lock-password-reset.md)）。識別情報・ロック中かどうかはレスポンスで区別しない。`password` の形式不正も同じ扱い |
+| 401 | UNAUTHORIZED | - | `email` に該当するユーザーが存在しない、`password` が不一致、アカウントがロック中（[SPEC-011](./SPEC-011-account-lock-password-reset.md)）、またはアカウントがパスワードを持たない（[SPEC-012](./SPEC-012-sso-login.md)）。識別情報・ロック中かどうかはレスポンスで区別しない。`password` の形式不正も同じ扱い |
 | 429 | TOO_MANY_REQUESTS | - | 同一IPアドレスからのログイン失敗が10回に達してから15分以内に試行した（認証情報が正しくても拒否する）。`Retry-After` ヘッダにロック解除までの秒数を付ける |
 | 500 | INTERNAL_ERROR | - | DB 障害・bcrypt 比較失敗・レスポンスのマーシャリング失敗など内部エラー |
 

@@ -520,12 +520,15 @@ func TestEventHandler_CreateEvent_InvalidJSON_Returns400(t *testing.T) {
 		&stubListEventsExec{}, &stubCreateEventExec{}, &stubUpdateEventExec{}, &stubDeleteEventExec{}, testLogger,
 	)
 
-	req, _ := http.NewRequestWithContext(
+	req, err := http.NewRequestWithContext(
 		context.Background(),
 		http.MethodPost,
 		"/events",
 		bytes.NewReader([]byte("not json")),
 	)
+	if err != nil {
+		t.Fatalf("http.NewRequestWithContext: %v", err)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req = req.WithContext(context.WithValue(req.Context(), ctxkey.User, newStubUser(userID, "u@ex.com", "U")))
 	w := httptest.NewRecorder()
@@ -564,7 +567,9 @@ func TestEventHandler_CreateEvent_ValidationError_Returns400(t *testing.T) {
 		t.Fatalf("expected 400, got %d: %s", w.Code, w.Body.String())
 	}
 	var body map[string]any
-	_ = json.NewDecoder(w.Body).Decode(&body)
+	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
 	if body["code"] != codeValidationError {
 		t.Errorf("expected code VALIDATION_ERROR, got %v", body["code"])
 	}
@@ -598,7 +603,9 @@ func TestEventHandler_CreateEvent_EndAtEqualStartAt_Returns400(t *testing.T) {
 		t.Fatalf("expected 400, got %d: %s", w.Code, w.Body.String())
 	}
 	var body map[string]any
-	_ = json.NewDecoder(w.Body).Decode(&body)
+	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
 	if body["code"] != codeValidationError {
 		t.Errorf("expected code VALIDATION_ERROR, got %v", body["code"])
 	}
@@ -645,9 +652,12 @@ func TestEventHandler_UpdateEvent_Success(t *testing.T) {
 	eventID := uuid.New()
 	now := time.Now().UTC()
 
-	updatedEv, _ := domainevent.New(
+	updatedEv, err := domainevent.New(
 		eventID, userID, "Updated title", "Updated desc", now, now.Add(time.Hour), testEventLocation, testEventURL,
 	)
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	stub := &stubUpdateEventExec{
 		fn: func(_ context.Context, uid uuid.UUID, in eventuc.UpdateEventInput) (eventuc.UpdateEventOutput, error) {
@@ -1063,12 +1073,15 @@ func TestEventHandler_GetEvents_InvalidTagIDReturns400(t *testing.T) {
 
 	// ServeHTTP parses tagId before delegating to GetEvents; an invalid UUID
 	// must be rejected with 400 before the usecase is called.
-	req2, _ := http.NewRequestWithContext(
+	req2, err := http.NewRequestWithContext(
 		context.WithValue(context.Background(), ctxkey.User, newStubUser(userID, "u@ex.com", "U")),
 		http.MethodGet,
 		"/events?startAt="+testRangeStartAt+"&endAt="+testRangeEndAt+"&tagId=not-a-uuid",
 		nil,
 	)
+	if err != nil {
+		t.Fatalf("http.NewRequestWithContext: %v", err)
+	}
 	req2 = req2.WithContext(context.WithValue(req2.Context(), ctxkey.User, newStubUser(userID, "u@ex.com", "U")))
 	w2 := httptest.NewRecorder()
 	h.ServeHTTP(w2, req2)
@@ -1088,7 +1101,10 @@ func TestEventHandler_CreateEvent_WithTagIDs_PassedToUseCase(t *testing.T) {
 	stub := &stubCreateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.CreateEventInput) (eventuc.CreateEventOutput, error) {
 			capturedInput = in
-			ev, _ := domainevent.New(eventID, userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			ev, err := domainevent.New(eventID, userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			if err != nil {
+				t.Fatalf("domainevent.New: %v", err)
+			}
 			tags := []eventuc.EventTagView{{ID: tagID, Name: "Work", Color: testEventTagColor}}
 			return eventuc.CreateEventOutput{Event: ev, Tags: tags}, nil
 		},
@@ -1164,7 +1180,9 @@ func TestEventHandler_CreateEvent_TagValidationError_Returns400WithDetails(t *te
 		t.Fatalf("expected 400, got %d: %s", w.Code, w.Body.String())
 	}
 	var body map[string]any
-	_ = json.NewDecoder(w.Body).Decode(&body)
+	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
 	if body["code"] != codeValidationError {
 		t.Errorf("expected code VALIDATION_ERROR, got %v", body["code"])
 	}
@@ -1190,7 +1208,10 @@ func TestEventHandler_UpdateEvent_OmittedTagIDs_PassesNilToUseCase(t *testing.T)
 	now := time.Now().UTC()
 
 	var capturedInput eventuc.UpdateEventInput
-	updatedEv2, _ := domainevent.New(eventID, userID, "Title", "", now, now.Add(time.Hour), "", "")
+	updatedEv2, err := domainevent.New(eventID, userID, "Title", "", now, now.Add(time.Hour), "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 	stub := &stubUpdateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.UpdateEventInput) (eventuc.UpdateEventOutput, error) {
 			capturedInput = in
@@ -1222,7 +1243,10 @@ func TestEventHandler_UpdateEvent_EmptyTagIDs_PassesEmptySliceToUseCase(t *testi
 	now := time.Now().UTC()
 
 	var capturedInput eventuc.UpdateEventInput
-	updatedEv3, _ := domainevent.New(eventID, userID, "Title", "", now, now.Add(time.Hour), "", "")
+	updatedEv3, err := domainevent.New(eventID, userID, "Title", "", now, now.Add(time.Hour), "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 	stub := &stubUpdateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.UpdateEventInput) (eventuc.UpdateEventOutput, error) {
 			capturedInput = in

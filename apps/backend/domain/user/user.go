@@ -25,7 +25,11 @@ type User interface {
 	ID() uuid.UUID
 	Email() Email
 	DisplayName() string
+	// HasPassword is false for an account created by SSO that has not set a
+	// password yet; such an account cannot log in with a password.
+	HasPassword() bool
 	ComparePassword(password LoginPassword) error
+	// PasswordHash is empty when HasPassword is false.
 	PasswordHash() string
 	FailedLoginCount() int
 	LockedUntil() *time.Time
@@ -33,7 +37,8 @@ type User interface {
 	// RecordLoginFailure reports whether this failure locked the account, so
 	// the caller sends the lock notification once per lock.
 	RecordLoginFailure(now time.Time) (updated User, locked bool)
-	// ClearLoginFailures is for a successful login.
+	// ClearLoginFailures is for a successful login and for a successful SSO
+	// link to an existing account (SPEC-012).
 	ClearLoginFailures() User
 	// ResetPassword also unlocks the account, so a locked-out user can log in
 	// with the new password at once.
@@ -49,8 +54,16 @@ type userEntity struct {
 	lockedUntil      *time.Time
 }
 
-func New(id uuid.UUID, email Email, displayName, passwordHash string) User {
-	return &userEntity{id: id, email: email, displayName: displayName, passwordHash: passwordHash}
+// New requires a Password so that every creation path except
+// NewWithoutPassword goes through the password rules (SPEC-012).
+func New(id uuid.UUID, email Email, displayName string, password Password) User {
+	return &userEntity{id: id, email: email, displayName: displayName, passwordHash: password.Hash()}
+}
+
+// NewWithoutPassword is the only creation path that skips Password, and is
+// reserved for SSO sign-up (SPEC-012).
+func NewWithoutPassword(id uuid.UUID, email Email, displayName string) User {
+	return &userEntity{id: id, email: email, displayName: displayName}
 }
 
 type RestoreParams struct {
@@ -82,6 +95,7 @@ func Restore(p RestoreParams) (User, error) {
 func (u *userEntity) ID() uuid.UUID           { return u.id }
 func (u *userEntity) Email() Email            { return u.email }
 func (u *userEntity) DisplayName() string     { return u.displayName }
+func (u *userEntity) HasPassword() bool       { return u.passwordHash != "" }
 func (u *userEntity) PasswordHash() string    { return u.passwordHash }
 func (u *userEntity) FailedLoginCount() int   { return u.failedLoginCount }
 func (u *userEntity) LockedUntil() *time.Time { return copyTime(u.lockedUntil) }
@@ -92,7 +106,9 @@ func (u *userEntity) IsLocked(now time.Time) bool {
 
 func (u *userEntity) RecordLoginFailure(now time.Time) (User, bool) {
 	c := u.clone()
-	if u.IsLocked(now) {
+	// Without a password there is nothing to guess, so failures are not
+	// counted (SPEC-012).
+	if !u.HasPassword() || u.IsLocked(now) {
 		return c, false
 	}
 	c.failedLoginCount++
@@ -116,6 +132,11 @@ func (u *userEntity) ResetPassword(password Password) User {
 }
 
 func (u *userEntity) ComparePassword(password LoginPassword) error {
+	// The caller spends the dummy bcrypt cost for timing (SPEC-012), so
+	// relying on bcrypt rejecting an empty hash is not needed here.
+	if !u.HasPassword() {
+		return fmt.Errorf("%w", ErrPasswordMismatch)
+	}
 	return compareHash(u.passwordHash, password.plain)
 }
 

@@ -53,7 +53,10 @@ func TestEventHandler_CreateEvent_RecurrenceInput_MappedCorrectly(t *testing.T) 
 	stub := &stubCreateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.CreateEventInput) (eventuc.CreateEventOutput, error) {
 			captured = in
-			ev, _ := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			ev, err := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			if err != nil {
+				t.Fatalf("domainevent.New: %v", err)
+			}
 			return eventuc.CreateEventOutput{Event: ev, Tags: []eventuc.EventTagView{}}, nil
 		},
 	}
@@ -114,7 +117,10 @@ func TestEventHandler_CreateEvent_RecurrenceCount_MappedCorrectly(t *testing.T) 
 	stub := &stubCreateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.CreateEventInput) (eventuc.CreateEventOutput, error) {
 			captured = in
-			ev, _ := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			ev, err := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			if err != nil {
+				t.Fatalf("domainevent.New: %v", err)
+			}
 			return eventuc.CreateEventOutput{Event: ev, Tags: []eventuc.EventTagView{}}, nil
 		},
 	}
@@ -157,7 +163,10 @@ func TestEventHandler_CreateEvent_RecurrenceOmitted_NilInput(t *testing.T) {
 	stub := &stubCreateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.CreateEventInput) (eventuc.CreateEventOutput, error) {
 			captured = in
-			ev, _ := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			ev, err := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			if err != nil {
+				t.Fatalf("domainevent.New: %v", err)
+			}
 			return eventuc.CreateEventOutput{Event: ev, Tags: []eventuc.EventTagView{}}, nil
 		},
 	}
@@ -192,7 +201,10 @@ func TestEventHandler_CreateEvent_RecurrenceNull_NilInput(t *testing.T) {
 	stub := &stubCreateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.CreateEventInput) (eventuc.CreateEventOutput, error) {
 			captured = in
-			ev, _ := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			ev, err := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			if err != nil {
+				t.Fatalf("domainevent.New: %v", err)
+			}
 			return eventuc.CreateEventOutput{Event: ev, Tags: []eventuc.EventTagView{}}, nil
 		},
 	}
@@ -228,7 +240,10 @@ func TestEventHandler_CreateEvent_SeriesPresent_ReturnsRecurringSeries(t *testin
 
 	stub := &stubCreateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.CreateEventInput) (eventuc.CreateEventOutput, error) {
-			ev, _ := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			ev, err := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			if err != nil {
+				t.Fatalf("domainevent.New: %v", err)
+			}
 			return eventuc.CreateEventOutput{Event: ev, Tags: []eventuc.EventTagView{}, Series: series}, nil
 		},
 	}
@@ -298,7 +313,10 @@ func TestEventHandler_CreateEvent_SeriesNil_RecurringSeriesNullInResponse(t *tes
 
 	stub := &stubCreateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.CreateEventInput) (eventuc.CreateEventOutput, error) {
-			ev, _ := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			ev, err := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			if err != nil {
+				t.Fatalf("domainevent.New: %v", err)
+			}
 			return eventuc.CreateEventOutput{Event: ev, Tags: []eventuc.EventTagView{}, Series: nil}, nil
 		},
 	}
@@ -340,7 +358,10 @@ func TestEventHandler_UpdateEvent_RecurringSeriesNullInResponse(t *testing.T) {
 	eventID := uuid.New()
 	now := time.Now().UTC()
 
-	updatedEv, _ := domainevent.New(eventID, userID, "Title", "", now, now.Add(time.Hour), "", "")
+	updatedEv, err := domainevent.New(eventID, userID, "Title", "", now, now.Add(time.Hour), "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 	stub := &stubUpdateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.UpdateEventInput) (eventuc.UpdateEventOutput, error) {
 			return eventuc.UpdateEventOutput{Event: updatedEv, Tags: []eventuc.EventTagView{}}, nil
@@ -541,7 +562,9 @@ func TestEventHandler_CreateEvent_RecurrenceValidationError_Returns400WithDetail
 		t.Fatalf("expected 400, got %d: %s", w.Code, w.Body.String())
 	}
 	var respBody map[string]any
-	_ = json.NewDecoder(w.Body).Decode(&respBody)
+	if err := json.NewDecoder(w.Body).Decode(&respBody); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
 	if respBody["code"] != codeValidationError {
 		t.Errorf("expected VALIDATION_ERROR, got %v", respBody["code"])
 	}
@@ -577,7 +600,10 @@ func TestEventHandler_CreateEvent_MonthlyNthWeekdaySeries_ReturnsMonthlyNth(t *t
 
 	stub := &stubCreateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.CreateEventInput) (eventuc.CreateEventOutput, error) {
-			ev, _ := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			ev, err := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			if err != nil {
+				t.Fatalf("domainevent.New: %v", err)
+			}
 			return eventuc.CreateEventOutput{Event: ev, Tags: []eventuc.EventTagView{}, Series: series}, nil
 		},
 	}
@@ -616,15 +642,30 @@ func TestEventHandler_CreateEvent_UntilDateSeries_ReturnsRecurringSeries(t *test
 	now := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
 
 	// Build a series with until_date end
-	pattern, _ := rs.NewRecurrencePattern("daily", nil)
-	ld, _ := rs.NewLocalDate(2027, 1, 31)
+	pattern, err := rs.NewRecurrencePattern("daily", nil)
+	if err != nil {
+		t.Fatalf("rs.NewRecurrencePattern: %v", err)
+	}
+	ld, err := rs.NewLocalDate(2027, 1, 31)
+	if err != nil {
+		t.Fatalf("rs.NewLocalDate: %v", err)
+	}
 	end := rs.NewUntilDateEnd(ld)
-	tz, _ := rs.NewSeriesTimezone(valAsiaTokyoTZ)
-	series, _ := rs.New(uuid.New(), userID, rs.RecurrenceRule{Pattern: pattern, End: end, Timezone: tz}, nil)
+	tz, err := rs.NewSeriesTimezone(valAsiaTokyoTZ)
+	if err != nil {
+		t.Fatalf("rs.NewSeriesTimezone: %v", err)
+	}
+	series, err := rs.New(uuid.New(), userID, rs.RecurrenceRule{Pattern: pattern, End: end, Timezone: tz}, nil)
+	if err != nil {
+		t.Fatalf("rs.New: %v", err)
+	}
 
 	stub := &stubCreateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.CreateEventInput) (eventuc.CreateEventOutput, error) {
-			ev, _ := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			ev, err := domainevent.New(uuid.New(), userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			if err != nil {
+				t.Fatalf("domainevent.New: %v", err)
+			}
 			return eventuc.CreateEventOutput{Event: ev, Tags: []eventuc.EventTagView{}, Series: series}, nil
 		},
 	}
@@ -717,7 +758,10 @@ func TestEventHandler_UpdateEvent_RecurrenceAndScope_Mapped(t *testing.T) {
 			stub := &stubUpdateEventExec{
 				fn: func(_ context.Context, uid uuid.UUID, in eventuc.UpdateEventInput) (eventuc.UpdateEventOutput, error) {
 					captured = in
-					ev, _ := domainevent.New(in.ID, uid, in.Title, "", in.StartAt, in.EndAt, "", "")
+					ev, err := domainevent.New(in.ID, uid, in.Title, "", in.StartAt, in.EndAt, "", "")
+					if err != nil {
+						t.Fatalf("domainevent.New: %v", err)
+					}
 					return eventuc.UpdateEventOutput{Event: ev}, nil
 				},
 			}
@@ -747,7 +791,10 @@ func TestEventHandler_UpdateEvent_SeriesPresent_ReturnsRecurringSeries(t *testin
 	series := mustBuildWeeklyCount2Series(t, userID)
 	stub := &stubUpdateEventExec{
 		fn: func(_ context.Context, _ uuid.UUID, in eventuc.UpdateEventInput) (eventuc.UpdateEventOutput, error) {
-			ev, _ := domainevent.New(in.ID, userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			ev, err := domainevent.New(in.ID, userID, in.Title, "", in.StartAt, in.EndAt, "", "")
+			if err != nil {
+				t.Fatalf("domainevent.New: %v", err)
+			}
 			return eventuc.UpdateEventOutput{Event: ev.WithSeriesID(series.ID()), Series: series}, nil
 		},
 	}

@@ -44,7 +44,7 @@ func (r *userRepository) Create(
 		}
 		return nil, err
 	}
-	return user.New(uuid.UUID(row.ID.Bytes), email, row.DisplayName, password.Hash()), nil
+	return user.New(uuid.UUID(row.ID.Bytes), email, row.DisplayName, password), nil
 }
 
 func (r *userRepository) FindByEmail(ctx context.Context, email user.Email) (user.User, error) {

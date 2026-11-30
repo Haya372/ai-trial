@@ -2,11 +2,13 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
 	chimw "github.com/go-chi/chi/v5/middleware"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
@@ -36,23 +38,29 @@ var (
 func Metrics(mp metric.MeterProvider) func(http.Handler) http.Handler {
 	meter := mp.Meter("github.com/Haya372/ai-trial/backend")
 
-	requestsTotal, _ := meter.Int64Counter(
+	requestsTotal, errRequests := meter.Int64Counter(
 		"http_requests_total",
 		metric.WithDescription("Total number of HTTP requests"),
 	)
-	errorsTotal, _ := meter.Int64Counter(
+	errorsTotal, errErrors := meter.Int64Counter(
 		"http_errors_total",
 		metric.WithDescription("Total number of HTTP 4xx/5xx responses"),
 	)
-	durationSecs, _ := meter.Float64Histogram(
+	durationSecs, errDuration := meter.Float64Histogram(
 		"http_request_duration_seconds",
 		metric.WithDescription("HTTP request latency in seconds"),
 		metric.WithExplicitBucketBoundaries(durationBucketBoundaries...),
 	)
-	sloResponses, _ := meter.Int64Counter(
+	sloResponses, errSLO := meter.Int64Counter(
 		"http_slo_responses_total",
 		metric.WithDescription("HTTP responses in scope of the availability SLO, by class (5xx or other)"),
 	)
+	// An instrument is still usable when returned with an error (the SDK may
+	// keep recording under the rejected name), so report the error and keep
+	// serving requests.
+	if err := errors.Join(errRequests, errErrors, errDuration, errSLO); err != nil {
+		otel.Handle(err)
+	}
 	// Export both series as 0 up front: Prometheus' increase() ignores the
 	// first sample of a series, so a series that first appears with value 1
 	// would drop the first 5xx.

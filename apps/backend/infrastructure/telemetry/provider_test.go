@@ -18,7 +18,11 @@ func TestInitTelemetry_returnsProviders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Init failed: %v", err)
 	}
-	defer p.Shutdown(context.Background())
+	t.Cleanup(func() {
+		if err := p.Shutdown(context.Background()); err != nil {
+			t.Errorf("p.Shutdown: %v", err)
+		}
+	})
 
 	if p.Tracer == nil {
 		t.Error("TracerProvider is nil")
@@ -37,7 +41,11 @@ func TestInitTelemetry_providersAreUsable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Init failed: %v", err)
 	}
-	defer p.Shutdown(context.Background())
+	t.Cleanup(func() {
+		if err := p.Shutdown(context.Background()); err != nil {
+			t.Errorf("p.Shutdown: %v", err)
+		}
+	})
 
 	ctx, span := p.Tracer.Tracer("test").Start(context.Background(), "test.op")
 	if !span.SpanContext().IsValid() {
@@ -58,7 +66,11 @@ func TestNewSpanExporter_usesStdout_whenOTLPEndpointEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSpanExporter failed: %v", err)
 	}
-	defer exp.Shutdown(context.Background())
+	t.Cleanup(func() {
+		if err := exp.Shutdown(context.Background()); err != nil {
+			t.Errorf("exp.Shutdown: %v", err)
+		}
+	})
 
 	if _, ok := exp.(*stdouttrace.Exporter); !ok {
 		t.Errorf("expected *stdouttrace.Exporter, got %T", exp)
@@ -70,7 +82,11 @@ func TestNewSpanExporter_usesOTLP_whenOTLPEndpointSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSpanExporter failed: %v", err)
 	}
-	defer exp.Shutdown(context.Background())
+	t.Cleanup(func() {
+		if err := exp.Shutdown(context.Background()); err != nil {
+			t.Errorf("exp.Shutdown: %v", err)
+		}
+	})
 
 	if _, ok := exp.(*otlptrace.Exporter); !ok {
 		t.Errorf("expected *otlptrace.Exporter, got %T", exp)
@@ -82,7 +98,11 @@ func TestNewSpanExporter_usesOTLP_whenOTLPEndpointIsFullURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSpanExporter failed: %v", err)
 	}
-	defer exp.Shutdown(context.Background())
+	t.Cleanup(func() {
+		if err := exp.Shutdown(context.Background()); err != nil {
+			t.Errorf("exp.Shutdown: %v", err)
+		}
+	})
 
 	if _, ok := exp.(*otlptrace.Exporter); !ok {
 		t.Errorf("expected *otlptrace.Exporter, got %T", exp)

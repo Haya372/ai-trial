@@ -1,6 +1,7 @@
 package middleware_test
 
 import (
+	"context"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +26,11 @@ func newMetricsFixture(t *testing.T, route string, status int) metricsFixture {
 	t.Helper()
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	t.Cleanup(func() { _ = mp.Shutdown(t.Context()) })
+	t.Cleanup(func() {
+		if err := mp.Shutdown(context.Background()); err != nil {
+			t.Errorf("mp.Shutdown: %v", err)
+		}
+	})
 
 	r := chi.NewRouter()
 	r.Use(middleware.Metrics(mp))
