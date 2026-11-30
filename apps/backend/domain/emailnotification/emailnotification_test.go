@@ -21,7 +21,7 @@ func newRecipient(t *testing.T) user.User {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return user.New(uuid.New(), email, "Sakura", "hash")
+	return user.New(uuid.New(), email, "Sakura", user.NewPasswordFromHash("hash"))
 }
 
 func newRegistry(t *testing.T) emailnotification.TemplateRegistry {
@@ -184,7 +184,7 @@ func TestRecipientErrors_areNotDomainErrors(t *testing.T) {
 // could never claim or fail it and every later email would wait behind it.
 func TestNew_rejectsInvalidRecipientAddress(t *testing.T) {
 	const badAddress = "not-an-address"
-	u := user.New(uuid.New(), user.Email(badAddress), "Sakura", "hash")
+	u := user.New(uuid.New(), user.Email(badAddress), "Sakura", user.NewPasswordFromHash("hash"))
 
 	n, err := emailnotification.New(
 		uuid.New(), u, kindReset,

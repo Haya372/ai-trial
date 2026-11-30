@@ -30,7 +30,7 @@ func TestSignupCommand_Execute_ValidInput_ReturnsAuthOutput(t *testing.T) {
 	mockUserRepo := usermock.NewMockRepository(ctrl)
 	mockSessRepo := sessionmock.NewMockRepository(ctrl)
 
-	u := user.New(fixedUserID, email, "test", "hash")
+	u := user.New(fixedUserID, email, "test", user.NewPasswordFromHash("hash"))
 
 	mockUserRepo.EXPECT().
 		Create(gomock.Any(), email, "test", gomock.Any()).
@@ -69,7 +69,7 @@ func TestSignupCommand_Execute_DisplayNameDefaultsToEmailLocalPart(t *testing.T)
 	mockUserRepo := usermock.NewMockRepository(ctrl)
 	mockSessRepo := sessionmock.NewMockRepository(ctrl)
 
-	u := user.New(uuid.New(), email, "hello", "hash")
+	u := user.New(uuid.New(), email, "hello", user.NewPasswordFromHash("hash"))
 	mockUserRepo.EXPECT().
 		Create(gomock.Any(), email, "hello", gomock.Any()).
 		Return(u, nil)

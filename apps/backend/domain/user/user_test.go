@@ -15,7 +15,7 @@ func TestNewUser_returnsAccessibleFields(t *testing.T) {
 		t.Fatalf("user.NewEmail: %v", err)
 	}
 	id := uuid.New()
-	u := user.New(id, email, testDisplayName, "$2a$10$hash")
+	u := user.New(id, email, testDisplayName, user.NewPasswordFromHash(testPasswordHash))
 
 	if u.ID() != id {
 		t.Errorf("ID() = %v, want %v", u.ID(), id)
@@ -42,7 +42,7 @@ func TestUser_ComparePassword_correct(t *testing.T) {
 	if err != nil {
 		t.Fatalf("user.NewEmail: %v", err)
 	}
-	u := user.New(uuid.New(), email, testDisplayName, pw.Hash())
+	u := user.New(uuid.New(), email, testDisplayName, pw)
 
 	if err := u.ComparePassword(loginPw); err != nil {
 		t.Errorf("ComparePassword() with matching password returned error: %v", err)
@@ -62,7 +62,7 @@ func TestUser_ComparePassword_wrong(t *testing.T) {
 	if err != nil {
 		t.Fatalf("user.NewEmail: %v", err)
 	}
-	u := user.New(uuid.New(), email, testDisplayName, pw.Hash())
+	u := user.New(uuid.New(), email, testDisplayName, pw)
 
 	if err := u.ComparePassword(wrongPw); err == nil {
 		t.Error("ComparePassword() with wrong password expected error, got nil")
@@ -82,7 +82,7 @@ func TestUser_ComparePassword_wrong_returnsErrPasswordMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("user.NewEmail: %v", err)
 	}
-	u := user.New(uuid.New(), email, testDisplayName, pw.Hash())
+	u := user.New(uuid.New(), email, testDisplayName, pw)
 
 	err = u.ComparePassword(wrongPw)
 	if !errors.Is(err, user.ErrPasswordMismatch) {

@@ -42,7 +42,7 @@ func TestNew_startsUnlockedWithNoFailures(t *testing.T) {
 	if err != nil {
 		t.Fatalf("user.NewEmail: %v", err)
 	}
-	u := user.New(uuid.New(), email, testDisplayName, testPasswordHash)
+	u := user.New(uuid.New(), email, testDisplayName, user.NewPasswordFromHash(testPasswordHash))
 
 	if u.FailedLoginCount() != 0 {
 		t.Errorf("FailedLoginCount() = %d, want 0", u.FailedLoginCount())
