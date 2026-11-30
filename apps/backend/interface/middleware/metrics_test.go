@@ -2,8 +2,10 @@ package middleware_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -155,5 +157,117 @@ func TestMetricsMW_usesRoutePattern_notRawPath(t *testing.T) {
 	}
 	if pathVal.AsString() != "/events/{id}" {
 		t.Errorf("expected path=/events/{id}, got path=%s", pathVal.AsString())
+	}
+}
+
+// The latency SLI counts requests that finish within 300ms via the le="0.3"
+// bucket, so the bucket boundaries must be second-scale and include 0.3.
+func TestMetricsMW_durationBuckets_includeLatencySLOThreshold(t *testing.T) {
+	fx := newMetricsFixture(t, "/test", http.StatusOK)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/test", nil)
+	fx.router.ServeHTTP(httptest.NewRecorder(), req)
+
+	rm := fx.collect(t)
+	m, ok := findMetric(&rm, "http_request_duration_seconds")
+	if !ok {
+		t.Fatal("http_request_duration_seconds metric not found")
+	}
+	hist, ok := m.Data.(metricdata.Histogram[float64])
+	if !ok || len(hist.DataPoints) == 0 {
+		t.Fatal("no data points in http_request_duration_seconds")
+	}
+
+	want := []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1, 2.5, 5, 10}
+	if !slices.Equal(hist.DataPoints[0].Bounds, want) {
+		t.Errorf("expected bounds %v, got %v", want, hist.DataPoints[0].Bounds)
+	}
+}
+
+const (
+	class5xx   = "5xx"
+	classOther = "other"
+)
+
+// sloResponsesByClass returns the http_slo_responses_total value per class
+// label, and whether the metric was exported at all.
+func sloResponsesByClass(t *testing.T, rm *metricdata.ResourceMetrics) (map[string]int64, bool) {
+	t.Helper()
+	m, ok := findMetric(rm, "http_slo_responses_total")
+	if !ok {
+		return nil, false
+	}
+	sum, ok := m.Data.(metricdata.Sum[int64])
+	if !ok {
+		t.Fatal("http_slo_responses_total is not an int64 Sum")
+	}
+	got := make(map[string]int64)
+	for _, dp := range sum.DataPoints {
+		class, _ := (&dp.Attributes).Value("class")
+		got[class.AsString()] += dp.Value
+	}
+	return got, true
+}
+
+// Prometheus' increase() ignores a series' first sample, so both classes must
+// be exported as 0 before any request; otherwise the first 5xx is lost.
+func TestMetricsMW_sloResponses_exportedAsZeroBeforeAnyRequest(t *testing.T) {
+	fx := newMetricsFixture(t, "/events", http.StatusOK)
+
+	rm := fx.collect(t)
+	got, ok := sloResponsesByClass(t, &rm)
+	if !ok {
+		t.Fatal("http_slo_responses_total metric not found")
+	}
+	want := map[string]int64{class5xx: 0, classOther: 0}
+	if !maps.Equal(got, want) {
+		t.Errorf("expected %v, got %v", want, got)
+	}
+}
+
+func TestMetricsMW_sloResponses_countsByClass(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		want   map[string]int64
+	}{
+		{"2xx counts as other", http.StatusOK, map[string]int64{class5xx: 0, classOther: 1}},
+		{"4xx counts as other", http.StatusNotFound, map[string]int64{class5xx: 0, classOther: 1}},
+		{"500 counts as 5xx", http.StatusInternalServerError, map[string]int64{class5xx: 1, classOther: 0}},
+		{"599 counts as 5xx", 599, map[string]int64{class5xx: 1, classOther: 0}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fx := newMetricsFixture(t, "/events", tt.status)
+
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/events", nil)
+			fx.router.ServeHTTP(httptest.NewRecorder(), req)
+
+			rm := fx.collect(t)
+			got, _ := sloResponsesByClass(t, &rm)
+			if !maps.Equal(got, tt.want) {
+				t.Errorf("expected %v, got %v", tt.want, got)
+			}
+		})
+	}
+}
+
+// /health and /metrics are probes, not user traffic, so they are outside the
+// availability SLO even when they fail.
+func TestMetricsMW_sloResponses_excludesProbePaths(t *testing.T) {
+	for _, path := range []string{"/health", "/metrics"} {
+		t.Run(path, func(t *testing.T) {
+			fx := newMetricsFixture(t, path, http.StatusInternalServerError)
+
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+			fx.router.ServeHTTP(httptest.NewRecorder(), req)
+
+			rm := fx.collect(t)
+			got, _ := sloResponsesByClass(t, &rm)
+			want := map[string]int64{class5xx: 0, classOther: 0}
+			if !maps.Equal(got, want) {
+				t.Errorf("expected %v, got %v", want, got)
+			}
+		})
 	}
 }
