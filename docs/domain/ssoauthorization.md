@@ -18,7 +18,7 @@ SSOでのログインを開始したときに作る、IdPへの認可リクエ�
 ## ビジネスルール
 
 - state は `crypto/rand` による32バイトのランダム値をbase64url（パディングなし）でエンコードして生成する（[ADR-033](../adr/ADR-033-session-token-hashing.md) と同一パターン）
-- IdPから戻ったときは、送られた state がCookie `sso_state` の値と一致し、そのハッシュに一致する有効な認可リクエストがある場合だけ受け付ける（ログインCSRFを防ぐため、[ADR-043](../adr/ADR-043-oidc-identity-provider-abstraction.md)）
+- IdPから戻ったときは、送られた state がCookie `sso_state` の値と一致し、そのハッシュに一致する有効な認可リクエストがあり、そのIdPが戻り先のIdPと一致する場合だけ受け付ける（ログインCSRFを防ぐため、[ADR-043](../adr/ADR-043-oidc-identity-provider-abstraction.md)）
 - 有効期限は作成から10分とする（`expires_at = created_at + 10分`）。有効期限ちょうどの時刻は失効済みとして扱う
 - 認可リクエストは1回使ったら削除する。同じ state での同時の送信は行ロックで直列化し、後続は使用済みとして扱う
 - state・stateハッシュ・code_verifier・nonce をログ・トレースに出さない（[情報取り扱いガイドライン](../guidelines/data-handling-guidelines.md)）
@@ -34,6 +34,7 @@ SSOでのログインを開始したときに作る、IdPへの認可リクエ�
 |---|---|
 | `ErrSSOAuthorizationNotFound` | state のハッシュに一致する認可リクエストがない（未発行・使用済みのいずれか）、または state がCookieの値と一致しない |
 | `ErrSSOAuthorizationExpired` | 一致する認可リクエストはあるが有効期限を過ぎている |
+| `ErrSSOAuthorizationProviderMismatch` | 一致する認可リクエストはあるが、作成したIdPが戻り先のIdPと異なる（IdPの取り違えを防ぐため） |
 
 ## 関連ドキュメント
 
