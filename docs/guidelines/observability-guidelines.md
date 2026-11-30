@@ -175,7 +175,7 @@ if err != nil {
 |---|---|---|---|
 | `http_requests_total` | Counter | `method`, `path`, `status` | リクエスト総数 |
 | `http_errors_total` | Counter | `method`, `path`, `status` | 4xx/5xx のエラー数 |
-| `http_request_duration_seconds` | Histogram | `method`, `path` | リクエスト処理時間 |
+| `http_request_duration_seconds` | Histogram | `method`, `path` | リクエスト処理時間。バケット境界は秒単位で、レイテンシSLOのしきい値 `0.3` を含む |
 
 ### `/metrics` のアクセス制限
 
@@ -214,6 +214,69 @@ attrs := []attribute.KeyValue{
     attribute.String("path", "/users/{id}"),  // chi.RouteContext から取得
 }
 ```
+
+---
+
+## SLO
+
+採用方針は [ADR-044](../adr/ADR-044-slo-measurement.md) を参照。
+
+### SLI・SLOの定義
+
+| SLO | SLI | 目標 | 計測ウィンドウ |
+|---|---|---|---|
+| `availability` | 5xx以外のレスポンス数 / 全レスポンス数 | 99.5% | 30日ローリング |
+| `latency` | 300ms以内に返したリクエスト数 / 全リクエスト数 | 95% | 30日ローリング |
+
+- 対象は `/health` と `/metrics` を除く全エンドポイント
+- 4xxは可用性の失敗に数えない
+
+SLIの算出式（30日ウィンドウ）:
+
+```promql
+# 可用性
+1 - sum(increase(http_requests_total{path!~"/health|/metrics",status=~"5.."}[30d]))
+  / sum(increase(http_requests_total{path!~"/health|/metrics"}[30d]))
+
+# レイテンシ
+sum(increase(http_request_duration_seconds_bucket{path!~"/health|/metrics",le="0.3"}[30d]))
+  / sum(increase(http_request_duration_seconds_count{path!~"/health|/metrics"}[30d]))
+```
+
+### エラーバジェット
+
+エラーバジェットは、計測ウィンドウ内で許容される失敗の割合（`1 - 目標`）。可用性なら全リクエストの0.5%、レイテンシなら5%まで失敗してよい。
+
+| 指標 | 見方 |
+|---|---|
+| エラーバジェット残量 | 1 = 未消費、0 = 使い切り、負の値 = SLO未達 |
+| バーンレート（1時間） | 直近1時間の失敗率 / 許容失敗率。1を超えている間は、ウィンドウの終了前にバジェットを使い切るペースで消費している |
+
+エラーバジェット残量が0を下回ったら、新機能の開発より信頼性の改善（5xxの原因修正・遅いエンドポイントの改善）を優先する。
+
+### recording rule
+
+算出式は `observability/prometheus/rules/slo.yml` にrecording ruleとして定義する。すべてのメトリクスに `slo` ラベル（`availability` / `latency`）を付ける。
+
+| メトリクス | 内容 |
+|---|---|
+| `slo:objective:ratio` | SLOの目標値 |
+| `slo:sli_error:ratio_rate5m` / `_rate1h` / `_rate30d` | 各ウィンドウでの失敗の比率 |
+| `slo:sli:ratio_rate30d` | 30日ウィンドウのSLI |
+| `slo:error_budget_remaining:ratio` | エラーバジェット残量 |
+| `slo:burn_rate:rate1h` | 1時間ウィンドウのバーンレート |
+
+SLOのしきい値・対象範囲・メトリクス名を変更するときは、`slo.yml`・Grafanaダッシュボード（`observability/grafana/dashboards/slo.json`）・本セクションを合わせて更新する。レイテンシのしきい値を変える場合は、`http_request_duration_seconds` のバケット境界にも新しいしきい値を加える。
+
+### ローカル環境での確認
+
+1. シェルで `export METRICS_BEARER_TOKEN=<ランダムな値>` を実行する。バックエンドとPrometheusが同じ値を使う
+2. 同じシェルで `docker compose up -d` を実行してPrometheus・Grafanaを起動し、`apps/backend` で `go run ./cmd/server/` を実行してバックエンドを起動する
+3. 確認先:
+   - Grafana: `http://localhost:3000` の「SLO」ダッシュボード（匿名ユーザーで閲覧できる）
+   - Prometheus: `http://localhost:9090/targets` で `backend` が `UP` になっていること
+
+リクエストが1件もないウィンドウでは、SLIは0除算で値なしになる。
 
 ---
 
