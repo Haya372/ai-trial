@@ -95,6 +95,12 @@ describe('LoginPage', () => {
     expect(link).toHaveAttribute('href', '/signup')
   })
 
+  it('renders a link to the password reset request page', () => {
+    renderPage(<LoginPage />)
+    const link = screen.getByRole('link', { name: /パスワードを忘れた方/ })
+    expect(link).toHaveAttribute('href', '/password-reset/request')
+  })
+
   it('updates a displayed validation error to the new language when the language changes', async () => {
     renderPage(<LoginPage />)
     fireEvent.click(screen.getByRole('button', { name: /ログイン/ }))
