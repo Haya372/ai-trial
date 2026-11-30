@@ -61,7 +61,8 @@ services:
 
 secrets:
   metrics_bearer_token:
-    # Read from METRICS_BEARER_TOKEN in the shell or .env; must match the backend's value.
+    # Export METRICS_BEARER_TOKEN in the shell that also runs the backend: the
+    # backend reads it only from its own environment, not from .env.
     environment: METRICS_BEARER_TOKEN
 
 volumes:
