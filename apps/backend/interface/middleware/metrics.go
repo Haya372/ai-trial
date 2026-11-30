@@ -34,8 +34,9 @@ func Metrics(mp metric.MeterProvider) func(http.Handler) http.Handler {
 		"http_request_duration_seconds",
 		metric.WithDescription("HTTP request latency in seconds"),
 	)
-	// An instrument returned with an error is a usable no-op, so report the
-	// error and keep serving requests without that metric.
+	// An instrument is still usable when returned with an error (the SDK may
+	// keep recording under the rejected name), so report the error and keep
+	// serving requests.
 	if err := errors.Join(errRequests, errErrors, errDuration); err != nil {
 		otel.Handle(err)
 	}

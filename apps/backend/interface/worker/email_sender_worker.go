@@ -65,8 +65,9 @@ func NewEmailSenderWorker(p EmailSenderWorkerParams) *EmailSenderWorker {
 		metric.WithDescription("Time from request to delivery"),
 		metric.WithUnit("s"),
 	)
-	// An instrument returned with an error is a usable no-op, so report the
-	// error and keep delivering without that metric.
+	// An instrument is still usable when returned with an error (the SDK may
+	// keep recording under the rejected name), so report the error and keep
+	// delivering.
 	if err := errors.Join(errFailed, errDelivery); err != nil {
 		otel.Handle(err)
 	}
