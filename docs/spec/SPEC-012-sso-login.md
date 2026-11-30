@@ -135,7 +135,8 @@
 - 大文字・小文字を区別せずに比較すると、IDトークンのメールアドレスに一致するアカウントが2件以上ある → 連携・作成せず、ログイン画面に「このメールアドレスのアカウントには、別の方法でログインしてください。」を表示する（どのアカウントに連携するかを決められないため）
 - IdPアカウントが未連携で、同じメールアドレスのアカウントがパスワードを持たない（別のIdPで作成した）→ 連携せず、ログイン画面に「このメールアドレスのアカウントには、別の方法でログインしてください。」を表示する（IdPアカウントの付け替えはPRDの非目標）
 - IdPアカウントが未連携で、同じメールアドレスのアカウントに、同じIdPの別のIdPアカウントが連携済み → 上と同じ表示にする
-- 未登録のメールアドレスでのSSO登録が同時に2件処理され、2件目の作成時にメールアドレスが登録済みになっていた → 2件目は「SSOでのログインに失敗しました。もう一度お試しください。」を表示する。再試行すると連携済みのアカウントとしてログインする（同じIdPアカウントの場合）か、連携画面へ進む（別のIdPアカウントの場合）
+- 未登録のメールアドレス（大文字・小文字だけ異なるものを含む）でのSSO登録が同時に2件処理された → 同じメールアドレスの処理は1件ずつ順に行い、後の処理は先の処理が登録した後の状態で判定する。同じIdPアカウントなら連携済みとしてログインし、別のIdPアカウントなら、先に作られたアカウントはパスワードを持たないため「このメールアドレスのアカウントには、別の方法でログインしてください。」を表示する
+- SSOでの登録と同時に、パスワードでのサインアップ（SPEC-001）で同じメールアドレスが登録された、または同じIdPアカウントが別のメールアドレスの処理で連携された → 「SSOでのログインに失敗しました。もう一度お試しください。」を表示する。再試行すると、そのときの状態で判定し直す
 - ログイン済みの状態でSSOでログインした → 新しいセッションを発行して、Cookieを置き換える。以前のセッションは有効期限まで残る
 - 連携画面でパスワードを空のまま「連携してログイン」をクリックした → サーバーに送らず、パスワード入力欄の下に「パスワードを入力してください」を表示する
 - 連携画面で5回目の誤入力をした → アカウントをロックし（SPEC-011）、「パスワードが正しくありません」を表示する。ロック中は正しいパスワードでも連携できず、同じ表示にする
@@ -183,7 +184,7 @@
 
 | テーブル | カラム | 型 | 制約 | 備考 |
 |---|---|---|---|---|
-| users | （インデックス） | - | `idx_users_lower_email` on (`lower(email)`) | SSOでの登録済み判定（大文字・小文字を区別しない比較）に使う。既存データに大文字・小文字だけ異なるメールアドレスがありうるため UNIQUE にしない |
+| users | （インデックス） | - | `idx_users_lower_email` on (`lower(email)`) | SSOでの登録済み判定（大文字・小文字を区別しない比較）に使う。既存データに大文字・小文字だけ異なるメールアドレスがありうるため UNIQUE にしない。SSOでの同時の登録は advisory lock で直列化する（API設計の `POST /auth/sso/{provider}/callback` を参照） |
 | users | password_hash | TEXT | NULL 許容へ変更、CHECK (`password_hash IS NULL OR password_hash <> ''`) | SSOで作成したアカウントは NULL。既存アカウントは NOT NULL だった値をそのまま保持する |
 | user_identities | id | UUID | PRIMARY KEY, DEFAULT `uuid_generate_v4()` | 行識別子 |
 | user_identities | user_id | UUID | NOT NULL, REFERENCES `users(id)` ON DELETE CASCADE | ユーザー削除で連携も削除 |
@@ -303,11 +304,12 @@
 | 400 | VALIDATION_ERROR | SSO_STATE_INVALID | Cookie `sso_state` がない、body `state` と Cookie `sso_state` が不一致、`sha256(state)` が `sso_authorizations.state_hash` にない、`expires_at <= NOW()`、または処理中に別のリクエストが先に `state_hash` を削除した（使用済み） |
 | 400 | VALIDATION_ERROR | SSO_EMAIL_UNVERIFIED | IDトークンの `email_verified` クレームが `true` でない（クレームがない場合を含む） |
 | 409 | CONFLICT | SSO_EMAIL_ANOTHER_METHOD | IDトークンのIdPアカウントが未連携で、同じメールアドレスのアカウントに (A) 同じIdPの別のIdPアカウントが連携済み、または (B) パスワードを持たない（別のIdPで作成した）、のいずれか。または、大文字・小文字を区別せずに比較してIDトークンのメールアドレスに一致するアカウントが2件以上ある。別のIdPだけが連携済みでパスワードを持つアカウントは `link_required` にする（IdPごとに1つまで連携できるため） |
-| 502 | IDP_ERROR | - | IdPのトークンエンドポイントがエラーを返した、IdPとのやり取り（ディスカバリ・JWKS・トークン）が2秒以内に終わらない・接続に失敗した、IDトークンの署名・`iss`・`aud`・`exp`・`nonce` 検証に失敗、IDトークンの `email` クレームがドメイン形式（`user.NewEmail`）に通らない、またはサインアップ時のメールアドレスUNIQUE違反で2件目が失敗した（詳細仕様のエッジケース） |
+| 502 | IDP_ERROR | - | IdPのトークンエンドポイントがエラーを返した、IdPとのやり取り（ディスカバリ・JWKS・トークン）が2秒以内に終わらない・接続に失敗した、IDトークンの署名・`iss`・`aud`・`exp`・`nonce` 検証に失敗、IDトークンの `email` クレームがドメイン形式（`user.NewEmail`）に通らない、またはSSOでの登録時に users の UNIQUE (`email`) 違反・user_identities の UNIQUE (`provider`, `subject`) 違反で失敗した（詳細仕様のエッジケース） |
 | 500 | INTERNAL_ERROR | - | DB障害・セッショントークン生成失敗・レスポンスのマーシャリング失敗など内部エラー |
 
 - `sso_authorizations` の照合・削除は、`state_hash` で `SELECT ... FOR UPDATE` → 行があれば DELETE → COMMIT の順に行い、同じ `state` の同時使用を直列化する（one-shot）。失効・無効の場合はトランザクションをロールバックして `SSO_STATE_INVALID` を返す
-- `status = registered` のときは、UUID v4のユーザーID生成・users への `INSERT`（`password_hash = NULL`）・user_identities への `INSERT`・sessions への `INSERT` を同一トランザクション（[ADR-024](../adr/ADR-024-transaction-management.md)）で行う
+- IdPアカウントが未連携の場合は、トランザクションの最初に `pg_advisory_xact_lock(hashtext(lower(email)))` を取り、その中で連携済みかどうかと、`lower(email)` での登録済み判定をやり直してから分岐する。既存の users 行がない状態の同時の登録は `FOR UPDATE` で直列化できないため、メールアドレス（小文字化した値）を単位にした advisory lock で直列化する（既存の行の直列化は SPEC-011 と同じく `FOR UPDATE` で行う）。ロックはトランザクションの終了で解放される。ロック待ちの間に別の処理が登録・連携を済ませていた場合は、やり直した判定の結果（`logged_in`・`link_required`・409）を返す
+- `status = registered` のときは、UUID v4のユーザーID生成・users への `INSERT`（`password_hash = NULL`）・user_identities への `INSERT`・sessions への `INSERT` を、上記の advisory lock を取ったのと同じトランザクション（[ADR-024](../adr/ADR-024-transaction-management.md)）で行う。users の UNIQUE (`email`) 違反（パスワードでのサインアップと同時に同じメールアドレスで登録された）と user_identities の UNIQUE (`provider`, `subject`) 違反は、どちらもロールバックして 502 `IDP_ERROR` を返す
 - `status = link_required` のときは、`sso_link_requests` の該当 `user_id` の既存レコードを DELETE してから新しい行を INSERT する（UNIQUE (`user_id`) の衝突回避、詳細仕様「古い連携待ちの状態を削除し、新しい連携待ちの状態で連携画面を表示する」）。この DELETE と INSERT も同じトランザクションで行う
 - `ExchangeCode` の呼び出しは2秒で打ち切り、期限を過ぎたら 502 `IDP_ERROR` を返す。IdPへのHTTP通信1回ごとの2秒の上限は、`ExchangeCode` の期限とは別に設ける（送信の処理とは別に行われるJWKSの取得には `ExchangeCode` の期限が効かないため。実現方法は [ADR-043](../adr/ADR-043-oidc-identity-provider-abstraction.md) の決定10）。JWKSはIdPごとにキャッシュし、IDトークンの `kid` がキャッシュにない場合だけ取得し直す（詳細仕様「非機能要件の3秒以内を満たすため」）
 
@@ -495,18 +497,27 @@ sequenceDiagram
                     API-->>UI: 200 {status:"logged_in"} + Set-Cookie: session_id
                     UI->>User: カレンダー画面へ遷移
                 else 未連携
+                    UC->>DB: BEGIN
+                    UC->>DB: SELECT pg_advisory_xact_lock(hashtext(lower(email)))<br/>（同じメールアドレスの未連携の処理を直列化する）
+                    UC->>DB: SELECT user_id FROM user_identities<br/>WHERE provider=? AND subject=?（ロック後に再確認）
                     UC->>DB: SELECT id, password_hash FROM users WHERE lower(email)=lower(?)
-                    alt 大文字・小文字を区別せずに比較して2件以上一致
+                    alt ロック待ちの間に連携済みになっていた（status=logged_in）
+                        UC->>DB: INSERT sessions
+                        UC->>DB: COMMIT
+                        API-->>UI: 200 {status:"logged_in"} + Set-Cookie: session_id
+                        UI->>User: カレンダー画面へ遷移
+                    else 大文字・小文字を区別せずに比較して2件以上一致
+                        UC->>DB: ROLLBACK
                         API-->>UI: 409 CONFLICT / SSO_EMAIL_ANOTHER_METHOD
                         UI->>User: 「このメールアドレスのアカウントには、別の方法でログインしてください。」
                     else メールアドレス未登録（status=registered）
-                        UC->>DB: BEGIN
                         UC->>DB: INSERT users (password_hash=NULL, display_name=サニタイズ後)
-                        alt UNIQUE違反（同時に別のSSO登録が完了した）
+                        UC->>DB: INSERT user_identities (user_id, provider, subject)
+                        alt users または user_identities の UNIQUE 違反
                             UC->>DB: ROLLBACK
                             API-->>UI: 502 IDP_ERROR
+                            UI->>User: 「SSOでのログインに失敗しました…」
                         else 成功
-                            UC->>DB: INSERT user_identities (user_id, provider, subject)
                             UC->>DB: INSERT sessions
                             UC->>DB: COMMIT
                             API-->>UI: 200 {status:"registered"} + Set-Cookie: session_id
@@ -514,13 +525,13 @@ sequenceDiagram
                         end
                     else 登録済みでパスワードあり・このIdPのIdPアカウントが未連携（status=link_required）
                         UC->>UC: linkToken = base64url(crypto/rand.Read(32))
-                        UC->>DB: BEGIN
                         UC->>DB: DELETE FROM sso_link_requests WHERE user_id=?（UNIQUE維持）
                         UC->>DB: INSERT sso_link_requests<br/>(token_hash=sha256(linkToken), user_id, provider, subject, email, expires_at=NOW+10min)
                         UC->>DB: COMMIT
                         API-->>UI: 200 {status:"link_required", email} + Set-Cookie: sso_link=<linkToken>
                         UI->>User: 連携画面（/sso/link）へ遷移
                     else 登録済みで、このIdPの別のIdPアカウントが連携済み、またはパスワードなし
+                        UC->>DB: ROLLBACK
                         API-->>UI: 409 CONFLICT / SSO_EMAIL_ANOTHER_METHOD
                         UI->>User: 「このメールアドレスのアカウントには、別の方法でログインしてください。」
                     end
