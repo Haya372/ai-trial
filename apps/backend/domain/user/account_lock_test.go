@@ -19,7 +19,10 @@ var lockTestNow = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 
 func restoreUser(t *testing.T, failedLoginCount int, lockedUntil *time.Time) user.User {
 	t.Helper()
-	email, _ := user.NewEmail("test@example.com")
+	email, err := user.NewEmail("test@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
 	u, err := user.Restore(user.RestoreParams{
 		ID:               uuid.New(),
 		Email:            email,
@@ -35,7 +38,10 @@ func restoreUser(t *testing.T, failedLoginCount int, lockedUntil *time.Time) use
 }
 
 func TestNew_startsUnlockedWithNoFailures(t *testing.T) {
-	email, _ := user.NewEmail("test@example.com")
+	email, err := user.NewEmail("test@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
 	u := user.New(uuid.New(), email, testDisplayName, testPasswordHash)
 
 	if u.FailedLoginCount() != 0 {
@@ -53,7 +59,10 @@ func TestRestore_returnsStoredValues(t *testing.T) {
 	for _, count := range []int{0, 4} {
 		t.Run(fmt.Sprintf("count %d", count), func(t *testing.T) {
 			lockedUntil := lockTestNow.Add(time.Minute)
-			email, _ := user.NewEmail("test@example.com")
+			email, err := user.NewEmail("test@example.com")
+			if err != nil {
+				t.Fatalf("user.NewEmail: %v", err)
+			}
 			id := uuid.New()
 			u, err := user.Restore(user.RestoreParams{
 				ID:               id,
@@ -82,8 +91,11 @@ func TestRestore_returnsStoredValues(t *testing.T) {
 func TestRestore_rejectsFailedLoginCountOutOfRange(t *testing.T) {
 	for _, count := range []int{-1, 5} {
 		t.Run(fmt.Sprintf("count %d", count), func(t *testing.T) {
-			email, _ := user.NewEmail("test@example.com")
-			_, err := user.Restore(user.RestoreParams{
+			email, err := user.NewEmail("test@example.com")
+			if err != nil {
+				t.Fatalf("user.NewEmail: %v", err)
+			}
+			_, err = user.Restore(user.RestoreParams{
 				ID:               uuid.New(),
 				Email:            email,
 				PasswordHash:     testPasswordHash,
@@ -254,7 +266,10 @@ func TestResetPassword_replacesHashAndUnlocks(t *testing.T) {
 	if reset.FailedLoginCount() != 0 || reset.LockedUntil() != nil {
 		t.Errorf("got count=%d lockedUntil=%v, want 0 and nil", reset.FailedLoginCount(), reset.LockedUntil())
 	}
-	loginPassword, _ := user.NewLoginPassword("NewSecure1!")
+	loginPassword, err := user.NewLoginPassword("NewSecure1!")
+	if err != nil {
+		t.Fatalf("user.NewLoginPassword: %v", err)
+	}
 	if err := reset.ComparePassword(loginPassword); err != nil {
 		t.Errorf("ComparePassword() with new password returned error: %v", err)
 	}

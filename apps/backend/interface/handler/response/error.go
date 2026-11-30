@@ -26,7 +26,7 @@ func writeJSON(w http.ResponseWriter, status int, body errorBody) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_, _ = buf.WriteTo(w)
+	_, _ = w.Write(buf.Bytes())
 }
 
 func WriteError(w http.ResponseWriter, status int, code, message string) {

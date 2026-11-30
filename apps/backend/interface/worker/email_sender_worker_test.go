@@ -97,11 +97,19 @@ func newTestWorkerWithLogger(
 
 	exp := tracetest.NewInMemoryExporter()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
-	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	t.Cleanup(func() {
+		if err := tp.Shutdown(context.Background()); err != nil {
+			t.Errorf("tp.Shutdown: %v", err)
+		}
+	})
 
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+	t.Cleanup(func() {
+		if err := mp.Shutdown(context.Background()); err != nil {
+			t.Errorf("mp.Shutdown: %v", err)
+		}
+	})
 
 	w := worker.NewEmailSenderWorker(worker.EmailSenderWorkerParams{
 		Executor:       exec,

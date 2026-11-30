@@ -2,10 +2,12 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
@@ -54,15 +56,21 @@ func NewEmailSenderWorker(p EmailSenderWorkerParams) *EmailSenderWorker {
 	tracer := p.TracerProvider.Tracer(workerTracerName)
 	meter := p.MeterProvider.Meter(workerMeterName)
 
-	failedTotal, _ := meter.Int64Counter(
+	failedTotal, errFailed := meter.Int64Counter(
 		"email_notifications_failed_total",
 		metric.WithDescription("Total permanent email notification failures"),
 	)
-	deliveryDur, _ := meter.Float64Histogram(
+	deliveryDur, errDelivery := meter.Float64Histogram(
 		"email_notification_delivery_duration_seconds",
 		metric.WithDescription("Time from request to delivery"),
 		metric.WithUnit("s"),
 	)
+	// An instrument is still usable when returned with an error (the SDK may
+	// keep recording under the rejected name), so report the error and keep
+	// delivering.
+	if err := errors.Join(errFailed, errDelivery); err != nil {
+		otel.Handle(err)
+	}
 
 	return &EmailSenderWorker{
 		executor:     p.Executor,

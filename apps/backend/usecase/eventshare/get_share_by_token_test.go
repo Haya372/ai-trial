@@ -127,7 +127,7 @@ func TestGetShareByTokenQuery_Execute_viewerIsOwner(t *testing.T) {
 	ownerID := uuid.New()
 	ev := newTestEvent(ownerID)
 	share := newTestShare(ev.ID, false)
-	viewer := newTestUser(ownerID)
+	viewer := newTestUser(t, ownerID)
 
 	q := buildQuery(ctrl,
 		func(r *eventsharemock.MockRepository) {
@@ -159,7 +159,7 @@ func TestGetShareByTokenQuery_Execute_viewerIsSubscribed(t *testing.T) {
 	viewerID := uuid.New()
 	ev := newTestEvent(ownerID)
 	share := newTestShare(ev.ID, false)
-	viewer := newTestUser(viewerID)
+	viewer := newTestUser(t, viewerID)
 
 	q := buildQuery(ctrl,
 		func(r *eventsharemock.MockRepository) {
@@ -191,7 +191,7 @@ func TestGetShareByTokenQuery_Execute_viewerNotSubscribed(t *testing.T) {
 	viewerID := uuid.New()
 	ev := newTestEvent(ownerID)
 	share := newTestShare(ev.ID, false)
-	viewer := newTestUser(viewerID)
+	viewer := newTestUser(t, viewerID)
 
 	q := buildQuery(ctrl,
 		func(r *eventsharemock.MockRepository) {
@@ -223,7 +223,7 @@ func TestGetShareByTokenQuery_Execute_subsRepoError_propagates(t *testing.T) {
 	viewerID := uuid.New()
 	ev := newTestEvent(ownerID)
 	share := newTestShare(ev.ID, false)
-	viewer := newTestUser(viewerID)
+	viewer := newTestUser(t, viewerID)
 
 	q := buildQuery(ctrl,
 		func(r *eventsharemock.MockRepository) {

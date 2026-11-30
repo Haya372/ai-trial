@@ -560,7 +560,10 @@ func (c *UpdateEventCommand) determineTagsInTx(
 func (c *UpdateEventCommand) replaceTagsInTx(
 	ctx context.Context, userID uuid.UUID, tagIDs []uuid.UUID,
 ) ([]domainevent.EventTag, []EventTagView, error) {
-	newEventTags, _ := domainevent.NewEventTags(tagIDs) // already validated outside tx
+	newEventTags, err := domainevent.NewEventTags(tagIDs)
+	if err != nil {
+		return nil, nil, err
+	}
 	if len(tagIDs) == 0 {
 		return newEventTags, nil, nil
 	}

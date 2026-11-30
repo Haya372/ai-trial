@@ -3,11 +3,13 @@ package di
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/trace"
@@ -134,7 +136,17 @@ func meterProviderOf(p telemetry.Providers) metric.MeterProvider { return p.Mete
 func metricsReaderOf(p telemetry.Providers) *sdkmetric.ManualReader { return p.Reader }
 
 func newLogger() *slog.Logger {
-	return slog.New(telemetry.NewTraceLogHandler(slog.NewJSONHandler(os.Stdout, nil)))
+	return newLoggerTo(os.Stdout)
+}
+
+// newLoggerTo also installs the logger as the OTel global error handler, so
+// errors passed to otel.Handle are logged as structured JSON. Every component
+// that calls otel.Handle while being built (the worker, the router's metrics
+// middleware) depends on the logger, so the handler is set before they run.
+func newLoggerTo(w io.Writer) *slog.Logger {
+	logger := slog.New(telemetry.NewTraceLogHandler(slog.NewJSONHandler(w, nil)))
+	otel.SetErrorHandler(telemetry.NewSlogErrorHandler(logger))
+	return logger
 }
 
 func newPool(ctx context.Context, logger *slog.Logger) (*pgxpool.Pool, error) {

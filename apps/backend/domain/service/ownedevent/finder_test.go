@@ -25,7 +25,10 @@ func TestFinder_Find_Owner_ReturnsEvent(t *testing.T) {
 	eventID := uuid.New()
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
-	ev, _ := event.New(eventID, userID, "Meeting", "", start, end, "", "")
+	ev, err := event.New(eventID, userID, "Meeting", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("event.New: %v", err)
+	}
 
 	repo.EXPECT().FindByID(gomock.Any(), eventID).Return(ev, nil)
 
@@ -60,13 +63,16 @@ func TestFinder_Find_NotOwner_ReturnsEventNotFoundError(t *testing.T) {
 	eventID := uuid.New()
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
-	ev, _ := event.New(eventID, ownerID, "Meeting", "", start, end, "", "")
+	ev, err := event.New(eventID, ownerID, "Meeting", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("event.New: %v", err)
+	}
 
 	repo.EXPECT().FindByID(gomock.Any(), eventID).Return(ev, nil)
 
 	// Ownership mismatches are reported the same way as a missing event
 	// to avoid leaking event existence to non-owners.
-	_, err := ownedevent.NewFinder(repo, testLogger).Find(context.Background(), eventID, otherUserID)
+	_, err = ownedevent.NewFinder(repo, testLogger).Find(context.Background(), eventID, otherUserID)
 	if !errors.Is(err, event.ErrEventNotFound) {
 		t.Errorf("expected ErrEventNotFound, got %v", err)
 	}
@@ -79,7 +85,10 @@ func TestFinder_FindForUpdate_Owner_ReturnsEventFromLockingRead(t *testing.T) {
 	userID := uuid.New()
 	eventID := uuid.New()
 	start := time.Now().UTC()
-	ev, _ := event.New(eventID, userID, "Meeting", "", start, start.Add(time.Hour), "", "")
+	ev, err := event.New(eventID, userID, "Meeting", "", start, start.Add(time.Hour), "", "")
+	if err != nil {
+		t.Fatalf("event.New: %v", err)
+	}
 
 	repo.EXPECT().FindByIDForUpdate(gomock.Any(), eventID).Return(ev, nil)
 
@@ -98,11 +107,14 @@ func TestFinder_FindForUpdate_NotOwner_ReturnsEventNotFoundError(t *testing.T) {
 
 	eventID := uuid.New()
 	start := time.Now().UTC()
-	ev, _ := event.New(eventID, uuid.New(), "Meeting", "", start, start.Add(time.Hour), "", "")
+	ev, err := event.New(eventID, uuid.New(), "Meeting", "", start, start.Add(time.Hour), "", "")
+	if err != nil {
+		t.Fatalf("event.New: %v", err)
+	}
 
 	repo.EXPECT().FindByIDForUpdate(gomock.Any(), eventID).Return(ev, nil)
 
-	_, err := ownedevent.NewFinder(repo, testLogger).FindForUpdate(context.Background(), eventID, uuid.New())
+	_, err = ownedevent.NewFinder(repo, testLogger).FindForUpdate(context.Background(), eventID, uuid.New())
 	if !errors.Is(err, event.ErrEventNotFound) {
 		t.Errorf("expected ErrEventNotFound, got %v", err)
 	}

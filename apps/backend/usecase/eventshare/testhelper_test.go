@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"testing"
 	"time"
 
 	"github.com/google/uuid"
@@ -70,7 +71,11 @@ func (s *stubEventQueryService) FindByID(ctx context.Context, id uuid.UUID) (eve
 	return s.findByIDFn(ctx, id)
 }
 
-func newTestUser(id uuid.UUID) user.User {
-	email, _ := user.NewEmail("u@ex.com")
+func newTestUser(t *testing.T, id uuid.UUID) user.User {
+	t.Helper()
+	email, err := user.NewEmail("u@ex.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
 	return user.New(id, email, "U", "hash")
 }
