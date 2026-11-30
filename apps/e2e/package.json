@@ -18,9 +18,11 @@
     "@biomejs/biome": "2.6.8",
     "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",
+    "@types/pg": "8.23.1",
     "knip": "6.47.0",
     "npm-run-all2": "9.1.0",
     "oxlint": "1.94.0",
+    "pg": "8.23.1",
     "typescript": "7.0.2"
   }
 }
