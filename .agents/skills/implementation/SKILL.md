@@ -54,7 +54,7 @@ Red-Green-Refactorサイクル自体は一般的なTDDの進め方に従う（Cl
 
 HTTPハンドラーはユニットテスト（stub使用）に加え、**ルート統合テスト**も必須で実装する。
 
-統合テストは既存の `*_route_integration_test.go` パターンに従い、testcontainersでDBを起動して実際のHTTPリクエスト/レスポンスを検証する。
+統合テストはtestcontainersでDBを起動して実際のHTTPリクエスト/レスポンスを検証する。ファイルの置き場所とテスト関数名は `docs/guidelines/test-guidelines.md` の「ルート統合テストのファイル配置」に従う。
 
 最低限カバーすべきケース:
 

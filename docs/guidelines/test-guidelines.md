@@ -16,6 +16,21 @@ TDDで書くテストは主に**単体テスト**。統合テストは下記の�
 - 対象のテストファイルには `//go:build integration` ビルドタグを付与し、`make test-coverage TAGS=integration` で実行する（CIでも同様に実行される）
 - テスト間の干渉を防ぐため、各テスト終了時に対象テーブルを`TRUNCATE`する
 
+#### ルート統合テストのファイル配置
+
+`apps/backend/interface/handler` のルート統合テストは、1エンドポイント1ファイルに置く。
+
+| 置くもの | 置き場所 |
+|---|---|
+| エンドポイントのテスト | `<operationIdのsnake_case>_route_integration_test.go`（例: `UpdateEvent` → `update_event_route_integration_test.go`） |
+| 1ファイルだけで使うヘルパー | そのテストファイル |
+| 2ファイル以上で使うヘルパー・`TestMain` | `testhelper_integration_test.go` |
+
+- テスト関数名は `TestRoute_<operationId>_<条件>_<期待結果>` にする
+- 新しいエンドポイントのテストはファイルを新設する。既存エンドポイントに機能を追加したときのテストは、そのエンドポイントの既存ファイルに追記する
+- 別ファイルのヘルパーを使う必要が出たら、ヘルパーを `testhelper_integration_test.go` へ移す
+- 配置は `integration_test_layout_test.go`（通常の `make test` で実行される）が検査する
+
 ## テストケースの網羅観点
 
 ### 1. 正常系（Happy Path）
