@@ -10,16 +10,24 @@ def is_author_reply: (.author | login_key) == ($author | login_key) and (is_pr_r
 
 ($reviews[0] | add // []) as $reviews
 | [($issue_comments[0] | add // [])[] | {
-    id, author: .user.login, body, created_at: .created_at, url: .html_url
+    id, author: .user.login, body, created_at: .created_at, url: .html_url,
+    reply_marker: "<!-- reply-to: issue-comment:\(.id) -->"
   }] as $issue_comments
 | [$reviews[] | select((.body // "") != "") | {
-    id, author: .user.login, state, body, commit_id, submitted_at
+    id, author: .user.login, state, body, commit_id, submitted_at,
+    reply_marker: "<!-- reply-to: review:\(.id) -->"
   }] as $review_bodies
-# レビュー本文・通常コメントはスレッドを持たないため、作成者の最後の返信（通常コメントまたはレビュー本文）より後のものを未返信とする
-| ([($issue_comments[] | select(is_author_reply) | .created_at),
-    ($review_bodies[] | select(is_author_reply) | .submitted_at)] | max) as $last_author_reply_at
+# レビュー本文・通常コメントはスレッドを持たないため、作成者が本文に入れた返信先のIDの印（reply_marker）で返信済みを判定する
+| [($issue_comments[] | select(is_author_reply) | {at: .created_at, body}),
+   ($review_bodies[] | select(is_author_reply) | {at: .submitted_at, body})] as $author_replies
+| [$author_replies[] | .body | scan("<!-- reply-to: [a-z-]+:[0-9]+ -->")] as $reply_markers
+# 移行期間: 印を入れる前の返信は、作成者が最初に印を入れた返信より前の、印のない作成者のコメントとみなし、その最後の投稿時刻より前のものを返信済みとする
+| ([$author_replies[] | select(.body | contains("<!-- reply-to: ")) | .at] | min) as $first_marked_reply_at
+| ([$author_replies[] | select(.body | contains("<!-- reply-to: ") | not)
+    | select($first_marked_reply_at == null or .at < $first_marked_reply_at) | .at] | max) as $last_legacy_reply_at
 | def needs_reply($at): (is_author_reply | not) and (is_pr_review_post | not)
-    and ($last_author_reply_at == null or $at > $last_author_reply_at);
+    and (.reply_marker as $marker | $reply_markers | index([$marker]) | not)
+    and ($last_legacy_reply_at == null or $at > $last_legacy_reply_at);
 {
   pr: $pr,
   author: $author,
