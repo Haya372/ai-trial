@@ -1,12 +1,17 @@
 package handler_test
 
 import (
+	"fmt"
 	"go/ast"
+	"go/build/constraint"
 	"go/parser"
 	"go/token"
-	"path/filepath"
+	"io/fs"
+	"maps"
+	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,6 +25,8 @@ const (
 	routeITSuffix    = "_route_integration_test.go"
 	routeITHelper    = "testhelper_integration_test.go"
 	routeITTestBegin = "TestRoute_"
+
+	integrationBuildTag = "integration"
 )
 
 const (
@@ -64,12 +71,14 @@ func operationIDsByFileName() map[string]string {
 	return m
 }
 
-func testFuncNames(t *testing.T, path string) []string {
-	t.Helper()
-	f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
-	if err != nil {
-		t.Fatalf("parse %s: %v", path, err)
+func belongsToOperation(testName, op string) bool {
+	if legacyOp, ok := legacyRouteTests[testName]; ok {
+		return legacyOp == op
 	}
+	return strings.HasPrefix(testName, routeITTestBegin+op+"_")
+}
+
+func testFuncNames(f *ast.File) []string {
 	var names []string
 	for _, d := range f.Decls {
 		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Test") {
@@ -79,47 +88,136 @@ func testFuncNames(t *testing.T, path string) []string {
 	return names
 }
 
-func belongsToOperation(testName, op string) bool {
-	if legacyOp, ok := legacyRouteTests[testName]; ok {
-		return legacyOp == op
+// hasIntegrationBuildTag は、ファイルの //go:build 制約が integration タグを参照しているかを返す。
+// ファイル名を問わずタグで判定し、名前を変えたファイルで配置ルールを回避できないようにする。
+func hasIntegrationBuildTag(f *ast.File) bool {
+	for _, cg := range f.Comments {
+		if cg.Pos() >= f.Package {
+			break
+		}
+		for _, c := range cg.List {
+			expr, err := constraint.Parse(c.Text)
+			if err != nil {
+				continue
+			}
+			found := false
+			expr.Eval(func(tag string) bool {
+				found = found || tag == integrationBuildTag
+				return true
+			})
+			if found {
+				return true
+			}
+		}
 	}
-	return strings.HasPrefix(testName, routeITTestBegin+op+"_")
+	return false
 }
 
-func TestRouteIntegrationTests_areSplitOneFilePerEndpoint(t *testing.T) {
-	files, err := filepath.Glob("*_integration_test.go")
-	if err != nil {
-		t.Fatalf("glob: %v", err)
+// routeITLayoutViolations は、パッケージ内のテストファイル（ファイル名 → ソース）のうち
+// 統合テストのファイルを検査し、配置ルールの違反を返す。ops は operationIDsByFileName の戻り値。
+func routeITLayoutViolations(sources map[string]string, ops map[string]string) ([]string, error) {
+	fset := token.NewFileSet()
+	files := make(map[string]*ast.File, len(sources))
+	for name, src := range sources {
+		f, err := parser.ParseFile(fset, name, src, parser.SkipObjectResolution|parser.ParseComments)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", name, err)
+		}
+		if strings.HasSuffix(name, "_integration_test.go") || hasIntegrationBuildTag(f) {
+			files[name] = f
+		}
 	}
-	if len(files) == 0 {
-		t.Fatal("no integration test files found")
-	}
-	ops := operationIDsByFileName()
 
-	for _, file := range files {
-		names := testFuncNames(t, file)
+	var violations []string
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		tests := testFuncNames(files[name])
 
-		if file == routeITHelper {
-			for _, name := range names {
-				if name != "TestMain" {
-					t.Errorf("%s: move %s to the integration test file of its endpoint", file, name)
+		if name == routeITHelper {
+			for _, test := range tests {
+				if test != "TestMain" {
+					violations = append(violations,
+						fmt.Sprintf("%s: move %s to the integration test file of its endpoint", name, test))
 				}
 			}
 			continue
 		}
 
-		op, ok := ops[file]
+		op, ok := ops[name]
 		if !ok {
-			t.Errorf("%s: name the file <snake_case operationId>%s (put shared helpers in %s)",
-				file, routeITSuffix, routeITHelper)
+			violations = append(violations, fmt.Sprintf(
+				"%s: name the file <snake_case operationId>%s (put shared helpers in %s)",
+				name, routeITSuffix, routeITHelper))
 			continue
 		}
-		for _, name := range names {
-			if !belongsToOperation(name, op) {
-				t.Errorf("%s: %s must start with %s%s_ and live in the file of the endpoint it tests",
-					file, name, routeITTestBegin, op)
+		for _, test := range tests {
+			if !belongsToOperation(test, op) {
+				violations = append(violations, fmt.Sprintf(
+					"%s: %s must start with %s%s_ and live in the file of the endpoint it tests",
+					name, test, routeITTestBegin, op))
 			}
 		}
+	}
+	return violations, nil
+}
+
+func TestRouteIntegrationTests_areSplitOneFilePerEndpoint(t *testing.T) {
+	pkgDir := os.DirFS(".")
+	paths, err := fs.Glob(pkgDir, "*_test.go")
+	if err != nil {
+		t.Fatalf("glob: %v", err)
+	}
+	sources := make(map[string]string, len(paths))
+	for _, p := range paths {
+		b, err := fs.ReadFile(pkgDir, p)
+		if err != nil {
+			t.Fatalf("read %s: %v", p, err)
+		}
+		sources[p] = string(b)
+	}
+	if _, ok := sources[routeITHelper]; !ok {
+		t.Fatalf("%s not found", routeITHelper)
+	}
+
+	violations, err := routeITLayoutViolations(sources, operationIDsByFileName())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range violations {
+		t.Error(v)
+	}
+}
+
+func layoutViolationsOf(t *testing.T, sources map[string]string) []string {
+	t.Helper()
+	violations, err := routeITLayoutViolations(sources, operationIDsByFileName())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return violations
+}
+
+func TestRouteITLayoutViolations_selectsFilesByIntegrationBuildTag(t *testing.T) {
+	const tagged = "//go:build integration\n\npackage handler_test\n\nfunc TestRoute_CreateEvent_x(t *testing.T) {}\n"
+	const untagged = "package handler_test\n\nfunc TestRoute_CreateEvent_x(t *testing.T) {}\n"
+
+	cases := []struct {
+		name          string
+		file          string
+		src           string
+		wantViolation bool
+	}{
+		{"taggedFileWithOtherName", "create_event_route_it_test.go", tagged, true},
+		{"taggedFileWithIntegrationName", "create_event_route_integration_test.go", tagged, false},
+		{"untaggedUnitTest", "event_test.go", untagged, false},
+		{"untaggedFileWithIntegrationName", "foo_integration_test.go", untagged, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			violations := layoutViolationsOf(t, map[string]string{c.file: c.src})
+			if got := len(violations) > 0; got != c.wantViolation {
+				t.Errorf("violations = %v, wantViolation %v", violations, c.wantViolation)
+			}
+		})
 	}
 }
 
