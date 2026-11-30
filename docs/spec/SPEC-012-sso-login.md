@@ -31,8 +31,8 @@
 2. `/sso/callback` 画面は「ログインしています…」を表示し、URLからクエリを読み取った直後に `history.replaceState` でURLからクエリを消す。読み取ったクエリは画面が表示されている間保持し、サーバーへの送信は1回の表示につき1回だけ行う（画面の処理が2回実行されても、クエリを消した後のURLを見てログイン画面へ遷移しない）
 3. `error` がある場合は、サーバーには送らず、下記「IdPでのキャンセル・エラー」に進む
 4. `code` と `state` をサーバーに送る。サーバーは `state` をCookieの値・保存した認可リクエストと照合し、`code` を `code_verifier` とともにIdPのトークンエンドポイントで交換し、IDトークンを検証する
-5. IDトークンの `email_verified` が `true` でなければ受け付けない。次に、IDトークンの `email` の形式を確認する（下記「エッジケース」。両方に当てはまる場合は `email_verified` のエラーにする）
-6. IDトークンの `sub`（IdPでのアカウントID）とIdPの組で連携済みのアカウントを探し、以降の3つのフローのいずれかに進む
+5. IDトークンの `sub`（IdPでのアカウントID）とIdPの組で連携済みのアカウントを探す。連携済みなら「連携済みのアカウントでのSSOログイン」に進む（`email_verified`・`email` は確認しない）
+6. 未連携なら、IDトークンの `email_verified` が `true` でなければ受け付けない。次に、IDトークンの `email` の形式を確認する（下記「エッジケース」。両方に当てはまる場合は `email_verified` のエラーにする）。どちらも満たせば「SSOでのアカウント登録」または「登録済みアカウントへの連携」に進む
 
 #### 連携済みのアカウントでのSSOログイン
 
@@ -79,7 +79,8 @@
 
 - IdPとはOpenID Connectの認可コードフローで、PKCE（`S256`）を使ってやり取りする。要求するスコープは `openid email profile`
 - 受け付けるIDトークンは、署名がIdPの公開鍵（JWKS）で検証でき、`iss` がIdPの発行者、`aud` が本サービスのクライアントID、`exp` が現在時刻より後、`nonce` が認可リクエストで生成した値と一致するものだけとする
-- IdP側でメールアドレスが確認済み（`email_verified` が `true`）のIdPアカウントだけを受け付ける（PRDの制約）。クレームがない場合も確認済みでないものとして扱う
+- 未連携のIdPアカウントでアカウントを登録・連携するときは、IdP側でメールアドレスが確認済み（`email_verified` が `true`）のIdPアカウントだけを受け付ける（PRDの制約。メールアドレスでアカウントを結び付けるため）。クレームがない場合も確認済みでないものとして扱う
+- 連携済みのIdPアカウントでのログインでは、`email_verified` と `email` の形式を確認しない（連携済みのアカウントはメールアドレスではなく `sub` で特定するため。IdP側でメールアドレスを変え、新しいアドレスが未確認でもログインできる）
 - IDトークンの `email` は、SPEC-001 のメールアドレスと同じ形式チェック（`user.NewEmail`）に通るものだけを受け付ける
 - アカウントの識別には、メールアドレスではなく、IdPとIdPアカウントID（`sub`）の組を使う。連携後にIdP側でメールアドレスが変わっても、連携済みのアカウントにログインする
 - 未連携のIdPアカウントのメールアドレスが登録済みかどうかは、大文字・小文字を区別せずに比較して判定する（IdPが返すメールアドレスの大文字・小文字は、登録時の入力と一致するとは限らないため）。SSOで作成するアカウントのメールアドレスは、IDトークンの `email` をそのまま保存する
@@ -128,8 +129,9 @@
 
 - IdPで認証をキャンセルした（`error=access_denied`）→ メッセージを出さずにログイン画面へ遷移する
 - IdPが `access_denied` 以外の `error` を返した → ログイン画面に「SSOでのログインに失敗しました。もう一度お試しください。」を表示する
-- `email_verified` が `true` でない → アカウントを作成・連携せず、ログイン画面に「IdPでメールアドレスが確認されていないため、SSOでログインできません。」を表示する
-- IDトークンのメールアドレスが形式チェックに通らない → アカウントを作成・連携せず、ログイン画面に「SSOでのログインに失敗しました。もう一度お試しください。」を表示する
+- 連携済みのIdPアカウントで、IDトークンの `email_verified` が `true` でない、または `email` が形式チェックに通らない（IdP側でメールアドレスを変えた直後など）→ 連携済みのアカウントにログインする
+- 未連携のIdPアカウントで `email_verified` が `true` でない → アカウントを作成・連携せず、ログイン画面に「IdPでメールアドレスが確認されていないため、SSOでログインできません。」を表示する
+- 未連携のIdPアカウントで、IDトークンのメールアドレスが形式チェックに通らない → アカウントを作成・連携せず、ログイン画面に「SSOでのログインに失敗しました。もう一度お試しください。」を表示する
 - `state` がCookieの値と一致しない・Cookieがない・認可リクエストが見つからない・10分を過ぎた・使用済み・別のIdP向けに作った認可リクエスト（パスの `{provider}` と一致しない）→ ログイン画面に「SSOでのログインの有効期限が切れました。もう一度お試しください。」を表示する
 - 認可リクエストからちょうど10分経過した時点の送信 → 期限切れとして扱う
 - IdPのトークンエンドポイントがエラーを返した・IdPとのやり取りが2秒以内に終わらない、またはIDトークンの検証に失敗した → ログイン画面に「SSOでのログインに失敗しました。もう一度お試しください。」を表示する
@@ -156,7 +158,7 @@
 - パスワードを持たないアカウントでパスワード再設定を申請した → 登録済みのアカウントとして再設定メールを送る（SPEC-011）
 - APIが500を返した・通信に失敗した（`/sso/callback`）→ ログイン画面に「SSOでのログインに失敗しました。もう一度お試しください。」を表示する
 - APIが500を返した・通信に失敗した（連携画面）→ パスワード入力欄の下に「通信に失敗しました。もう一度お試しください。」を表示し、入力したパスワードを保持する
-- APIが500を返した・通信に失敗した（「SSOでログイン」のクリック時）→ ボタンを有効に戻し、フォームの上に「SSOでのログインを開始できませんでした。もう一度お試しください。」を表示する。ログイン・登録フォームの入力値は保持する
+- APIが502・500を返した・通信に失敗した（「SSOでログイン」のクリック時）→ ボタンを有効に戻し、フォームの上に「SSOでのログインを開始できませんでした。もう一度お試しください。」を表示する。ログイン・登録フォームの入力値は保持する
 
 ## 設計
 
@@ -171,7 +173,7 @@
 - [SSOAuthorization ドメイン](../domain/ssoauthorization.md)（新規） — 認可リクエスト1件を表す集約ルート。`StateHash`・`Provider`・`CodeVerifier`・`Nonce`・`ExpiresAt`・`CreatedAt` を持つ
   - `State`: `crypto/rand` による32バイトのランダム値を base64url（パディングなし）でエンコードした平文。Cookie `sso_state` にのみ載せ、DBには保存しない
   - `StateHash`: `State` の SHA-256（16進文字列）。DBにはこちらのみ保存する（[ADR-033](../adr/ADR-033-session-token-hashing.md) と同一パターン）
-  - `CodeVerifier`: PKCE（`S256`）用のランダム文字列（RFC 7636 の `code_verifier` 文字集合、長さ43〜128）。平文でDBに保存する（IdPでのコード交換にそのまま使うため）
+  - `CodeVerifier`: PKCE（`S256`）用のランダム文字列（RFC 7636 の `code_verifier` 文字集合、長さ43〜128。生成方法は [ADR-043](../adr/ADR-043-oidc-identity-provider-abstraction.md)）。平文でDBに保存する（IdPでのコード交換にそのまま使うため）
   - `Nonce`: Idトークンのリプレイ防止用のランダム文字列。平文でDBに保存する（IDトークンの `nonce` クレームと照合するため）
   - 不変条件: `ExpiresAt = CreatedAt + 10分`、`StateHash` は一意、1回使ったら削除（one-shot）
 - [SSOLinkRequest ドメイン](../domain/ssolinkrequest.md)（新規） — 連携待ちの状態1件を表す集約ルート。`TokenHash`・`UserID`・`Provider`・`Subject`・`Email`・`ExpiresAt`・`CreatedAt` を持つ
@@ -179,7 +181,7 @@
   - `TokenHash`: `Token` の SHA-256（16進文字列）。DBにはこちらのみ保存する（[ADR-033](../adr/ADR-033-session-token-hashing.md) と同一パターン）
   - 不変条件: `ExpiresAt = CreatedAt + 10分`、`TokenHash` は一意、(`UserID`) は一意（1アカウントにつき1件、詳細仕様「連携待ちの状態は、1つのアカウントにつき1件だけ保持する」）
 - `IdentityProvider` ポート（`usecase/sso/` に定義）（新規） — IdPごとの差分を吸収するためのインターフェース。以下の2メソッドを持つ
-  - `BuildAuthorizationURL(state, nonce, codeVerifier) (string, error)`: IdPの認可エンドポイントURLを組み立てる。`code_challenge`（`S256`）は実装が `codeVerifier` から導出する
+  - `BuildAuthorizationURL(ctx, state, nonce, codeVerifier) (string, error)`: IdPの認可エンドポイントURLを組み立てる。そのIdPを初めて使うときはディスカバリを行うため、`ctx` の期限（2秒）とHTTP通信の上限で打ち切る。`code_challenge`（`S256`）は実装が `codeVerifier` から導出する
   - `ExchangeCode(ctx, code, codeVerifier, expectedNonce) (IdPClaims, error)`: トークンエンドポイントで `code` を交換し、IDトークンを署名・`iss`・`aud`・`exp`・`nonce` で検証して、`IdPClaims{Subject, Email, EmailVerified, Name}` を返す
   - ユースケースは、`provider` から `IdentityProvider` の実装を引くレジストリ（`IdentityProviderRegistry.Get(provider) (IdentityProvider, error)`、未登録の `provider` はエラー）を受け取り、取得した実装だけを使う。ポートのメソッドは `provider` を引数に取らない
   - 具体実装は `golang.org/x/oauth2` と `go-oidc` を使った汎用OIDCクライアントとし、IdPごとの設定（issuer・client_id・client_secret・redirect_uri）を環境変数・設定ファイルから読む。この抽象化によりIdPを追加するときにアカウント作成・連携・ログインのユースケースは変更不要になる（Issue #462 の受け入れ条件）
@@ -194,13 +196,13 @@
 | users | password_hash | TEXT | NULL 許容へ変更、CHECK (`password_hash IS NULL OR password_hash <> ''`) | SSOで作成したアカウントは NULL。既存アカウントは NOT NULL だった値をそのまま保持する |
 | user_identities | id | UUID | PRIMARY KEY, DEFAULT `uuid_generate_v4()` | 行識別子 |
 | user_identities | user_id | UUID | NOT NULL, REFERENCES `users(id)` ON DELETE CASCADE | ユーザー削除で連携も削除 |
-| user_identities | provider | TEXT | NOT NULL, CHECK (`provider IN ('mock')`) | IdP識別子。[ADR-019](../adr/ADR-019-enum-management.md) に沿ってアプリケーション層のenumとCHECK制約で管理する。将来のIdP追加時はCHECK制約の値を増やす |
+| user_identities | provider | TEXT | NOT NULL | IdP識別子（例: `mock`）。値の検証はアプリケーション層で行う（下記） |
 | user_identities | subject | TEXT | NOT NULL | IdPでのアカウントID（IDトークンの `sub`） |
 | user_identities | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT `NOW()` | 連携日時 |
 | user_identities | （インデックス） | - | `idx_user_identities_provider_subject` UNIQUE on (`provider`, `subject`) | 1つのIdPアカウントは1つのアカウントにだけ連携できる（詳細仕様）。callback時の連携済み検索に使う |
 | user_identities | （インデックス） | - | `idx_user_identities_user_id_provider` UNIQUE on (`user_id`, `provider`) | 1つのアカウントに連携できるIdPアカウントはIdPごとに1つまで（詳細仕様） |
 | sso_authorizations | state_hash | TEXT | PRIMARY KEY | 平文 `state` の SHA-256（16進文字列）。平文は保存しない |
-| sso_authorizations | provider | TEXT | NOT NULL, CHECK (`provider IN ('mock')`) | 対象のIdP |
+| sso_authorizations | provider | TEXT | NOT NULL | 対象のIdP。値の検証はアプリケーション層で行う |
 | sso_authorizations | code_verifier | TEXT | NOT NULL | PKCE `S256` の `code_verifier`（43〜128文字） |
 | sso_authorizations | nonce | TEXT | NOT NULL | IDトークン `nonce` 照合用 |
 | sso_authorizations | expires_at | TIMESTAMPTZ | NOT NULL | `created_at + 10分`。期限切れ・使用済みは照会・削除される |
@@ -209,7 +211,7 @@
 | sso_authorizations | （インデックス） | - | `idx_sso_authorizations_expires_at` on (`expires_at`) | 期限切れレコードの掃除バッチに使う |
 | sso_link_requests | token_hash | TEXT | PRIMARY KEY | 平文トークンの SHA-256（16進文字列）。平文は保存しない |
 | sso_link_requests | user_id | UUID | NOT NULL, REFERENCES `users(id)` ON DELETE CASCADE | 対象アカウント。ユーザー削除で連携待ちも削除 |
-| sso_link_requests | provider | TEXT | NOT NULL, CHECK (`provider IN ('mock')`) | 連携予定のIdP |
+| sso_link_requests | provider | TEXT | NOT NULL | 連携予定のIdP。値の検証はアプリケーション層で行う |
 | sso_link_requests | subject | TEXT | NOT NULL | 連携予定のIdPアカウントID |
 | sso_link_requests | email | TEXT | NOT NULL | 連携画面で表示するメールアドレス（callback時の `User.Email` のスナップショット） |
 | sso_link_requests | expires_at | TIMESTAMPTZ | NOT NULL | `created_at + 10分` |
@@ -219,7 +221,7 @@
 | sso_link_requests | （インデックス） | - | `idx_sso_link_requests_expires_at` on (`expires_at`) | 期限切れレコードの掃除バッチに使う |
 
 - `password_hash` を NULL 許容にするマイグレーションでは、既存のCHECK制約・関連する外部キーは変更しない。パスワードを持たないアカウントは、DBでは必ず NULL で表す（空文字は CHECK 制約で拒否する）。Repository は、書き込み時（`Create`・`Update`）にドメインの空のハッシュを NULL に変換して保存し、読み込み時（`Restore`）に NULL を空のハッシュに変換してドメインに渡す。SQL での判定は `password_hash IS NULL`、ドメインでの判定は `HasPassword()` で行う
-- `user_identities`・`sso_authorizations`・`sso_link_requests` の `provider` 列は、将来のIdP追加（Google・GitHub等）でENUM値を増やす前提で TEXT + CHECK 制約を使う（[ADR-019](../adr/ADR-019-enum-management.md)）
+- `user_identities`・`sso_authorizations`・`sso_link_requests` の `provider` 列には、DBの CHECK 制約を付けない（[ADR-019](../adr/ADR-019-enum-management.md) の「DBにはENUM制約を持たせず、アプリ側で管理する」に従う。IdPを追加するときにマイグレーションを不要にするため）。書き込む値は `IdentityProviderRegistry` に登録された `provider` だけで、APIはパスの `{provider}` が登録されていなければ 400 を返す
 - 期限切れの `sso_authorizations`・`sso_link_requests` の削除バッチは本仕様ではスコープ外とし、別Issueで扱う（レコード数は10分で自然に無効化されるため、当面は蓄積量が運用上問題になる規模にならない）
 
 ### API設計
@@ -238,7 +240,7 @@
 
 | メソッド | パス | 認証 | リクエスト | レスポンス | エラー（HTTPステータス） |
 |---|---|---|---|---|---|
-| POST | /auth/sso/{provider}/authorizations | 不要 | なし（path のみ） | 200 `{ authorizationUrl }` + Set-Cookie `sso_state` | 400 `VALIDATION_ERROR` / 429 `TOO_MANY_REQUESTS` / 500 `INTERNAL_ERROR` |
+| POST | /auth/sso/{provider}/authorizations | 不要 | なし（path のみ） | 200 `{ authorizationUrl }` + Set-Cookie `sso_state` | 400 `VALIDATION_ERROR` / 429 `TOO_MANY_REQUESTS` / 502 `IDP_ERROR` / 500 `INTERNAL_ERROR` |
 | POST | /auth/sso/{provider}/callback | 不要 | `code`, `state`（Cookie `sso_state`） | 200 `{ status, email? }` + Set-Cookie `session_id` または `sso_link` | 400 `VALIDATION_ERROR` / 409 `CONFLICT` / 502 `IDP_ERROR` / 500 `INTERNAL_ERROR` |
 | GET | /auth/sso/links/current | Cookie `sso_link` | なし | 200 `{ email }` | 410 `GONE` / 500 `INTERNAL_ERROR` |
 | POST | /auth/sso/links/current | Cookie `sso_link` | `password` | 200 `UserResponse` + Set-Cookie `session_id`・`sso_link` 失効 | 400 `VALIDATION_ERROR` / 401 `UNAUTHORIZED` / 410 `GONE` / 409 `CONFLICT` / 500 `INTERNAL_ERROR` |
@@ -270,7 +272,8 @@
 | HTTPステータス | code | details[].code | 発生条件 |
 |---|---|---|---|
 | 400 | VALIDATION_ERROR | - | `provider` が許可リストにない |
-| 429 | TOO_MANY_REQUESTS | - | 同一IPアドレスからの認可リクエストの作成が、直近10分間で30回に達している。`Retry-After` ヘッダに、次に作成できるまでの秒数を付ける |
+| 429 | TOO_MANY_REQUESTS | - | 同一IPアドレスからの認可リクエストの作成が、直近10分間で30回に達している。`Retry-After` ヘッダに、次に作成できるまでの秒数を付ける。回数は、認可リクエストを保存した（200 を返した）ものだけを数える |
+| 502 | IDP_ERROR | - | IdPのディスカバリに失敗した、または2秒以内に終わらなかった（そのIdPを初めて使うとき・前回失敗したとき）。認可リクエストは保存しない |
 | 500 | INTERNAL_ERROR | - | DB障害・`crypto/rand` の読み取り失敗・レスポンスのマーシャリング失敗など内部エラー |
 
 #### POST /auth/sso/{provider}/callback
@@ -311,9 +314,9 @@ body の `state` が Cookie `sso_state` と一致した送信への応答では�
 |---|---|---|---|
 | 400 | VALIDATION_ERROR | - | `provider` が許可リストにない、ボディの JSON デコードに失敗した、または `code`・`state` が空 |
 | 400 | VALIDATION_ERROR | SSO_STATE_INVALID | Cookie `sso_state` がない、body `state` と Cookie `sso_state` が不一致、`sha256(state)` が `sso_authorizations.state_hash` にない、`expires_at <= NOW()`、認可リクエストの `provider` がパスの `{provider}` と一致しない（別のIdP向けに作った認可リクエスト）、または処理中に別のリクエストが先に `state_hash` を削除した（使用済み） |
-| 400 | VALIDATION_ERROR | SSO_EMAIL_UNVERIFIED | IDトークンの `email_verified` クレームが `true` でない（クレームがない場合を含む） |
+| 400 | VALIDATION_ERROR | SSO_EMAIL_UNVERIFIED | IDトークンのIdPアカウントが未連携で、`email_verified` クレームが `true` でない（クレームがない場合を含む）。連携済みのIdPアカウントでは返さない |
 | 409 | CONFLICT | SSO_EMAIL_ANOTHER_METHOD | IDトークンのIdPアカウントが未連携で、同じメールアドレスのアカウントに (A) 同じIdPの別のIdPアカウントが連携済み、または (B) パスワードを持たない（別のIdPで作成した）、のいずれか。または、大文字・小文字を区別せずに比較してIDトークンのメールアドレスに一致するアカウントが2件以上ある。別のIdPだけが連携済みでパスワードを持つアカウントは `link_required` にする（IdPごとに1つまで連携できるため） |
-| 502 | IDP_ERROR | - | IdPのトークンエンドポイントがエラーを返した、IdPとのやり取り（ディスカバリ・JWKS・トークン）が2秒以内に終わらない・接続に失敗した、IDトークンの署名・`iss`・`aud`・`exp`・`nonce` 検証に失敗、IDトークンの `email` クレームがドメイン形式（`user.NewEmail`）に通らない、またはSSOでの登録時に users の UNIQUE (`email`) 違反・user_identities の UNIQUE (`provider`, `subject`) 違反で失敗した（詳細仕様のエッジケース） |
+| 502 | IDP_ERROR | - | IdPのトークンエンドポイントがエラーを返した、IdPとのやり取り（ディスカバリ・JWKS・トークン）が2秒以内に終わらない・接続に失敗した、IDトークンの署名・`iss`・`aud`・`exp`・`nonce` 検証に失敗、IDトークンのIdPアカウントが未連携で、`email` クレームがドメイン形式（`user.NewEmail`）に通らない、またはSSOでの登録時に users の UNIQUE (`email`) 違反・user_identities の UNIQUE (`provider`, `subject`) 違反で失敗した（詳細仕様のエッジケース） |
 | 500 | INTERNAL_ERROR | - | DB障害・セッショントークン生成失敗・レスポンスのマーシャリング失敗など内部エラー |
 
 - `sso_authorizations` の照合・削除は、`state_hash` で `SELECT ... FOR UPDATE` → 行があれば DELETE → COMMIT の順に行い、同じ `state` の同時使用を直列化する（one-shot）。失効・無効の場合はトランザクションをロールバックして `SSO_STATE_INVALID` を返す
@@ -448,11 +451,17 @@ sequenceDiagram
     UI->>UI: ボタンを無効化し「IdPへ移動しています…」を表示
     UI->>API: POST /auth/sso/mock/authorizations
     API->>UC: Execute(provider)
-    UC->>UC: state = base64url(crypto/rand.Read(32))<br/>nonce = base64url(crypto/rand.Read(32))<br/>code_verifier = base64url(crypto/rand.Read(32))
-    UC->>DB: INSERT sso_authorizations (state_hash=sha256(state),<br/>provider, code_verifier, nonce, expires_at=NOW+10min)
     UC->>UC: IdentityProviderRegistry.Get(provider)
-    UC->>IdPPort: BuildAuthorizationURL(state, nonce, code_verifier)
-    IdPPort-->>UC: authorizationUrl
+    UC->>UC: state = base64url(crypto/rand.Read(32))<br/>nonce = base64url(crypto/rand.Read(32))<br/>code_verifier を生成（PKCE。生成方法は ADR-043）
+    UC->>IdPPort: BuildAuthorizationURL(ctx, state, nonce, code_verifier)（初回はディスカバリを含む）
+    alt ディスカバリの失敗・2秒以内に終わらない
+        IdPPort-->>UC: エラー
+        API-->>UI: 502 IDP_ERROR（認可リクエストは保存しない）
+        UI->>User: ボタンを有効に戻し「SSOでのログインを開始できませんでした…」を表示
+    else 成功
+        IdPPort-->>UC: authorizationUrl
+        UC->>DB: INSERT sso_authorizations (state_hash=sha256(state),<br/>provider, code_verifier, nonce, expires_at=NOW+10min)
+    end
     UC-->>API: {authorizationUrl, state}
     API-->>UI: 200 {authorizationUrl} + Set-Cookie: sso_state=<state>
     UI->>IdP: location.assign(authorizationUrl)
@@ -497,13 +506,7 @@ sequenceDiagram
             alt IdP側エラー・IDトークンの検証失敗
                 API-->>UI: 502 IDP_ERROR
                 UI->>User: 「SSOでのログインに失敗しました…」
-            else email_verified が true でない（email の形式より先に判定する）
-                API-->>UI: 400 VALIDATION_ERROR / SSO_EMAIL_UNVERIFIED
-                UI->>User: 「IdPでメールアドレスが確認されていません…」
-            else email が形式チェック（user.NewEmail）に通らない
-                API-->>UI: 502 IDP_ERROR
-                UI->>User: 「SSOでのログインに失敗しました…」
-            else 正常
+            else IDトークンを取得できた
                 UC->>DB: SELECT user_id FROM user_identities<br/>WHERE provider=? AND subject=?
                 alt 連携済み（status=logged_in）
                     UC->>DB: BEGIN
@@ -512,6 +515,12 @@ sequenceDiagram
                     UC->>DB: COMMIT
                     API-->>UI: 200 {status:"logged_in"} + Set-Cookie: session_id
                     UI->>User: カレンダー画面へ遷移
+                else 未連携で email_verified が true でない（email の形式より先に判定する）
+                    API-->>UI: 400 VALIDATION_ERROR / SSO_EMAIL_UNVERIFIED
+                    UI->>User: 「IdPでメールアドレスが確認されていません…」
+                else 未連携で email が形式チェック（user.NewEmail）に通らない
+                    API-->>UI: 502 IDP_ERROR
+                    UI->>User: 「SSOでのログインに失敗しました…」
                 else 未連携
                     UC->>DB: BEGIN
                     UC->>DB: SELECT pg_advisory_xact_lock(hashtext(lower(email)))<br/>（同じメールアドレスの未連携の処理を直列化する）

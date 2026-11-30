@@ -41,7 +41,7 @@ IdPとのやり取りから本サービスが必要とするのは、次の4つ�
    - 認可コードを交換し、IDトークンを検証して、IdPに依存しない形のクレーム（IdPでのアカウントID・メールアドレス・確認済みかどうか・表示名）を返す
 5. アカウント作成・連携・ログインのユースケースは、IdPの識別子（`provider`）で `IdentityProvider` の実装を選び、ポートが返すクレームだけを使う。IdPごとの分岐をユースケースに書かない
 6. infrastructure層に、OIDCに準拠したIdPに共通で使える実装を1つ置く。IdPごとの違いは、発行者（issuer）・クライアントID・クライアントシークレット・リダイレクトURIの設定で表す。標準のクレームに従わないIdPに対応するときは、そのIdP専用の `IdentityProvider` の実装を追加する
-7. 実装には `golang.org/x/oauth2`（認可コードの交換・PKCE）と `github.com/coreos/go-oidc/v3`（ディスカバリ・JWKSの取得とキャッシュ・IDトークンの検証）を使う
+7. 実装には `golang.org/x/oauth2`（認可コードの交換・PKCE）と `github.com/coreos/go-oidc/v3`（ディスカバリ・JWKSの取得とキャッシュ・IDトークンの検証）を使う。`code_verifier` は `oauth2.GenerateVerifier` で生成し、`code_challenge` は `oauth2.S256ChallengeOption` で導出する（PKCEの値を自前で組み立てない）
 8. IdPのディスカバリは、そのIdPを初めて使うときに行い、失敗したら次のリクエストで再試行する。IdPに接続できなくても、バックエンドの起動とSSO以外の機能は止めない
 9. アカウントは、メールアドレスではなく `provider` と IDトークンの `sub` の組で識別する
 10. IdPとの通信の打ち切りは次のとおりにする
