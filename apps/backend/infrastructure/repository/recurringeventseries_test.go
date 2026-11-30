@@ -161,8 +161,7 @@ func TestRecurringSeriesRepository_FindByIDForUpdate_ReturnsSeriesAndLocksRowUnt
 		}
 		assertSameSeries(t, got, want)
 
-		_, err = testPool.Exec(context.Background(),
-			"SELECT id FROM recurring_event_series WHERE id = $1 FOR UPDATE NOWAIT", want.ID())
+		err = lockOutsideTx("SELECT id FROM recurring_event_series WHERE id = $1 FOR UPDATE NOWAIT", want.ID())
 		if !isLockNotAvailable(err) {
 			t.Errorf("expected the series row to be locked, got %v", err)
 		}
@@ -492,21 +491,19 @@ func TestRecurringSeriesRepository_FindOccurrencesForUpdate_ReturnsOccurrencesAn
 			if i > 0 && e.StartAt().Before(got[i-1].StartAt()) {
 				t.Error("expected the occurrences in ascending order of start")
 			}
-			_, err := testPool.Exec(context.Background(),
-				"SELECT id FROM events WHERE id = $1 FOR UPDATE NOWAIT", e.ID())
+			err := lockOutsideTx("SELECT id FROM events WHERE id = $1 FOR UPDATE NOWAIT", e.ID())
 			if !isLockNotAvailable(err) {
 				t.Errorf("expected occurrence %v to be locked, got %v", e.ID(), err)
 			}
 		}
 
 		// Only the series' own rows are locked.
-		other, err := repo.FindOccurrences(context.Background(), otherSeriesID)
+		other, err := repo.FindOccurrences(ctx, otherSeriesID)
 		if err != nil {
 			t.Fatalf("find other occurrences: %v", err)
 		}
 		for _, id := range []uuid.UUID{other[0].ID(), detachedID} {
-			if _, err := testPool.Exec(context.Background(),
-				"SELECT id FROM events WHERE id = $1 FOR UPDATE NOWAIT", id); err != nil {
+			if err := lockOutsideTx("SELECT id FROM events WHERE id = $1 FOR UPDATE NOWAIT", id); err != nil {
 				t.Errorf("expected event %v not to be locked, got %v", id, err)
 			}
 		}

@@ -225,7 +225,7 @@ func TestUserRepository_FindByIDForUpdate_ReturnsUserAndLocksRowUntilTxEnds(t *t
 		}
 		assertLockState(t, got, 2, &lockedUntil)
 
-		_, err = testPool.Exec(context.Background(), "SELECT id FROM users WHERE id = $1 FOR UPDATE NOWAIT", u.ID())
+		err = lockOutsideTx("SELECT id FROM users WHERE id = $1 FOR UPDATE NOWAIT", u.ID())
 		if !isLockNotAvailable(err) {
 			t.Errorf("expected the users row to be locked, got %v", err)
 		}

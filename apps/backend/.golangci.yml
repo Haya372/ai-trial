@@ -105,12 +105,6 @@ linters:
           - cyclop
           - gocognit
           - gocyclo
-      # Lock tests open a transaction and check from a second connection that
-      # its rows are locked. That connection must not use the transaction's
-      # context, which is what contextcheck asks for (#532).
-      - path: infrastructure/repository/.+_test\.go
-        linters:
-          - contextcheck
       # route.Pattern is the single place allowed to fall back to the raw path.
       - path: interface/route/
         text: "use of `.+\\.URL\\.Path` forbidden"

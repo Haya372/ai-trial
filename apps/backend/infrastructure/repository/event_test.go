@@ -703,7 +703,7 @@ func TestEventRepository_FindByIDForUpdate_ReturnsEventAndLocksRowUntilTxEnds(t 
 		}
 		assertEventTags(t, got.Tags(), stored)
 
-		_, err = testPool.Exec(context.Background(), "SELECT id FROM events WHERE id = $1 FOR UPDATE NOWAIT", id)
+		err = lockOutsideTx("SELECT id FROM events WHERE id = $1 FOR UPDATE NOWAIT", id)
 		if !isLockNotAvailable(err) {
 			t.Errorf("expected the event row to be locked, got %v", err)
 		}

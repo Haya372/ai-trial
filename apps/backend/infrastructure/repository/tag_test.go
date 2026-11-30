@@ -64,6 +64,20 @@ func runInTestTx(t *testing.T, fn func(ctx context.Context)) {
 
 var errRollback = errors.New("rollback")
 
+// lockOutsideTx runs query, a SELECT ... FOR UPDATE NOWAIT on one row, on a
+// pool connection outside the caller's transaction, so a caller holding the
+// row lock in runInTestTx sees isLockNotAvailable.
+//
+// contextcheck reports its callers for not passing their ctx, but the check
+// must not join the transaction that ctx carries. nolintlint is listed because
+// it sees no contextcheck issue on this line and calls the directive unused.
+//
+//nolint:contextcheck,nolintlint // see above: the lock check runs outside the caller's transaction
+func lockOutsideTx(query string, id uuid.UUID) error {
+	_, err := testPool.Exec(context.Background(), query, id)
+	return err
+}
+
 // isLockNotAvailable reports whether err is SQLSTATE 55P03, returned when
 // NOWAIT or lock_timeout gives up on a row another transaction has locked.
 func isLockNotAvailable(err error) bool {
@@ -397,7 +411,7 @@ func TestTagRepository_LockOwner_LocksUserRowUntilTxEnds(t *testing.T) {
 		if err := repo.LockOwner(ctx, u.ID()); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		_, err := testPool.Exec(context.Background(), "SELECT id FROM users WHERE id = $1 FOR UPDATE NOWAIT", u.ID())
+		err := lockOutsideTx("SELECT id FROM users WHERE id = $1 FOR UPDATE NOWAIT", u.ID())
 		if !isLockNotAvailable(err) {
 			t.Errorf("expected the user row to be locked, got %v", err)
 		}
@@ -454,6 +468,20 @@ func TestTagRepository_FindByIDsForShare_EmptyIDs_ReturnsEmpty(t *testing.T) {
 	})
 }
 
+// deleteTagOutsideTx deletes the tag in a transaction of its own, giving up
+// after 200ms if the row is locked. See lockOutsideTx for the directive.
+//
+//nolint:contextcheck,nolintlint // the delete runs outside the caller's transaction
+func deleteTagOutsideTx(id uuid.UUID) error {
+	return pgx.BeginFunc(context.Background(), testPool, func(other pgx.Tx) error {
+		if _, err := other.Exec(context.Background(), "SET LOCAL lock_timeout = '200ms'"); err != nil {
+			return err
+		}
+		_, err := other.Exec(context.Background(), "DELETE FROM tags WHERE id = $1", id)
+		return err
+	})
+}
+
 func TestTagRepository_FindByIDsForShare_BlocksDeletionUntilTxEnds(t *testing.T) {
 	setupTest(t)
 	u := createTestUser(t)
@@ -464,14 +492,7 @@ func TestTagRepository_FindByIDsForShare_BlocksDeletionUntilTxEnds(t *testing.T)
 		if _, err := repo.FindByIDsForShare(ctx, []uuid.UUID{work.ID()}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		err := pgx.BeginFunc(context.Background(), testPool, func(other pgx.Tx) error {
-			if _, err := other.Exec(context.Background(), "SET LOCAL lock_timeout = '200ms'"); err != nil {
-				return err
-			}
-			_, err := other.Exec(context.Background(), "DELETE FROM tags WHERE id = $1", work.ID())
-			return err
-		})
-		if !isLockNotAvailable(err) {
+		if err := deleteTagOutsideTx(work.ID()); !isLockNotAvailable(err) {
 			t.Errorf("expected the tag row to be locked against deletion, got %v", err)
 		}
 	})

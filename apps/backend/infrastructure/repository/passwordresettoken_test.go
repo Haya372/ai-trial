@@ -163,8 +163,7 @@ func TestPasswordResetTokenRepository_FindByTokenHashForUpdate_ReturnsTokenAndLo
 		}
 		assertSameResetToken(t, got, tok)
 
-		_, err = testPool.Exec(context.Background(),
-			"SELECT id FROM password_reset_tokens WHERE id = $1 FOR UPDATE NOWAIT", tok.ID())
+		err = lockOutsideTx("SELECT id FROM password_reset_tokens WHERE id = $1 FOR UPDATE NOWAIT", tok.ID())
 		if !isLockNotAvailable(err) {
 			t.Errorf("expected the token row to be locked, got %v", err)
 		}
