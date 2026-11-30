@@ -4,6 +4,15 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+
+	domainevent "github.com/Haya372/ai-trial/backend/domain/event"
+	rs "github.com/Haya372/ai-trial/backend/domain/recurringeventseries"
+	"github.com/Haya372/ai-trial/backend/domain/service/occurrencetarget"
+	"github.com/Haya372/ai-trial/backend/domain/service/ownedevent"
+	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
+	"github.com/Haya372/ai-trial/backend/domain/tag"
+	"github.com/Haya372/ai-trial/backend/usecase"
+	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 )
 
 var (
@@ -49,4 +58,18 @@ func (markingTxManager) RunInTx(ctx context.Context, fn func(context.Context) er
 func inTx(ctx context.Context) bool {
 	marked, _ := ctx.Value(inTxKey{}).(bool)
 	return marked
+}
+
+func newUpdateEventCommand(
+	repo domainevent.Repository, seriesRepo rs.Repository, tagRepo tag.Repository, tx usecase.TransactionManager,
+) *eventuc.UpdateEventCommand {
+	target := occurrencetarget.NewLocker(ownedevent.NewFinder(repo, testLogger), seriesRepo)
+	return eventuc.NewUpdateEventCommand(repo, seriesRepo, tagRepo, target, seriesexclusion.NewDecider(seriesRepo), tx)
+}
+
+func newDeleteEventCommand(
+	repo domainevent.Repository, seriesRepo rs.Repository, tx usecase.TransactionManager,
+) *eventuc.DeleteEventCommand {
+	target := occurrencetarget.NewLocker(ownedevent.NewFinder(repo, testLogger), seriesRepo)
+	return eventuc.NewDeleteEventCommand(repo, seriesRepo, target, seriesexclusion.NewDecider(seriesRepo), tx)
 }

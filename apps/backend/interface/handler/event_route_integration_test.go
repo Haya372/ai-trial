@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Haya372/ai-trial/backend/domain/service/occurrencetarget"
+	"github.com/Haya372/ai-trial/backend/domain/service/ownedevent"
+	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
@@ -40,8 +44,10 @@ func buildEventTestRouter() *chi.Mux {
 	logout := authuc.NewLogoutCommand(sessRepo)
 	listEvents := eventuc.NewListEventsQuery(eventQueryRepo)
 	createEvent := eventuc.NewCreateEventCommand(eventRepo, seriesRepo, tagRepo, txMgr)
-	updateEvent := eventuc.NewUpdateEventCommand(eventRepo, seriesRepo, tagRepo, txMgr, logger)
-	deleteEvent := eventuc.NewDeleteEventCommand(eventRepo, seriesRepo, txMgr, logger)
+	target := occurrencetarget.NewLocker(ownedevent.NewFinder(eventRepo, logger), seriesRepo)
+	exclusion := seriesexclusion.NewDecider(seriesRepo)
+	updateEvent := eventuc.NewUpdateEventCommand(eventRepo, seriesRepo, tagRepo, target, exclusion, txMgr)
+	deleteEvent := eventuc.NewDeleteEventCommand(eventRepo, seriesRepo, target, exclusion, txMgr)
 
 	auth := handler.NewAuthHandler(signup, login, logout, logger)
 	ev := handler.NewEventHandler(listEvents, createEvent, updateEvent, deleteEvent, logger)

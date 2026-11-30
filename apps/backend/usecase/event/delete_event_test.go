@@ -16,7 +16,7 @@ import (
 )
 
 func (f *scopeFixture) deleteCommand() *eventuc.DeleteEventCommand {
-	return eventuc.NewDeleteEventCommand(f.repo, f.seriesRepo, &testutil.StubTxManager{}, testLogger)
+	return newDeleteEventCommand(f.repo, f.seriesRepo, &testutil.StubTxManager{})
 }
 
 // deleteInput omits the scope when scope is "".
@@ -234,7 +234,7 @@ func TestDeleteEventCommand_Execute_RunsInTransaction(t *testing.T) {
 		},
 	)
 
-	cmd := eventuc.NewDeleteEventCommand(f.repo, f.seriesRepo, markingTxManager{}, testLogger)
+	cmd := newDeleteEventCommand(f.repo, f.seriesRepo, markingTxManager{})
 	if err := cmd.Execute(context.Background(), f.userID, f.deleteInput(scopeAll)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

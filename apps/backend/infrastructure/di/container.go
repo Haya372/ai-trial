@@ -19,7 +19,9 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/eventsubscription"
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 	rs "github.com/Haya372/ai-trial/backend/domain/recurringeventseries"
+	"github.com/Haya372/ai-trial/backend/domain/service/occurrencetarget"
 	"github.com/Haya372/ai-trial/backend/domain/service/ownedevent"
+	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -66,6 +68,8 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		repository.NewPasswordResetTokenRepository,
 		emailnotification.NewDefaultTemplateRegistry,
 		ownedevent.NewFinder,
+		occurrencetarget.NewLocker,
+		seriesexclusion.NewDecider,
 		newShareTokenLoader,
 		newGetShareByTokenExecutor,
 		newSubscribeToShareExecutor,
@@ -236,15 +240,24 @@ func newCreateEventExecutor(
 }
 
 func newUpdateEventExecutor(
-	r event.Repository, sr rs.Repository, tr tag.Repository, tx usecase.TransactionManager, logger *slog.Logger,
+	r event.Repository,
+	sr rs.Repository,
+	tr tag.Repository,
+	target *occurrencetarget.Locker,
+	exclusion *seriesexclusion.Decider,
+	tx usecase.TransactionManager,
 ) handler.UpdateEventExecutor {
-	return eventuc.NewUpdateEventCommand(r, sr, tr, tx, logger)
+	return eventuc.NewUpdateEventCommand(r, sr, tr, target, exclusion, tx)
 }
 
 func newDeleteEventExecutor(
-	r event.Repository, sr rs.Repository, tx usecase.TransactionManager, logger *slog.Logger,
+	r event.Repository,
+	sr rs.Repository,
+	target *occurrencetarget.Locker,
+	exclusion *seriesexclusion.Decider,
+	tx usecase.TransactionManager,
 ) handler.DeleteEventExecutor {
-	return eventuc.NewDeleteEventCommand(r, sr, tx, logger)
+	return eventuc.NewDeleteEventCommand(r, sr, target, exclusion, tx)
 }
 
 func newListTagsExecutor(s taguc.QueryService) handler.ListTagsExecutor {
