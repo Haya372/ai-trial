@@ -22,12 +22,30 @@ const (
 	routeITTestBegin = "TestRoute_"
 )
 
-// legacyRouteTestPrefixes は operationId と異なる接頭辞を持つ既存テストの対応表。
-// テスト名を変えずにファイルを再編したために残っているもので、新しいテストには使わない。
-var legacyRouteTestPrefixes = map[string]string{
-	"PostEvent":         "CreateEvent",
-	"PutEvent":          "UpdateEvent",
-	"Signup_then_GetMe": "GetMe",
+const (
+	opCreateEvent = "CreateEvent"
+	opUpdateEvent = "UpdateEvent"
+	opGetMe       = "GetMe"
+
+	legacySignupThenGetMeTest = "TestRoute_Signup_then_GetMe_returns_user"
+)
+
+// legacyRouteTests は operationId と異なる接頭辞を持つ既存テストと、置くべきファイルの operationId の対応表。
+// テスト名を変えずにファイルを再編したために残っている。接頭辞ではなく完全一致で照合し、新しいテストを旧名で追加できないようにする。
+var legacyRouteTests = map[string]string{
+	legacySignupThenGetMeTest:                                       opGetMe,
+	"TestRoute_PostEvent_offsetDatetime_returns400":                 opCreateEvent,
+	"TestRoute_PostEvent_utcDatetime_returns201":                    opCreateEvent,
+	"TestRoute_PostEvent_withRecurrence_Daily_Count3_returns201":    opCreateEvent,
+	"TestRoute_PostEvent_withRecurrence_InvalidTimezone_returns400": opCreateEvent,
+	"TestRoute_PutEvent_withoutSession_returns401":                  opUpdateEvent,
+	"TestRoute_PutEvent_updatesOwnEvent_returns200":                 opUpdateEvent,
+	"TestRoute_PutEvent_invalidDateRange_returns400":                opUpdateEvent,
+	"TestRoute_PutEvent_nonExistentEvent_returns404":                opUpdateEvent,
+	"TestRoute_PutEvent_otherUsersEvent_returns404":                 opUpdateEvent,
+	"TestRoute_PutEvent_pastEvent_canBeUpdated":                     opUpdateEvent,
+	"TestRoute_PutEvent_offsetDatetime_returns400":                  opUpdateEvent,
+	"TestRoute_PutEvent_utcDatetimeWithMilliseconds_returns200":     opUpdateEvent,
 }
 
 var upperBoundary = regexp.MustCompile(`([a-z0-9])([A-Z])`)
@@ -62,19 +80,10 @@ func testFuncNames(t *testing.T, path string) []string {
 }
 
 func belongsToOperation(testName, op string) bool {
-	rest, ok := strings.CutPrefix(testName, routeITTestBegin)
-	if !ok {
-		return false
+	if legacyOp, ok := legacyRouteTests[testName]; ok {
+		return legacyOp == op
 	}
-	if strings.HasPrefix(rest, op+"_") {
-		return true
-	}
-	for prefix, legacyOp := range legacyRouteTestPrefixes {
-		if legacyOp == op && strings.HasPrefix(rest, prefix+"_") {
-			return true
-		}
-	}
-	return false
+	return strings.HasPrefix(testName, routeITTestBegin+op+"_")
 }
 
 func TestRouteIntegrationTests_areSplitOneFilePerEndpoint(t *testing.T) {
@@ -114,9 +123,31 @@ func TestRouteIntegrationTests_areSplitOneFilePerEndpoint(t *testing.T) {
 	}
 }
 
+func TestBelongsToOperation(t *testing.T) {
+	cases := []struct {
+		test string
+		op   string
+		want bool
+	}{
+		{"TestRoute_UpdateEvent_singleScope_detachesOccurrence", opUpdateEvent, true},
+		{"TestRoute_UpdateEvent_singleScope_detachesOccurrence", opCreateEvent, false},
+		{"TestRoute_UpdateEventShare_x", opUpdateEvent, false},
+		{"TestUpdateEvent_x", opUpdateEvent, false},
+		{"TestRoute_PutEvent_withoutSession_returns401", opUpdateEvent, true},
+		{"TestRoute_PutEvent_newCase_returns200", opUpdateEvent, false},
+		{legacySignupThenGetMeTest, opGetMe, true},
+		{legacySignupThenGetMeTest, "Signup", false},
+	}
+	for _, c := range cases {
+		if got := belongsToOperation(c.test, c.op); got != c.want {
+			t.Errorf("belongsToOperation(%q, %q) = %v, want %v", c.test, c.op, got, c.want)
+		}
+	}
+}
+
 func TestToSnakeCase(t *testing.T) {
 	cases := map[string]string{
-		"GetMe":                "get_me",
+		opGetMe:                "get_me",
 		"CreateEventShare":     "create_event_share",
 		"RequestPasswordReset": "request_password_reset",
 		"Signup":               "signup",
