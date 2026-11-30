@@ -69,6 +69,12 @@ export default function LoginPage({ onSuccess }: LoginPageProps) {
           {t('login.submitButton')}
         </Button>
         <Link
+          to="/password-reset/request"
+          className="text-sm text-primary underline-offset-4 hover:underline"
+        >
+          {t('login.forgotPasswordLink')}
+        </Link>
+        <Link
           to="/signup"
           className="text-sm text-primary underline-offset-4 hover:underline"
         >

@@ -3,11 +3,14 @@ package eventshare
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	domaineventshare "github.com/Haya372/ai-trial/backend/domain/eventshare"
 	"github.com/Haya372/ai-trial/backend/domain/eventsubscription"
+	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 )
 
 type GetShareByTokenInput struct {
@@ -27,24 +30,30 @@ type GetShareByTokenOutput struct {
 }
 
 type GetShareByTokenQuery struct {
-	loader   *ShareTokenLoader
-	subsRepo eventsubscription.Repository
+	validShare *validshare.Finder
+	eventQuery eventuc.QueryService
+	subsRepo   eventsubscription.Repository
 }
 
 func NewGetShareByTokenQuery(
-	l *ShareTokenLoader,
+	vs *validshare.Finder,
+	qs eventuc.QueryService,
 	s eventsubscription.Repository,
 ) *GetShareByTokenQuery {
-	return &GetShareByTokenQuery{loader: l, subsRepo: s}
+	return &GetShareByTokenQuery{validShare: vs, eventQuery: qs, subsRepo: s}
 }
 
 func (q *GetShareByTokenQuery) Execute(
 	ctx context.Context,
 	in GetShareByTokenInput,
 ) (GetShareByTokenOutput, error) {
-	_, ev, err := q.loader.Load(ctx, in.Token)
+	share, err := q.validShare.Find(ctx, in.Token)
 	if err != nil {
 		return GetShareByTokenOutput{}, err
+	}
+	ev, err := q.eventQuery.FindByID(ctx, share.EventID())
+	if err != nil {
+		return GetShareByTokenOutput{}, fmt.Errorf("load event for share: %w", err)
 	}
 
 	out := GetShareByTokenOutput{

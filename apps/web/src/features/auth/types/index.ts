@@ -29,5 +29,36 @@ export function createSignupSchema(t: TFunction<'auth'>) {
   })
 }
 
+export function createPasswordResetRequestSchema(t: TFunction<'auth'>) {
+  return z.object({ email: emailField(t) })
+}
+
+// Same order as the backend's password validation, so the first unmet
+// condition shown here matches the one a 400 response would report.
+export function createPasswordResetSchema(t: TFunction<'auth'>) {
+  return z.object({
+    password: z
+      .string()
+      .min(1, t('validation.passwordRequired'))
+      .regex(/^[\x20-\x7E]*$/, t('validation.passwordInvalidCharacter'))
+      .min(8, t('validation.passwordMinLength'))
+      .max(72, t('validation.passwordResetMaxLength'))
+      .refine(
+        (v) =>
+          /[A-Z]/.test(v) &&
+          /[a-z]/.test(v) &&
+          /[0-9]/.test(v) &&
+          /[^A-Za-z0-9]/.test(v),
+        t('validation.passwordInsufficientComplexity'),
+      ),
+  })
+}
+
 export type LoginFormValues = z.infer<ReturnType<typeof createLoginSchema>>
 export type SignupFormValues = z.infer<ReturnType<typeof createSignupSchema>>
+export type PasswordResetRequestFormValues = z.infer<
+  ReturnType<typeof createPasswordResetRequestSchema>
+>
+export type PasswordResetFormValues = z.infer<
+  ReturnType<typeof createPasswordResetSchema>
+>

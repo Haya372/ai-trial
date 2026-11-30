@@ -3,12 +3,14 @@ package event
 import (
 	"context"
 	"fmt"
-	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 
 	domainevent "github.com/Haya372/ai-trial/backend/domain/event"
 	rs "github.com/Haya372/ai-trial/backend/domain/recurringeventseries"
+	"github.com/Haya372/ai-trial/backend/domain/service/occurrencetarget"
+	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
 	"github.com/Haya372/ai-trial/backend/usecase"
 )
 
@@ -21,14 +23,19 @@ type DeleteEventInput struct {
 type DeleteEventCommand struct {
 	repo       domainevent.Repository
 	seriesRepo rs.Repository
+	target     *occurrencetarget.Locker
+	exclusion  *seriesexclusion.Decider
 	txManager  usecase.TransactionManager
-	logger     *slog.Logger
 }
 
 func NewDeleteEventCommand(
-	r domainevent.Repository, sr rs.Repository, tx usecase.TransactionManager, logger *slog.Logger,
+	r domainevent.Repository,
+	sr rs.Repository,
+	target *occurrencetarget.Locker,
+	exclusion *seriesexclusion.Decider,
+	tx usecase.TransactionManager,
 ) *DeleteEventCommand {
-	return &DeleteEventCommand{repo: r, seriesRepo: sr, txManager: tx, logger: logger}
+	return &DeleteEventCommand{repo: r, seriesRepo: sr, target: target, exclusion: exclusion, txManager: tx}
 }
 
 func (c *DeleteEventCommand) Execute(ctx context.Context, userID uuid.UUID, in DeleteEventInput) error {
@@ -37,7 +44,7 @@ func (c *DeleteEventCommand) Execute(ctx context.Context, userID uuid.UUID, in D
 	}
 
 	return c.txManager.RunInTx(ctx, func(ctx context.Context) error {
-		existing, series, err := lockTarget(ctx, c.repo, c.seriesRepo, c.logger, in.ID, userID)
+		existing, series, err := c.target.Lock(ctx, in.ID, userID)
 		if err != nil {
 			return err
 		}
@@ -66,7 +73,7 @@ func (c *DeleteEventCommand) deleteOccurrence(
 		if err := c.repo.Delete(ctx, existing.ID()); err != nil {
 			return fmt.Errorf("delete event: %w", err)
 		}
-		return excludeOrDeleteSeries(ctx, c.seriesRepo, series, existing.StartAt())
+		return c.excludeOccurrence(ctx, series, existing.StartAt())
 	case scopeFuture:
 		return c.deleteFollowing(ctx, existing, series)
 	case scopeAll:
@@ -85,8 +92,12 @@ func (c *DeleteEventCommand) deleteOccurrence(
 func (c *DeleteEventCommand) deleteFollowing(
 	ctx context.Context, existing domainevent.Event, series rs.RecurringEventSeries,
 ) error {
-	if err := endSeriesBefore(ctx, c.seriesRepo, series, existing.StartAt()); err != nil {
-		return err
+	ended, _ := series.EndBefore(existing.StartAt())
+	if err := c.seriesRepo.Update(ctx, ended); err != nil {
+		return fmt.Errorf("end series: %w", err)
+	}
+	if err := c.seriesRepo.DeleteOccurrencesFrom(ctx, series.ID(), existing.StartAt()); err != nil {
+		return fmt.Errorf("delete following occurrences: %w", err)
 	}
 	n, err := c.seriesRepo.CountOccurrences(ctx, series.ID())
 	if err != nil {
@@ -97,6 +108,27 @@ func (c *DeleteEventCommand) deleteFollowing(
 	}
 	if err := c.seriesRepo.Delete(ctx, series.ID()); err != nil {
 		return fmt.Errorf("delete empty series: %w", err)
+	}
+	return nil
+}
+
+// excludeOccurrence stores the series without the deleted occurrence's date,
+// or deletes the series when no occurrence is left.
+func (c *DeleteEventCommand) excludeOccurrence(
+	ctx context.Context, series rs.RecurringEventSeries, start time.Time,
+) error {
+	d, err := c.exclusion.Decide(ctx, series, start)
+	if err != nil {
+		return err
+	}
+	if d.DeleteSeries {
+		if err := c.seriesRepo.Delete(ctx, series.ID()); err != nil {
+			return fmt.Errorf("delete empty series: %w", err)
+		}
+		return nil
+	}
+	if err := c.seriesRepo.Update(ctx, d.Excluded); err != nil {
+		return fmt.Errorf("update series: %w", err)
 	}
 	return nil
 }

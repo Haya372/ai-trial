@@ -27,6 +27,10 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	domaineventshare "github.com/Haya372/ai-trial/backend/domain/eventshare"
+	"github.com/Haya372/ai-trial/backend/domain/service/occurrencetarget"
+	"github.com/Haya372/ai-trial/backend/domain/service/ownedevent"
+	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
+	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
@@ -36,7 +40,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
-	eventshareuc "github.com/Haya372/ai-trial/backend/usecase/eventshare"
 	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
 )
@@ -330,8 +333,10 @@ func buildEventTestRouter() *chi.Mux {
 	logout := authuc.NewLogoutCommand(sessRepo)
 	listEvents := eventuc.NewListEventsQuery(eventQueryRepo)
 	createEvent := eventuc.NewCreateEventCommand(eventRepo, seriesRepo, tagRepo, txMgr)
-	updateEvent := eventuc.NewUpdateEventCommand(eventRepo, seriesRepo, tagRepo, txMgr, logger)
-	deleteEvent := eventuc.NewDeleteEventCommand(eventRepo, seriesRepo, txMgr, logger)
+	target := occurrencetarget.NewLocker(ownedevent.NewFinder(eventRepo, logger), seriesRepo)
+	exclusion := seriesexclusion.NewDecider(seriesRepo)
+	updateEvent := eventuc.NewUpdateEventCommand(eventRepo, seriesRepo, tagRepo, target, exclusion, txMgr)
+	deleteEvent := eventuc.NewDeleteEventCommand(eventRepo, seriesRepo, target, exclusion, txMgr)
 
 	auth := handler.NewAuthHandler(signup, login, logout, logger)
 	ev := handler.NewEventHandler(listEvents, createEvent, updateEvent, deleteEvent, logger)
@@ -541,8 +546,9 @@ func buildEventSubscriptionTestRouter() eventSubscriptionTestDeps {
 	txMgr := db.NewPgxTxManager(routeTestPool)
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
-	loader := eventshareuc.NewShareTokenLoader(eventShareRepo, eventQueryRepo)
-	subscribeToShare := eventsubscriptionuc.NewSubscribeToShareCommand(loader, subsRepo)
+	subscribeToShare := eventsubscriptionuc.NewSubscribeToShareCommand(
+		validshare.NewFinder(eventShareRepo), eventQueryRepo, subsRepo,
+	)
 	deleteSubscription := eventsubscriptionuc.NewDeleteSubscriptionCommand(subsRepo, logger)
 
 	auth := handler.NewAuthHandler(

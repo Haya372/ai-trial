@@ -3,14 +3,13 @@ package eventshare
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain"
-	domainevent "github.com/Haya372/ai-trial/backend/domain/event"
 	domaineventshare "github.com/Haya372/ai-trial/backend/domain/eventshare"
+	"github.com/Haya372/ai-trial/backend/domain/service/ownedevent"
 	"github.com/Haya372/ai-trial/backend/usecase"
 )
 
@@ -27,22 +26,20 @@ type CreateShareResult struct {
 }
 
 type CreateShareCommand struct {
-	eventRepo domainevent.Repository
-	shareRepo domaineventshare.Repository
-	txManager usecase.TransactionManager
-	logger    *slog.Logger
+	ownedEvent *ownedevent.Finder
+	shareRepo  domaineventshare.Repository
+	txManager  usecase.TransactionManager
 }
 
 func NewCreateShareCommand(
-	eventRepo domainevent.Repository,
+	ownedEvent *ownedevent.Finder,
 	shareRepo domaineventshare.Repository,
 	txManager usecase.TransactionManager,
-	logger *slog.Logger,
 ) *CreateShareCommand {
-	return &CreateShareCommand{eventRepo: eventRepo, shareRepo: shareRepo, txManager: txManager, logger: logger}
+	return &CreateShareCommand{ownedEvent: ownedEvent, shareRepo: shareRepo, txManager: txManager}
 }
 
-// Execute runs inside a transaction because it reads the event via eventRepo
+// Execute runs inside a transaction because it reads the event via ownedEvent
 // and writes the share via shareRepo: without a shared transaction, the
 // event could be deleted between the two calls, and shareRepo.Create's
 // resulting FK-violation error is translated back into ErrEventNotFound by
@@ -52,7 +49,7 @@ func (c *CreateShareCommand) Execute(
 ) (*CreateShareResult, error) {
 	var result *CreateShareResult
 	err := c.txManager.RunInTx(ctx, func(ctx context.Context) error {
-		ev, err := domainevent.FindOwned(ctx, c.eventRepo, c.logger, in.EventID, userID)
+		ev, err := c.ownedEvent.Find(ctx, in.EventID, userID)
 		if err != nil {
 			return err
 		}

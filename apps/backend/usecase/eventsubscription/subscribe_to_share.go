@@ -3,13 +3,15 @@ package eventsubscription
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 
 	domaineventshare "github.com/Haya372/ai-trial/backend/domain/eventshare"
 	domaineventsubscription "github.com/Haya372/ai-trial/backend/domain/eventsubscription"
-	eventshareuc "github.com/Haya372/ai-trial/backend/usecase/eventshare"
+	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
+	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 )
 
 type SubscribeToShareInput struct {
@@ -25,14 +27,15 @@ type SubscribeToShareOutput struct {
 }
 
 type SubscribeToShareCommand struct {
-	loader   *eventshareuc.ShareTokenLoader
-	subsRepo domaineventsubscription.Repository
+	validShare *validshare.Finder
+	eventQuery eventuc.QueryService
+	subsRepo   domaineventsubscription.Repository
 }
 
 func NewSubscribeToShareCommand(
-	l *eventshareuc.ShareTokenLoader, s domaineventsubscription.Repository,
+	vs *validshare.Finder, qs eventuc.QueryService, s domaineventsubscription.Repository,
 ) *SubscribeToShareCommand {
-	return &SubscribeToShareCommand{loader: l, subsRepo: s}
+	return &SubscribeToShareCommand{validShare: vs, eventQuery: qs, subsRepo: s}
 }
 
 // Execute implements SPEC-004's idempotent "add to my calendar": a repeat
@@ -41,9 +44,13 @@ func NewSubscribeToShareCommand(
 func (c *SubscribeToShareCommand) Execute(
 	ctx context.Context, in SubscribeToShareInput,
 ) (SubscribeToShareOutput, error) {
-	_, ev, err := c.loader.Load(ctx, in.Token)
+	share, err := c.validShare.Find(ctx, in.Token)
 	if err != nil {
 		return SubscribeToShareOutput{}, err
+	}
+	ev, err := c.eventQuery.FindByID(ctx, share.EventID())
+	if err != nil {
+		return SubscribeToShareOutput{}, fmt.Errorf("load event for share: %w", err)
 	}
 
 	if ev.UserID == in.UserID {
