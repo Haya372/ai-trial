@@ -21,10 +21,12 @@ def is_author_reply: (.author | login_key) == ($author | login_key) and (is_pr_r
 # 下書き（PENDING）のレビューはレビュワーに見えないため返信に含めない
 | [($issue_comments[] | select(is_author_reply) | {at: .created_at, body}),
    ($review_bodies[] | select(.state != "PENDING" and is_author_reply) | {at: .submitted_at, body})] as $author_replies
-| [$author_replies[] | .body | scan("<!-- reply-to: [a-z-]+:[0-9]+ -->")] as $reply_markers
-# 印を入れる手順にする前の返信には印がないため、この日時より前の作成者のコメントに限り、その最後の投稿時刻より前のものを返信済みとする
+| "<!-- reply-to: [a-z-]+:[0-9]+ -->" as $reply_marker_re
+| [$author_replies[] | .body | scan($reply_marker_re)] as $reply_markers
+# 印を入れる手順にする前の返信には印がないため、この日時より前の印のない作成者のコメントに限り、その最後の投稿時刻より前のものを返信済みとする
 | "2026-12-01T00:00:00Z" as $legacy_reply_cutoff
-| ([$author_replies[] | select(.at < $legacy_reply_cutoff) | .at] | max) as $last_legacy_reply_at
+| ([$author_replies[] | select(.at < $legacy_reply_cutoff and (.body | test($reply_marker_re) | not)) | .at]
+    | max) as $last_legacy_reply_at
 | def needs_reply($at): (is_author_reply | not) and (is_pr_review_post | not)
     and (.reply_marker | IN($reply_markers[]) | not)
     and ($last_legacy_reply_at == null or $at > $last_legacy_reply_at);

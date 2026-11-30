@@ -191,6 +191,25 @@ OUTPUT=$(jq -n \
 assert "印付きの返信がなくても、作成者の印のないコメントより前のコメントは未返信" "$(issue_comment_needs_reply 50)" 'true'
 assert "印付きの返信がなくても、作成者の印のないコメントと同じ秒のコメントは未返信" "$(issue_comment_needs_reply 51)" 'true'
 
+# 区切りの日時より前に印付きの返信をしたPR
+cat > "$WORK_DIR/early_marker_issue_comments.json" <<'EOF'
+[[
+  {"id": 60, "user": {"login": "human"}, "body": "指摘1", "created_at": "2026-11-01T01:00:00Z", "html_url": "u60"},
+  {"id": 61, "user": {"login": "human"}, "body": "指摘2", "created_at": "2026-11-01T01:00:00Z", "html_url": "u61"},
+  {"id": 62, "user": {"login": "author"}, "body": "<!-- reply-to: issue-comment:61 -->\n対応しました", "created_at": "2026-11-01T02:00:00Z", "html_url": "u62"}
+]]
+EOF
+
+OUTPUT=$(jq -n \
+  --argjson pr 1 \
+  --arg author author \
+  --slurpfile reviews <(echo '[[]]') \
+  --slurpfile issue_comments "$WORK_DIR/early_marker_issue_comments.json" \
+  --slurpfile threads "$WORK_DIR/reply_to_threads.json" \
+  -f "$SCRIPT_DIR/fetch-pr-review-threads.jq")
+
+assert "区切りの日時より前の印付きの返信は、時刻で判定する返信に含めない" "[($(issue_comment_needs_reply 60)),($(issue_comment_needs_reply 61))]" '[true,false]'
+
 if [[ $FAILED -ne 0 ]]; then
   exit 1
 fi
