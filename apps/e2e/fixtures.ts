@@ -6,6 +6,7 @@ import {
   type Page,
 } from '@playwright/test'
 import { expectStatus, UserApi } from './support/api'
+import { submitLogin } from './support/auth'
 import { FIXED_NOW } from './support/clock'
 import { getSignupUrl, type SignupRequest } from './support/generated/api'
 
@@ -73,9 +74,7 @@ export const test = base.extend<Fixtures>({
   signIn: async ({ page }, use) => {
     await use(async (user) => {
       await page.goto('/login')
-      await page.getByLabel('メールアドレス').fill(user.email)
-      await page.getByLabel('パスワード').fill(user.password)
-      await page.getByRole('button', { name: 'ログイン' }).click()
+      await submitLogin(page, user.email, user.password)
       await expect(page).toHaveURL('/')
     })
   },
