@@ -38,7 +38,10 @@ func TestNewLocalDate(t *testing.T) {
 }
 
 func TestLocalDateOf_usesLocationOfTime(t *testing.T) {
-	tokyo, _ := time.LoadLocation("Asia/Tokyo")
+	tokyo, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		t.Fatalf("time.LoadLocation: %v", err)
+	}
 	tm := time.Date(2026, 3, 1, 16, 0, 0, 0, time.UTC).In(tokyo)
 	if got := res.LocalDateOf(tm).String(); got != "2026-03-02" {
 		t.Errorf("got %s, want 2026-03-02", got)

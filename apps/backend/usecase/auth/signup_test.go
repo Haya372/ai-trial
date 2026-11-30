@@ -22,7 +22,10 @@ func TestSignupCommand_Execute_ValidInput_ReturnsAuthOutput(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
 	fixedUserID := uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
-	email, _ := user.NewEmail(testEmail)
+	email, err := user.NewEmail(testEmail)
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
 
 	mockUserRepo := usermock.NewMockRepository(ctrl)
 	mockSessRepo := sessionmock.NewMockRepository(ctrl)
@@ -58,7 +61,10 @@ func TestSignupCommand_Execute_ValidInput_ReturnsAuthOutput(t *testing.T) {
 
 func TestSignupCommand_Execute_DisplayNameDefaultsToEmailLocalPart(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	email, _ := user.NewEmail("hello@example.com")
+	email, err := user.NewEmail("hello@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
 
 	mockUserRepo := usermock.NewMockRepository(ctrl)
 	mockSessRepo := sessionmock.NewMockRepository(ctrl)
@@ -72,7 +78,7 @@ func TestSignupCommand_Execute_DisplayNameDefaultsToEmailLocalPart(t *testing.T)
 	cmd := authuc.NewSignupCommand(
 		mockUserRepo, mockSessRepo, &testutil.StubTxManager{}, testutil.FixedClock{Time: fixedNow},
 	)
-	_, err := cmd.Execute(context.Background(), authuc.SignupInput{
+	_, err = cmd.Execute(context.Background(), authuc.SignupInput{
 		Email:    "hello@example.com",
 		Password: testPassword,
 	})
@@ -163,7 +169,10 @@ func TestSignupCommand_Execute_TooLongDisplayName_ReturnsValidationError(t *test
 
 func TestSignupCommand_Execute_EmailTaken_ReturnsEmailTakenError(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	email, _ := user.NewEmail("dup@example.com")
+	email, err := user.NewEmail("dup@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
 
 	mockUserRepo := usermock.NewMockRepository(ctrl)
 	mockSessRepo := sessionmock.NewMockRepository(ctrl)
@@ -173,7 +182,7 @@ func TestSignupCommand_Execute_EmailTaken_ReturnsEmailTakenError(t *testing.T) {
 		Return(nil, user.ErrEmailTaken)
 
 	cmd := authuc.NewSignupCommand(mockUserRepo, mockSessRepo, &testutil.StubTxManager{}, testutil.FixedClock{})
-	_, err := cmd.Execute(context.Background(), authuc.SignupInput{
+	_, err = cmd.Execute(context.Background(), authuc.SignupInput{
 		Email:    "dup@example.com",
 		Password: testPassword,
 	})

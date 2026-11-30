@@ -30,7 +30,10 @@ func TestUpdateEventCommand_Execute_ValidInput_UpdatesAndReturnsEvent(t *testing
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
 
-	existing, _ := domainevent.New(eventID, userID, "Old title", "old desc", start, end, "", "")
+	existing, err := domainevent.New(eventID, userID, "Old title", "old desc", start, end, "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	expectLockTarget(repo, existing)
 	repo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -151,13 +154,16 @@ func TestUpdateEventCommand_Execute_NotOwner_ReturnsEventNotFoundError(t *testin
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
 
-	existing, _ := domainevent.New(eventID, ownerID, "Title", "", start, end, "", "")
+	existing, err := domainevent.New(eventID, ownerID, "Title", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 	repo.EXPECT().FindByID(gomock.Any(), eventID).Return(existing, nil)
 
 	cmd := newUpdateEventCommand(
 		repo, rsmock.NewMockRepository(ctrl), tagmock.NewMockRepository(ctrl), &testutil.StubTxManager{},
 	)
-	_, err := cmd.Execute(context.Background(), otherUserID, eventuc.UpdateEventInput{
+	_, err = cmd.Execute(context.Background(), otherUserID, eventuc.UpdateEventInput{
 		ID:      eventID,
 		Title:   newTitle,
 		StartAt: start,
@@ -177,7 +183,10 @@ func TestUpdateEventCommand_Execute_PastEvent_AllowsUpdate(t *testing.T) {
 	userID := uuid.New()
 	eventID := uuid.New()
 	past := time.Now().Add(-48 * time.Hour)
-	existing, _ := domainevent.New(eventID, userID, "Old title", "", past, past.Add(time.Hour), "", "")
+	existing, err := domainevent.New(eventID, userID, "Old title", "", past, past.Add(time.Hour), "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	expectLockTarget(repo, existing)
 	repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
@@ -185,7 +194,7 @@ func TestUpdateEventCommand_Execute_PastEvent_AllowsUpdate(t *testing.T) {
 	cmd := newUpdateEventCommand(
 		repo, rsmock.NewMockRepository(ctrl), tagmock.NewMockRepository(ctrl), &testutil.StubTxManager{},
 	)
-	_, err := cmd.Execute(context.Background(), userID, eventuc.UpdateEventInput{
+	_, err = cmd.Execute(context.Background(), userID, eventuc.UpdateEventInput{
 		ID:      eventID,
 		Title:   "Updated past event",
 		StartAt: past,
@@ -204,7 +213,10 @@ func TestUpdateEventCommand_Execute_RepoUpdateError_ReturnsError(t *testing.T) {
 	eventID := uuid.New()
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
-	existing, _ := domainevent.New(eventID, userID, "Old title", "", start, end, "", "")
+	existing, err := domainevent.New(eventID, userID, "Old title", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	expectLockTarget(repo, existing)
 	repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(errDBFailure)
@@ -212,7 +224,7 @@ func TestUpdateEventCommand_Execute_RepoUpdateError_ReturnsError(t *testing.T) {
 	cmd := newUpdateEventCommand(
 		repo, rsmock.NewMockRepository(ctrl), tagmock.NewMockRepository(ctrl), &testutil.StubTxManager{},
 	)
-	_, err := cmd.Execute(context.Background(), userID, eventuc.UpdateEventInput{
+	_, err = cmd.Execute(context.Background(), userID, eventuc.UpdateEventInput{
 		ID:      eventID,
 		Title:   newTitle,
 		StartAt: start,
@@ -230,7 +242,10 @@ func newTaggedEvent(t *testing.T, eventID, userID uuid.UUID, tagIDs ...uuid.UUID
 	if err != nil {
 		t.Fatalf("build tags: %v", err)
 	}
-	e, _ := domainevent.New(eventID, userID, "Old title", "", start, start.Add(time.Hour), "", "")
+	e, err := domainevent.New(eventID, userID, "Old title", "", start, start.Add(time.Hour), "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 	e, err = e.WithTags(tags)
 	if err != nil {
 		t.Fatalf("attach tags: %v", err)
@@ -240,7 +255,10 @@ func newTaggedEvent(t *testing.T, eventID, userID uuid.UUID, tagIDs ...uuid.UUID
 
 func newStoredTag(t *testing.T, id, userID uuid.UUID) tag.Tag {
 	t.Helper()
-	name, _ := tag.NewTagName("Tag " + id.String()[:8])
+	name, err := tag.NewTagName("Tag " + id.String()[:8])
+	if err != nil {
+		t.Fatalf("tag.NewTagName: %v", err)
+	}
 	return tag.New(id, userID, name, tag.ColorRed)
 }
 
@@ -354,7 +372,10 @@ func TestUpdateEventCommand_Execute_FindsAndUpdatesInsideTransaction(t *testing.
 	eventID := uuid.New()
 	start := time.Now().UTC()
 	end := start.Add(time.Hour)
-	existing, _ := domainevent.New(eventID, userID, "Old title", "", start, end, "", "")
+	existing, err := domainevent.New(eventID, userID, "Old title", "", start, end, "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	repo.EXPECT().FindByID(gomock.Any(), eventID).DoAndReturn(
 		func(ctx context.Context, _ uuid.UUID) (domainevent.Event, error) {
@@ -571,7 +592,10 @@ func TestUpdateEventCommand_Execute_ForeignReplacementTag_ReturnsValidationError
 	otherUserID := uuid.New()
 	eventID := uuid.New()
 	foreignTag := uuid.New()
-	existing, _ := domainevent.New(eventID, userID, "Title", "", time.Now(), time.Now().Add(time.Hour), "", "")
+	existing, err := domainevent.New(eventID, userID, "Title", "", time.Now(), time.Now().Add(time.Hour), "", "")
+	if err != nil {
+		t.Fatalf("domainevent.New: %v", err)
+	}
 
 	expectLockTarget(repo, existing)
 	// FindByIDsForShare returns tag owned by another user.
@@ -582,7 +606,7 @@ func TestUpdateEventCommand_Execute_ForeignReplacementTag_ReturnsValidationError
 
 	tagIDs := []uuid.UUID{foreignTag}
 	cmd := newUpdateEventCommand(repo, rsmock.NewMockRepository(ctrl), tagRepo, &testutil.StubTxManager{})
-	_, err := cmd.Execute(context.Background(), userID, eventuc.UpdateEventInput{
+	_, err = cmd.Execute(context.Background(), userID, eventuc.UpdateEventInput{
 		ID: eventID, Title: newTitle, StartAt: existing.StartAt(), EndAt: existing.EndAt(),
 		TagIDs: &tagIDs,
 	})

@@ -155,7 +155,10 @@ func TestDeliverNextEmailCommand_Execute_FailedWhenWorkerInterrupted(t *testing.
 	kind := newKind(t)
 
 	// A notification at MaxAttempts already claimed — Claim returns a failed entity.
-	recipient, _ := en.NewRecipientEmail("user@example.com")
+	recipient, err := en.NewRecipientEmail("user@example.com")
+	if err != nil {
+		t.Fatalf("en.NewRecipientEmail: %v", err)
+	}
 	params := en.NewTemplateParams(map[string]string{paramKeyResetURL: "https://example.com/r"})
 	nextAttempt := baseTime
 	maxed, err := en.Restore(en.RestoreParams{

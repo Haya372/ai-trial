@@ -96,7 +96,11 @@ func newTracedRepository(t *testing.T) (*baseRepository, *tracetest.InMemoryExpo
 	t.Helper()
 	exp := tracetest.NewInMemoryExporter()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
-	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	t.Cleanup(func() {
+		if err := tp.Shutdown(context.Background()); err != nil {
+			t.Errorf("tp.Shutdown: %v", err)
+		}
+	})
 
 	return &baseRepository{tracer: tp.Tracer("test")}, exp
 }

@@ -374,7 +374,10 @@ func TestResultTransitions_requireClaim(t *testing.T) {
 
 func validRestoreParams(t *testing.T) emailnotification.RestoreParams {
 	t.Helper()
-	recipient, _ := emailnotification.NewRecipientEmail("sakura@example.com")
+	recipient, err := emailnotification.NewRecipientEmail("sakura@example.com")
+	if err != nil {
+		t.Fatalf("emailnotification.NewRecipientEmail: %v", err)
+	}
 	next := baseTime
 	return emailnotification.RestoreParams{
 		ID:             uuid.New(),
