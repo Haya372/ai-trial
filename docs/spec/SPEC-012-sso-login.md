@@ -461,10 +461,10 @@ sequenceDiagram
     else 成功
         IdPPort-->>UC: authorizationUrl
         UC->>DB: INSERT sso_authorizations (state_hash=sha256(state),<br/>provider, code_verifier, nonce, expires_at=NOW+10min)
+        UC-->>API: {authorizationUrl, state}
+        API-->>UI: 200 {authorizationUrl} + Set-Cookie: sso_state=<state>
+        UI->>IdP: location.assign(authorizationUrl)
     end
-    UC-->>API: {authorizationUrl, state}
-    API-->>UI: 200 {authorizationUrl} + Set-Cookie: sso_state=<state>
-    UI->>IdP: location.assign(authorizationUrl)
 ```
 
 ##### IdPからの戻り（3分岐）
