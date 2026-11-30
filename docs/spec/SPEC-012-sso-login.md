@@ -28,10 +28,10 @@
 #### IdPからの戻り（共通）
 
 1. IdPは認証後、Webアプリの `/sso/callback` に `code` と `state`（キャンセル時は `error` と `state`）を付けてリダイレクトする
-2. `/sso/callback` 画面は「ログインしています…」を表示し、URLからクエリを読み取った直後に `history.replaceState` でURLからクエリを消す
+2. `/sso/callback` 画面は「ログインしています…」を表示し、URLからクエリを読み取った直後に `history.replaceState` でURLからクエリを消す。読み取ったクエリは画面が表示されている間保持し、サーバーへの送信は1回の表示につき1回だけ行う（画面の処理が2回実行されても、クエリを消した後のURLを見てログイン画面へ遷移しない）
 3. `error` がある場合は、サーバーには送らず、下記「IdPでのキャンセル・エラー」に進む
 4. `code` と `state` をサーバーに送る。サーバーは `state` をCookieの値・保存した認可リクエストと照合し、`code` を `code_verifier` とともにIdPのトークンエンドポイントで交換し、IDトークンを検証する
-5. IDトークンの `email_verified` が `true` でなければ受け付けない（下記「エッジケース」）
+5. IDトークンの `email_verified` が `true` でなければ受け付けない。次に、IDトークンの `email` の形式を確認する（下記「エッジケース」。両方に当てはまる場合は `email_verified` のエラーにする）
 6. IDトークンの `sub`（IdPでのアカウントID）とIdPの組で連携済みのアカウントを探し、以降の3つのフローのいずれかに進む
 
 #### 連携済みのアカウントでのSSOログイン
@@ -86,6 +86,7 @@
 - 1つのアカウントに連携できるIdPアカウントは、IdPごとに1つまでとする。1つのIdPアカウントは1つのアカウントにだけ連携できる
 - 認可リクエスト（`state`・`nonce`・`code_verifier`）の有効期限は作成から10分とし、1回使ったら無効にする
 - `state` は、認可リクエストを作成したブラウザのCookieの値と一致する場合だけ受け付ける（ログインCSRFを防ぐため）
+- 認可リクエストの作成は、同一IPアドレスから直近10分間で30回までとする（認証なしで呼べる作成のたびにDBへ1行書き込むため、行が際限なく増えるのを防ぐ）。上限に達したら、「SSOでログイン」のクリック時と同じく、ボタンを有効に戻してフォームの上に「SSOでのログインを開始できませんでした。しばらくしてからもう一度お試しください。」を表示する
 - IdPから戻った送信の処理のうち、IdPとのやり取り（ディスカバリ・JWKSの取得・トークンエンドポイントへのリクエスト・IDトークンの検証）は、合わせて2秒以内に終える。2秒を過ぎたら、その送信をIdPのエラーとして扱う
 - IdPへのHTTP通信は1回ごとにも2秒でタイムアウトさせる。送信の処理とは別に行われる取得（JWKSの取得し直しなど）も対象にする（応答しないIdPへの通信が残り続け、以後の送信がすべて失敗するのを防ぐため）。実現方法は [ADR-043](../adr/ADR-043-oidc-identity-provider-abstraction.md) に従う
 - ディスカバリの結果とJWKSはIdPごとにキャッシュし、IDトークンの `kid` がキャッシュにない場合だけ取得し直す（非機能要件の3秒以内を満たすため）
@@ -118,6 +119,9 @@
 - mockのIdPは、OpenID Connectのディスカバリ（`/.well-known/openid-configuration`）・認可・トークン・JWKSのエンドポイントを持つ独立したサービスとして、ローカル開発とE2Eテストで起動する。本番環境では使わない
 - 認可エンドポイントの画面には、メールアドレス・表示名の入力欄、「メールアドレス確認済み」チェックボックス（初期値はオン）、「ログイン」「キャンセル」ボタンを表示する。「ログイン」は入力値をクレームにしたIDトークンを発行できる認可コード付きで、「キャンセル」は `error=access_denied` 付きでリダイレクトする
 - mockのIdPが発行する `sub` は、入力したメールアドレスを小文字にした値のSHA-256（16進文字列）とする（同じメールアドレスでは常に同じIdPアカウントになるため）
+- IDトークンは RS256 で署名する（go-oidc が既定で受け付ける署名方式のため）。署名鍵は起動時に生成し、JWKSで公開鍵を返す
+- mockのIdPの発行者（`iss`）は、ブラウザとバックエンドの両方が同じURLで到達できる値にする（バックエンドはディスカバリで得た発行者を設定値と照合し、ブラウザは認可エンドポイントへ遷移するため）
+- mockのIdPは、バックエンドの設定で mock を有効にした場合だけ IdPとして登録する。本番環境では mock を有効にしない
 
 ### エッジケース・境界値
 
@@ -129,6 +133,7 @@
 - 認可リクエストからちょうど10分経過した時点の送信 → 期限切れとして扱う
 - IdPのトークンエンドポイントがエラーを返した・IdPとのやり取りが2秒以内に終わらない、またはIDトークンの検証に失敗した → ログイン画面に「SSOでのログインに失敗しました。もう一度お試しください。」を表示する
 - `/sso/callback` を再読み込みした、またはブラウザの戻るで再表示した → URLからクエリを消しているため、サーバーには送らずログイン画面へ遷移する
+- 2つのタブで続けて「SSOでログイン」をクリックした → Cookie `sso_state` は後のタブの値で上書きされる。先のタブでIdPから戻ると「SSOでのログインの有効期限が切れました。もう一度お試しください。」を表示し、後のタブは通常どおり進む（ブラウザごとに進行中のSSOは1つだけとするため）
 - IDトークンの `name` クレームがちょうど50文字 → そのまま表示名にする。51文字以上 → メールアドレスのローカルパートを表示名にする
 - `name` クレームが使えず、メールアドレスのローカルパートが51文字以上（ローカルパートは最大64文字）→ ローカルパートの先頭50文字を表示名にする
 - IDトークンのメールアドレスが、登録済みのメールアドレスと大文字・小文字だけ異なる（例: 登録は `alice@example.com`、IdPは `Alice@Example.com`）→ 登録済みとして扱い、パスワードを持つアカウントなら連携画面へ進む
@@ -161,7 +166,7 @@
   - `HasPassword() bool`: `password_hash` が空かどうかを判定する。`ComparePassword` は `HasPassword()` が `false` のときは常に `ErrPasswordMismatch` を返す（ダミーハッシュ比較は呼び出し元で行う）
   - `RecordLoginFailure(now)` は `HasPassword()` が `false` のときは加算しない（詳細仕様「パスワードを持たないアカウントへのメールアドレス + パスワードでのログイン失敗は、失敗回数に加算しない」）
   - `locked_until` を保持しないアカウントの判定は変わらない（SPEC-011 と同じ）
-- [UserIdentity ドメイン](../domain/useridentity.md)（新規） — 1件のIdPアカウント連携を表す集約ルート。`User` 集約とは別集約（[ADR-001](../adr/ADR-001-clean-architecture.md) の集約境界の方針に沿う）。`UserID`・`Provider`・`Subject`・`CreatedAt` を持つ。不変条件は (`Provider`, `Subject`) が一意、(`UserID`, `Provider`) が一意
+- [UserIdentity ドメイン](../domain/useridentity.md)（新規） — 1件のIdPアカウント連携を表す集約ルート。`User` 集約とは別集約（[ADR-001](../adr/ADR-001-clean-architecture.md) の集約境界の方針に沿う）。`ID`・`UserID`・`Provider`・`Subject`・`CreatedAt` を持つ。不変条件は (`Provider`, `Subject`) が一意、(`UserID`, `Provider`) が一意
 - [SSOAuthorization ドメイン](../domain/ssoauthorization.md)（新規） — 認可リクエスト1件を表す集約ルート。`StateHash`・`Provider`・`CodeVerifier`・`Nonce`・`ExpiresAt`・`CreatedAt` を持つ
   - `State`: `crypto/rand` による32バイトのランダム値を base64url（パディングなし）でエンコードした平文。Cookie `sso_state` にのみ載せ、DBには保存しない
   - `StateHash`: `State` の SHA-256（16進文字列）。DBにはこちらのみ保存する（[ADR-033](../adr/ADR-033-session-token-hashing.md) と同一パターン）
@@ -232,7 +237,7 @@
 
 | メソッド | パス | 認証 | リクエスト | レスポンス | エラー（HTTPステータス） |
 |---|---|---|---|---|---|
-| POST | /auth/sso/{provider}/authorizations | 不要 | なし（path のみ） | 200 `{ authorizationUrl }` + Set-Cookie `sso_state` | 400 `VALIDATION_ERROR` / 500 `INTERNAL_ERROR` |
+| POST | /auth/sso/{provider}/authorizations | 不要 | なし（path のみ） | 200 `{ authorizationUrl }` + Set-Cookie `sso_state` | 400 `VALIDATION_ERROR` / 429 `TOO_MANY_REQUESTS` / 500 `INTERNAL_ERROR` |
 | POST | /auth/sso/{provider}/callback | 不要 | `code`, `state`（Cookie `sso_state`） | 200 `{ status, email? }` + Set-Cookie `session_id` または `sso_link` | 400 `VALIDATION_ERROR` / 409 `CONFLICT` / 502 `IDP_ERROR` / 500 `INTERNAL_ERROR` |
 | GET | /auth/sso/links/current | Cookie `sso_link` | なし | 200 `{ email }` | 410 `GONE` / 500 `INTERNAL_ERROR` |
 | POST | /auth/sso/links/current | Cookie `sso_link` | `password` | 200 `UserResponse` + Set-Cookie `session_id`・`sso_link` 失効 | 400 `VALIDATION_ERROR` / 401 `UNAUTHORIZED` / 410 `GONE` / 409 `CONFLICT` / 500 `INTERNAL_ERROR` |
@@ -264,6 +269,7 @@
 | HTTPステータス | code | details[].code | 発生条件 |
 |---|---|---|---|
 | 400 | VALIDATION_ERROR | - | `provider` が許可リストにない |
+| 429 | TOO_MANY_REQUESTS | - | 同一IPアドレスからの認可リクエストの作成が、直近10分間で30回に達している。`Retry-After` ヘッダに、次に作成できるまでの秒数を付ける |
 | 500 | INTERNAL_ERROR | - | DB障害・`crypto/rand` の読み取り失敗・レスポンスのマーシャリング失敗など内部エラー |
 
 #### POST /auth/sso/{provider}/callback
@@ -294,7 +300,9 @@
 |---|---|
 | logged_in | `session_id=<平文トークン>; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000`（SPEC-001 と同じ） |
 | registered | `session_id=<平文トークン>; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000` |
-| link_required | `sso_link=<平文トークン>; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`（10分）。`sso_state` は `Max-Age=0` で失効させる |
+| link_required | `sso_link=<平文トークン>; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`（10分） |
+
+どの `status` でも、またエラー応答（400・409・502・500）でも、`Set-Cookie: sso_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` を付けて `sso_state` を失効させる（認可リクエストは1回の送信で使い終わるため）
 
 ##### エラー
 
@@ -415,9 +423,9 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 | メトリクス | 種類 | ラベル | 説明 |
 |---|---|---|---|
-| `sso_callbacks_total` | Counter | `provider`, `result` | `POST /auth/sso/{provider}/callback` の結果ごとの件数。`result` ∈ `logged_in` / `registered` / `link_required` / `error_state_invalid` / `error_email_unverified` / `error_email_conflict` / `error_idp` / `error_internal` |
+| `sso_callbacks_total` | Counter | `provider`, `result` | `POST /auth/sso/{provider}/callback` の結果ごとの件数。`result` ∈ `logged_in` / `registered` / `link_required` / `error_validation`（`SSO_STATE_INVALID` 以外の 400）/ `error_state_invalid` / `error_email_unverified` / `error_email_conflict` / `error_idp` / `error_internal`。返したすべての応答をいずれか1つに数える |
 | `sso_callback_duration_seconds` | Histogram | `provider` | `POST /auth/sso/{provider}/callback` の処理時間（非機能要件の3秒以内の確認用） |
-| `sso_link_completions_total` | Counter | `provider`, `result` | `POST /auth/sso/links/current` の結果ごとの件数。`result` ∈ `linked` / `password_mismatch` / `locked` / `expired` |
+| `sso_link_completions_total` | Counter | `provider`, `result` | `POST /auth/sso/links/current` の結果ごとの件数。`result` ∈ `linked` / `password_mismatch`（ロック中でない不一致、照合中にパスワードが再設定された場合を含む）/ `locked` / `expired`（410）/ `conflict`（409）/ `error_validation`（400）/ `error_internal`（500）。返したすべての応答をいずれか1つに数える |
 
 成功指標（PRDの99%以上）は `sso_callbacks_total{result=~"logged_in|registered|link_required"} / sso_callbacks_total` で算出する。IdPでキャンセル・エラーになった戻りはサーバーに送らないため、`sso_callbacks_total` の全件が「IdPでの認証に成功して戻ったリクエスト」に当たる。
 
@@ -470,7 +478,7 @@ sequenceDiagram
         API->>UC: Execute(provider, code, state, cookieState)
         UC->>UC: cookieState と state の一致確認、sha256(state) を算出
         UC->>DB: BEGIN
-        UC->>DB: SELECT code_verifier, nonce FROM sso_authorizations<br/>WHERE state_hash=? AND expires_at>NOW FOR UPDATE
+        UC->>DB: SELECT code_verifier, nonce, expires_at FROM sso_authorizations<br/>WHERE state_hash=? FOR UPDATE（期限切れはアプリで expires_at <= NOW として判定する）
         alt 存在しない・期限切れ・cookie不一致
             UC->>DB: ROLLBACK
             API-->>UI: 400 VALIDATION_ERROR / SSO_STATE_INVALID
@@ -481,12 +489,15 @@ sequenceDiagram
             UC->>UC: IdentityProviderRegistry.Get(provider)
             UC->>IdPPort: ExchangeCode(code, code_verifier, nonce)
             IdPPort-->>UC: IdPClaims{subject, email, email_verified, name} または エラー
-            alt IdP側エラー・検証失敗・email形式不正
+            alt IdP側エラー・IDトークンの検証失敗
                 API-->>UI: 502 IDP_ERROR
                 UI->>User: 「SSOでのログインに失敗しました…」
-            else email_verified が false
+            else email_verified が true でない（email の形式より先に判定する）
                 API-->>UI: 400 VALIDATION_ERROR / SSO_EMAIL_UNVERIFIED
                 UI->>User: 「IdPでメールアドレスが確認されていません…」
+            else email が形式チェック（user.NewEmail）に通らない
+                API-->>UI: 502 IDP_ERROR
+                UI->>User: 「SSOでのログインに失敗しました…」
             else 正常
                 UC->>DB: SELECT user_id FROM user_identities<br/>WHERE provider=? AND subject=?
                 alt 連携済み（status=logged_in）
