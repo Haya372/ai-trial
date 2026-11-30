@@ -10,16 +10,26 @@ def is_author_reply: (.author | login_key) == ($author | login_key) and (is_pr_r
 
 ($reviews[0] | add // []) as $reviews
 | [($issue_comments[0] | add // [])[] | {
-    id, author: .user.login, body, created_at: .created_at, url: .html_url
+    id, author: .user.login, body, created_at: .created_at, url: .html_url,
+    reply_marker: "<!-- reply-to: issue-comment:\(.id) -->"
   }] as $issue_comments
 | [$reviews[] | select((.body // "") != "") | {
-    id, author: .user.login, state, body, commit_id, submitted_at
+    id, author: .user.login, state, body, commit_id, submitted_at,
+    reply_marker: "<!-- reply-to: review:\(.id) -->"
   }] as $review_bodies
-# レビュー本文・通常コメントはスレッドを持たないため、作成者の最後の返信（通常コメントまたはレビュー本文）より後のものを未返信とする
-| ([($issue_comments[] | select(is_author_reply) | .created_at),
-    ($review_bodies[] | select(is_author_reply) | .submitted_at)] | max) as $last_author_reply_at
+# レビュー本文・通常コメントはスレッドを持たないため、作成者が本文に入れた返信先のIDの印（reply_marker）で返信済みを判定する
+# 下書き（PENDING）のレビューはレビュワーに見えないため返信に含めない
+| [($issue_comments[] | select(is_author_reply) | {at: .created_at, body}),
+   ($review_bodies[] | select(.state != "PENDING" and is_author_reply) | {at: .submitted_at, body})] as $author_replies
+| "<!-- reply-to: [a-z-]+:[0-9]+ -->" as $reply_marker_re
+| [$author_replies[] | .body | scan($reply_marker_re)] as $reply_markers
+# 印を入れる手順にする前の返信には印がないため、この日時より前の印のない作成者のコメントに限り、その最後の投稿時刻より前のものを返信済みとする
+| "2026-12-01T00:00:00Z" as $legacy_reply_cutoff
+| ([$author_replies[] | select(.at < $legacy_reply_cutoff and (.body | test($reply_marker_re) | not)) | .at]
+    | max) as $last_legacy_reply_at
 | def needs_reply($at): (is_author_reply | not) and (is_pr_review_post | not)
-    and ($last_author_reply_at == null or $at > $last_author_reply_at);
+    and (.reply_marker | IN($reply_markers[]) | not)
+    and ($last_legacy_reply_at == null or $at > $last_legacy_reply_at);
 {
   pr: $pr,
   author: $author,

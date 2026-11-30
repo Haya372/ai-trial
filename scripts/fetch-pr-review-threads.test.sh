@@ -121,6 +121,95 @@ OUTPUT=$(jq -n \
 assert "botの作成者のスレッドへの返信は返信とみなす" '.threads[1].needs_reply' 'false'
 assert "botの作成者の通常コメントは返信とみなす" '[.issue_comments[].needs_reply]' '[false,false,true]'
 
+# 返信先のIDの印による判定
+cat > "$WORK_DIR/reply_to_reviews.json" <<'EOF'
+[[
+  {"id": 20, "user": {"login": "human"}, "state": "COMMENTED", "body": "レビューA", "commit_id": "c1", "submitted_at": "2027-01-01T01:00:00Z"},
+  {"id": 21, "user": {"login": "author"}, "state": "COMMENTED", "body": "<!-- reply-to: issue-comment:32 -->\n対応しました", "commit_id": "c1", "submitted_at": "2027-01-01T02:30:00Z"},
+  {"id": 22, "user": {"login": "author"}, "state": "PENDING", "body": "<!-- reply-to: issue-comment:31 -->\n下書き", "commit_id": "c1", "submitted_at": null}
+]]
+EOF
+
+cat > "$WORK_DIR/reply_to_issue_comments.json" <<'EOF'
+[[
+  {"id": 28, "user": {"login": "human"}, "body": "古い指摘", "created_at": "2026-01-01T00:00:00Z", "html_url": "u28"},
+  {"id": 29, "user": {"login": "author"}, "body": "対応しました", "created_at": "2026-01-01T00:30:00Z", "html_url": "u29"},
+  {"id": 30, "user": {"login": "human"}, "body": "指摘1", "created_at": "2027-01-01T01:00:00Z", "html_url": "u30"},
+  {"id": 31, "user": {"login": "human"}, "body": "指摘2", "created_at": "2027-01-01T01:00:00Z", "html_url": "u31"},
+  {"id": 32, "user": {"login": "human"}, "body": "指摘3", "created_at": "2027-01-01T01:00:00Z", "html_url": "u32"},
+  {"id": 33, "user": {"login": "author"}, "body": "<!-- reply-to: issue-comment:30 -->\n対応しました", "created_at": "2027-01-01T02:00:00Z", "html_url": "u33"},
+  {"id": 34, "user": {"login": "author"}, "body": "再レビューをお願いします", "created_at": "2027-01-01T03:00:00Z", "html_url": "u34"},
+  {"id": 35, "user": {"login": "human"}, "body": "指摘4", "created_at": "2027-01-01T04:00:00Z", "html_url": "u35"},
+  {"id": 36, "user": {"login": "author"}, "body": "<!-- reply-to: issue-comment:35 -->\n<!-- reply-to: review:20 -->\n対応しました", "created_at": "2027-01-01T04:00:00Z", "html_url": "u36"},
+  {"id": 37, "user": {"login": "human"}, "body": "指摘5", "created_at": "2027-01-01T04:00:00Z", "html_url": "u37"},
+  {"id": 38, "user": {"login": "human"}, "body": "<!-- reply-to: issue-comment:31 -->\n作成者以外の印", "created_at": "2027-01-01T05:00:00Z", "html_url": "u38"}
+]]
+EOF
+
+echo '[{"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": []}}}}}]' > "$WORK_DIR/reply_to_threads.json"
+
+OUTPUT=$(jq -n \
+  --argjson pr 1 \
+  --arg author author \
+  --slurpfile reviews "$WORK_DIR/reply_to_reviews.json" \
+  --slurpfile issue_comments "$WORK_DIR/reply_to_issue_comments.json" \
+  --slurpfile threads "$WORK_DIR/reply_to_threads.json" \
+  -f "$SCRIPT_DIR/fetch-pr-review-threads.jq")
+
+issue_comment_needs_reply() {
+  # $1: 通常コメントのID
+  echo ".issue_comments[] | select(.id == $1) | .needs_reply"
+}
+
+assert "印を入れる手順にする前の、印のない作成者の返信は時刻で判定する" "$(issue_comment_needs_reply 28)" 'false'
+assert "印のある通常コメントは返信済み" "$(issue_comment_needs_reply 30)" 'false'
+assert "返信の途中で中断した残りのコメントは未返信（下書きのレビューの印は返信とみなさない）" "$(issue_comment_needs_reply 31)" 'true'
+assert "作成者のレビュー本文の印でも返信済み" "$(issue_comment_needs_reply 32)" 'false'
+assert "1件の返信に複数の印を入れられる" "[($(issue_comment_needs_reply 35)),(.reviews[] | select(.id == 20) | .needs_reply)]" '[false,false]'
+assert "作成者の返信と同じ秒に投稿された印のないコメントは未返信" "$(issue_comment_needs_reply 37)" 'true'
+assert "作成者以外のコメントの印は返信とみなさない" "$(issue_comment_needs_reply 38)" 'true'
+assert "通常コメントの返信に使う印を出力する" '.issue_comments[] | select(.id == 31) | .reply_marker' '"<!-- reply-to: issue-comment:31 -->"'
+assert "レビュー本文の返信に使う印を出力する" '.reviews[] | select(.id == 20) | .reply_marker' '"<!-- reply-to: review:20 -->"'
+
+# 作成者がまだ印付きの返信をしていないPR
+cat > "$WORK_DIR/no_marker_issue_comments.json" <<'EOF'
+[[
+  {"id": 50, "user": {"login": "human"}, "body": "指摘1", "created_at": "2027-01-01T01:00:00Z", "html_url": "u50"},
+  {"id": 51, "user": {"login": "human"}, "body": "指摘2", "created_at": "2027-01-01T02:00:00Z", "html_url": "u51"},
+  {"id": 52, "user": {"login": "author"}, "body": "再レビューをお願いします", "created_at": "2027-01-01T02:00:00Z", "html_url": "u52"}
+]]
+EOF
+
+OUTPUT=$(jq -n \
+  --argjson pr 1 \
+  --arg author author \
+  --slurpfile reviews <(echo '[[]]') \
+  --slurpfile issue_comments "$WORK_DIR/no_marker_issue_comments.json" \
+  --slurpfile threads "$WORK_DIR/reply_to_threads.json" \
+  -f "$SCRIPT_DIR/fetch-pr-review-threads.jq")
+
+assert "印付きの返信がなくても、作成者の印のないコメントより前のコメントは未返信" "$(issue_comment_needs_reply 50)" 'true'
+assert "印付きの返信がなくても、作成者の印のないコメントと同じ秒のコメントは未返信" "$(issue_comment_needs_reply 51)" 'true'
+
+# 区切りの日時より前に印付きの返信をしたPR
+cat > "$WORK_DIR/early_marker_issue_comments.json" <<'EOF'
+[[
+  {"id": 60, "user": {"login": "human"}, "body": "指摘1", "created_at": "2026-11-01T01:00:00Z", "html_url": "u60"},
+  {"id": 61, "user": {"login": "human"}, "body": "指摘2", "created_at": "2026-11-01T01:00:00Z", "html_url": "u61"},
+  {"id": 62, "user": {"login": "author"}, "body": "<!-- reply-to: issue-comment:61 -->\n対応しました", "created_at": "2026-11-01T02:00:00Z", "html_url": "u62"}
+]]
+EOF
+
+OUTPUT=$(jq -n \
+  --argjson pr 1 \
+  --arg author author \
+  --slurpfile reviews <(echo '[[]]') \
+  --slurpfile issue_comments "$WORK_DIR/early_marker_issue_comments.json" \
+  --slurpfile threads "$WORK_DIR/reply_to_threads.json" \
+  -f "$SCRIPT_DIR/fetch-pr-review-threads.jq")
+
+assert "区切りの日時より前の印付きの返信は、時刻で判定する返信に含めない" "[($(issue_comment_needs_reply 60)),($(issue_comment_needs_reply 61))]" '[true,false]'
+
 if [[ $FAILED -ne 0 ]]; then
   exit 1
 fi
