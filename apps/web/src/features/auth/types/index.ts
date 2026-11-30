@@ -29,5 +29,12 @@ export function createSignupSchema(t: TFunction<'auth'>) {
   })
 }
 
+export function createPasswordResetRequestSchema(t: TFunction<'auth'>) {
+  return z.object({ email: emailField(t) })
+}
+
 export type LoginFormValues = z.infer<ReturnType<typeof createLoginSchema>>
 export type SignupFormValues = z.infer<ReturnType<typeof createSignupSchema>>
+export type PasswordResetRequestFormValues = z.infer<
+  ReturnType<typeof createPasswordResetRequestSchema>
+>

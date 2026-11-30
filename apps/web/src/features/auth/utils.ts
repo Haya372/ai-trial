@@ -39,3 +39,19 @@ export function getSignupErrorMessage(
     'signup.errors.fallback',
   )
 }
+
+export function getPasswordResetRequestErrorMessage(
+  error: unknown,
+  t: AuthTFunction,
+): string {
+  return mapErrorToMessage(
+    error,
+    t,
+    {
+      [ValidationErrorResponseCode.VALIDATION_ERROR]:
+        'common:errors.validationError',
+      [InternalErrorResponseCode.INTERNAL_ERROR]: 'common:errors.internalError',
+    },
+    'passwordResetRequest.errors.fallback',
+  )
+}
