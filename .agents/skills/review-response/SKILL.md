@@ -220,10 +220,10 @@ git push
 理由: [設計上の意図・スコープ外である根拠など]
 ```
 
-現PRの正確性に影響しない技術的負債・設計改善の場合は **GitHub Issue を起票してからコメントに返信する**:
+現PRの正確性に影響しない技術的負債・設計改善の場合は **GitHub Issue を起票してからコメントに返信する**。Issueの本文（指摘の内容と対応方針）は、下記「GitHub APIでコメントに返信する」の返信の本文と同じ場所のファイルに書く:
 
 ```bash
-gh issue create --title "[chore] <改善内容>" --body "<指摘の内容と対応方針>"
+gh issue create --title "[chore] <改善内容>" --body-file <本文ファイルの絶対パス>
 ```
 
 ```text
@@ -234,13 +234,15 @@ Issue: <Issue URL>
 
 #### GitHub APIでコメントに返信する
 
+返信の本文はファイルに書き、その絶対パスを渡す。本文をコマンドラインに書くと、バッククォートがシェルのコマンド置換として実行される。Claude Codeでは、Writeツールでスクラッチパッドディレクトリ（システムプロンプトに記載の絶対パス）に作成する。それ以外のツールでは `$TMPDIR` に作成する。
+
 インラインレビューコメントへの返信:
 
 ```bash
 # インラインコメントのスレッドに返信
 gh api repos/{owner}/{repo}/pulls/{PR番号}/comments/{comment_id}/replies \
   --method POST \
-  -f body="返信内容"
+  -F body=@<返信ファイルの絶対パス>
 ```
 
 レビュー本文・通常コメントへの返信:
@@ -248,8 +250,7 @@ gh api repos/{owner}/{repo}/pulls/{PR番号}/comments/{comment_id}/replies \
 返信の本文の先頭に、返信先のコメントの `reply_marker`（`reviews[]`・`issue_comments[]` に出力される）を入れる。スクリプトはこの印で返信済みを判定する。1件の返信で複数のコメントに答える場合は、答えるコメントすべての `reply_marker` を1行ずつ入れる。
 
 ```bash
-gh pr comment <PR番号> --body "<reply_marker>
-返信内容"
+gh pr comment <PR番号> --body-file <返信ファイルの絶対パス>
 ```
 
 owner/repoの取得:
