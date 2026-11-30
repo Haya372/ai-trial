@@ -36,6 +36,12 @@ linters:
           msg: "Use route.Pattern(r) instead: the raw path can carry secrets such as share tokens."
         - pattern: \.RequestURI$
           msg: "Use route.Pattern(r) instead: the raw request URI can carry secrets such as share tokens."
+        # Domain services only read; the use case persists what they decide
+        # (docs/guidelines/design-guidelines.md). Applied to domain/service
+        # only, by the exclusion below. It matches on the name, so a
+        # repository is held in a field named repo or ending in Repo.
+        - pattern: '[rR]epo\.(Create|Update|Delete)\w*$'
+          msg: "A domain service must not write: return the decision and let the use case persist it."
     depguard:
       rules:
         # Clean Architecture: inner layers must not depend on outer layers.
@@ -90,6 +96,10 @@ linters:
       # route.Pattern is the single place allowed to fall back to the raw path.
       - path: interface/route/
         text: "use of `.+\\.URL\\.Path` forbidden"
+        linters:
+          - forbidigo
+      - path-except: domain/service/
+        text: "A domain service must not write"
         linters:
           - forbidigo
 
