@@ -251,8 +251,13 @@ func TestUsersPasswordlessMigration_DownRestoresPreviousSchema(t *testing.T) {
 		t.Fatalf("create migrate: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := mg.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
-			t.Fatalf("migrate up: %v", err)
+		upErr := mg.Up()
+		srcErr, dbErr := mg.Close()
+		if upErr != nil && !errors.Is(upErr, migrate.ErrNoChange) {
+			t.Fatalf("migrate up: %v", upErr)
+		}
+		if srcErr != nil || dbErr != nil {
+			t.Errorf("close migrate: source %v, database %v", srcErr, dbErr)
 		}
 		if !passwordHashNullable(t) || !passwordHashCheckExists(t) {
 			t.Error("expected migrate up to reapply the passwordless schema")
