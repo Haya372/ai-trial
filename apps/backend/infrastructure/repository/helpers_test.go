@@ -26,6 +26,7 @@ const testEventURL = "https://example.com"
 
 var (
 	testPool           *pgxpool.Pool
+	testMigrateDSN     string
 	testLogger                              = slog.New(slog.DiscardHandler)
 	testTracerProvider trace.TracerProvider = noop.NewTracerProvider()
 )
@@ -66,8 +67,8 @@ func runTests(m *testing.M) int {
 	defer testPool.Close()
 
 	// golang-migrate の pgx5 ドライバは pgx5:// スキームを要求する
-	migrateDSN := strings.Replace(dsn, "postgres://", "pgx5://", 1)
-	mg, err := migrate.New("file://../../db/migrations", migrateDSN)
+	testMigrateDSN = strings.Replace(dsn, "postgres://", "pgx5://", 1)
+	mg, err := migrate.New("file://../../db/migrations", testMigrateDSN)
 	if err != nil {
 		panic("create migrate: " + err.Error())
 	}

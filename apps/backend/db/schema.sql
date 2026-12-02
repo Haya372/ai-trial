@@ -138,3 +138,9 @@ CREATE TABLE password_reset_tokens (
 );
 
 CREATE UNIQUE INDEX idx_password_reset_tokens_user_id ON password_reset_tokens (user_id);
+
+ALTER TABLE users
+    ALTER COLUMN password_hash DROP NOT NULL,
+    ADD CONSTRAINT users_password_hash_not_empty CHECK (password_hash IS NULL OR password_hash <> '');
+
+CREATE INDEX idx_users_lower_email ON users (lower(email));

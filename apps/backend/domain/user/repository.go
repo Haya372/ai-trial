@@ -11,6 +11,11 @@ import (
 type Repository interface {
 	Create(ctx context.Context, email Email, displayName string, password Password) (User, error)
 	FindByEmail(ctx context.Context, email Email) (User, error)
+	// FindAllByEmailIgnoringCase returns every user whose email equals email
+	// ignoring case, oldest first. More than one can match because emails are
+	// unique only case-sensitively (SPEC-012). It returns an empty slice,
+	// not an error, when nothing matches.
+	FindAllByEmailIgnoringCase(ctx context.Context, email Email) ([]User, error)
 	FindByID(ctx context.Context, id uuid.UUID) (User, error)
 	// FindByIDForUpdate behaves like FindByID but locks the users row
 	// (SELECT ... FOR UPDATE), so concurrent logins and password resets for

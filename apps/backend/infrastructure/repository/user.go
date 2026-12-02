@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/trace"
 
@@ -34,7 +35,7 @@ func (r *userRepository) Create(
 	row, err := r.querier(spanCtx).InsertUser(spanCtx, query.InsertUserParams{
 		Email:        string(email),
 		DisplayName:  displayName,
-		PasswordHash: password.Hash(),
+		PasswordHash: toPgPasswordHash(password.Hash()),
 	})
 	endDBSpan(span, err)
 	if err != nil {
@@ -56,6 +57,24 @@ func (r *userRepository) FindByEmail(ctx context.Context, email user.Email) (use
 	}
 	// The generated row types are identical structs, one per query.
 	return userFromRow(query.FindUserByIDRow(row))
+}
+
+func (r *userRepository) FindAllByEmailIgnoringCase(ctx context.Context, email user.Email) ([]user.User, error) {
+	spanCtx, span := r.startDBSpan(ctx, "SELECT", usersTable)
+	rows, err := r.querier(spanCtx).FindUsersByLowerEmail(spanCtx, string(email))
+	endDBSpan(span, err)
+	if err != nil {
+		return nil, fmt.Errorf("find users by email ignoring case: %w", err)
+	}
+	users := make([]user.User, 0, len(rows))
+	for _, row := range rows {
+		u, err := userFromRow(query.FindUserByIDRow(row))
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, nil
 }
 
 func (r *userRepository) FindByID(ctx context.Context, id uuid.UUID) (user.User, error) {
@@ -89,7 +108,7 @@ func (r *userRepository) Update(ctx context.Context, u user.User) error {
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", usersTable)
 	rows, err := r.querier(spanCtx).UpdateUserAccountLock(spanCtx, query.UpdateUserAccountLockParams{
 		ID:           toPgUUID(u.ID()),
-		PasswordHash: u.PasswordHash(),
+		PasswordHash: toPgPasswordHash(u.PasswordHash()),
 		//nolint:gosec // the domain keeps the count within 0..4
 		FailedLoginCount: int32(u.FailedLoginCount()),
 		LockedUntil:      toPgTimestamptz(derefTime(lockedUntil), lockedUntil != nil),
@@ -114,10 +133,16 @@ func userFromRow(row query.FindUserByIDRow) (user.User, error) {
 		ID:               uuid.UUID(row.ID.Bytes),
 		Email:            email,
 		DisplayName:      row.DisplayName,
-		PasswordHash:     row.PasswordHash,
+		PasswordHash:     row.PasswordHash.String,
 		FailedLoginCount: int(row.FailedLoginCount),
 		LockedUntil:      fromPgTimestamptz(row.LockedUntil),
 	})
+}
+
+// toPgPasswordHash stores a passwordless account as NULL, never as an empty
+// string, which the users_password_hash_not_empty check rejects (SPEC-012).
+func toPgPasswordHash(hash string) pgtype.Text {
+	return pgtype.Text{String: hash, Valid: hash != ""}
 }
 
 func derefTime(t *time.Time) time.Time {
