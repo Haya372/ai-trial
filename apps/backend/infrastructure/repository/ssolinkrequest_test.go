@@ -106,7 +106,7 @@ func TestSSOLinkRequestRepository_ReplaceForUser_StoresOnlyTheHash(t *testing.T)
 	}
 }
 
-func TestSSOLinkRequestRepository_ReplaceForUser_DeletesOnlyThatUsersExistingRequest(t *testing.T) {
+func TestSSOLinkRequestRepository_ReplaceForUser_ReplacesOnlyThatUsersExistingRequest(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
 	target := createResetTokenTestUser(t)
@@ -116,7 +116,7 @@ func TestSSOLinkRequestRepository_ReplaceForUser_DeletesOnlyThatUsersExistingReq
 	replacement := createSSOLinkRequest(t, repo, target, time.Now())
 
 	if n := countSSOLinkRequestsByTokenHash(t, old.TokenHash().String()); n != 0 {
-		t.Errorf("expected the user's previous request deleted, %d remain", n)
+		t.Errorf("expected the user's previous request replaced, %d remain", n)
 	}
 	if n := countSSOLinkRequestsByTokenHash(t, replacement.TokenHash().String()); n != 1 {
 		t.Errorf("expected the replacement stored, got %d", n)
