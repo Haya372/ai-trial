@@ -1,0 +1,49 @@
+package sso_test
+
+import (
+	"errors"
+	"testing"
+
+	"go.uber.org/mock/gomock"
+
+	"github.com/Haya372/ai-trial/backend/usecase/sso"
+	mock "github.com/Haya372/ai-trial/backend/usecase/sso/generated"
+)
+
+func TestIdentityProviderRegistry_Get_returnsRegisteredProvider(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	idp := mock.NewMockIdentityProvider(ctrl)
+	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{"mock": idp})
+
+	got, err := registry.Get("mock")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != idp {
+		t.Errorf("Get() = %v, want the registered provider", got)
+	}
+}
+
+func TestIdentityProviderRegistry_Get_rejectsUnknownProvider(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{
+		"mock": mock.NewMockIdentityProvider(ctrl),
+	})
+
+	_, err := registry.Get("other")
+	if !errors.Is(err, sso.ErrUnknownIdentityProvider) {
+		t.Errorf("Get() error = %v, want %v", err, sso.ErrUnknownIdentityProvider)
+	}
+}
+
+func TestNewIdentityProviderRegistry_copiesTheGivenMap(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	providers := map[string]sso.IdentityProvider{"mock": mock.NewMockIdentityProvider(ctrl)}
+	registry := sso.NewIdentityProviderRegistry(providers)
+
+	delete(providers, "mock")
+
+	if _, err := registry.Get("mock"); err != nil {
+		t.Errorf("Get() error = %v after the caller changed its map, want nil", err)
+	}
+}
