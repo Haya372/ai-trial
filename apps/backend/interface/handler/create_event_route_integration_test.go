@@ -26,9 +26,7 @@ func TestRoute_PostEvent_offsetDatetime_returns400(t *testing.T) {
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusBadRequest {
-				t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
-			}
+			assertNonUTCDateTimeResponse(t, rec, "startAt")
 		})
 	}
 }

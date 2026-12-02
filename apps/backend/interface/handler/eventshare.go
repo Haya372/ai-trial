@@ -53,7 +53,7 @@ func (h *EventShareHandler) CreateShare(w http.ResponseWriter, r *http.Request) 
 
 	in, err := decodeCreateShareInput(r, eventID)
 	if err != nil {
-		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
+		writeInvalidBody(w, err)
 		return
 	}
 
@@ -99,7 +99,7 @@ func decodeCreateShareInput(r *http.Request, eventID uuid.UUID) (eventshareuc.Cr
 	if err := json.Unmarshal(raw, &dt); err != nil {
 		return eventshareuc.CreateShareInput{}, err
 	}
-	if err := requireUTCDateTimes(dt.ExpiresAt); err != nil {
+	if err := requireUTCDateTimes(bodyDateTime{"expiresAt", dt.ExpiresAt}); err != nil {
 		return eventshareuc.CreateShareInput{}, err
 	}
 	in.ExpiresAt = body.ExpiresAt
