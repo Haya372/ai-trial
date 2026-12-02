@@ -1,3 +1,5 @@
 # Email templates are embedded into the binary and sent as-is, so keep LF
 # on every platform (core.autocrlf=true would otherwise turn them into CRLF).
 apps/backend/domain/emailnotification/templates/*.txt text eol=lf
+# The mock IdP's login page is embedded into the binary.
+apps/mock-idp/internal/idp/*.html text eol=lf

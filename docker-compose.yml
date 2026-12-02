@@ -17,6 +17,16 @@ services:
       timeout: 5s
       retries: 5
 
+  # Local-only OIDC provider for SSO login (SPEC-012). Never deploy it.
+  mock-idp:
+    build: ./apps/mock-idp
+    environment:
+      # The backend runs on the host, so the browser and the backend both
+      # reach the issuer at localhost (SPEC-012).
+      ISSUER: http://localhost:9400
+    ports:
+      - "127.0.0.1:9400:9400"
+
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.116.1
     command: ["--config=/etc/otel-collector-config.yaml"]
