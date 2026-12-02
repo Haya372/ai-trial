@@ -25,3 +25,9 @@ FOR UPDATE;
 UPDATE users
 SET password_hash = $2, failed_login_count = $3, locked_until = $4
 WHERE id = $1;
+
+-- name: FindUsersByLowerEmail :many
+SELECT id, email, display_name, password_hash, failed_login_count, locked_until
+FROM users
+WHERE lower(email) = lower(@email::text)
+ORDER BY created_at, id;
