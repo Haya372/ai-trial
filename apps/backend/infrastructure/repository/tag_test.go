@@ -73,7 +73,7 @@ var errRollback = errors.New("rollback")
 // it sees no contextcheck issue on this line and calls the directive unused.
 //
 //nolint:contextcheck,nolintlint // see above: the lock check runs outside the caller's transaction
-func lockOutsideTx(query string, id uuid.UUID) error {
+func lockOutsideTx(query string, id any) error {
 	_, err := testPool.Exec(context.Background(), query, id)
 	return err
 }
