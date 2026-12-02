@@ -6,16 +6,19 @@ package sso
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 
+	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 )
 
+const CodeUnknownIdentityProvider = "UNKNOWN_IDENTITY_PROVIDER"
+
 // ErrUnknownIdentityProvider means no IdentityProvider is registered for the
-// requested provider.
-var ErrUnknownIdentityProvider = errors.New("unknown identity provider")
+// requested provider. It is a DomainError so handlers can map it to the 400
+// that SPEC-012 requires.
+var ErrUnknownIdentityProvider = domain.NewDomainError(CodeUnknownIdentityProvider, "unknown identity provider")
 
 // IdPClaims is what the use cases need from a verified ID token, independent
 // of the IdP (ADR-043).
