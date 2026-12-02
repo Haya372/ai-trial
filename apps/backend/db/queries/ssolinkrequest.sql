@@ -1,9 +1,13 @@
--- name: DeleteSSOLinkRequestsByUserID :exec
-DELETE FROM sso_link_requests WHERE user_id = $1;
-
--- name: InsertSSOLinkRequest :exec
+-- name: UpsertSSOLinkRequestForUser :exec
 INSERT INTO sso_link_requests (token_hash, user_id, provider, subject, email, expires_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (user_id) DO UPDATE SET
+    token_hash = EXCLUDED.token_hash,
+    provider   = EXCLUDED.provider,
+    subject    = EXCLUDED.subject,
+    email      = EXCLUDED.email,
+    expires_at = EXCLUDED.expires_at,
+    created_at = EXCLUDED.created_at;
 
 -- name: FindSSOLinkRequestByTokenHash :one
 SELECT token_hash, user_id, provider, subject, email, expires_at, created_at

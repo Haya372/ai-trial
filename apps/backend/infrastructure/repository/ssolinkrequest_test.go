@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
@@ -124,18 +125,68 @@ func TestSSOLinkRequestRepository_ReplaceForUser_DeletesOnlyThatUsersExistingReq
 	}
 }
 
-func TestSSOLinkRequestRepository_ReplaceForUser_OutsideTx_ReturnsErrorAndKeepsExisting(t *testing.T) {
+func TestSSOLinkRequestRepository_ReplaceForUser_FailedReplacement_KeepsExisting(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
+	u := createResetTokenTestUser(t)
+	existing := createSSOLinkRequest(t, repo, u, time.Now())
+	other := createSSOLinkRequest(t, repo, createResetTokenTestUser(t), time.Now())
+	// Reusing the other user's token hash makes the replacement fail on the
+	// primary key after the user's existing row has been found.
+	replacement, err := ssolinkrequest.Restore(ssolinkrequest.RestoreParams{
+		TokenHash: other.TokenHash(), UserID: u.ID(), Provider: "mock", Subject: "subject",
+		Email: u.Email(), ExpiresAt: existing.ExpiresAt(), CreatedAt: existing.CreatedAt(),
+	})
+	if err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+
+	err = repo.ReplaceForUser(context.Background(), replacement)
+
+	assertUniqueViolation(t, err, "sso_link_requests_pkey")
+	if n := countSSOLinkRequestsByTokenHash(t, existing.TokenHash().String()); n != 1 {
+		t.Errorf("expected the existing request kept, got %d rows", n)
+	}
+}
+
+func TestSSOLinkRequestRepository_ReplaceForUser_UsersRowLocked_DoesNotWaitForIt(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
 	u := createResetTokenTestUser(t)
 	existing := createSSOLinkRequest(t, repo, u, time.Now())
 	replacement, _ := issueSSOLinkRequest(t, u, "mock", time.Now())
 
-	if err := repo.ReplaceForUser(context.Background(), replacement); err == nil {
-		t.Error("expected an error outside a transaction")
+	// The link confirmation holds the users row FOR UPDATE and then locks the
+	// request row (SPEC-012). Replacing must not wait for the users row while
+	// holding the request row, or the two flows deadlock.
+	confirmTx, err := testPool.Begin(context.Background())
+	if err != nil {
+		t.Fatalf("begin: %v", err)
 	}
-	if n := countSSOLinkRequestsByTokenHash(t, existing.TokenHash().String()); n != 1 {
-		t.Errorf("expected the existing request kept, got %d rows", n)
+	t.Cleanup(func() {
+		if err := confirmTx.Rollback(context.Background()); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			t.Errorf("rollback: %v", err)
+		}
+	})
+	if _, err := confirmTx.Exec(context.Background(),
+		"SELECT id FROM users WHERE id = $1 FOR UPDATE", u.ID()); err != nil {
+		t.Fatalf("lock users row: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := repo.ReplaceForUser(ctx, replacement); err != nil {
+		t.Fatalf("expected the replacement not to wait for the users row lock, got %v", err)
+	}
+
+	if err := confirmTx.Rollback(context.Background()); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+	if n := countSSOLinkRequestsByTokenHash(t, existing.TokenHash().String()); n != 0 {
+		t.Errorf("expected the previous request replaced, %d remain", n)
+	}
+	if n := countSSOLinkRequestsByTokenHash(t, replacement.TokenHash().String()); n != 1 {
+		t.Errorf("expected the replacement stored, got %d", n)
 	}
 }
 

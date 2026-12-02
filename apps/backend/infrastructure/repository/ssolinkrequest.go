@@ -42,22 +42,13 @@ func ssoLinkRequestFromRow(row query.SsoLinkRequest) (ssolinkrequest.SSOLinkRequ
 }
 
 func (r *ssoLinkRequestRepository) ReplaceForUser(ctx context.Context, req ssolinkrequest.SSOLinkRequest) error {
-	// Outside a transaction a failed insert would leave the user's previous
-	// request already deleted, and concurrent replacements could race into
-	// the unique user_id index.
-	if _, ok := db.GetTx(ctx); !ok {
-		return fmt.Errorf("replace sso link request: %w", errNoTransaction)
-	}
-
-	spanCtx, span := r.startDBSpan(ctx, "DELETE", ssoLinkRequestsTable)
-	err := r.querier(spanCtx).DeleteSSOLinkRequestsByUserID(spanCtx, toPgUUID(req.UserID()))
-	endDBSpan(span, err)
-	if err != nil {
-		return fmt.Errorf("replace sso link request: delete existing: %w", err)
-	}
-
-	spanCtx, span = r.startDBSpan(ctx, "INSERT", ssoLinkRequestsTable)
-	err = r.querier(spanCtx).InsertSSOLinkRequest(spanCtx, query.InsertSSOLinkRequestParams{
+	// An upsert rather than DELETE + INSERT: replacing an existing row leaves
+	// user_id unchanged, so the foreign key is not rechecked and no lock on the
+	// users row is taken while the request row is held. The link confirmation
+	// locks users first and the request row second (SPEC-012), so the
+	// DELETE + INSERT order would deadlock against it.
+	spanCtx, span := r.startDBSpan(ctx, "INSERT", ssoLinkRequestsTable)
+	err := r.querier(spanCtx).UpsertSSOLinkRequestForUser(spanCtx, query.UpsertSSOLinkRequestForUserParams{
 		TokenHash: req.TokenHash().String(),
 		UserID:    toPgUUID(req.UserID()),
 		Provider:  req.Provider(),
@@ -68,7 +59,7 @@ func (r *ssoLinkRequestRepository) ReplaceForUser(ctx context.Context, req ssoli
 	})
 	endDBSpan(span, err)
 	if err != nil {
-		return fmt.Errorf("replace sso link request: insert: %w", err)
+		return fmt.Errorf("replace sso link request: %w", err)
 	}
 	return nil
 }

@@ -217,7 +217,7 @@
 | sso_link_requests | expires_at | TIMESTAMPTZ | NOT NULL | `created_at + 10分` |
 | sso_link_requests | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT `NOW()` | |
 | sso_link_requests | （チェック制約） | - | CHECK (`expires_at > created_at`) | |
-| sso_link_requests | （インデックス） | - | `idx_sso_link_requests_user_id` UNIQUE on (`user_id`) | 1アカウントにつき1件（詳細仕様）。新規作成時は既存を削除してから挿入する |
+| sso_link_requests | （インデックス） | - | `idx_sso_link_requests_user_id` UNIQUE on (`user_id`) | 1アカウントにつき1件（詳細仕様）。新規作成時は `ON CONFLICT (user_id) DO UPDATE` で既存の行を置き換える |
 | sso_link_requests | （インデックス） | - | `idx_sso_link_requests_expires_at` on (`expires_at`) | 期限切れレコードの掃除バッチに使う |
 
 - `password_hash` を NULL 許容にするマイグレーションでは、既存のCHECK制約・関連する外部キーは変更しない。パスワードを持たないアカウントは、DBでは必ず NULL で表す（空文字は CHECK 制約で拒否する）。Repository は、書き込み時（`Create`・`Update`）にドメインの空のハッシュを NULL に変換して保存し、読み込み時（`Restore`）に NULL を空のハッシュに変換してドメインに渡す。SQL での判定は `password_hash IS NULL`、ドメインでの判定は `HasPassword()` で行う
@@ -322,7 +322,7 @@ body の `state` が Cookie `sso_state` と一致した送信への応答では�
 - `sso_authorizations` の照合・削除は、`state_hash` で `SELECT ... FOR UPDATE` → 行があれば DELETE → COMMIT の順に行い、同じ `state` の同時使用を直列化する（one-shot）。失効・無効の場合はトランザクションをロールバックして `SSO_STATE_INVALID` を返す
 - IdPアカウントが未連携の場合は、トランザクションの最初に `pg_advisory_xact_lock(hashtext(lower(email)))` を取り、その中で連携済みかどうかと、`lower(email)` での登録済み判定をやり直してから分岐する。既存の users 行がない状態の同時の登録は `FOR UPDATE` で直列化できないため、メールアドレス（小文字化した値）を単位にした advisory lock で直列化する（既存の行の直列化は SPEC-011 と同じく `FOR UPDATE` で行う）。ロックはトランザクションの終了で解放される。ロック待ちの間に別の処理が登録・連携を済ませていた場合は、やり直した判定の結果（`logged_in`・`link_required`・409）を返す
 - `status = registered` のときは、UUID v4のユーザーID生成・users への `INSERT`（`password_hash = NULL`）・user_identities への `INSERT`・sessions への `INSERT` を、上記の advisory lock を取ったのと同じトランザクション（[ADR-024](../adr/ADR-024-transaction-management.md)）で行う。users の UNIQUE (`email`) 違反（パスワードでのサインアップと同時に同じメールアドレスで登録された）と user_identities の UNIQUE (`provider`, `subject`) 違反は、どちらもロールバックして 502 `IDP_ERROR` を返す
-- `status = link_required` のときは、`sso_link_requests` の該当 `user_id` の既存レコードを DELETE してから新しい行を INSERT する（UNIQUE (`user_id`) の衝突回避、詳細仕様「古い連携待ちの状態を削除し、新しい連携待ちの状態で連携画面を表示する」）。この DELETE と INSERT も同じトランザクションで行う
+- `status = link_required` のときは、`sso_link_requests` に `INSERT ... ON CONFLICT (user_id) DO UPDATE` で新しい行を書き、同じ `user_id` の既存の行を置き換える（詳細仕様「古い連携待ちの状態を削除し、新しい連携待ちの状態で連携画面を表示する」）。DELETE してから INSERT する順にはしない。INSERT の外部キー確認が users 行をロックするため、users 行 → 連携待ちの順にロックする `POST /auth/sso/links/current` とロックの順序が逆になり、デッドロックする。upsert で既存の行を置き換える場合は `user_id` が変わらないため外部キーを確認せず、users 行をロックしない
 - `ExchangeCode` の呼び出しは2秒で打ち切り、期限を過ぎたら 502 `IDP_ERROR` を返す。IdPへのHTTP通信1回ごとの2秒の上限は、`ExchangeCode` の期限とは別に設ける（送信の処理とは別に行われるJWKSの取得には `ExchangeCode` の期限が効かないため。実現方法は [ADR-043](../adr/ADR-043-oidc-identity-provider-abstraction.md) の決定10）。JWKSはIdPごとにキャッシュし、IDトークンの `kid` がキャッシュにない場合だけ取得し直す（詳細仕様「非機能要件の3秒以内を満たすため」）
 
 #### GET /auth/sso/links/current
@@ -550,8 +550,7 @@ sequenceDiagram
                         end
                     else 登録済みでパスワードあり・このIdPのIdPアカウントが未連携（status=link_required）
                         UC->>UC: linkToken = base64url(crypto/rand.Read(32))
-                        UC->>DB: DELETE FROM sso_link_requests WHERE user_id=?（UNIQUE維持）
-                        UC->>DB: INSERT sso_link_requests<br/>(token_hash=sha256(linkToken), user_id, provider, subject, email, expires_at=NOW+10min)
+                        UC->>DB: INSERT sso_link_requests<br/>(token_hash=sha256(linkToken), user_id, provider, subject, email, expires_at=NOW+10min)<br/>ON CONFLICT (user_id) DO UPDATE（既存の連携待ちを置き換える）
                         UC->>DB: COMMIT
                         API-->>UI: 200 {status:"link_required", email} + Set-Cookie: sso_link=<linkToken>
                         UI->>User: 連携画面（/sso/link）へ遷移

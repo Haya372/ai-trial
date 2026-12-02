@@ -7,10 +7,10 @@ import "context"
 // Repository stores link requests keyed by the hash of their token (ADR-033).
 // Implementations never receive or persist the plaintext token.
 type Repository interface {
-	// ReplaceForUser deletes the user's existing request, if any, and stores
-	// r, because storage keeps at most one request per account (SPEC-012). It
-	// must be called inside a transaction (ADR-024) so the delete and the
-	// insert commit together.
+	// ReplaceForUser stores r in place of the user's existing request, if
+	// any, because storage keeps at most one request per account (SPEC-012).
+	// It must not lock the users row, because the link confirmation locks the
+	// users row before the request row and the opposite order would deadlock.
 	ReplaceForUser(ctx context.Context, r SSOLinkRequest) error
 	// FindByTokenHash looks up the request without a row lock. The link flow
 	// uses it before BEGIN to learn the user ID, because the users row must be
