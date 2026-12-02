@@ -24,6 +24,8 @@ services:
       # The backend runs on the host, so the browser and the backend both
       # reach the issuer at localhost (SPEC-012).
       ISSUER: http://localhost:9400
+      # Inside the container; the host side is published on 127.0.0.1 only.
+      LISTEN_HOST: 0.0.0.0
     ports:
       - "127.0.0.1:9400:9400"
 

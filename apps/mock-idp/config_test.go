@@ -12,7 +12,8 @@ func envOf(m map[string]string) func(string) string {
 func TestLoadConfig_NoEnv_ReturnsLocalDefaults(t *testing.T) {
 	cfg := loadConfig(envOf(nil))
 
-	if cfg.addr != ":"+defaultPort || cfg.idp.Issuer != "http://localhost:"+defaultPort {
+	// Only the local machine: the IdP mints tokens for any typed email.
+	if cfg.addr != "127.0.0.1:"+defaultPort || cfg.idp.Issuer != "http://localhost:"+defaultPort {
 		t.Errorf("addr = %q, issuer = %q, want port %s on localhost", cfg.addr, cfg.idp.Issuer, defaultPort)
 	}
 
@@ -28,14 +29,15 @@ func TestLoadConfig_NoEnv_ReturnsLocalDefaults(t *testing.T) {
 func TestLoadConfig_Env_OverridesDefaults(t *testing.T) {
 	cfg := loadConfig(envOf(map[string]string{
 		"PORT":          "9999",
+		"LISTEN_HOST":   "0.0.0.0",
 		"ISSUER":        "http://127.0.0.1:9999/",
 		"CLIENT_ID":     "id",
 		"CLIENT_SECRET": "secret",
 		"REDIRECT_URIS": " http://a.test/cb , http://b.test/cb ",
 	}))
 
-	if cfg.addr != ":9999" {
-		t.Errorf("addr = %q, want :9999", cfg.addr)
+	if cfg.addr != "0.0.0.0:9999" {
+		t.Errorf("addr = %q, want 0.0.0.0:9999", cfg.addr)
 	}
 
 	// go-oidc compares the issuer exactly, and endpoints are built by appending paths.

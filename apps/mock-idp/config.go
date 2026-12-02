@@ -1,13 +1,17 @@
 package main
 
 import (
+	"net"
 	"strings"
 
 	"github.com/Haya372/ai-trial/mock-idp/internal/idp"
 )
 
 const (
-	defaultPort         = "9400"
+	defaultPort = "9400"
+	// Only the local machine may reach an IdP that mints tokens for any
+	// typed email; containers override it to accept published traffic.
+	defaultListenHost   = "127.0.0.1"
 	defaultClientID     = "ai-trial"
 	defaultClientSecret = "mock-idp-secret"
 	// The Vite dev server and the preview server used by the E2E tests.
@@ -38,7 +42,7 @@ func loadConfig(getenv func(string) string) config {
 	}
 
 	return config{
-		addr: ":" + port,
+		addr: net.JoinHostPort(get("LISTEN_HOST", defaultListenHost), port),
 		idp: idp.Config{
 			// The browser and the backend must both reach the issuer at the
 			// same URL (SPEC-012), so localhost is the default for both.

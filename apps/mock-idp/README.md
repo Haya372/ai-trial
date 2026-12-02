@@ -19,6 +19,7 @@ E2Eテストでは Playwright の `webServer`（`apps/e2e/playwright.config.ts`�
 
 | 環境変数 | 既定値 | 内容 |
 |---|---|---|
+| `LISTEN_HOST` | `127.0.0.1` | 待ち受けるアドレス。docker compose では `0.0.0.0`（ホスト側は `127.0.0.1` だけに公開） |
 | `PORT` | `9400` | 待ち受けるポート |
 | `ISSUER` | `http://localhost:<PORT>` | 発行者（`iss`）。ブラウザとバックエンドの両方がこのURLで到達できる値にする |
 | `CLIENT_ID` | `ai-trial` | 受け付けるクライアントID |
