@@ -220,6 +220,9 @@ func TestUserIdentityRepository_DeletingUserDeletesIdentities(t *testing.T) {
 	if err := repo.Create(context.Background(), newTestIdentity(t, u.ID(), idProvider, idSubject)); err != nil {
 		t.Fatalf("create: %v", err)
 	}
+	if _, err := repo.FindByProviderSubject(context.Background(), idProvider, idSubject); err != nil {
+		t.Fatalf("find before deleting the user: %v", err)
+	}
 
 	if _, err := testPool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", u.ID()); err != nil {
 		t.Fatalf("delete user: %v", err)
