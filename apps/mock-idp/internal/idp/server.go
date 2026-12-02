@@ -265,7 +265,18 @@ func (s *server) idTokenClaims(code authCode) map[string]any {
 
 func (s *server) authenticateClient(r *http.Request) bool {
 	id, secret, ok := r.BasicAuth()
-	if !ok {
+	if ok {
+		// RFC 6749 section 2.3.1: clients form-encode both values before
+		// Base64, as golang.org/x/oauth2 does.
+		var errID, errSecret error
+
+		id, errID = url.QueryUnescape(id)
+		secret, errSecret = url.QueryUnescape(secret)
+
+		if errID != nil || errSecret != nil {
+			return false
+		}
+	} else {
 		id, secret = r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
 	}
 
