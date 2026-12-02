@@ -28,6 +28,17 @@ pre-commit:
       glob: "apps/backend/**/*.go"
       root: "apps/backend"
       run: mise exec -- golangci-lint run ./...
+    - name: mock-idp-go-format
+      glob: "apps/mock-idp/**/*.go"
+      root: "apps/mock-idp"
+      # Applies the formatters in apps/mock-idp/.golangci.yml (gofmt and
+      # goimports with local-prefixes); the module has no goimports tool.
+      run: mise exec -- golangci-lint fmt {staged_files}
+      stage_fixed: true
+    - name: mock-idp-go-lint
+      glob: "apps/mock-idp/**/*.go"
+      root: "apps/mock-idp"
+      run: mise exec -- golangci-lint run ./...
     - name: go-release-age
       glob: "apps/backend/go.{mod,sum}"
       run: bash scripts/check-go-release-age.sh

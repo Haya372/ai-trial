@@ -42,3 +42,14 @@ updates:
       docker-dependencies:
         patterns:
           - "*"
+  # Base images of the mock IdP (local development and E2E only).
+  - package-ecosystem: "docker"
+    directory: "/apps/mock-idp"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      mock-idp-docker-dependencies:
+        patterns:
+          - "*"

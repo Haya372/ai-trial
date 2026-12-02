@@ -1,0 +1,54 @@
+version: "2"
+
+# Same baseline as apps/backend/.golangci.yml, minus the rules that encode the
+# backend's layering (depguard, forbidigo patterns).
+linters:
+  default: all
+  disable:
+    - wsl
+    - wsl_v5
+    - wrapcheck
+    - revive
+    - noinlineerr
+    - nilnil
+    - ireturn
+    - godox
+    - gochecknoinits
+    - gochecknoglobals
+    - exhaustruct
+    - exhaustruct_v5
+    - paralleltest
+    - varnamelen
+    - funlen
+    - gomodguard
+    - nlreturn
+    - mnd
+    - depguard
+    # OAuth 2.0 and OpenID Connect define their JSON members in snake_case.
+    - tagliatelle
+  settings:
+    errcheck:
+      check-blank: true
+      exclude-functions:
+        - (net/http.ResponseWriter).Write
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - maintidx
+          - cyclop
+          - gocognit
+          - gocyclo
+          - goconst
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/Haya372/ai-trial
