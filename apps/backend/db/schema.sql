@@ -144,3 +144,14 @@ ALTER TABLE users
     ADD CONSTRAINT users_password_hash_not_empty CHECK (password_hash IS NULL OR password_hash <> '');
 
 CREATE INDEX idx_users_lower_email ON users (lower(email));
+
+CREATE TABLE user_identities (
+    id         UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id    UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider   TEXT        NOT NULL,
+    subject    TEXT        NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX idx_user_identities_provider_subject ON user_identities (provider, subject);
+CREATE UNIQUE INDEX idx_user_identities_user_id_provider ON user_identities (user_id, provider);

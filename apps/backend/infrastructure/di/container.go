@@ -69,6 +69,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		repository.NewEventSubscriptionRepository,
 		repository.NewRecurringEventSeriesRepository,
 		repository.NewPasswordResetTokenRepository,
+		repository.NewUserIdentityRepository,
 		emailnotification.NewDefaultTemplateRegistry,
 		ownedevent.NewFinder,
 		occurrencetarget.NewLocker,

@@ -2,10 +2,8 @@ package repository
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/trace"
 
@@ -14,13 +12,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/eventsubscription"
 	query "github.com/Haya372/ai-trial/backend/infrastructure/db/generated"
 )
-
-// isUniqueViolation reports whether err is a Postgres unique-constraint
-// violation (SQLSTATE 23505), e.g. a duplicate (event_id, user_id) pair.
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
-}
 
 func eventSubscriptionFromRow(row query.EventSubscription) eventsubscription.EventSubscription {
 	return eventsubscription.New(
