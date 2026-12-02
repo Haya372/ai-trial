@@ -2,6 +2,7 @@ infrastructure/db/generated/
 infrastructure/db/mock/
 interface/api/generated/
 domain/*/generated/
+usecase/*/generated/
 
 coverage.out
 

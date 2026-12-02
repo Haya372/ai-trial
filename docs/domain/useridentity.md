@@ -30,6 +30,7 @@
 
 | エラー | 発生条件 |
 |---|---|
+| `ErrUserIdentityNotFound` | 指定したIdPとIdPアカウントIDの組、またはユーザーIDとIdPの組に一致する連携がない |
 | `ErrIdentityAlreadyLinked` | 連携しようとしたIdPアカウントが別のアカウントに連携済み、または対象のアカウントに同じIdPの別のIdPアカウントが連携済み |
 
 ## 関連ドキュメント
