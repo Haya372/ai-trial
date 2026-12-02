@@ -31,7 +31,9 @@ pre-commit:
     - name: mock-idp-go-format
       glob: "apps/mock-idp/**/*.go"
       root: "apps/mock-idp"
-      run: gofmt -w {staged_files}
+      # Applies the formatters in apps/mock-idp/.golangci.yml (gofmt and
+      # goimports with local-prefixes); the module has no goimports tool.
+      run: mise exec -- golangci-lint fmt {staged_files}
       stage_fixed: true
     - name: mock-idp-go-lint
       glob: "apps/mock-idp/**/*.go"
