@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.3/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   // フロントエンド各パッケージ（apps/web・apps/e2e・packages/ui）で共通の設定。
   // 各パッケージの biome.jsonc は "extends": "//" でこの設定を継承し、差分だけを書く。
   // ルートでは formatter を無効にし、各パッケージ外のファイルは整形しない（各パッケージで有効化する）。
