@@ -329,6 +329,25 @@ func TestAuthorize_LoginWithEmptyEmail_Returns400(t *testing.T) {
 	}
 }
 
+func TestAuthorize_LoginWithEmptyEmail_KeepsEmailVerifiedChoice(t *testing.T) {
+	cases := []struct {
+		emailVerified bool
+		want          string
+	}{
+		{true, `name="email_verified" checked>`},
+		{false, `name="email_verified">`},
+	}
+
+	for _, tc := range cases {
+		s := newTestServer(t)
+
+		rec := s.do(postForm("/authorize", loginForm("", "Alice", tc.emailVerified)))
+		if !strings.Contains(rec.Body.String(), tc.want) {
+			t.Errorf("email_verified %v: re-rendered form does not contain %q", tc.emailVerified, tc.want)
+		}
+	}
+}
+
 func TestToken_ValidCodeAndVerifier_ReturnsIDTokenWithEnteredClaims(t *testing.T) {
 	s := newTestServer(t)
 	code := s.login(t, loginForm("Alice@Example.com", "Alice", true))

@@ -103,10 +103,11 @@ func (s *server) jwks(w http.ResponseWriter, _ *http.Request) {
 }
 
 type authorizePage struct {
-	Params       map[string]string
-	Email        string
-	Name         string
-	MissingEmail bool
+	Params        map[string]string
+	Email         string
+	Name          string
+	EmailVerified bool
+	MissingEmail  bool
 }
 
 func (s *server) showAuthorize(w http.ResponseWriter, r *http.Request) {
@@ -115,7 +116,7 @@ func (s *server) showAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	renderAuthorize(w, http.StatusOK, authorizePage{Params: pick(params)})
+	renderAuthorize(w, http.StatusOK, authorizePage{Params: pick(params), EmailVerified: true})
 }
 
 func (s *server) submitAuthorize(w http.ResponseWriter, r *http.Request) {
@@ -139,7 +140,10 @@ func (s *server) submitAuthorize(w http.ResponseWriter, r *http.Request) {
 	email := form.Get(claimEmail)
 	if email == "" {
 		renderAuthorize(w, http.StatusBadRequest, authorizePage{
-			Params: pick(form), Name: form.Get("name"), MissingEmail: true,
+			Params:        pick(form),
+			Name:          form.Get("name"),
+			EmailVerified: form.Get("email_verified") != "",
+			MissingEmail:  true,
 		})
 
 		return
