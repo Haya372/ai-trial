@@ -82,8 +82,9 @@ jobs:
         with:
           path: |
             apps/backend/domain/*/generated/
+            apps/backend/usecase/*/generated/
             apps/backend/infrastructure/db/mock/
-          key: mockery-${{ hashFiles('apps/backend/go.sum', 'apps/backend/**/*repository*.go', 'apps/backend/**/tx_manager.go') }}
+          key: mockery-${{ hashFiles('apps/backend/go.sum', 'apps/backend/**/*repository*.go', 'apps/backend/**/tx_manager.go', 'apps/backend/usecase/**/*.go', '!apps/backend/usecase/**/*_test.go') }}
       - name: Generate mock code
         if: steps.cache-mockery.outputs.cache-hit != 'true'
         run: go generate ./...
@@ -119,8 +120,9 @@ jobs:
         with:
           path: |
             apps/backend/domain/*/generated/
+            apps/backend/usecase/*/generated/
             apps/backend/infrastructure/db/mock/
-          key: mockery-${{ hashFiles('apps/backend/go.sum', 'apps/backend/**/*repository*.go', 'apps/backend/**/tx_manager.go') }}
+          key: mockery-${{ hashFiles('apps/backend/go.sum', 'apps/backend/**/*repository*.go', 'apps/backend/**/tx_manager.go', 'apps/backend/usecase/**/*.go', '!apps/backend/usecase/**/*_test.go') }}
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9.3.0
         with:
@@ -160,8 +162,9 @@ jobs:
         with:
           path: |
             apps/backend/domain/*/generated/
+            apps/backend/usecase/*/generated/
             apps/backend/infrastructure/db/mock/
-          key: mockery-${{ hashFiles('apps/backend/go.sum', 'apps/backend/**/*repository*.go', 'apps/backend/**/tx_manager.go') }}
+          key: mockery-${{ hashFiles('apps/backend/go.sum', 'apps/backend/**/*repository*.go', 'apps/backend/**/tx_manager.go', 'apps/backend/usecase/**/*.go', '!apps/backend/usecase/**/*_test.go') }}
       - name: Run tests with coverage
         run: make test-coverage TAGS=integration
         working-directory: apps/backend
