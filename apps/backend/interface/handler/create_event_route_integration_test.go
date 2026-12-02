@@ -20,7 +20,7 @@ func TestRoute_PostEvent_offsetDatetime_returns400(t *testing.T) {
 
 	for _, startAt := range []string{"2026-11-01T09:00:00+09:00", "2026-11-01T00:00:00+00:00"} {
 		t.Run(startAt, func(t *testing.T) {
-			body := `{"title":"x","startAt":"` + startAt + `","endAt":testBodyEndAtUTC}`
+			body := `{"title":"x","startAt":"` + startAt + `","endAt":"` + testBodyEndAtUTC + `"}`
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events", strings.NewReader(body))
 			req.AddCookie(cookie)
 			rec := httptest.NewRecorder()
