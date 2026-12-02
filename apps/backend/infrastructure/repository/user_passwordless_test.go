@@ -9,6 +9,7 @@ import (
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -200,8 +201,11 @@ func usersIndexDef(t *testing.T, name string) (string, bool) {
 	var def string
 	err := testPool.QueryRow(context.Background(),
 		"SELECT indexdef FROM pg_indexes WHERE tablename = 'users' AND indexname = $1", name).Scan(&def)
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false
+	}
+	if err != nil {
+		t.Fatalf("select indexdef: %v", err)
 	}
 	return def, true
 }
