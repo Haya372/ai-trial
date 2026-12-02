@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/attribute"
@@ -93,4 +94,22 @@ func endDBSpanNotFound(span trace.Span, err error) {
 		return
 	}
 	endDBSpan(span, err)
+}
+
+// isUniqueViolation reports whether err is a Postgres unique-constraint
+// violation (SQLSTATE 23505) of any constraint.
+func isUniqueViolation(err error) bool {
+	_, ok := uniqueViolationConstraint(err)
+	return ok
+}
+
+// uniqueViolationConstraint returns the violated constraint's name when err
+// is a unique-constraint violation, for tables with several unique indexes
+// whose violations mean different things.
+func uniqueViolationConstraint(err error) (string, bool) {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+		return "", false
+	}
+	return pgErr.ConstraintName, true
 }

@@ -314,7 +314,7 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 	var body api.CreateEventJSONRequestBody
 	if err := decodeEventBody(r, &body); err != nil {
 		h.logger.Warn("invalid JSON body for POST /events", "error", err)
-		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
+		writeInvalidBody(w, err)
 		return
 	}
 
@@ -351,7 +351,7 @@ func (h *EventHandler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 
 	in, err := decodeUpdateEventInput(r, id)
 	if err != nil {
-		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
+		writeInvalidBody(w, err)
 		return
 	}
 
@@ -427,7 +427,7 @@ func decodeEventBodyRaw(r *http.Request, dst any) ([]byte, error) {
 	if err := json.Unmarshal(raw, &dt); err != nil {
 		return nil, err
 	}
-	return raw, requireUTCDateTimes(dt.StartAt, dt.EndAt)
+	return raw, requireUTCDateTimes(bodyDateTime{"startAt", dt.StartAt}, bodyDateTime{"endAt", dt.EndAt})
 }
 
 // updateBodyRecurrence keeps recurrence as raw JSON: the generated

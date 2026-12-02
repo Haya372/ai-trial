@@ -10,7 +10,7 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 )
 
-const ssoTablesMigrationVersion = 15
+const ssoTablesMigrationVersion = 16
 
 func tableExists(t *testing.T, table string) bool {
 	t.Helper()

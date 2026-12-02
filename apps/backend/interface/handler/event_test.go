@@ -1275,27 +1275,42 @@ func TestEventHandler_UpdateEvent_EmptyTagIDs_PassesEmptySliceToUseCase(t *testi
 
 // --- Request body datetime notation (ADR-036) ---
 
-func nonUTCBodyDateTimeCases() []struct{ name, startAt, endAt string } {
-	return []struct{ name, startAt, endAt string }{
-		{"offset startAt", "2026-11-01T09:00:00+09:00", testBodyEndAtUTC},
-		{"offset endAt", "2026-11-01T00:00:00Z", "2026-11-01T10:00:00+09:00"},
-		{testCaseZeroOffset, "2026-11-01T00:00:00+00:00", testBodyEndAtUTC},
+func nonUTCBodyDateTimeCases() []struct{ name, startAt, endAt, field string } {
+	return []struct{ name, startAt, endAt, field string }{
+		{"offset startAt", "2026-11-01T09:00:00+09:00", testBodyEndAtUTC, testKeyStartAt},
+		{"offset endAt", "2026-11-01T00:00:00Z", "2026-11-01T10:00:00+09:00", testKeyEndAt},
+		{testCaseZeroOffset, "2026-11-01T00:00:00+00:00", testBodyEndAtUTC, testKeyStartAt},
 	}
 }
 
-func assertValidationErrorResponse(t *testing.T, w *httptest.ResponseRecorder) {
+// assertNonUTCDateTimeResponse checks that the 400 came from the UTC check on
+// wantField, not from a body that failed to decode.
+func assertNonUTCDateTimeResponse(t *testing.T, w *httptest.ResponseRecorder, wantField string) {
 	t.Helper()
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d: %s", w.Code, w.Body.String())
 	}
 	var body struct {
-		Code string `json:"code"`
+		Code    string `json:"code"`
+		Details []struct {
+			Field string `json:"field"`
+			Code  string `json:"code"`
+		} `json:"details"`
 	}
 	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
 	if body.Code != codeValidationError {
 		t.Errorf("code mismatch: got %q, want %q", body.Code, codeValidationError)
+	}
+	if len(body.Details) != 1 {
+		t.Fatalf("expected 1 detail, got %d", len(body.Details))
+	}
+	if body.Details[0].Field != wantField {
+		t.Errorf("detail field mismatch: got %q, want %q", body.Details[0].Field, wantField)
+	}
+	if body.Details[0].Code != codeInvalidFormat {
+		t.Errorf("detail code mismatch: got %q, want %q", body.Details[0].Code, codeInvalidFormat)
 	}
 }
 
@@ -1321,7 +1336,7 @@ func TestEventHandler_CreateEvent_NonUTCDateTime_Returns400(t *testing.T) {
 
 			h.CreateEvent(w, req)
 
-			assertValidationErrorResponse(t, w)
+			assertNonUTCDateTimeResponse(t, w, tt.field)
 			if called {
 				t.Error("usecase must not be called for non-UTC datetime")
 			}
@@ -1385,7 +1400,7 @@ func TestEventHandler_UpdateEvent_NonUTCDateTime_Returns400(t *testing.T) {
 
 			h.UpdateEvent(w, req)
 
-			assertValidationErrorResponse(t, w)
+			assertNonUTCDateTimeResponse(t, w, tt.field)
 			if called {
 				t.Error("usecase must not be called for non-UTC datetime")
 			}
