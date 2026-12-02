@@ -5,6 +5,7 @@ package repository_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -367,4 +368,31 @@ func TestSSOLinkRequestTable_HasIndexes(t *testing.T) {
 	setupTest(t)
 	assertIndexDef(t, "sso_link_requests", "idx_sso_link_requests_user_id", "CREATE UNIQUE INDEX %(user_id)")
 	assertIndexDef(t, "sso_link_requests", "idx_sso_link_requests_expires_at", "CREATE INDEX %(expires_at)")
+}
+
+func TestSSOLinkRequestRepository_FindByTokenHash_InvalidStoredEmail_ErrorOmitsTheEmail(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
+	u := createResetTokenTestUser(t)
+	const storedEmail = "not-an-email"
+	tokenHash := ssolinkrequest.NewToken("token").Hash()
+	now := time.Now()
+	_, err := testPool.Exec(context.Background(),
+		`INSERT INTO sso_link_requests (token_hash, user_id, provider, subject, email, expires_at, created_at)
+		 VALUES ($1, $2, 'mock', 'subject', $3, $4, $5)`,
+		tokenHash.String(), u.ID(), storedEmail, now.Add(time.Minute), now)
+	if err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+
+	_, err = repo.FindByTokenHash(context.Background(), tokenHash)
+
+	if err == nil {
+		t.Fatal("expected an error for an invalid stored email")
+	}
+	// Errors are logged by callers, so the email must not appear in them
+	// (data-handling-guidelines).
+	if strings.Contains(err.Error(), storedEmail) {
+		t.Errorf("error must not contain the stored email: %v", err)
+	}
 }
