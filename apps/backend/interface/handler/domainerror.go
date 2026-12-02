@@ -35,11 +35,7 @@ func writeDomainError(
 
 	switch {
 	case errors.As(err, &ve):
-		details := make([]response.ErrorDetail, len(ve.Details))
-		for i, d := range ve.Details {
-			details[i] = response.ErrorDetail{Field: d.Field, Code: d.Code, Message: d.Message}
-		}
-		response.WriteValidationError(w, details)
+		writeValidationError(w, ve)
 	case errors.As(err, &de):
 		if m, ok := mapping[de.Code()]; ok {
 			response.WriteError(w, m.status, m.code, m.message)
@@ -51,4 +47,13 @@ func writeDomainError(
 		logger.Error("internal error", "error", err, "path", route.Pattern(r))
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
 	}
+}
+
+// writeValidationError answers a *domain.ValidationError with its details (ADR-013).
+func writeValidationError(w http.ResponseWriter, ve *domain.ValidationError) {
+	details := make([]response.ErrorDetail, len(ve.Details))
+	for i, d := range ve.Details {
+		details[i] = response.ErrorDetail{Field: d.Field, Code: d.Code, Message: d.Message}
+	}
+	response.WriteValidationError(w, details)
 }

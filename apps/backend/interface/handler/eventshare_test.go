@@ -282,7 +282,7 @@ func TestEventShareHandler_CreateShare_NonUTCExpiresAt_Returns400(t *testing.T) 
 			w := httptest.NewRecorder()
 			h.CreateShare(w, req)
 
-			assertValidationErrorResponse(t, w)
+			assertNonUTCDateTimeResponse(t, w, "expiresAt")
 			if called {
 				t.Error("usecase must not be called for non-UTC expiresAt")
 			}
