@@ -9,8 +9,9 @@ import "context"
 type Repository interface {
 	// ReplaceForUser stores r in place of the user's existing request, if
 	// any, because storage keeps at most one request per account (SPEC-012).
-	// It must not lock the users row, because the link confirmation locks the
-	// users row before the request row and the opposite order would deadlock.
+	// Replacing an existing request must not lock the users row: the link
+	// confirmation locks the users row before the request row, so waiting for
+	// the users row while holding the request row would deadlock.
 	ReplaceForUser(ctx context.Context, r SSOLinkRequest) error
 	// FindByTokenHash looks up the request without a row lock. The link flow
 	// uses it before BEGIN to learn the user ID, because the users row must be
