@@ -168,8 +168,6 @@ func (r *emailNotificationRepository) MarkInvalidRecord(ctx context.Context, id 
 func emailNotificationFromRow(row query.EmailNotification) (en.EmailNotification, error) {
 	recipient, err := en.NewRecipientEmail(row.RecipientEmail)
 	if err != nil {
-		// Not wrapped: the validation error quotes the address, and this error
-		// is logged (SPEC-010 keeps the recipient out of logs).
 		return nil, errInvalidStoredRecipient
 	}
 	kind, err := en.NewEmailKind(row.Kind)

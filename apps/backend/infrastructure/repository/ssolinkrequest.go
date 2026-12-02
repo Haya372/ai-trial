@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -17,8 +16,6 @@ import (
 
 const ssoLinkRequestsTable = "sso_link_requests"
 
-var errInvalidStoredSSOLinkRequest = errors.New("invalid stored sso link request")
-
 type ssoLinkRequestRepository struct {
 	baseRepository
 }
@@ -31,9 +28,7 @@ func ssoLinkRequestFromRow(row query.SsoLinkRequest) (ssolinkrequest.SSOLinkRequ
 	userID := uuid.UUID(row.UserID.Bytes)
 	email, err := user.NewEmail(row.Email)
 	if err != nil {
-		// err is not wrapped because it quotes the email, which callers would
-		// log (data-handling-guidelines).
-		return nil, fmt.Errorf("%w: invalid stored email (user %s)", errInvalidStoredSSOLinkRequest, userID)
+		return nil, fmt.Errorf("restore sso link request (user %s): %w", userID, err)
 	}
 	return ssolinkrequest.Restore(ssolinkrequest.RestoreParams{
 		TokenHash: ssolinkrequest.NewTokenHash(row.TokenHash),
