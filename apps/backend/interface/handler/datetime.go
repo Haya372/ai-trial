@@ -6,11 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/interface/handler/response"
 )
-
-// errDetailCodeInvalidFormat is the details[].code of ValidationErrorDetail in the OpenAPI schema.
-const errDetailCodeInvalidFormat = "INVALID_FORMAT"
 
 var errNotUTCDateTime = errors.New("datetime must be RFC 3339 in UTC ending with Z")
 
@@ -34,16 +32,6 @@ type bodyDateTime struct {
 	value *string
 }
 
-// nonUTCDateTimeError names the body field that broke ADR-036, so the
-// response can point the client at it instead of rejecting the whole body.
-type nonUTCDateTimeError struct {
-	field string
-}
-
-func (e *nonUTCDateTimeError) Error() string {
-	return e.field + ": " + errNotUTCDateTime.Error()
-}
-
 // requireUTCDateTimes applies parseUTCDateTime to datetime fields of a JSON request body.
 // encoding/json decodes any RFC 3339 offset into time.Time, so the body has to be
 // re-read with these fields as strings to enforce ADR-036.
@@ -53,7 +41,13 @@ func requireUTCDateTimes(fields ...bodyDateTime) error {
 			continue
 		}
 		if _, err := parseUTCDateTime(*f.value); err != nil {
-			return &nonUTCDateTimeError{field: f.field}
+			// A ValidationError names the field, so the response can point the
+			// client at it instead of rejecting the whole body.
+			return &domain.ValidationError{Details: []domain.ValidationDetail{{
+				Field:   f.field,
+				Code:    "INVALID_FORMAT",
+				Message: "Datetime must be RFC 3339 in UTC ending with Z",
+			}}}
 		}
 	}
 	return nil
@@ -62,12 +56,8 @@ func requireUTCDateTimes(fields ...bodyDateTime) error {
 // writeInvalidBody answers a request body that could not be decoded or
 // broke ADR-036. Only the latter knows its field, so only it gets details.
 func writeInvalidBody(w http.ResponseWriter, err error) {
-	if ne, ok := errors.AsType[*nonUTCDateTimeError](err); ok {
-		response.WriteValidationError(w, []response.ErrorDetail{{
-			Field:   ne.field,
-			Code:    errDetailCodeInvalidFormat,
-			Message: "Datetime must be RFC 3339 in UTC ending with Z",
-		}})
+	if ve, ok := errors.AsType[*domain.ValidationError](err); ok {
+		writeValidationError(w, ve)
 		return
 	}
 	response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
