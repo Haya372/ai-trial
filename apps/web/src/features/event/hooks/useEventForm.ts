@@ -225,12 +225,16 @@ export function useEventForm(
 
   // Cleared on close rather than on open: the content is not rendered while
   // closed, so the first render after reopening never shows the old message.
-  useEffect(() => {
-    if (open) return
-    setRecurrenceErrorKey(null)
-    setScopeValues(null)
-    setScopeError(null)
-  }, [open])
+  // Adjusted during render instead of in an effect to avoid an extra render.
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (!open) {
+      setRecurrenceErrorKey(null)
+      setScopeValues(null)
+      setScopeError(null)
+    }
+  }
 
   // Bumped on every close so a response to a submit made before the form was
   // closed can tell that the form now on screen is not the one it came from.

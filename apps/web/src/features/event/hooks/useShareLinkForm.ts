@@ -72,16 +72,25 @@ export function useShareLinkForm(
 
   // onSubmit は呼び出し時点の event をクロージャで保持するため、生成中に
   // ダイアログが別の予定に切り替わった後も古いレスポンスで状態更新してしまう。
-  // 現在表示中の予定IDをレンダーごとに追跡し、レスポンス到達時に不一致なら無視する。
-  const currentEventIdRef = useRef<string | null>(null)
-  currentEventIdRef.current = event?.id ?? null
-
+  // 現在表示中の予定IDを追跡し、レスポンス到達時に不一致なら無視する。
+  const currentEventIdRef = useRef<string | null>(event?.id ?? null)
   useEffect(() => {
+    currentEventIdRef.current = event?.id ?? null
+  }, [event])
+
+  // 開くたびに前回の結果を破棄する。effect 内で setState すると余分な再レンダーが
+  // 発生するため、open の変化をレンダー中に検知して state を調整する。
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
     if (open) {
-      form.reset(defaultFormValues(event))
       setResult(null)
       setErrorMessage(null)
     }
+  }
+
+  useEffect(() => {
+    if (open) form.reset(defaultFormValues(event))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
