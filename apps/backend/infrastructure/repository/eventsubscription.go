@@ -18,8 +18,19 @@ import (
 // isUniqueViolation reports whether err is a Postgres unique-constraint
 // violation (SQLSTATE 23505), e.g. a duplicate (event_id, user_id) pair.
 func isUniqueViolation(err error) bool {
+	_, ok := uniqueViolationConstraint(err)
+	return ok
+}
+
+// uniqueViolationConstraint returns the violated constraint's name when err
+// is a unique-constraint violation, for tables with several unique indexes
+// whose violations mean different things.
+func uniqueViolationConstraint(err error) (string, bool) {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+		return "", false
+	}
+	return pgErr.ConstraintName, true
 }
 
 func eventSubscriptionFromRow(row query.EventSubscription) eventsubscription.EventSubscription {

@@ -8,9 +8,11 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -191,5 +193,38 @@ func TestEndDBSpanNotFound_setsErrorStatus_forOtherErrors(t *testing.T) {
 	}
 	if spans[0].Status.Code != codes.Error {
 		t.Errorf("expected status Error for a real failure, got %v", spans[0].Status.Code)
+	}
+}
+
+func TestUniqueViolationConstraint(t *testing.T) {
+	tests := []struct {
+		name           string
+		err            error
+		wantConstraint string
+		wantOK         bool
+	}{
+		{
+			name:           "wrapped unique violation returns its constraint",
+			err:            fmt.Errorf("insert: %w", &pgconn.PgError{Code: "23505", ConstraintName: "idx_a"}),
+			wantConstraint: "idx_a",
+			wantOK:         true,
+		},
+		{
+			name: "other SQLSTATE is not a unique violation",
+			err:  &pgconn.PgError{Code: "23503", ConstraintName: "fk_a"},
+		},
+		{
+			name: "non-pg error is not a unique violation",
+			err:  pgx.ErrNoRows,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := uniqueViolationConstraint(tt.err)
+			if got != tt.wantConstraint || ok != tt.wantOK {
+				t.Errorf("uniqueViolationConstraint(%v) = (%q, %v), want (%q, %v)",
+					tt.err, got, ok, tt.wantConstraint, tt.wantOK)
+			}
+		})
 	}
 }

@@ -2,11 +2,9 @@ package repository
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/trace"
 
@@ -43,11 +41,11 @@ func userIdentityFromRow(row query.UserIdentity) useridentity.UserIdentity {
 }
 
 func isAlreadyLinkedViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+	constraint, ok := uniqueViolationConstraint(err)
+	if !ok {
 		return false
 	}
-	_, ok := alreadyLinkedConstraints[pgErr.ConstraintName]
+	_, ok = alreadyLinkedConstraints[constraint]
 	return ok
 }
 
