@@ -3,6 +3,7 @@ package ssoauthorization
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/Haya372/ai-trial/backend/domain/securetoken"
@@ -11,11 +12,9 @@ import (
 // ExpiryDuration is how long an authorization request stays usable (SPEC-012).
 const ExpiryDuration = 10 * time.Minute
 
-// RFC 7636 section 4.1 bounds the code_verifier length.
-const (
-	minCodeVerifierLength = 43
-	maxCodeVerifierLength = 128
-)
+// codeVerifierPattern is the code_verifier syntax of RFC 7636 section 4.1:
+// 43 to 128 unreserved characters.
+var codeVerifierPattern = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 
 var (
 	errInvalidInput    = errors.New("invalid sso authorization input")
@@ -60,7 +59,7 @@ func Issue(provider, codeVerifier string, now time.Time) (SSOAuthorization, Stat
 	if provider == "" {
 		return nil, State{}, fmt.Errorf("%w: empty provider", errInvalidInput)
 	}
-	if !isValidCodeVerifier(codeVerifier) {
+	if !codeVerifierPattern.MatchString(codeVerifier) {
 		// The value itself is a secret, so only its length is reported.
 		return nil, State{}, fmt.Errorf("%w: code_verifier of length %d", errInvalidInput, len(codeVerifier))
 	}
@@ -80,20 +79,6 @@ func Issue(provider, codeVerifier string, now time.Time) (SSOAuthorization, Stat
 		expiresAt:    now.Add(ExpiryDuration),
 		createdAt:    now,
 	}, state, nil
-}
-
-func isValidCodeVerifier(v string) bool {
-	if len(v) < minCodeVerifierLength || len(v) > maxCodeVerifierLength {
-		return false
-	}
-	for _, c := range v {
-		unreserved := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-			c == '-' || c == '.' || c == '_' || c == '~'
-		if !unreserved {
-			return false
-		}
-	}
-	return true
 }
 
 type RestoreParams struct {

@@ -13,15 +13,21 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/user"
 )
 
+const (
+	testProvider = "mock"
+	testSubject  = "sub-1"
+	testEmail    = "alice@example.com"
+)
+
 func TestIssue_setsFieldsAndExpiresTenMinutesLater(t *testing.T) {
 	userID := uuid.New()
-	email := user.Email("alice@example.com")
+	email := user.Email(testEmail)
 	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 
 	got, token, err := ssolinkrequest.Issue(ssolinkrequest.IssueParams{
 		UserID:   userID,
-		Provider: "mock",
-		Subject:  "sub-1",
+		Provider: testProvider,
+		Subject:  testSubject,
 		Email:    email,
 	}, now)
 	if err != nil {
@@ -34,11 +40,11 @@ func TestIssue_setsFieldsAndExpiresTenMinutesLater(t *testing.T) {
 	if got.UserID() != userID {
 		t.Errorf("UserID() = %v, want %v", got.UserID(), userID)
 	}
-	if got.Provider() != "mock" {
-		t.Errorf("Provider() = %q, want %q", got.Provider(), "mock")
+	if got.Provider() != testProvider {
+		t.Errorf("Provider() = %q, want %q", got.Provider(), testProvider)
 	}
-	if got.Subject() != "sub-1" {
-		t.Errorf("Subject() = %q, want %q", got.Subject(), "sub-1")
+	if got.Subject() != testSubject {
+		t.Errorf("Subject() = %q, want %q", got.Subject(), testSubject)
 	}
 	if got.Email() != email {
 		t.Errorf("Email() = %q, want %q", got.Email(), email)
@@ -52,7 +58,7 @@ func TestIssue_setsFieldsAndExpiresTenMinutesLater(t *testing.T) {
 }
 
 func TestIssue_returnsDifferentTokensEachCall(t *testing.T) {
-	p := ssolinkrequest.IssueParams{UserID: uuid.New(), Provider: "mock", Subject: "sub-1", Email: "alice@example.com"}
+	p := ssolinkrequest.IssueParams{UserID: uuid.New(), Provider: testProvider, Subject: testSubject, Email: testEmail}
 	_, first, err := ssolinkrequest.Issue(p, time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -72,13 +78,13 @@ func TestIssue_rejectsEmptyProviderOrSubject(t *testing.T) {
 		provider string
 		subject  string
 	}{
-		{name: "empty provider", provider: "", subject: "sub-1"},
-		{name: "empty subject", provider: "mock", subject: ""},
+		{name: "empty provider", provider: "", subject: testSubject},
+		{name: "empty subject", provider: testProvider, subject: ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, _, err := ssolinkrequest.Issue(ssolinkrequest.IssueParams{
-				UserID: uuid.New(), Provider: tt.provider, Subject: tt.subject, Email: "alice@example.com",
+				UserID: uuid.New(), Provider: tt.provider, Subject: tt.subject, Email: testEmail,
 			}, time.Now())
 			if err == nil {
 				t.Fatal("expected an error, got nil")
@@ -93,9 +99,9 @@ func TestSSOLinkRequest_IsExpired(t *testing.T) {
 	r, err := ssolinkrequest.Restore(ssolinkrequest.RestoreParams{
 		TokenHash: ssolinkrequest.NewTokenHash("hash"),
 		UserID:    uuid.New(),
-		Provider:  "mock",
-		Subject:   "sub-1",
-		Email:     "alice@example.com",
+		Provider:  testProvider,
+		Subject:   testSubject,
+		Email:     testEmail,
 		ExpiresAt: expiresAt,
 		CreatedAt: createdAt,
 	})
@@ -126,9 +132,9 @@ func TestRestore_rejectsExpiresAtNotAfterCreatedAt(t *testing.T) {
 	_, err := ssolinkrequest.Restore(ssolinkrequest.RestoreParams{
 		TokenHash: ssolinkrequest.NewTokenHash("secret-hash"),
 		UserID:    uuid.New(),
-		Provider:  "mock",
-		Subject:   "sub-1",
-		Email:     "alice@example.com",
+		Provider:  testProvider,
+		Subject:   testSubject,
+		Email:     testEmail,
 		ExpiresAt: createdAt,
 		CreatedAt: createdAt,
 	})

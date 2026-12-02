@@ -11,13 +11,15 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 )
 
+const testProvider = "mock"
+
 // validVerifier is 43 characters, the shortest code_verifier RFC 7636 allows.
 const validVerifier = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-._"
 
 func TestIssue_setsFieldsAndExpiresTenMinutesLater(t *testing.T) {
 	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 
-	got, state, err := ssoauthorization.Issue("mock", validVerifier, now)
+	got, state, err := ssoauthorization.Issue(testProvider, validVerifier, now)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -25,8 +27,8 @@ func TestIssue_setsFieldsAndExpiresTenMinutesLater(t *testing.T) {
 	if got.StateHash() != state.Hash() {
 		t.Errorf("StateHash() = %q, want the hash of the returned state", got.StateHash().String())
 	}
-	if got.Provider() != "mock" {
-		t.Errorf("Provider() = %q, want %q", got.Provider(), "mock")
+	if got.Provider() != testProvider {
+		t.Errorf("Provider() = %q, want %q", got.Provider(), testProvider)
 	}
 	if got.CodeVerifier() != validVerifier {
 		t.Errorf("CodeVerifier() = %q, want %q", got.CodeVerifier(), validVerifier)
@@ -41,11 +43,11 @@ func TestIssue_setsFieldsAndExpiresTenMinutesLater(t *testing.T) {
 
 func TestIssue_generatesRandomStateAndNonce(t *testing.T) {
 	now := time.Now()
-	first, firstState, err := ssoauthorization.Issue("mock", validVerifier, now)
+	first, firstState, err := ssoauthorization.Issue(testProvider, validVerifier, now)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	second, secondState, err := ssoauthorization.Issue("mock", validVerifier, now)
+	second, secondState, err := ssoauthorization.Issue(testProvider, validVerifier, now)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -72,9 +74,9 @@ func TestIssue_rejectsInvalidInput(t *testing.T) {
 		codeVerifier string
 	}{
 		{name: "empty provider", provider: "", codeVerifier: validVerifier},
-		{name: "verifier of 42 characters", provider: "mock", codeVerifier: validVerifier[:42]},
-		{name: "verifier of 129 characters", provider: "mock", codeVerifier: strings.Repeat("a", 129)},
-		{name: "verifier with a character outside RFC 7636", provider: "mock", codeVerifier: validVerifier[:42] + "+"},
+		{name: "verifier of 42 characters", provider: testProvider, codeVerifier: validVerifier[:42]},
+		{name: "verifier of 129 characters", provider: testProvider, codeVerifier: strings.Repeat("a", 129)},
+		{name: "verifier with a character outside RFC 7636", provider: testProvider, codeVerifier: validVerifier[:42] + "+"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -91,7 +93,7 @@ func TestIssue_rejectsInvalidInput(t *testing.T) {
 
 func TestIssue_acceptsVerifierLengthBounds(t *testing.T) {
 	for _, n := range []int{43, 128} {
-		if _, _, err := ssoauthorization.Issue("mock", strings.Repeat("a", n), time.Now()); err != nil {
+		if _, _, err := ssoauthorization.Issue(testProvider, strings.Repeat("a", n), time.Now()); err != nil {
 			t.Errorf("length %d: unexpected error: %v", n, err)
 		}
 	}
@@ -116,7 +118,7 @@ func restore(t *testing.T, provider string, createdAt time.Time) ssoauthorizatio
 func TestSSOAuthorization_IsExpired(t *testing.T) {
 	createdAt := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	expiresAt := createdAt.Add(10 * time.Minute)
-	a := restore(t, "mock", createdAt)
+	a := restore(t, testProvider, createdAt)
 
 	tests := []struct {
 		name string
@@ -139,7 +141,7 @@ func TestSSOAuthorization_IsExpired(t *testing.T) {
 func TestSSOAuthorization_Verify(t *testing.T) {
 	createdAt := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	expiresAt := createdAt.Add(10 * time.Minute)
-	a := restore(t, "mock", createdAt)
+	a := restore(t, testProvider, createdAt)
 
 	tests := []struct {
 		name     string
@@ -147,9 +149,15 @@ func TestSSOAuthorization_Verify(t *testing.T) {
 		now      time.Time
 		wantErr  error
 	}{
-		{name: "same provider before expiry", provider: "mock", now: expiresAt.Add(-time.Nanosecond), wantErr: nil},
-		{name: "exactly at expiry", provider: "mock", now: expiresAt, wantErr: ssoauthorization.ErrSSOAuthorizationExpired},
-		{name: "other provider", provider: "other", now: createdAt, wantErr: ssoauthorization.ErrSSOAuthorizationProviderMismatch},
+		{name: "same provider before expiry", provider: testProvider, now: expiresAt.Add(-time.Nanosecond), wantErr: nil},
+		{
+			name: "exactly at expiry", provider: testProvider, now: expiresAt,
+			wantErr: ssoauthorization.ErrSSOAuthorizationExpired,
+		},
+		{
+			name: "other provider", provider: "other", now: createdAt,
+			wantErr: ssoauthorization.ErrSSOAuthorizationProviderMismatch,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -165,7 +173,7 @@ func TestRestore_rejectsExpiresAtNotAfterCreatedAt(t *testing.T) {
 	createdAt := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	_, err := ssoauthorization.Restore(ssoauthorization.RestoreParams{
 		StateHash:    ssoauthorization.NewStateHash("secret-hash"),
-		Provider:     "mock",
+		Provider:     testProvider,
 		CodeVerifier: validVerifier,
 		Nonce:        "secret-nonce",
 		ExpiresAt:    createdAt,

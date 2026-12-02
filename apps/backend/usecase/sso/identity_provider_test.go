@@ -10,12 +10,14 @@ import (
 	mock "github.com/Haya372/ai-trial/backend/usecase/sso/generated"
 )
 
+const testProvider = "mock"
+
 func TestIdentityProviderRegistry_Get_returnsRegisteredProvider(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	idp := mock.NewMockIdentityProvider(ctrl)
-	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{"mock": idp})
+	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{testProvider: idp})
 
-	got, err := registry.Get("mock")
+	got, err := registry.Get(testProvider)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -27,7 +29,7 @@ func TestIdentityProviderRegistry_Get_returnsRegisteredProvider(t *testing.T) {
 func TestIdentityProviderRegistry_Get_rejectsUnknownProvider(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{
-		"mock": mock.NewMockIdentityProvider(ctrl),
+		testProvider: mock.NewMockIdentityProvider(ctrl),
 	})
 
 	_, err := registry.Get("other")
@@ -38,12 +40,12 @@ func TestIdentityProviderRegistry_Get_rejectsUnknownProvider(t *testing.T) {
 
 func TestNewIdentityProviderRegistry_copiesTheGivenMap(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	providers := map[string]sso.IdentityProvider{"mock": mock.NewMockIdentityProvider(ctrl)}
+	providers := map[string]sso.IdentityProvider{testProvider: mock.NewMockIdentityProvider(ctrl)}
 	registry := sso.NewIdentityProviderRegistry(providers)
 
-	delete(providers, "mock")
+	delete(providers, testProvider)
 
-	if _, err := registry.Get("mock"); err != nil {
+	if _, err := registry.Get(testProvider); err != nil {
 		t.Errorf("Get() error = %v after the caller changed its map, want nil", err)
 	}
 }

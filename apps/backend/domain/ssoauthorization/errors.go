@@ -11,7 +11,16 @@ const (
 // The messages intentionally omit the state, its hash, the code_verifier and
 // the nonce, which must never reach logs (data-handling-guidelines).
 var (
-	ErrSSOAuthorizationNotFound         = domain.NewDomainError(CodeSSOAuthorizationNotFound, "sso authorization not found")
-	ErrSSOAuthorizationExpired          = domain.NewDomainError(CodeSSOAuthorizationExpired, "sso authorization expired")
-	ErrSSOAuthorizationProviderMismatch = domain.NewDomainError(CodeSSOAuthorizationProviderMismatch, "sso authorization provider mismatch")
+	ErrSSOAuthorizationNotFound = domain.NewDomainError(
+		CodeSSOAuthorizationNotFound,
+		"sso authorization not found",
+	)
+	ErrSSOAuthorizationExpired = domain.NewDomainError(
+		CodeSSOAuthorizationExpired,
+		"sso authorization expired",
+	)
+	ErrSSOAuthorizationProviderMismatch = domain.NewDomainError(
+		CodeSSOAuthorizationProviderMismatch,
+		"sso authorization provider mismatch",
+	)
 )

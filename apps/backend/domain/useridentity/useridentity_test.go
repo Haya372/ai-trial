@@ -11,11 +11,16 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 )
 
+const (
+	testProvider = "mock"
+	testSubject  = "sub-1"
+)
+
 func TestNew_setsFields(t *testing.T) {
 	userID := uuid.New()
 	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 
-	got, err := useridentity.New(userID, "mock", "sub-1", now)
+	got, err := useridentity.New(userID, testProvider, testSubject, now)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -26,11 +31,11 @@ func TestNew_setsFields(t *testing.T) {
 	if got.UserID() != userID {
 		t.Errorf("UserID() = %v, want %v", got.UserID(), userID)
 	}
-	if got.Provider() != "mock" {
-		t.Errorf("Provider() = %q, want %q", got.Provider(), "mock")
+	if got.Provider() != testProvider {
+		t.Errorf("Provider() = %q, want %q", got.Provider(), testProvider)
 	}
-	if got.Subject() != "sub-1" {
-		t.Errorf("Subject() = %q, want %q", got.Subject(), "sub-1")
+	if got.Subject() != testSubject {
+		t.Errorf("Subject() = %q, want %q", got.Subject(), testSubject)
 	}
 	if !got.CreatedAt().Equal(now) {
 		t.Errorf("CreatedAt() = %v, want %v", got.CreatedAt(), now)
@@ -43,8 +48,8 @@ func TestNew_rejectsEmptyProviderOrSubject(t *testing.T) {
 		provider string
 		subject  string
 	}{
-		{name: "empty provider", provider: "", subject: "sub-1"},
-		{name: "empty subject", provider: "mock", subject: ""},
+		{name: "empty provider", provider: "", subject: testSubject},
+		{name: "empty subject", provider: testProvider, subject: ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -59,8 +64,8 @@ func TestRestore_keepsStoredFields(t *testing.T) {
 	p := useridentity.RestoreParams{
 		ID:        uuid.New(),
 		UserID:    uuid.New(),
-		Provider:  "mock",
-		Subject:   "sub-1",
+		Provider:  testProvider,
+		Subject:   testSubject,
 		CreatedAt: time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC),
 	}
 
