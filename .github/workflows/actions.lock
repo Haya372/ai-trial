@@ -6,7 +6,7 @@ workflows:
     '.github/workflows/action-lint.yml':
         - 'actions/checkout@v7.0.1'
         - 'reviewdog/action-actionlint@v1.84.1'
-        - 'zizmorcore/zizmor-action@v0.8.1'
+        - 'zizmorcore/zizmor-action@v0.9.2'
     '.github/workflows/backend-ci.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -87,9 +87,9 @@ dependencies:
         repo_id: 770420968
         uses:
             - 'tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96'
-    'github/codeql-action@9b3254085494b55a0f7c4c2b3d2d52cc712ce370':
-        ref: 'v4.39.1'
-        commit: 'sha1-9b3254085494b55a0f7c4c2b3d2d52cc712ce370'
+    'github/codeql-action@33d7b85da1a04171e211befe2c739303b9a4c066':
+        ref: 'v4.39.3'
+        commit: 'sha1-33d7b85da1a04171e211befe2c739303b9a4c066'
         owner_id: 9919
         repo_id: 259445878
     'golangci/golangci-lint-action@v9.3.0':
@@ -117,10 +117,10 @@ dependencies:
         commit: 'sha1-9426d40962ed5378910ee2e21d5f8c6fcbf2dd96'
         owner_id: 67116787
         repo_id: 344672439
-    'zizmorcore/zizmor-action@v0.8.1':
-        ref: 'v0.8.1'
-        commit: 'sha1-45d7276c9ca790aabd705e31ca99c6185c3e76dd'
+    'zizmorcore/zizmor-action@v0.9.2':
+        ref: 'v0.9.2'
+        commit: 'sha1-1b4550e929643b8b26a62303c6bd64814271a4f1'
         owner_id: 210636713
         repo_id: 985558803
         uses:
-            - 'github/codeql-action@9b3254085494b55a0f7c4c2b3d2d52cc712ce370'
+            - 'github/codeql-action@33d7b85da1a04171e211befe2c739303b9a4c066'
