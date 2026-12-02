@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mock IdP</title>
+  <style>
+    body { font-family: sans-serif; max-width: 24rem; margin: 3rem auto; padding: 0 1rem; }
+    label { display: block; margin-top: 1rem; }
+    input[type="text"] { width: 100%; box-sizing: border-box; padding: 0.4rem; }
+    .actions { margin-top: 1.5rem; display: flex; gap: 0.5rem; }
+    .error { color: #b00020; }
+  </style>
+</head>
+<body>
+  <h1>Mock IdP</h1>
+  <p>ローカル開発・E2Eテスト用のIdPです。入力した値がIDトークンのクレームになります。</p>
+  {{if .MissingEmail}}<p class="error" role="alert">メールアドレスを入力してください</p>{{end}}
+  <form method="post" action="/authorize">
+    {{range $name, $value := .Params}}<input type="hidden" name="{{$name}}" value="{{$value}}">
+    {{end}}
+    <!-- type="text" so that E2E tests can submit malformed addresses the backend must reject. -->
+    <label>メールアドレス
+      <input type="text" name="email" value="{{.Email}}" autocomplete="off">
+    </label>
+    <label>表示名
+      <input type="text" name="name" value="{{.Name}}" autocomplete="off">
+    </label>
+    <label>
+      <input type="checkbox" name="email_verified" checked>
+      メールアドレス確認済み
+    </label>
+    <div class="actions">
+      <button type="submit" name="action" value="login">ログイン</button>
+      <button type="submit" name="action" value="cancel">キャンセル</button>
+    </div>
+  </form>
+</body>
+</html>
