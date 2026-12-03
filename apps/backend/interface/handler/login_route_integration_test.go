@@ -175,6 +175,9 @@ func TestRoute_Login_passwordlessAccount_rejectsWithoutCountingFailure(t *testin
 	const withPasswordEmail = "has-password@ex.com"
 	signupAndGetCookie(t, router, withPasswordEmail)
 	mismatch := postLogin(t, router, withPasswordEmail, lockTestWrongPassword)
+	if mismatch.code != http.StatusUnauthorized {
+		t.Fatalf("wrong password: expected 401, got %d: %s", mismatch.code, mismatch.body)
+	}
 	sessionsBefore := sessionCountFor(t, email)
 
 	for _, password := range []string{testPassword, lockTestWrongPassword} {
