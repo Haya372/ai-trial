@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -45,7 +44,9 @@ type OIDCProvider struct {
 	cfg    Config
 	client *http.Client
 
-	mu         sync.Mutex
+	// sem is a lock that a caller can stop waiting for when its context
+	// ends. It guards discovered.
+	sem        chan struct{}
 	discovered *discovered
 }
 
@@ -59,7 +60,7 @@ var _ sso.IdentityProvider = (*OIDCProvider)(nil)
 // NewOIDCProvider does not contact the IdP, so the backend starts even when
 // the IdP is unreachable (ADR-043 decision 8). client must have a Timeout.
 func NewOIDCProvider(cfg Config, client *http.Client) *OIDCProvider {
-	return &OIDCProvider{cfg: cfg, client: client}
+	return &OIDCProvider{cfg: cfg, client: client, sem: make(chan struct{}, 1)}
 }
 
 func (p *OIDCProvider) BuildAuthorizationURL(
@@ -115,11 +116,16 @@ func (p *OIDCProvider) ExchangeCode(
 }
 
 // discover keeps only a successful result, so a failure is retried on the
-// next request (ADR-043 decision 8). The client timeout bounds how long
-// other callers wait on the lock.
+// next request (ADR-043 decision 8). Callers waiting behind another
+// caller's discovery give up at their own context's end, so that the IdP
+// round trips stay within the request's deadline (SPEC-012).
 func (p *OIDCProvider) discover(ctx context.Context) (*discovered, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	select {
+	case p.sem <- struct{}{}:
+	case <-ctx.Done():
+		return nil, fmt.Errorf("%w: %w", errDiscovery, ctx.Err())
+	}
+	defer func() { <-p.sem }()
 	if p.discovered != nil {
 		return p.discovered, nil
 	}

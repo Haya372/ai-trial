@@ -1,11 +1,13 @@
 package idp_test
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -498,6 +500,46 @@ func TestOIDCProvider_timesOutStalledRequests(t *testing.T) {
 				t.Errorf("returned after %v, want it cut by the %v client timeout", elapsed, testTimeout)
 			}
 		})
+	}
+}
+
+// The use cases bound the IdP round trips by the request context (SPEC-012),
+// so a caller must not wait past its deadline behind another caller's
+// discovery.
+func TestOIDCProvider_waitingForDiscoveryHonorsTheContext(t *testing.T) {
+	p := newTestIdP(t)
+	p.set(func(p *testIdP) { p.discoveryStall = true })
+	provider := p.newProvider()
+	state := ssoauthorization.NewState("test-state")
+
+	first := make(chan struct{})
+	go func() {
+		defer close(first)
+		// No deadline, so it holds the lock until the client timeout.
+		if _, err := provider.BuildAuthorizationURL(context.Background(), state, testNonce, testVerifier); err == nil {
+			t.Error("first BuildAuthorizationURL error = nil while discovery stalls")
+		}
+	}()
+	t.Cleanup(func() { <-first })
+	for {
+		if discovery, _ := p.counts(); discovery == 1 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	const deadline = 20 * time.Millisecond
+	ctx, cancel := context.WithTimeout(t.Context(), deadline)
+	defer cancel()
+	start := time.Now()
+	_, err := provider.BuildAuthorizationURL(ctx, state, testNonce, testVerifier)
+	elapsed := time.Since(start)
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error = %v, want context.DeadlineExceeded", err)
+	}
+	if elapsed >= testTimeout/2 {
+		t.Errorf("returned after %v, want soon after its %v deadline", elapsed, deadline)
 	}
 }
 
