@@ -39,6 +39,7 @@ import (
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 	eventshareuc "github.com/Haya372/ai-trial/backend/usecase/eventshare"
 	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
+	"github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
 )
 
@@ -57,6 +58,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newTxManager,
 		newClock,
 		newWebAppOrigin,
+		newIdentityProviderRegistry,
 		repository.NewEmailNotificationRepository,
 		newEmailSenderWorker,
 		repository.NewUserRepository,
@@ -115,6 +117,11 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 	// before run connects to the database and starts telemetry.
 	if err := c.Invoke(func(authuc.WebAppOrigin) {}); err != nil {
 		return nil, fmt.Errorf("validate WEB_APP_ORIGIN: %w", err)
+	}
+	// Report a misconfigured IdP at startup. This does not contact the IdP,
+	// so an unreachable IdP does not stop the backend (ADR-043).
+	if err := c.Invoke(func(*sso.IdentityProviderRegistry) {}); err != nil {
+		return nil, fmt.Errorf("validate identity providers: %w", err)
 	}
 	return c, nil
 }
