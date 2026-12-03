@@ -170,7 +170,7 @@ func TestSSOLinkHandler_GetCurrentLink_notFoundOrExpired_returns410ClearingCooki
 	}
 }
 
-func TestSSOLinkHandler_GetCurrentLink_internalError_returns500WithoutLoggingToken(t *testing.T) {
+func TestSSOLinkHandler_GetCurrentLink_internalError_returns500KeepingCookieWithoutLoggingToken(t *testing.T) {
 	exec := &stubGetCurrentLinkExec{fn: func(context.Context, ssolinkrequest.Token) (ssouc.GetCurrentLinkOutput, error) {
 		return ssouc.GetCurrentLinkOutput{}, errInternal
 	}}
@@ -182,6 +182,11 @@ func TestSSOLinkHandler_GetCurrentLink_internalError_returns500WithoutLoggingTok
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == ssoLinkCookieName {
+			t.Errorf("sso_link cookie = %+v, want none so a transient failure keeps the link token", c)
+		}
 	}
 	assertLinkTokenNotLogged(t, logs)
 }
