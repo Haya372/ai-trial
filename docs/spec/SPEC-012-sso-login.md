@@ -243,7 +243,7 @@
 | POST | /auth/sso/{provider}/authorizations | 不要 | なし（path のみ） | 200 `{ authorizationUrl }` + Set-Cookie `sso_state` | 400 `VALIDATION_ERROR` / 429 `TOO_MANY_REQUESTS` / 502 `IDP_ERROR` / 500 `INTERNAL_ERROR` |
 | POST | /auth/sso/{provider}/callback | 不要 | `code`, `state`（Cookie `sso_state`） | 200 `{ status, email? }` + Set-Cookie `session_id` または `sso_link` | 400 `VALIDATION_ERROR` / 409 `CONFLICT` / 502 `IDP_ERROR` / 500 `INTERNAL_ERROR` |
 | GET | /auth/sso/links/current | Cookie `sso_link` | なし | 200 `{ email }` | 410 `GONE` + `sso_link` 失効 / 500 `INTERNAL_ERROR` |
-| POST | /auth/sso/links/current | Cookie `sso_link` | `password` | 200 `UserResponse` + Set-Cookie `session_id`・`sso_link` 失効 | 400 `VALIDATION_ERROR` / 401 `UNAUTHORIZED` / 410 `GONE` / 409 `CONFLICT` / 500 `INTERNAL_ERROR` |
+| POST | /auth/sso/links/current | Cookie `sso_link` | `password` | 200 `UserResponse` + Set-Cookie `session_id`・`sso_link` 失効 | 400 `VALIDATION_ERROR` / 401 `UNAUTHORIZED` / 410 `GONE` + `sso_link` 失効 / 409 `CONFLICT` / 500 `INTERNAL_ERROR` |
 | DELETE | /auth/sso/links/current | Cookie `sso_link` | なし | 204 + `sso_link` 失効 | 500 `INTERNAL_ERROR` + `sso_link` 失効 |
 
 `POST /auth/login` は既存エンドポイント（[SPEC-001](./SPEC-001-auth.md)・[SPEC-011](./SPEC-011-account-lock-password-reset.md)）。本仕様で 401 `UNAUTHORIZED` の発生条件に「対象アカウントが `password_hash IS NULL`（SSOで作成したアカウント）」を追加する（レスポンスボディは従来と同一）。
@@ -375,7 +375,7 @@ body の `state` が Cookie `sso_state` と一致した送信への応答では�
 |---|---|---|---|
 | 400 | VALIDATION_ERROR | - | リクエストボディの JSON デコードに失敗した、または `password` が空 |
 | 401 | UNAUTHORIZED | - | `password` が不一致、アカウントがロック中、または照合に使った `password_hash` が users 行をロックして読み直した値と異なる（照合中に再設定された）。SPEC-011 と同じく区別せず同一の 401 を返す。ロック中でなく、照合に使ったハッシュが現在の値と同じで不一致だった場合だけ失敗回数を加算し、5回目ならロックしてロック通知メールの送信要求を同一トランザクションで出す |
-| 410 | GONE | - | Cookie `sso_link` がない、`sha256(token)` に一致する行がない、`expires_at <= NOW()`、または対象のユーザーが削除済み（連携待ちを参照した後、users 行をロックする前に削除された場合を含む）。SPAはこの応答で「連携の有効期限が切れました」を表示し「ログイン画面へ戻る」リンクを出す |
+| 410 | GONE | - | Cookie `sso_link` がない、`sha256(token)` に一致する行がない、`expires_at <= NOW()`、または対象のユーザーが削除済み（連携待ちを参照した後、users 行をロックする前に削除された場合を含む）。SPAはこの応答で「連携の有効期限が切れました」を表示し「ログイン画面へ戻る」リンクを出す。GET と同じく `Set-Cookie: sso_link=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` を付けて Cookie を失効させる |
 | 409 | CONFLICT | SSO_EMAIL_ANOTHER_METHOD | 連携時に `user_identities` への INSERT が UNIQUE (`provider`, `subject`) で失敗した（callback と連携確定の間に、同じIdPアカウントが別のアカウントに連携された）。SPAは「このメールアドレスのアカウントには、別の方法でログインしてください。」を表示する |
 | 500 | INTERNAL_ERROR | - | DB障害・bcrypt 比較失敗・セッショントークン生成失敗・レスポンスのマーシャリング失敗など内部エラー |
 
@@ -602,7 +602,7 @@ sequenceDiagram
     API->>UC: Execute(linkToken, password)
     UC->>DB: SELECT user_id, provider, subject, expires_at FROM sso_link_requests<br/>WHERE token_hash=sha256(linkToken)
     alt 存在しない・期限切れ
-        API-->>UI: 410 GONE
+        API-->>UI: 410 GONE + sso_link失効
         UI->>User: 「連携の有効期限が切れました…」
     else 有効
         UC->>DB: FindByID(user_id)
@@ -613,7 +613,7 @@ sequenceDiagram
         UC->>DB: SELECT ... FROM sso_link_requests WHERE token_hash=? FOR UPDATE
         alt users 行がない・sso_link_requests 行がなくなった
             UC->>DB: ROLLBACK
-            API-->>UI: 410 GONE
+            API-->>UI: 410 GONE + sso_link失効
             UI->>User: 「連携の有効期限が切れました…」
         else ロック中、または password_hash が照合に使った値と異なる
             Note over UC,DB: 失敗回数・ロック・通知メールのいずれも変更しない
