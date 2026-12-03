@@ -5,12 +5,14 @@ package repository_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
@@ -315,5 +317,34 @@ func TestUserRepository_Update_DeletedUser_ReturnsErrUserNotFound(t *testing.T) 
 
 	if err := repo.Update(context.Background(), u.ClearLoginFailures()); !errors.Is(err, user.ErrUserNotFound) {
 		t.Errorf("expected ErrUserNotFound, got %v", err)
+	}
+}
+
+func TestUserRepository_FindByID_InvalidStoredEmail_ReturnsPlainErrorWithoutEmail(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	const storedEmail = "not-an-email"
+	var id uuid.UUID
+	err := testPool.QueryRow(context.Background(),
+		`INSERT INTO users (email, display_name, password_hash) VALUES ($1, 'User', 'hash') RETURNING id`,
+		storedEmail).Scan(&id)
+	if err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+
+	_, err = repo.FindByID(context.Background(), id)
+
+	if err == nil {
+		t.Fatal("expected an error for an invalid stored email")
+	}
+	// Errors are logged by callers, so the email must not appear in them
+	// (data-handling-guidelines).
+	if strings.Contains(err.Error(), storedEmail) {
+		t.Errorf("error must not contain the stored email: %v", err)
+	}
+	// Corrupt stored data is a server fault, so it must not carry a domain
+	// error code that handlers map to a client error.
+	if de, ok := errors.AsType[*domain.DomainError](err); ok {
+		t.Errorf("error must not wrap a domain error, got code %s", de.Code())
 	}
 }
