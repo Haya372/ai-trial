@@ -244,8 +244,9 @@ func signupAndGetCookie(t *testing.T, router *chi.Mux, email string) *http.Cooki
 	return nil
 }
 
-// insertRouteTestLinkRequest stores a link request for the user with the
-// given email, issued at issuedAt, and returns its plaintext token.
+// insertRouteTestLinkRequest stores a link request for userID, issued at
+// issuedAt, and returns its plaintext token. email is only the address stored
+// for the link page to show; it is not used to find the user.
 func insertRouteTestLinkRequest(t *testing.T, userID, email string, issuedAt time.Time) ssolinkrequest.Token {
 	t.Helper()
 	req, token, err := ssolinkrequest.Issue(ssolinkrequest.IssueParams{
