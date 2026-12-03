@@ -17,7 +17,7 @@ func NewCancelLinkCommand(r ssolinkrequest.Repository) *CancelLinkCommand {
 
 func (c *CancelLinkCommand) Execute(ctx context.Context, token ssolinkrequest.Token) error {
 	if err := c.repo.DeleteByTokenHash(ctx, token.Hash()); err != nil {
-		return fmt.Errorf("delete sso link request: %w", err)
+		return fmt.Errorf("cancel sso link: %w", err)
 	}
 	return nil
 }

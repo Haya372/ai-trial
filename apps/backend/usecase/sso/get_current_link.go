@@ -28,7 +28,7 @@ func NewGetCurrentLinkQuery(r ssolinkrequest.Repository, c usecase.Clock) *GetCu
 func (q *GetCurrentLinkQuery) Execute(ctx context.Context, token ssolinkrequest.Token) (GetCurrentLinkOutput, error) {
 	req, err := q.repo.FindByTokenHash(ctx, token.Hash())
 	if err != nil {
-		return GetCurrentLinkOutput{}, fmt.Errorf("find sso link request: %w", err)
+		return GetCurrentLinkOutput{}, fmt.Errorf("get current sso link: %w", err)
 	}
 	if req.IsExpired(q.clock.Now()) {
 		return GetCurrentLinkOutput{}, ssolinkrequest.ErrSSOLinkRequestExpired
