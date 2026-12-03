@@ -425,6 +425,43 @@ func TestLoginCommand_Execute_LockedAccount_MalformedPassword_RejectsWithoutChan
 	}
 }
 
+// minBcryptDuration is far below the cost of one bcrypt comparison at cost 10
+// (tens of milliseconds) and far above a login that skips it (microseconds).
+const minBcryptDuration = 5 * time.Millisecond
+
+// An account created by SSO has no password (SPEC-012). Its login must pay
+// the same bcrypt cost as any other rejection, return the same error as a
+// wrong password, and neither lock nor update the users row; the strict mocks
+// fail on FindByIDForUpdate or Update.
+func TestLoginCommand_Execute_PasswordlessAccount_RejectsAfterDummyComparisonWithoutChanges(t *testing.T) {
+	for _, password := range []string{testPassword, malformedPassword} {
+		t.Run(password, func(t *testing.T) {
+			f := newLoginFixture(t)
+			u, err := user.Restore(user.RestoreParams{
+				ID: uuid.New(), Email: f.email, DisplayName: "U", FailedLoginCount: 2,
+			})
+			if err != nil {
+				t.Fatalf("Restore() unexpected error: %v", err)
+			}
+			f.users.EXPECT().FindByEmail(gomock.Any(), f.email).Return(u, nil)
+
+			start := time.Now()
+			_, err = f.login(password)
+			elapsed := time.Since(start)
+
+			if !errors.Is(err, user.ErrPasswordMismatch) {
+				t.Errorf("expected ErrPasswordMismatch, got %v", err)
+			}
+			if f.tx.calls != 0 {
+				t.Errorf("RunInTx called %d times, want 0 so the users row is not locked", f.tx.calls)
+			}
+			if elapsed < minBcryptDuration {
+				t.Errorf("login took %v, want at least %v so a bcrypt comparison ran", elapsed, minBcryptDuration)
+			}
+		})
+	}
+}
+
 func TestLoginCommand_Execute_InvalidEmailFormat_ReturnsEmailValidationError(t *testing.T) {
 	f := newLoginFixture(t)
 	// "a@b" passes the OpenAPI email format (net/mail) but fails user.NewEmail.

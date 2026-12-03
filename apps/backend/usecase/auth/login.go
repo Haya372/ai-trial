@@ -65,6 +65,11 @@ func (c *LoginCommand) Execute(ctx context.Context, in LoginInput) (*AuthOutput,
 		// Unknown emails are never counted (SPEC-011).
 		return nil, fmt.Errorf("find user: %w", findErr)
 	}
+	if !u.HasPassword() {
+		// Without a password there is nothing to guess, so the failure is
+		// not counted and the row is not locked (SPEC-012).
+		return nil, fmt.Errorf("compare password: %w", user.ErrPasswordMismatch)
+	}
 
 	var out *AuthOutput
 	if err := c.tx.RunInTx(ctx, func(ctx context.Context) error {
@@ -83,12 +88,14 @@ func (c *LoginCommand) Execute(ctx context.Context, in LoginInput) (*AuthOutput,
 // comparePassword runs the single bcrypt comparison of a login. A malformed
 // password is compared against the dummy hash and counts as a mismatch, so
 // it pays the same cost as a wrong one and is counted like one (SPEC-011).
+// An account without a password is compared against the dummy hash, so
+// rejecting it costs the same as rejecting an unknown email (SPEC-012).
 func comparePassword(u user.User, notFound bool, plain string) error {
 	password, err := user.NewLoginPassword(plain)
 	if err != nil {
 		return user.RejectMalformedPassword(plain)
 	}
-	if notFound {
+	if notFound || !u.HasPassword() {
 		return user.CompareDummyPassword(password)
 	}
 	return u.ComparePassword(password)
