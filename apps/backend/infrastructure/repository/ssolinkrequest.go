@@ -31,9 +31,9 @@ func ssoLinkRequestFromRow(row query.SsoLinkRequest) (ssolinkrequest.SSOLinkRequ
 	userID := uuid.UUID(row.UserID.Bytes)
 	email, err := user.NewEmail(row.Email)
 	if err != nil {
-		// Not wrapped: the cause is a DomainError (INVALID_FORMAT), which
-		// handlers would answer as a client input error, while a bad stored
-		// value is a server-side fault.
+		// Not wrapped: the cause is a DomainError whose code, INVALID_FORMAT,
+		// is shared with client-input errors, so a handler mapping that code
+		// would answer this server-side fault as a 400.
 		return nil, fmt.Errorf("%w (user %s)", errInvalidStoredSSOLinkRequestEmail, userID)
 	}
 	return ssolinkrequest.Restore(ssolinkrequest.RestoreParams{
