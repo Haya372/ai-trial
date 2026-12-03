@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
@@ -370,7 +371,7 @@ func TestSSOLinkRequestTable_HasIndexes(t *testing.T) {
 	assertIndexDef(t, "sso_link_requests", "idx_sso_link_requests_expires_at", "CREATE INDEX %(expires_at)")
 }
 
-func TestSSOLinkRequestRepository_FindByTokenHash_InvalidStoredEmail_ErrorOmitsTheEmail(t *testing.T) {
+func TestSSOLinkRequestRepository_FindByTokenHash_InvalidStoredEmail_ReturnsPlainErrorWithoutEmail(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
 	u := createResetTokenTestUser(t)
@@ -394,5 +395,10 @@ func TestSSOLinkRequestRepository_FindByTokenHash_InvalidStoredEmail_ErrorOmitsT
 	// (data-handling-guidelines).
 	if strings.Contains(err.Error(), storedEmail) {
 		t.Errorf("error must not contain the stored email: %v", err)
+	}
+	// Corrupt stored data is a server fault, so it must not carry a domain
+	// error code that handlers map to a client error.
+	if de, ok := errors.AsType[*domain.DomainError](err); ok {
+		t.Errorf("error must not wrap a domain error, got code %s", de.Code())
 	}
 }

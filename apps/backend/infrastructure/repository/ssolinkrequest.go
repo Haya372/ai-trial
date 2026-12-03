@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -16,6 +17,8 @@ import (
 
 const ssoLinkRequestsTable = "sso_link_requests"
 
+var errInvalidStoredSSOLinkRequestEmail = errors.New("restore sso link request: stored email is not a valid email")
+
 type ssoLinkRequestRepository struct {
 	baseRepository
 }
@@ -28,7 +31,10 @@ func ssoLinkRequestFromRow(row query.SsoLinkRequest) (ssolinkrequest.SSOLinkRequ
 	userID := uuid.UUID(row.UserID.Bytes)
 	email, err := user.NewEmail(row.Email)
 	if err != nil {
-		return nil, fmt.Errorf("restore sso link request (user %s): %w", userID, err)
+		// Not wrapped: the cause is a DomainError (INVALID_FORMAT), which
+		// handlers would answer as a client input error, while a bad stored
+		// value is a server-side fault.
+		return nil, fmt.Errorf("%w (user %s)", errInvalidStoredSSOLinkRequestEmail, userID)
 	}
 	return ssolinkrequest.Restore(ssolinkrequest.RestoreParams{
 		TokenHash: ssolinkrequest.NewTokenHash(row.TokenHash),
