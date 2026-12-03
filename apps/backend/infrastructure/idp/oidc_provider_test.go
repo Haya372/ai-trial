@@ -75,6 +75,7 @@ type testIdP struct {
 	jwksStall       bool
 	discoveryHits   int
 	jwksHits        int
+	tokenHits       int
 	tokenForm       url.Values
 }
 
@@ -183,7 +184,18 @@ func (p *testIdP) token(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
+	// client_secret_basic only, the OIDC default. An oauth2 client that
+	// probes auth styles would send the code again after this 401.
+	if id, secret, ok := r.BasicAuth(); !ok || id != testClientID || secret != testClientSecret {
+		p.mu.Lock()
+		p.tokenHits++
+		p.mu.Unlock()
+		w.WriteHeader(http.StatusUnauthorized)
+		writeJSON(w, map[string]any{"error": "invalid_client"})
+		return
+	}
 	p.mu.Lock()
+	p.tokenHits++
 	p.tokenForm = r.PostForm
 	status, stalled, omit := p.tokenStatus, p.tokenStall, p.omitIDToken
 	signer, claims := p.signer, maps.Clone(p.claims)
@@ -408,6 +420,35 @@ func TestOIDCProvider_ExchangeCode_rejectsInvalidResponses(t *testing.T) {
 				if strings.Contains(err.Error(), secret) {
 					t.Errorf("error %q contains a secret value %q", err, secret)
 				}
+			}
+		})
+	}
+}
+
+// The authorization code is single-use. A second redemption after a failure
+// can make the IdP revoke tokens it already issued for the code.
+func TestOIDCProvider_ExchangeCode_sendsTheCodeOnlyOnceOnFailure(t *testing.T) {
+	tests := []struct {
+		name string
+		fail func(p *testIdP)
+	}{
+		{"error response", func(p *testIdP) { p.tokenStatus = http.StatusBadRequest }},
+		{"timeout", func(p *testIdP) { p.tokenStall = true }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newTestIdP(t)
+			p.set(tt.fail)
+
+			if _, err := p.newProvider().ExchangeCode(t.Context(), testCode, testVerifier, testNonce); err == nil {
+				t.Fatal("ExchangeCode error = nil, want an error")
+			}
+
+			p.mu.Lock()
+			hits := p.tokenHits
+			p.mu.Unlock()
+			if hits != 1 {
+				t.Errorf("token requests = %d, want 1", hits)
 			}
 		})
 	}

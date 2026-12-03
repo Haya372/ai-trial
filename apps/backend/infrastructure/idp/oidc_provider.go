@@ -129,12 +129,17 @@ func (p *OIDCProvider) discover(ctx context.Context) (*discovered, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errDiscovery, err)
 	}
+	endpoint := provider.Endpoint()
+	// Left unset, oauth2 probes auth styles by resending the request, and
+	// with it the single-use code, after any failure. client_secret_basic is
+	// the OIDC default.
+	endpoint.AuthStyle = oauth2.AuthStyleInHeader
 	p.discovered = &discovered{
 		oauth2: oauth2.Config{
 			ClientID:     p.cfg.ClientID,
 			ClientSecret: p.cfg.ClientSecret,
 			RedirectURL:  p.cfg.RedirectURI,
-			Endpoint:     provider.Endpoint(),
+			Endpoint:     endpoint,
 			Scopes:       []string{oidc.ScopeOpenID, "email", "profile"},
 		},
 		verifier: provider.Verifier(&oidc.Config{ClientID: p.cfg.ClientID}),
