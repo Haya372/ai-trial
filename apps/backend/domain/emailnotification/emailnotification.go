@@ -99,7 +99,9 @@ func New(
 	}
 	// The repository restores the address with NewRecipientEmail, so an
 	// address it rejects would leave a row the worker can never claim. The
-	// cause is dropped because it is a DomainError that quotes the address.
+	// cause is dropped so that callers match ErrInvalidRecipient: its code,
+	// INVALID_FORMAT, is shared with client-input errors, so a handler
+	// mapping that code would answer this as a 400.
 	address, err := NewRecipientEmail(string(recipient.Email()))
 	if err != nil {
 		return nil, ErrInvalidRecipient

@@ -124,10 +124,15 @@ func (r *userRepository) Update(ctx context.Context, u user.User) error {
 	return nil
 }
 
+var errInvalidStoredUserEmail = errors.New("restore user: stored email is not a valid email")
+
 func userFromRow(row query.FindUserByIDRow) (user.User, error) {
 	email, err := user.NewEmail(row.Email)
 	if err != nil {
-		return nil, err
+		// Not wrapped: the cause is a DomainError whose code, INVALID_FORMAT,
+		// is shared with client-input errors, so a handler mapping that code
+		// would answer this server-side fault as a 400.
+		return nil, fmt.Errorf("%w (user %s)", errInvalidStoredUserEmail, uuid.UUID(row.ID.Bytes))
 	}
 	return user.Restore(user.RestoreParams{
 		ID:               uuid.UUID(row.ID.Bytes),

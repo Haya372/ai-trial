@@ -82,7 +82,8 @@ func runTests(m *testing.M) int {
 func setupTest(t *testing.T) {
 	t.Helper()
 	t.Cleanup(func() {
-		_, err := testPool.Exec(context.Background(), "TRUNCATE TABLE events, sessions, users RESTART IDENTITY CASCADE")
+		_, err := testPool.Exec(context.Background(),
+			"TRUNCATE TABLE events, sessions, users, sso_authorizations RESTART IDENTITY CASCADE")
 		if err != nil {
 			t.Errorf("truncate tables: %v", err)
 		}

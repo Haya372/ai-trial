@@ -1,7 +1,6 @@
 package user
 
 import (
-	"fmt"
 	"regexp"
 
 	"github.com/Haya372/ai-trial/backend/domain"
@@ -18,7 +17,9 @@ var (
 
 func NewEmail(s string) (Email, error) {
 	if !emailRegex.MatchString(s) {
-		return "", fmt.Errorf("%w: %q", ErrInvalidEmail, s)
+		// The input is left out because callers wrap and log this error
+		// (data-handling-guidelines).
+		return "", ErrInvalidEmail
 	}
 	return Email(s), nil
 }
