@@ -66,26 +66,37 @@ func TestNewRouter_metricsRequiresBearerToken(t *testing.T) {
 	}
 }
 
-// Cancelling without a cookie never reaches a use case, so the handler can be
-// built without a database to check that the route is public.
-func TestNewRouter_cancelSSOLinkIsPublic(t *testing.T) {
-	reader := sdkmetric.NewManualReader()
-	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	r := newRouter(
-		nil, nil, nil, nil, nil, nil, nil, nil,
-		handler.NewSSOLinkHandler(nil, nil, slog.New(slog.DiscardHandler)),
-		nil, nil,
-		slog.New(slog.DiscardHandler),
-		tracenoop.NewTracerProvider(),
-		mp,
-		reader,
-	)
+// Without a cookie neither SSO link route reaches a use case, so the handler
+// can be built without a database to check that both routes are public.
+func TestNewRouter_ssoLinkRoutesArePublic(t *testing.T) {
+	tests := []struct {
+		method     string
+		wantStatus int
+	}{
+		{http.MethodGet, http.StatusGone},
+		{http.MethodDelete, http.StatusNoContent},
+	}
+	for _, tt := range tests {
+		t.Run(tt.method, func(t *testing.T) {
+			reader := sdkmetric.NewManualReader()
+			mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+			r := newRouter(
+				nil, nil, nil, nil, nil, nil, nil, nil,
+				handler.NewSSOLinkHandler(nil, nil, slog.New(slog.DiscardHandler)),
+				nil, nil,
+				slog.New(slog.DiscardHandler),
+				tracenoop.NewTracerProvider(),
+				mp,
+				reader,
+			)
 
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/auth/sso/links/current", nil)
-	rec := httptest.NewRecorder()
-	r.ServeHTTP(rec, req)
+			req := httptest.NewRequestWithContext(t.Context(), tt.method, "/auth/sso/links/current", nil)
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusNoContent {
-		t.Errorf("status = %d, want 204", rec.Code)
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+		})
 	}
 }
