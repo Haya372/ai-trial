@@ -13,7 +13,7 @@
     "autoAllowBashIfSandboxed": true,
     "allowUnsandboxedCommands": false,
     "enableWeakerNetworkIsolation": true,
-    "excludedCommands": ["docker *", "gh *", "git *", "make test-coverage TAGS=integration"],
+    "excludedCommands": ["docker *", "gh *", "git *", "make test-coverage TAGS=integration", "go test*"],
     "credentials": {
       "files": [
         { "path": "~/.aws/credentials", "mode": "deny" },
