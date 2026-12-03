@@ -51,15 +51,19 @@ func oidcConfigFromEnv(prefix string) (idp.Config, error) {
 		ClientSecret: os.Getenv(prefix + "CLIENT_SECRET"),
 		RedirectURI:  os.Getenv(prefix + "REDIRECT_URI"),
 	}
-	for name, v := range map[string]string{
-		"ISSUER":        cfg.Issuer,
-		"CLIENT_ID":     cfg.ClientID,
-		"CLIENT_SECRET": cfg.ClientSecret,
-		"REDIRECT_URI":  cfg.RedirectURI,
+	var errs []error
+	for _, v := range []struct{ name, value string }{
+		{"ISSUER", cfg.Issuer},
+		{"CLIENT_ID", cfg.ClientID},
+		{"CLIENT_SECRET", cfg.ClientSecret},
+		{"REDIRECT_URI", cfg.RedirectURI},
 	} {
-		if v == "" {
-			return idp.Config{}, fmt.Errorf("%w: %s%s is not set", errIncompleteIdPConfig, prefix, name)
+		if v.value == "" {
+			errs = append(errs, fmt.Errorf("%w: %s%s is not set", errIncompleteIdPConfig, prefix, v.name))
 		}
+	}
+	if len(errs) > 0 {
+		return idp.Config{}, errors.Join(errs...)
 	}
 	return cfg, nil
 }

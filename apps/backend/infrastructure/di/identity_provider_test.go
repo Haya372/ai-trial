@@ -4,6 +4,7 @@ package di
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Haya372/ai-trial/backend/usecase/sso"
@@ -75,5 +76,21 @@ func TestNewContainer_rejectsIncompleteMockIdPConfig(t *testing.T) {
 				t.Errorf("NewContainer error = nil with a bad %s, want a startup error", key)
 			}
 		})
+	}
+}
+
+func TestNewContainer_reportsEveryMissingMockIdPVariable(t *testing.T) {
+	setMockIdPEnv(t)
+	t.Setenv("SSO_MOCK_ISSUER", "")
+	t.Setenv("SSO_MOCK_CLIENT_SECRET", "")
+
+	_, err := NewContainer(context.Background())
+	if err == nil {
+		t.Fatal("NewContainer error = nil, want a startup error")
+	}
+	for _, name := range []string{"SSO_MOCK_ISSUER", "SSO_MOCK_CLIENT_SECRET"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not name %s", err, name)
+		}
 	}
 }
