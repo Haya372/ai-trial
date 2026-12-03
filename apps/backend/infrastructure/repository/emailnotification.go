@@ -168,6 +168,9 @@ func (r *emailNotificationRepository) MarkInvalidRecord(ctx context.Context, id 
 func emailNotificationFromRow(row query.EmailNotification) (en.EmailNotification, error) {
 	recipient, err := en.NewRecipientEmail(row.RecipientEmail)
 	if err != nil {
+		// Not wrapped: the cause is a DomainError (INVALID_FORMAT), which
+		// handlers would answer as a client input error, while a bad stored
+		// address is a server-side fault.
 		return nil, errInvalidStoredRecipient
 	}
 	kind, err := en.NewEmailKind(row.Kind)
