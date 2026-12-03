@@ -47,5 +47,7 @@ jobs:
         run: pnpm generate:web
       - name: Lint (includes format check)
         run: pnpm lint
+      - name: Test
+        run: pnpm --filter web test
       - name: Build
         run: pnpm build
