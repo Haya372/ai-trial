@@ -20,7 +20,9 @@ PRのタイトルのtypeに対応するテンプレートを読み込み、そ�
 
 - **タイトル**: 英語で書く（例: `feat: Add PR template`）
 - **概要など本文**: 日本語で書く
-- **リポジトリ内のファイルへのリンク**: `https://github.com/<owner>/<repo>/blob/main/<path>` の絶対URLで書く。相対パスはPRのURLを基準に解決され、リンク切れになる
+- **リポジトリ内のファイルへのリンク**: 絶対URLで書く。相対パスはPRのURLを基準に解決され、リンク切れになる
+  - PRで追加・変更したファイル: `https://github.com/<owner>/<repo>/blob/<PRのブランチ名>/<path>`（`blob/main` では、追加したファイルはマージ前に404になり、変更したファイルは変更前の内容を表示する）
+  - それ以外のファイル: `https://github.com/<owner>/<repo>/blob/main/<path>`
 
 ## コマンド
 
