@@ -88,9 +88,8 @@ func (c *LoginCommand) Execute(ctx context.Context, in LoginInput) (*AuthOutput,
 // comparePassword runs the single bcrypt comparison of a login. A malformed
 // password is compared against the dummy hash and counts as a mismatch, so
 // it pays the same cost as a wrong one and is counted like one (SPEC-011).
-// An account without a password is compared against the dummy hash like an
-// unknown email, so the timing does not reveal it was created by SSO
-// (SPEC-012).
+// An account without a password is compared against the dummy hash, so
+// rejecting it costs the same as rejecting an unknown email (SPEC-012).
 func comparePassword(u user.User, notFound bool, plain string) error {
 	password, err := user.NewLoginPassword(plain)
 	if err != nil {
