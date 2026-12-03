@@ -37,7 +37,7 @@ func TestRoute_GetCurrentSSOLink_validRequest_returns200WithItsEmail(t *testing.
 	}
 }
 
-func TestRoute_GetCurrentSSOLink_withoutCookie_returns410(t *testing.T) {
+func TestRoute_GetCurrentSSOLink_withoutCookie_returns410ClearingCookie(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
 
@@ -45,9 +45,10 @@ func TestRoute_GetCurrentSSOLink_withoutCookie_returns410(t *testing.T) {
 	router.ServeHTTP(rec, ssoLinkRouteRequest(t, http.MethodGet, nil))
 
 	assertGoneBody(t, rec)
+	assertSSOLinkCookieCleared(t, rec)
 }
 
-func TestRoute_GetCurrentSSOLink_unknownToken_returns410(t *testing.T) {
+func TestRoute_GetCurrentSSOLink_unknownToken_returns410ClearingCookie(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
 	token := ssolinkrequest.NewToken("unknown-link-token")
@@ -56,9 +57,10 @@ func TestRoute_GetCurrentSSOLink_unknownToken_returns410(t *testing.T) {
 	router.ServeHTTP(rec, ssoLinkRouteRequest(t, http.MethodGet, &token))
 
 	assertGoneBody(t, rec)
+	assertSSOLinkCookieCleared(t, rec)
 }
 
-func TestRoute_GetCurrentSSOLink_expiredRequest_returns410(t *testing.T) {
+func TestRoute_GetCurrentSSOLink_expiredRequest_returns410ClearingCookie(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
 
@@ -70,9 +72,10 @@ func TestRoute_GetCurrentSSOLink_expiredRequest_returns410(t *testing.T) {
 	router.ServeHTTP(rec, ssoLinkRouteRequest(t, http.MethodGet, &token))
 
 	assertGoneBody(t, rec)
+	assertSSOLinkCookieCleared(t, rec)
 }
 
-func TestRoute_GetCurrentSSOLink_deletedUser_returns410(t *testing.T) {
+func TestRoute_GetCurrentSSOLink_deletedUser_returns410ClearingCookie(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
 
@@ -86,4 +89,5 @@ func TestRoute_GetCurrentSSOLink_deletedUser_returns410(t *testing.T) {
 	router.ServeHTTP(rec, ssoLinkRouteRequest(t, http.MethodGet, &token))
 
 	assertGoneBody(t, rec)
+	assertSSOLinkCookieCleared(t, rec)
 }

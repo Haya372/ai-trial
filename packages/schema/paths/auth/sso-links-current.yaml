@@ -19,6 +19,11 @@ get:
             $ref: "../../components/schemas/SSOLinkResponse.yaml"
     "410":
       description: The cookie is missing, or the link request is unknown, expired or its user was deleted
+      headers:
+        Set-Cookie:
+          description: "sso_link=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+          schema:
+            type: string
       content:
         application/json:
           schema:
@@ -50,7 +55,12 @@ delete:
           schema:
             type: string
     "500":
-      description: Internal server error
+      description: Internal server error. The sso_link cookie is still expired
+      headers:
+        Set-Cookie:
+          description: "sso_link=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+          schema:
+            type: string
       content:
         application/json:
           schema:

@@ -129,7 +129,7 @@ func TestSSOLinkHandler_GetCurrentLink_valid_returns200WithEmail(t *testing.T) {
 	}
 }
 
-func TestSSOLinkHandler_GetCurrentLink_missingOrEmptyCookie_returns410WithoutExecute(t *testing.T) {
+func TestSSOLinkHandler_GetCurrentLink_missingOrEmptyCookie_returns410ClearingCookieWithoutExecute(t *testing.T) {
 	tests := []struct {
 		name       string
 		withCookie bool
@@ -145,11 +145,12 @@ func TestSSOLinkHandler_GetCurrentLink_missingOrEmptyCookie_returns410WithoutExe
 			h.GetCurrentLink(rec, ssoLinkRequest(t, http.MethodGet, "", tt.withCookie))
 
 			assertGoneBody(t, rec)
+			assertSSOLinkCookieCleared(t, rec)
 		})
 	}
 }
 
-func TestSSOLinkHandler_GetCurrentLink_notFoundOrExpired_returns410(t *testing.T) {
+func TestSSOLinkHandler_GetCurrentLink_notFoundOrExpired_returns410ClearingCookie(t *testing.T) {
 	for _, domainErr := range []error{
 		ssolinkrequest.ErrSSOLinkRequestNotFound,
 		ssolinkrequest.ErrSSOLinkRequestExpired,
@@ -164,6 +165,7 @@ func TestSSOLinkHandler_GetCurrentLink_notFoundOrExpired_returns410(t *testing.T
 			h.GetCurrentLink(rec, ssoLinkRequest(t, http.MethodGet, secretLinkToken, true))
 
 			assertGoneBody(t, rec)
+			assertSSOLinkCookieCleared(t, rec)
 		})
 	}
 }
@@ -227,7 +229,7 @@ func TestSSOLinkHandler_CancelLink_missingOrEmptyCookie_returns204ClearingCookie
 	}
 }
 
-func TestSSOLinkHandler_CancelLink_internalError_returns500WithoutLoggingToken(t *testing.T) {
+func TestSSOLinkHandler_CancelLink_internalError_returns500ClearingCookieWithoutLoggingToken(t *testing.T) {
 	exec := &stubCancelLinkExec{fn: func(context.Context, ssolinkrequest.Token) error {
 		return errInternal
 	}}
@@ -240,6 +242,7 @@ func TestSSOLinkHandler_CancelLink_internalError_returns500WithoutLoggingToken(t
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)
 	}
+	assertSSOLinkCookieCleared(t, rec)
 	assertLinkTokenNotLogged(t, logs)
 }
 

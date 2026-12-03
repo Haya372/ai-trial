@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -49,14 +50,21 @@ var ssoLinkErrors = map[string]domainErrorResponse{
 	},
 }
 
+// GetCurrentLink expires the cookie along with every 410 so the browser stops
+// resending a token that can no longer be used (SPEC-012).
 func (h *SSOLinkHandler) GetCurrentLink(w http.ResponseWriter, r *http.Request) {
 	token, ok := ssoLinkToken(r)
 	if !ok {
+		clearSSOLinkCookie(w)
 		response.WriteError(w, http.StatusGone, errCodeGone, msgSSOLinkGone)
 		return
 	}
 	out, err := h.getCurrent.Execute(r.Context(), token)
 	if err != nil {
+		if errors.Is(err, ssolinkrequest.ErrSSOLinkRequestNotFound) ||
+			errors.Is(err, ssolinkrequest.ErrSSOLinkRequestExpired) {
+			clearSSOLinkCookie(w)
+		}
 		writeDomainError(w, r, h.logger, err, ssoLinkErrors)
 		return
 	}
@@ -71,15 +79,16 @@ func (h *SSOLinkHandler) GetCurrentLink(w http.ResponseWriter, r *http.Request) 
 }
 
 // CancelLink answers 204 even without a valid cookie so cancelling is
-// idempotent (SPEC-012).
+// idempotent, and expires the cookie even on a 500 so a failed cancel does
+// not bring the user back to the link page they chose to leave (SPEC-012).
 func (h *SSOLinkHandler) CancelLink(w http.ResponseWriter, r *http.Request) {
+	clearSSOLinkCookie(w)
 	if token, ok := ssoLinkToken(r); ok {
 		if err := h.cancel.Execute(r.Context(), token); err != nil {
 			writeDomainError(w, r, h.logger, err, nil)
 			return
 		}
 	}
-	clearSSOLinkCookie(w)
 	w.WriteHeader(http.StatusNoContent)
 }
 
