@@ -26,6 +26,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
 	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
@@ -72,6 +73,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		repository.NewRecurringEventSeriesRepository,
 		repository.NewPasswordResetTokenRepository,
 		repository.NewUserIdentityRepository,
+		repository.NewSSOLinkRequestRepository,
 		emailnotification.NewDefaultTemplateRegistry,
 		ownedevent.NewFinder,
 		occurrencetarget.NewLocker,
@@ -94,6 +96,8 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newCreateTagExecutor,
 		newUpdateTagExecutor,
 		newDeleteTagExecutor,
+		newGetCurrentLinkExecutor,
+		newCancelLinkExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
 		handler.NewPasswordResetHandler,
@@ -102,6 +106,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		handler.NewShareHandler,
 		handler.NewEventSubscriptionHandler,
 		handler.NewTagHandler,
+		handler.NewSSOLinkHandler,
 		newRouter,
 	} {
 		if err := c.Provide(p); err != nil {
@@ -325,6 +330,14 @@ func newDeleteSubscriptionExecutor(
 	return eventsubscriptionuc.NewDeleteSubscriptionCommand(s, logger)
 }
 
+func newGetCurrentLinkExecutor(r ssolinkrequest.Repository, clock usecase.Clock) handler.GetCurrentLinkExecutor {
+	return sso.NewGetCurrentLinkQuery(r, clock)
+}
+
+func newCancelLinkExecutor(r ssolinkrequest.Repository) handler.CancelLinkExecutor {
+	return sso.NewCancelLinkCommand(r)
+}
+
 func newRouter(
 	health *handler.HealthHandler,
 	auth *handler.AuthHandler,
@@ -334,6 +347,7 @@ func newRouter(
 	share *handler.ShareHandler,
 	sub *handler.EventSubscriptionHandler,
 	tg *handler.TagHandler,
+	ssoLink *handler.SSOLinkHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -352,6 +366,8 @@ func newRouter(
 	r.Post("/auth/login", auth.Login)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
+	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
+	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)

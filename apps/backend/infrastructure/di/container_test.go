@@ -12,6 +12,8 @@ import (
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
+
+	"github.com/Haya372/ai-trial/backend/interface/handler"
 )
 
 const routerTestToken = "router-test-token"
@@ -24,7 +26,7 @@ func newMetricsTestRouter(t *testing.T, token string) http.Handler {
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	return newRouter(
-		nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil,
 		slog.New(slog.DiscardHandler),
 		tracenoop.NewTracerProvider(),
@@ -54,6 +56,41 @@ func TestNewRouter_metricsRequiresBearerToken(t *testing.T) {
 			if tt.authHeader != "" {
 				req.Header.Set("Authorization", tt.authHeader)
 			}
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+		})
+	}
+}
+
+// Without a cookie neither SSO link route reaches a use case, so the handler
+// can be built without a database to check that both routes are public.
+func TestNewRouter_ssoLinkRoutesArePublic(t *testing.T) {
+	tests := []struct {
+		method     string
+		wantStatus int
+	}{
+		{http.MethodGet, http.StatusGone},
+		{http.MethodDelete, http.StatusNoContent},
+	}
+	for _, tt := range tests {
+		t.Run(tt.method, func(t *testing.T) {
+			reader := sdkmetric.NewManualReader()
+			mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+			r := newRouter(
+				nil, nil, nil, nil, nil, nil, nil, nil,
+				handler.NewSSOLinkHandler(nil, nil, slog.New(slog.DiscardHandler)),
+				nil, nil,
+				slog.New(slog.DiscardHandler),
+				tracenoop.NewTracerProvider(),
+				mp,
+				reader,
+			)
+
+			req := httptest.NewRequestWithContext(t.Context(), tt.method, "/auth/sso/links/current", nil)
 			rec := httptest.NewRecorder()
 			r.ServeHTTP(rec, req)
 

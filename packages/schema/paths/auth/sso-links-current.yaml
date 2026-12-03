@@ -1,0 +1,67 @@
+get:
+  operationId: getCurrentSSOLink
+  summary: Get the pending SSO link request
+  tags:
+    - auth
+  parameters:
+    - name: sso_link
+      in: cookie
+      required: false
+      description: Plaintext token of the pending link request. A missing cookie is answered with 410.
+      schema:
+        type: string
+  responses:
+    "200":
+      description: The link request is valid
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/SSOLinkResponse.yaml"
+    "410":
+      description: The cookie is missing, or the link request is unknown, expired or its user was deleted
+      headers:
+        Set-Cookie:
+          description: "sso_link=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/GoneErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"
+delete:
+  operationId: cancelSSOLink
+  summary: Cancel the pending SSO link request
+  tags:
+    - auth
+  parameters:
+    - name: sso_link
+      in: cookie
+      required: false
+      description: Plaintext token of the pending link request. A missing or invalid cookie still gets 204 so cancelling is idempotent.
+      schema:
+        type: string
+  responses:
+    "204":
+      description: The link request is deleted and the sso_link cookie is expired
+      headers:
+        Set-Cookie:
+          description: "sso_link=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+          schema:
+            type: string
+    "500":
+      description: Internal server error. The sso_link cookie is still expired
+      headers:
+        Set-Cookie:
+          description: "sso_link=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"
