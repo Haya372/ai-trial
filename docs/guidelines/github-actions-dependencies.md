@@ -18,7 +18,7 @@ zizmorの `unpinned-uses` ルールはデフォルトでハッシュピン留め
 mise run actions-lock-setup
 ```
 
-CIと同じバージョン（`v0.1.6`）にピン留めしてインストールする。
+CIと同じバージョンにピン留めしてインストールする。
 
 ## 運用手順
 

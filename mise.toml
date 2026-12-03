@@ -32,5 +32,5 @@ run = "bash scripts/check-go-release-age.sh"
 description = "Fail if any Go module version is too new (default: 7 days, override via MIN_RELEASE_AGE_DAYS)"
 
 [tasks.actions-lock-setup]
-run = "gh extension install github/gh-actions-lock --pin v0.1.6 --force"
+run = "gh extension install github/gh-actions-lock --pin v0.3.0 --force"
 description = "Install (or pin to the CI version) the gh-actions-lock extension"

@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   lint-and-build:
     runs-on: ubuntu-latest
@@ -47,5 +51,7 @@ jobs:
         run: pnpm generate:web
       - name: Lint (includes format check)
         run: pnpm lint
+      - name: Test
+        run: pnpm --filter web test
       - name: Build
         run: pnpm build
