@@ -1,0 +1,505 @@
+package idp_test
+
+import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"golang.org/x/oauth2"
+
+	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
+	"github.com/Haya372/ai-trial/backend/infrastructure/idp"
+	"github.com/Haya372/ai-trial/backend/usecase/sso"
+)
+
+const (
+	testClientID     = "ai-trial"
+	testClientSecret = "test-secret"
+	testRedirectURI  = "http://localhost:5173/sso/callback"
+	testCode         = "test-authorization-code"
+	testNonce        = "test-nonce-value"
+	testSubject      = "subject-123"
+	testEmail        = "Alice@example.com"
+	testName         = "Alice"
+	responseTypeCode = "code"
+	// Short enough to keep the timeout tests fast, long enough for a local
+	// httptest round trip.
+	testTimeout = 300 * time.Millisecond
+	// Longer than testTimeout, so a request to a stalled endpoint only
+	// finishes in time if the client timeout cuts it.
+	stallDuration = 3 * time.Second
+)
+
+var testVerifier = oauth2.GenerateVerifier()
+
+type signingKey struct {
+	kid string
+	key *rsa.PrivateKey
+}
+
+func newSigningKey(t *testing.T, kid string) signingKey {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	return signingKey{kid: kid, key: key}
+}
+
+// testIdP is an OIDC provider on httptest. Fields guarded by mu can be
+// changed by a test between calls to simulate IdP failures and key rotation.
+type testIdP struct {
+	t   *testing.T
+	srv *httptest.Server
+
+	mu              sync.Mutex
+	published       []signingKey
+	signer          signingKey
+	claims          map[string]any
+	omitIDToken     bool
+	tokenStatus     int
+	discoveryStatus int
+	discoveryStall  bool
+	tokenStall      bool
+	jwksStall       bool
+	discoveryHits   int
+	jwksHits        int
+	tokenForm       url.Values
+}
+
+func newTestIdP(t *testing.T) *testIdP {
+	t.Helper()
+	key := newSigningKey(t, "key-1")
+	p := &testIdP{t: t, published: []signingKey{key}, signer: key}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/.well-known/openid-configuration", p.discovery)
+	mux.HandleFunc("/jwks", p.jwks)
+	mux.HandleFunc("/token", p.token)
+	p.srv = httptest.NewServer(mux)
+	t.Cleanup(p.srv.Close)
+	p.claims = map[string]any{
+		"iss":            p.srv.URL,
+		"aud":            testClientID,
+		"sub":            testSubject,
+		"email":          testEmail,
+		"email_verified": true,
+		"name":           testName,
+		"nonce":          testNonce,
+		"iat":            time.Now().Unix(),
+		"exp":            time.Now().Add(time.Hour).Unix(),
+	}
+	return p
+}
+
+func (p *testIdP) issuer() string { return p.srv.URL }
+
+func (p *testIdP) config() idp.Config {
+	return idp.Config{
+		Issuer:       p.issuer(),
+		ClientID:     testClientID,
+		ClientSecret: testClientSecret,
+		RedirectURI:  testRedirectURI,
+	}
+}
+
+func (p *testIdP) newProvider() *idp.OIDCProvider {
+	return idp.NewOIDCProvider(p.config(), &http.Client{Timeout: testTimeout})
+}
+
+func (p *testIdP) set(f func(p *testIdP)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	f(p)
+}
+
+func (p *testIdP) counts() (int, int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.discoveryHits, p.jwksHits
+}
+
+// stall blocks until the client gives up, or stallDuration passes so that a
+// client without a timeout still fails the test instead of hanging.
+func stall(r *http.Request) {
+	select {
+	case <-r.Context().Done():
+	case <-time.After(stallDuration):
+	}
+}
+
+func (p *testIdP) discovery(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	p.discoveryHits++
+	status, stalled := p.discoveryStatus, p.discoveryStall
+	p.mu.Unlock()
+	if stalled {
+		stall(r)
+		return
+	}
+	if status != 0 {
+		w.WriteHeader(status)
+		return
+	}
+	writeJSON(w, map[string]any{
+		"issuer":                                p.issuer(),
+		"authorization_endpoint":                p.issuer() + "/authorize",
+		"token_endpoint":                        p.issuer() + "/token",
+		"jwks_uri":                              p.issuer() + "/jwks",
+		"response_types_supported":              []string{responseTypeCode},
+		"subject_types_supported":               []string{"public"},
+		"id_token_signing_alg_values_supported": []string{"RS256"},
+	})
+}
+
+func (p *testIdP) jwks(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	p.jwksHits++
+	stalled := p.jwksStall
+	keys := make([]jose.JSONWebKey, 0, len(p.published))
+	for _, k := range p.published {
+		keys = append(keys, jose.JSONWebKey{Key: &k.key.PublicKey, KeyID: k.kid, Algorithm: "RS256", Use: "sig"})
+	}
+	p.mu.Unlock()
+	if stalled {
+		stall(r)
+		return
+	}
+	writeJSON(w, jose.JSONWebKeySet{Keys: keys})
+}
+
+func (p *testIdP) token(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	p.mu.Lock()
+	p.tokenForm = r.PostForm
+	status, stalled, omit := p.tokenStatus, p.tokenStall, p.omitIDToken
+	signer, claims := p.signer, maps.Clone(p.claims)
+	p.mu.Unlock()
+	if stalled {
+		stall(r)
+		return
+	}
+	if status != 0 {
+		w.WriteHeader(status)
+		writeJSON(w, map[string]any{"error": "invalid_grant"})
+		return
+	}
+	resp := map[string]any{"access_token": "access-token", "token_type": "Bearer", "expires_in": 3600}
+	if !omit {
+		resp["id_token"] = p.sign(signer, claims)
+	}
+	writeJSON(w, resp)
+}
+
+func (p *testIdP) sign(k signingKey, claims map[string]any) string {
+	p.t.Helper()
+	signer, err := jose.NewSigner(
+		jose.SigningKey{Algorithm: jose.RS256, Key: k.key},
+		(&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", k.kid),
+	)
+	if err != nil {
+		p.t.Errorf("new signer: %v", err)
+		return ""
+	}
+	payload, err := json.Marshal(claims)
+	if err != nil {
+		p.t.Errorf("marshal claims: %v", err)
+		return ""
+	}
+	jws, err := signer.Sign(payload)
+	if err != nil {
+		p.t.Errorf("sign: %v", err)
+		return ""
+	}
+	s, err := jws.CompactSerialize()
+	if err != nil {
+		p.t.Errorf("serialize: %v", err)
+	}
+	return s
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func TestNewOIDCProvider_doesNotContactIdP(t *testing.T) {
+	p := newTestIdP(t)
+
+	p.newProvider()
+
+	if discovery, jwks := p.counts(); discovery != 0 || jwks != 0 {
+		t.Errorf("requests after NewOIDCProvider: discovery=%d jwks=%d, want 0", discovery, jwks)
+	}
+}
+
+func TestOIDCProvider_BuildAuthorizationURL(t *testing.T) {
+	p := newTestIdP(t)
+	state := ssoauthorization.NewState("test-state")
+
+	raw, err := p.newProvider().BuildAuthorizationURL(t.Context(), state, testNonce, testVerifier)
+	if err != nil {
+		t.Fatalf("BuildAuthorizationURL error = %v", err)
+	}
+
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatalf("parse %q: %v", raw, err)
+	}
+	if got, want := u.Scheme+"://"+u.Host+u.Path, p.issuer()+"/authorize"; got != want {
+		t.Errorf("endpoint = %q, want %q", got, want)
+	}
+	sum := sha256.Sum256([]byte(testVerifier))
+	want := map[string]string{
+		"response_type":         responseTypeCode,
+		"client_id":             testClientID,
+		"redirect_uri":          testRedirectURI,
+		"scope":                 "openid email profile",
+		"state":                 "test-state",
+		"nonce":                 testNonce,
+		"code_challenge":        base64.RawURLEncoding.EncodeToString(sum[:]),
+		"code_challenge_method": "S256",
+	}
+	q := u.Query()
+	for k, v := range want {
+		if got := q.Get(k); got != v {
+			t.Errorf("query %s = %q, want %q", k, got, v)
+		}
+	}
+	if q.Has("code_verifier") {
+		t.Error("authorization URL must not carry code_verifier")
+	}
+}
+
+func TestOIDCProvider_discoversOnceAndSharesTheResult(t *testing.T) {
+	p := newTestIdP(t)
+	provider := p.newProvider()
+	state := ssoauthorization.NewState("test-state")
+
+	for range 2 {
+		if _, err := provider.BuildAuthorizationURL(t.Context(), state, testNonce, testVerifier); err != nil {
+			t.Fatalf("BuildAuthorizationURL error = %v", err)
+		}
+		if _, err := provider.ExchangeCode(t.Context(), testCode, testVerifier, testNonce); err != nil {
+			t.Fatalf("ExchangeCode error = %v", err)
+		}
+	}
+
+	if discovery, jwks := p.counts(); discovery != 1 || jwks != 1 {
+		t.Errorf("requests: discovery=%d jwks=%d, want 1 each", discovery, jwks)
+	}
+}
+
+func TestOIDCProvider_retriesDiscoveryAfterFailure(t *testing.T) {
+	p := newTestIdP(t)
+	p.set(func(p *testIdP) { p.discoveryStatus = http.StatusServiceUnavailable })
+	provider := p.newProvider()
+	state := ssoauthorization.NewState("test-state")
+
+	if _, err := provider.BuildAuthorizationURL(t.Context(), state, testNonce, testVerifier); err == nil {
+		t.Fatal("BuildAuthorizationURL error = nil while discovery fails")
+	}
+	if _, err := provider.ExchangeCode(t.Context(), testCode, testVerifier, testNonce); err == nil {
+		t.Fatal("ExchangeCode error = nil while discovery fails")
+	}
+
+	p.set(func(p *testIdP) { p.discoveryStatus = 0 })
+
+	if _, err := provider.BuildAuthorizationURL(t.Context(), state, testNonce, testVerifier); err != nil {
+		t.Errorf("BuildAuthorizationURL error = %v after the IdP recovered", err)
+	}
+	if discovery, _ := p.counts(); discovery != 3 {
+		t.Errorf("discovery requests = %d, want 3", discovery)
+	}
+}
+
+func TestOIDCProvider_ExchangeCode_returnsClaims(t *testing.T) {
+	p := newTestIdP(t)
+
+	got, err := p.newProvider().ExchangeCode(t.Context(), testCode, testVerifier, testNonce)
+	if err != nil {
+		t.Fatalf("ExchangeCode error = %v", err)
+	}
+
+	want := sso.IdPClaims{Subject: testSubject, Email: testEmail, EmailVerified: true, Name: testName}
+	if got != want {
+		t.Errorf("ExchangeCode() = %+v, want %+v", got, want)
+	}
+	p.mu.Lock()
+	form := p.tokenForm
+	p.mu.Unlock()
+	wantForm := map[string]string{
+		"grant_type":    "authorization_code",
+		"code":          testCode,
+		"code_verifier": testVerifier,
+		"redirect_uri":  testRedirectURI,
+	}
+	for k, v := range wantForm {
+		if got := form.Get(k); got != v {
+			t.Errorf("token request %s = %q, want %q", k, got, v)
+		}
+	}
+}
+
+func TestOIDCProvider_ExchangeCode_treatsMissingOptionalClaimsAsZero(t *testing.T) {
+	p := newTestIdP(t)
+	p.set(func(p *testIdP) {
+		delete(p.claims, "email_verified")
+		delete(p.claims, "name")
+	})
+
+	got, err := p.newProvider().ExchangeCode(t.Context(), testCode, testVerifier, testNonce)
+	if err != nil {
+		t.Fatalf("ExchangeCode error = %v", err)
+	}
+
+	want := sso.IdPClaims{Subject: testSubject, Email: testEmail}
+	if got != want {
+		t.Errorf("ExchangeCode() = %+v, want %+v", got, want)
+	}
+}
+
+func TestOIDCProvider_ExchangeCode_rejectsInvalidResponses(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, p *testIdP)
+	}{
+		{"different issuer", func(_ *testing.T, p *testIdP) { p.claims["iss"] = "https://evil.example.com" }},
+		{"different audience", func(_ *testing.T, p *testIdP) { p.claims["aud"] = "other-client" }},
+		{"expired", func(_ *testing.T, p *testIdP) { p.claims["exp"] = time.Now().Add(-time.Minute).Unix() }},
+		{"different nonce", func(_ *testing.T, p *testIdP) { p.claims["nonce"] = "other-nonce" }},
+		{"no nonce", func(_ *testing.T, p *testIdP) { delete(p.claims, "nonce") }},
+		{"signed by an unpublished key", func(t *testing.T, p *testIdP) {
+			t.Helper()
+			// Same kid as the published key, so only the signature check can
+			// reject it.
+			p.signer = signingKey{kid: p.signer.kid, key: newSigningKey(t, "unused").key}
+		}},
+		{"no id_token", func(_ *testing.T, p *testIdP) { p.omitIDToken = true }},
+		{"token endpoint error", func(_ *testing.T, p *testIdP) { p.tokenStatus = http.StatusBadRequest }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newTestIdP(t)
+			p.set(func(p *testIdP) { tt.setup(t, p) })
+
+			_, err := p.newProvider().ExchangeCode(t.Context(), testCode, testVerifier, testNonce)
+			if err == nil {
+				t.Fatal("ExchangeCode error = nil, want an error")
+			}
+			// The port requires these to stay out of errors, which may be
+			// logged.
+			for _, secret := range []string{testCode, testVerifier, testNonce, testClientSecret} {
+				if strings.Contains(err.Error(), secret) {
+					t.Errorf("error %q contains a secret value %q", err, secret)
+				}
+			}
+		})
+	}
+}
+
+func TestOIDCProvider_timesOutStalledRequests(t *testing.T) {
+	tests := []struct {
+		name  string
+		stall func(p *testIdP)
+		call  func(t *testing.T, provider *idp.OIDCProvider) error
+	}{
+		{
+			"discovery",
+			func(p *testIdP) { p.discoveryStall = true },
+			func(t *testing.T, provider *idp.OIDCProvider) error {
+				t.Helper()
+				_, err := provider.BuildAuthorizationURL(
+					t.Context(), ssoauthorization.NewState("s"), testNonce, testVerifier)
+				return err
+			},
+		},
+		{
+			"token endpoint",
+			func(p *testIdP) { p.tokenStall = true },
+			func(t *testing.T, provider *idp.OIDCProvider) error {
+				t.Helper()
+				_, err := provider.ExchangeCode(t.Context(), testCode, testVerifier, testNonce)
+				return err
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newTestIdP(t)
+			p.set(tt.stall)
+
+			// t.Context() has no deadline, so only the HTTP client's timeout
+			// can end the request.
+			start := time.Now()
+			err := tt.call(t, p.newProvider())
+			elapsed := time.Since(start)
+
+			if err == nil {
+				t.Fatal("error = nil, want a timeout")
+			}
+			if elapsed >= stallDuration {
+				t.Errorf("returned after %v, want it cut by the %v client timeout", elapsed, testTimeout)
+			}
+		})
+	}
+}
+
+func TestOIDCProvider_refetchesJWKSForAnUnknownKey(t *testing.T) {
+	p := newTestIdP(t)
+	provider := p.newProvider()
+	if _, err := provider.ExchangeCode(t.Context(), testCode, testVerifier, testNonce); err != nil {
+		t.Fatalf("ExchangeCode error = %v", err)
+	}
+
+	rotated := newSigningKey(t, "key-2")
+	p.set(func(p *testIdP) {
+		p.published = append(p.published, rotated)
+		p.signer = rotated
+	})
+
+	if _, err := provider.ExchangeCode(t.Context(), testCode, testVerifier, testNonce); err != nil {
+		t.Fatalf("ExchangeCode error = %v after key rotation", err)
+	}
+	if _, jwks := p.counts(); jwks != 2 {
+		t.Errorf("JWKS requests = %d, want 2 (one refetch for the new kid)", jwks)
+	}
+}
+
+// A stalled JWKS fetch keeps running in the background regardless of the
+// caller's context (ADR-043), and later verifications wait for it. The HTTP
+// client timeout must end it so the next request can fetch again.
+func TestOIDCProvider_recoversFromStalledJWKSFetch(t *testing.T) {
+	p := newTestIdP(t)
+	p.set(func(p *testIdP) { p.jwksStall = true })
+	provider := p.newProvider()
+
+	start := time.Now()
+	if _, err := provider.ExchangeCode(t.Context(), testCode, testVerifier, testNonce); err == nil {
+		t.Fatal("ExchangeCode error = nil while JWKS stalls")
+	}
+	if elapsed := time.Since(start); elapsed >= stallDuration {
+		t.Errorf("returned after %v, want it cut by the %v client timeout", elapsed, testTimeout)
+	}
+
+	p.set(func(p *testIdP) { p.jwksStall = false })
+
+	if _, err := provider.ExchangeCode(t.Context(), testCode, testVerifier, testNonce); err != nil {
+		t.Errorf("ExchangeCode error = %v after JWKS recovered", err)
+	}
+}
