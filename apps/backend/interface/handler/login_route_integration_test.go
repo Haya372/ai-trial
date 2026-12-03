@@ -158,6 +158,18 @@ func TestRoute_Login_fifthFailure_locksAccountAndRejectsCorrectPassword(t *testi
 	}
 }
 
+// userRowVersion returns the row's xmin, which every UPDATE changes even when
+// it writes the same values.
+func userRowVersion(t *testing.T, email string) string {
+	t.Helper()
+	var xmin string
+	if err := routeTestPool.QueryRow(context.Background(),
+		"SELECT xmin::text FROM users WHERE email = $1", email).Scan(&xmin); err != nil {
+		t.Fatalf("query users row xmin: %v", err)
+	}
+	return xmin
+}
+
 // An account created by SSO has no password (SPEC-012). Its login is
 // rejected with the same response as a wrong password, and the failure is
 // neither counted nor allowed to lock the account.
@@ -179,6 +191,7 @@ func TestRoute_Login_passwordlessAccount_rejectsWithoutCountingFailure(t *testin
 		t.Fatalf("wrong password: expected 401, got %d: %s", mismatch.code, mismatch.body)
 	}
 	sessionsBefore := sessionCountFor(t, email)
+	versionBefore := userRowVersion(t, email)
 
 	for _, password := range []string{testPassword, lockTestWrongPassword} {
 		if got := postLogin(t, router, email, password); got != mismatch {
@@ -186,6 +199,11 @@ func TestRoute_Login_passwordlessAccount_rejectsWithoutCountingFailure(t *testin
 		}
 	}
 
+	// Writing back the same values would leave the columns below unchanged,
+	// so the row version is what shows the users row was not updated.
+	if got := userRowVersion(t, email); got != versionBefore {
+		t.Errorf("users row xmin = %s, want %s: the row must not be updated", got, versionBefore)
+	}
 	state := userLockState(t, email)
 	if state.failedCount != failedCount {
 		t.Errorf("failed_login_count = %d, want %d unchanged", state.failedCount, failedCount)
