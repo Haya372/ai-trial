@@ -12,6 +12,8 @@ import (
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
+
+	"github.com/Haya372/ai-trial/backend/interface/handler"
 )
 
 const routerTestToken = "router-test-token"
@@ -24,7 +26,7 @@ func newMetricsTestRouter(t *testing.T, token string) http.Handler {
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	return newRouter(
-		nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil,
 		slog.New(slog.DiscardHandler),
 		tracenoop.NewTracerProvider(),
@@ -61,5 +63,29 @@ func TestNewRouter_metricsRequiresBearerToken(t *testing.T) {
 				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
 			}
 		})
+	}
+}
+
+// Cancelling without a cookie never reaches a use case, so the handler can be
+// built without a database to check that the route is public.
+func TestNewRouter_cancelSSOLinkIsPublic(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	r := newRouter(
+		nil, nil, nil, nil, nil, nil, nil, nil,
+		handler.NewSSOLinkHandler(nil, nil, slog.New(slog.DiscardHandler)),
+		nil, nil,
+		slog.New(slog.DiscardHandler),
+		tracenoop.NewTracerProvider(),
+		mp,
+		reader,
+	)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/auth/sso/links/current", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Errorf("status = %d, want 204", rec.Code)
 	}
 }
