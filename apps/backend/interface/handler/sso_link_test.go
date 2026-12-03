@@ -20,6 +20,7 @@ const (
 	ssoLinkCookieName = "sso_link"
 	// secretLinkToken is an sso_link value that must never appear in logs.
 	secretLinkToken = "s3cr3t-link-token-value"
+	caseNoCookie    = "no cookie"
 )
 
 type stubGetCurrentLinkExec struct {
@@ -133,7 +134,7 @@ func TestSSOLinkHandler_GetCurrentLink_missingOrEmptyCookie_returns410WithoutExe
 		name       string
 		withCookie bool
 	}{
-		{"no cookie", false},
+		{caseNoCookie, false},
 		{"empty cookie", true},
 	}
 	for _, tt := range tests {
@@ -208,7 +209,7 @@ func TestSSOLinkHandler_CancelLink_missingOrEmptyCookie_returns204ClearingCookie
 		name       string
 		withCookie bool
 	}{
-		{"no cookie", false},
+		{caseNoCookie, false},
 		{"empty cookie", true},
 	}
 	for _, tt := range tests {

@@ -33,6 +33,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
 	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
@@ -42,6 +43,7 @@ import (
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
+	ssouc "github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
 )
 
@@ -118,12 +120,18 @@ func buildRouteTestRouter() *chi.Mux {
 
 	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
 	pwReset := handler.NewPasswordResetHandler(requestReset, resetPassword, testLogger)
+	linkRepo := repository.NewSSOLinkRequestRepository(routeTestPool, testTracerProvider)
+	ssoLink := handler.NewSSOLinkHandler(
+		ssouc.NewGetCurrentLinkQuery(linkRepo, usecase.RealClock{}), ssouc.NewCancelLinkCommand(linkRepo), testLogger,
+	)
 
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
+	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
+	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Get("/auth/me", auth.GetMe)
 	return r
@@ -234,6 +242,48 @@ func signupAndGetCookie(t *testing.T, router *chi.Mux, email string) *http.Cooki
 	}
 	t.Fatal("no session cookie in signup response")
 	return nil
+}
+
+// insertRouteTestLinkRequest stores a link request for the user with the
+// given email, issued at issuedAt, and returns its plaintext token.
+func insertRouteTestLinkRequest(t *testing.T, userID, email string, issuedAt time.Time) ssolinkrequest.Token {
+	t.Helper()
+	req, token, err := ssolinkrequest.Issue(ssolinkrequest.IssueParams{
+		UserID:   uuid.MustParse(userID),
+		Provider: "mock",
+		Subject:  "sub-" + userID,
+		Email:    user.Email(email),
+	}, issuedAt)
+	if err != nil {
+		t.Fatalf("issue link request: %v", err)
+	}
+	repo := repository.NewSSOLinkRequestRepository(routeTestPool, testTracerProvider)
+	if err := repo.ReplaceForUser(context.Background(), req); err != nil {
+		t.Fatalf("store link request: %v", err)
+	}
+	return token
+}
+
+func linkRequestCount(t *testing.T, token ssolinkrequest.Token) int {
+	t.Helper()
+	var count int
+	err := routeTestPool.QueryRow(context.Background(),
+		"SELECT COUNT(*) FROM sso_link_requests WHERE token_hash = $1", token.Hash().String(),
+	).Scan(&count)
+	if err != nil {
+		t.Fatalf("count link requests: %v", err)
+	}
+	return count
+}
+
+func ssoLinkRouteRequest(t *testing.T, method string, token *ssolinkrequest.Token) *http.Request {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), method, ssoLinkPath, nil)
+	if token != nil {
+		//nolint:gosec // a request cookie in a test; Secure/HttpOnly do not apply
+		req.AddCookie(&http.Cookie{Name: ssoLinkCookieName, Value: token.String()})
+	}
+	return req
 }
 
 func responseCode(t *testing.T, router *chi.Mux, req *http.Request) int {
