@@ -242,9 +242,9 @@
 |---|---|---|---|---|---|
 | POST | /auth/sso/{provider}/authorizations | 不要 | なし（path のみ） | 200 `{ authorizationUrl }` + Set-Cookie `sso_state` | 400 `VALIDATION_ERROR` / 429 `TOO_MANY_REQUESTS` / 502 `IDP_ERROR` / 500 `INTERNAL_ERROR` |
 | POST | /auth/sso/{provider}/callback | 不要 | `code`, `state`（Cookie `sso_state`） | 200 `{ status, email? }` + Set-Cookie `session_id` または `sso_link` | 400 `VALIDATION_ERROR` / 409 `CONFLICT` / 502 `IDP_ERROR` / 500 `INTERNAL_ERROR` |
-| GET | /auth/sso/links/current | Cookie `sso_link` | なし | 200 `{ email }` | 410 `GONE` / 500 `INTERNAL_ERROR` |
+| GET | /auth/sso/links/current | Cookie `sso_link` | なし | 200 `{ email }` | 410 `GONE` + `sso_link` 失効 / 500 `INTERNAL_ERROR` |
 | POST | /auth/sso/links/current | Cookie `sso_link` | `password` | 200 `UserResponse` + Set-Cookie `session_id`・`sso_link` 失効 | 400 `VALIDATION_ERROR` / 401 `UNAUTHORIZED` / 410 `GONE` / 409 `CONFLICT` / 500 `INTERNAL_ERROR` |
-| DELETE | /auth/sso/links/current | Cookie `sso_link` | なし | 204 + `sso_link` 失効 | 500 `INTERNAL_ERROR` |
+| DELETE | /auth/sso/links/current | Cookie `sso_link` | なし | 204 + `sso_link` 失効 | 500 `INTERNAL_ERROR` + `sso_link` 失効 |
 
 `POST /auth/login` は既存エンドポイント（[SPEC-001](./SPEC-001-auth.md)・[SPEC-011](./SPEC-011-account-lock-password-reset.md)）。本仕様で 401 `UNAUTHORIZED` の発生条件に「対象アカウントが `password_hash IS NULL`（SSOで作成したアカウント）」を追加する（レスポンスボディは従来と同一）。
 
@@ -345,7 +345,7 @@ body の `state` が Cookie `sso_state` と一致した送信への応答では�
 
 | HTTPステータス | code | details[].code | 発生条件 |
 |---|---|---|---|
-| 410 | GONE | - | Cookie `sso_link` がない、`sha256(token)` に一致する行がない、`expires_at <= NOW()`、または対象ユーザーが削除済み（JOIN で users 行が取れない）。SPAはこの応答で「連携の有効期限が切れました」を表示する |
+| 410 | GONE | - | Cookie `sso_link` がない、`sha256(token)` に一致する行がない、`expires_at <= NOW()`、または対象ユーザーが削除済み（JOIN で users 行が取れない）。SPAはこの応答で「連携の有効期限が切れました」を表示する。`Set-Cookie: sso_link=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` を付けて Cookie を失効させる（使えない Cookie を再読み込みのたびに送らせないため） |
 | 500 | INTERNAL_ERROR | - | DB障害・レスポンスのマーシャリング失敗など内部エラー |
 
 #### POST /auth/sso/links/current
@@ -410,7 +410,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 | HTTPステータス | code | details[].code | 発生条件 |
 |---|---|---|---|
-| 500 | INTERNAL_ERROR | - | DB障害・レスポンスのマーシャリング失敗など内部エラー |
+| 500 | INTERNAL_ERROR | - | DB障害・レスポンスのマーシャリング失敗など内部エラー。この場合も 204 と同じ `Set-Cookie` で Cookie を失効させる（ユーザーはキャンセルを選んでおり、削除に失敗しても連携画面に戻らせないため） |
 
 #### POST /auth/login（変更点）
 
@@ -578,7 +578,7 @@ sequenceDiagram
         API-->>UI: 200 {email}
         UI->>User: 「{email} のアカウントがすでに登録されています…」を表示
     else 期限切れ・Cookieなし・ユーザー削除
-        API-->>UI: 410 GONE
+        API-->>UI: 410 GONE + sso_link失効
         UI->>User: 「連携の有効期限が切れました…」と「ログイン画面へ戻る」リンクを表示
     end
 ```
