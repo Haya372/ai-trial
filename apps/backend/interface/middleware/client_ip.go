@@ -1,0 +1,160 @@
+package middleware
+
+import (
+	"context"
+	"net/http"
+	"net/netip"
+	"slices"
+	"strings"
+
+	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
+)
+
+// ParseTrustedProxies parses a comma-separated list of CIDRs (or plain IP
+// addresses without a prefix length) into a slice of netip.Prefix.
+// A plain IP address is treated as a /32 (IPv4) or /128 (IPv6) prefix
+// (ADR-046, decision 1). An empty string returns an empty slice without an
+// error. Leading/trailing whitespace around each entry is trimmed.
+func ParseTrustedProxies(s string) ([]netip.Prefix, error) {
+	if s == "" {
+		return nil, nil
+	}
+	parts := strings.Split(s, ",")
+	prefixes := make([]netip.Prefix, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if strings.Contains(p, "/") {
+			pfx, err := netip.ParsePrefix(p)
+			if err != nil {
+				return nil, err
+			}
+			prefixes = append(prefixes, pfx)
+		} else {
+			addr, err := netip.ParseAddr(p)
+			if err != nil {
+				return nil, err
+			}
+			bits := 32
+			if addr.Is6() {
+				bits = 128
+			}
+			prefixes = append(prefixes, netip.PrefixFrom(addr, bits))
+		}
+	}
+	return prefixes, nil
+}
+
+// ClientIP returns a middleware that determines the client IP address
+// according to ADR-046 (decisions 2–5) and stores it in the request context
+// as a netip.Addr. Use ClientIPFrom to retrieve it.
+//
+// Algorithm (ADR-046, decision 2):
+//  1. Parse RemoteAddr. If RemoteAddr is not a trusted proxy, use it directly.
+//  2. If RemoteAddr is trusted, scan all X-Forwarded-For values right-to-left,
+//     skipping trusted addresses until the first untrusted one is found.
+//  3. If a non-IP token is encountered during the scan, fall back to RemoteAddr.
+//  4. If all entries are trusted (or there is no X-Forwarded-For header), use
+//     the leftmost value; if the header is absent, use RemoteAddr.
+//
+// If RemoteAddr cannot be parsed, the middleware calls next without storing
+// anything in the context.
+func ClientIP(trusted []netip.Prefix) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			addr, ok := parseRemoteAddr(r.RemoteAddr)
+			if !ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			clientAddr := resolveClientIP(addr, r.Header.Values("X-Forwarded-For"), trusted)
+			ctx := context.WithValue(r.Context(), ctxkey.ClientIP, clientAddr)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// ClientIPFrom retrieves the client IP address set by the ClientIP middleware.
+func ClientIPFrom(ctx context.Context) (netip.Addr, bool) {
+	v, ok := ctx.Value(ctxkey.ClientIP).(netip.Addr)
+	return v, ok
+}
+
+// parseRemoteAddr parses host:port or host from RemoteAddr, unmaps IPv4-mapped
+// IPv6, and returns the resulting address.
+func parseRemoteAddr(remoteAddr string) (netip.Addr, bool) {
+	var host string
+	// RemoteAddr is host:port when it has a port; plain host otherwise.
+	if addrPort, err := netip.ParseAddrPort(remoteAddr); err == nil {
+		host = addrPort.Addr().String()
+	} else if addr, err := netip.ParseAddr(remoteAddr); err == nil {
+		host = addr.String()
+	} else {
+		return netip.Addr{}, false
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return netip.Addr{}, false
+	}
+	return addr.Unmap(), true
+}
+
+// isTrusted reports whether addr is covered by any of the trusted prefixes.
+func isTrusted(addr netip.Addr, trusted []netip.Prefix) bool {
+	for _, p := range trusted {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// resolveClientIP implements the ADR-046 decision 2 algorithm.
+func resolveClientIP(remoteAddr netip.Addr, xffHeaders []string, trusted []netip.Prefix) netip.Addr {
+	if !isTrusted(remoteAddr, trusted) {
+		return remoteAddr
+	}
+
+	// Build a flat slice of all XFF tokens in appearance order.
+	var entries []string
+	for _, h := range xffHeaders {
+		for part := range strings.SplitSeq(h, ",") {
+			part = strings.TrimSpace(part)
+			if part != "" {
+				entries = append(entries, part)
+			}
+		}
+	}
+
+	if len(entries) == 0 {
+		// No X-Forwarded-For header; fall back to RemoteAddr (decision 2.4).
+		return remoteAddr
+	}
+
+	// Scan right-to-left, skipping trusted addresses until we find the first
+	// untrusted one (decision 2.2). If a non-IP token is encountered, fall
+	// back to RemoteAddr (decision 2.3).
+	for _, entry := range slices.Backward(entries) {
+		addr, err := netip.ParseAddr(entry)
+		if err != nil {
+			// Unparseable token: fall back to RemoteAddr.
+			return remoteAddr
+		}
+		addr = addr.Unmap()
+		if !isTrusted(addr, trusted) {
+			return addr
+		}
+	}
+
+	// All entries are trusted: use the leftmost one (decision 2.4).
+	// At this point entries[0] is a valid IP because we parsed all entries
+	// above and returned early on parse errors.
+	addr, err := netip.ParseAddr(entries[0])
+	if err != nil {
+		return remoteAddr
+	}
+	return addr.Unmap()
+}
