@@ -34,7 +34,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
-	infraratelimit "github.com/Haya372/ai-trial/backend/infrastructure/ratelimit"
+	infraredis "github.com/Haya372/ai-trial/backend/infrastructure/redis"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	"github.com/Haya372/ai-trial/backend/infrastructure/telemetry"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
@@ -376,7 +376,7 @@ func newRedisClient() (*redis.Client, error) {
 }
 
 func newRateLimiter(client *redis.Client) ratelimit.Limiter {
-	return infraratelimit.NewRedisLimiter(client)
+	return infraredis.NewRedisLimiter(client)
 }
 
 // newTrustedProxies parses TRUSTED_PROXIES from the environment (ADR-046,

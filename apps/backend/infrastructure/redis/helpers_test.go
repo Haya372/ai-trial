@@ -1,6 +1,6 @@
 //go:build integration
 
-package ratelimit_test
+package redis_test
 
 import (
 	"context"
@@ -8,11 +8,11 @@ import (
 	"os"
 	"testing"
 
-	"github.com/redis/go-redis/v9"
+	goredis "github.com/redis/go-redis/v9"
 	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
 )
 
-var testRedisClient *redis.Client
+var testRedisClient *goredis.Client
 
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
@@ -38,11 +38,11 @@ func runTests(m *testing.M) int {
 		panic("get redis connection string: " + err.Error())
 	}
 
-	opts, err := redis.ParseURL(connStr)
+	opts, err := goredis.ParseURL(connStr)
 	if err != nil {
 		panic("parse redis URL: " + err.Error())
 	}
-	testRedisClient = redis.NewClient(opts)
+	testRedisClient = goredis.NewClient(opts)
 	defer func() {
 		if err := testRedisClient.Close(); err != nil {
 			fmt.Fprintf(os.Stderr, "close redis client: %v\n", err)

@@ -1,6 +1,6 @@
-// Package ratelimit provides the Redis-backed implementation of the
+// Package redis provides the Redis-backed implementation of the
 // ratelimit.Limiter port (ADR-045).
-package ratelimit
+package redis
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	goredis "github.com/redis/go-redis/v9"
 
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 )
@@ -19,11 +19,11 @@ import (
 // policy+key combination. Each member records one event; the score is the
 // Unix millisecond timestamp so old entries can be pruned with a range query.
 type RedisLimiter struct {
-	client *redis.Client
+	client *goredis.Client
 }
 
 // NewRedisLimiter creates a RedisLimiter backed by the given redis.Client.
-func NewRedisLimiter(client *redis.Client) *RedisLimiter {
+func NewRedisLimiter(client *goredis.Client) *RedisLimiter {
 	return &RedisLimiter{client: client}
 }
 
@@ -42,10 +42,10 @@ func (l *RedisLimiter) Check(
 	windowStart := now.Add(-policy.Window)
 	windowStartMs := windowStart.UnixMilli()
 
-	var countCmd *redis.IntCmd
-	var oldestCmd *redis.ZSliceCmd
+	var countCmd *goredis.IntCmd
+	var oldestCmd *goredis.ZSliceCmd
 
-	_, err := l.client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+	_, err := l.client.TxPipelined(ctx, func(pipe goredis.Pipeliner) error {
 		// Remove members whose score (timestamp) is older than the window start.
 		pipe.ZRemRangeByScore(ctx, k, "-inf", strconv.FormatInt(windowStartMs, 10))
 		// Count remaining members.
@@ -88,8 +88,8 @@ func (l *RedisLimiter) Record(ctx context.Context, policy ratelimit.Policy, key 
 	}
 	member := fmt.Sprintf("%d-%s", nowMs, hex.EncodeToString(buf[:]))
 
-	_, err := l.client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
-		pipe.ZAdd(ctx, k, redis.Z{Score: float64(nowMs), Member: member})
+	_, err := l.client.TxPipelined(ctx, func(pipe goredis.Pipeliner) error {
+		pipe.ZAdd(ctx, k, goredis.Z{Score: float64(nowMs), Member: member})
 		pipe.PExpire(ctx, k, policy.Window)
 		return nil
 	})

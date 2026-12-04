@@ -1,13 +1,13 @@
 //go:build integration
 
-package ratelimit_test
+package redis_test
 
 import (
 	"context"
 	"testing"
 	"time"
 
-	infraratelimit "github.com/Haya372/ai-trial/backend/infrastructure/ratelimit"
+	infraredis "github.com/Haya372/ai-trial/backend/infrastructure/redis"
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 )
 
@@ -15,7 +15,7 @@ const testPolicyName = "test"
 
 func TestRedisLimiter_CheckAllowedBeforeLimit(t *testing.T) {
 	setupTest(t)
-	limiter := infraratelimit.NewRedisLimiter(testRedisClient)
+	limiter := infraredis.NewRedisLimiter(testRedisClient)
 	policy := ratelimit.Policy{Name: testPolicyName, Limit: 3, Window: time.Minute}
 	now := time.Now()
 
@@ -40,7 +40,7 @@ func TestRedisLimiter_CheckAllowedBeforeLimit(t *testing.T) {
 
 func TestRedisLimiter_CheckDeniedAtLimit(t *testing.T) {
 	setupTest(t)
-	limiter := infraratelimit.NewRedisLimiter(testRedisClient)
+	limiter := infraredis.NewRedisLimiter(testRedisClient)
 	policy := ratelimit.Policy{Name: testPolicyName, Limit: 3, Window: time.Minute}
 	now := time.Now()
 
@@ -67,7 +67,7 @@ func TestRedisLimiter_CheckDeniedAtLimit(t *testing.T) {
 
 func TestRedisLimiter_CheckRemovesOldRecords(t *testing.T) {
 	setupTest(t)
-	limiter := infraratelimit.NewRedisLimiter(testRedisClient)
+	limiter := infraredis.NewRedisLimiter(testRedisClient)
 	policy := ratelimit.Policy{Name: testPolicyName, Limit: 3, Window: time.Minute}
 	past := time.Now().Add(-2 * time.Minute) // outside the window
 
@@ -90,7 +90,7 @@ func TestRedisLimiter_CheckRemovesOldRecords(t *testing.T) {
 
 func TestRedisLimiter_CheckDoesNotRecord(t *testing.T) {
 	setupTest(t)
-	limiter := infraratelimit.NewRedisLimiter(testRedisClient)
+	limiter := infraredis.NewRedisLimiter(testRedisClient)
 	policy := ratelimit.Policy{Name: testPolicyName, Limit: 1, Window: time.Minute}
 	now := time.Now()
 
@@ -115,7 +115,7 @@ func TestRedisLimiter_CheckDoesNotRecord(t *testing.T) {
 
 func TestRedisLimiter_RetryAfterCalculation(t *testing.T) {
 	setupTest(t)
-	limiter := infraratelimit.NewRedisLimiter(testRedisClient)
+	limiter := infraredis.NewRedisLimiter(testRedisClient)
 	window := 10 * time.Second
 	policy := ratelimit.Policy{Name: testPolicyName, Limit: 1, Window: window}
 	start := time.Now()
