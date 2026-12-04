@@ -32,6 +32,13 @@ const (
 	valUTC               = "UTC"
 	valAsiaTokyoTZ       = "Asia/Tokyo"
 	jsonNull             = "null"
+
+	// SSO status and field constants used across SSO handler tests.
+	testAliceEmail     = "alice@example.com"
+	statusRegistered   = "registered"
+	statusLinkRequired = "link_required"
+	fieldCode          = "code"
+	fieldState         = "state"
 )
 
 var (

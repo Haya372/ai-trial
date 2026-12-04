@@ -23,6 +23,7 @@ const (
 	ssoLinkCookieMaxAge  = 600 // 10 minutes (SPEC-012)
 	ssoCallbackMeterName = "github.com/Haya372/ai-trial/backend/interface/handler"
 	errCodeIDPError      = "IDP_ERROR"
+	ssoResultValidation  = "error_validation"
 )
 
 // CompleteAuthorizationExecutor processes the IdP callback.
@@ -91,6 +92,7 @@ type ssoCallbackResponseBody struct {
 // Callback processes the IdP redirect.
 func (h *SSOCallbackHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
+	ctx := r.Context()
 	provider := chi.URLParam(r, "provider")
 
 	// Normalise the provider label to prevent arbitrary path values from
@@ -106,8 +108,8 @@ func (h *SSOCallbackHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		attrs := attribute.NewSet(
 			attribute.String("provider", providerLabel),
 		)
-		h.histogram.Record(r.Context(), dur, metric.WithAttributeSet(attrs))
-		h.counter.Add(r.Context(), 1, metric.WithAttributes(
+		h.histogram.Record(ctx, dur, metric.WithAttributeSet(attrs))
+		h.counter.Add(ctx, 1, metric.WithAttributes(
 			attribute.String("provider", providerLabel),
 			attribute.String("result", result),
 		))
@@ -115,12 +117,12 @@ func (h *SSOCallbackHandler) Callback(w http.ResponseWriter, r *http.Request) {
 
 	var body ssoCallbackRequestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		result = "error_validation"
+		result = ssoResultValidation
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
 		return
 	}
 	if body.Code == "" || body.State == "" {
-		result = "error_validation"
+		result = ssoResultValidation
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "code and state are required")
 		return
 	}
@@ -130,25 +132,25 @@ func (h *SSOCallbackHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		cookieState = c.Value
 	}
 
-	out, err := h.exec.Execute(r.Context(), ssouc.CompleteAuthorizationInput{
+	out, err := h.exec.Execute(ctx, ssouc.CompleteAuthorizationInput{
 		Provider:    provider,
 		Code:        body.Code,
 		State:       body.State,
 		CookieState: cookieState,
 	})
 	if err != nil {
-		h.writeCallbackError(w, r, err, &result)
+		h.writeCallbackError(w, err, &result)
 		return
 	}
 
 	clearSSOStateCookie(w)
-	h.writeCallbackSuccess(w, r, out, &result)
+	h.writeCallbackSuccess(w, out, &result)
 }
 
-func (h *SSOCallbackHandler) writeCallbackError(w http.ResponseWriter, r *http.Request, err error, result *string) {
+func (h *SSOCallbackHandler) writeCallbackError(w http.ResponseWriter, err error, result *string) {
 	switch {
 	case errors.Is(err, ssouc.ErrUnknownIdentityProvider):
-		*result = "error_validation"
+		*result = ssoResultValidation
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Unknown identity provider")
 
 	case errors.Is(err, ssouc.ErrSSOStateMismatch):
@@ -168,13 +170,19 @@ func (h *SSOCallbackHandler) writeCallbackError(w http.ResponseWriter, r *http.R
 		*result = "error_email_unverified"
 		clearSSOStateCookie(w)
 		response.WriteErrorWithDetails(w, http.StatusBadRequest, errCodeValidation, "Email not verified",
-			[]response.ErrorDetail{{Field: "email", Code: "SSO_EMAIL_UNVERIFIED", Message: "Email address is not verified by the identity provider"}})
+			[]response.ErrorDetail{{
+				Field: "email", Code: "SSO_EMAIL_UNVERIFIED",
+				Message: "Email address is not verified by the identity provider",
+			}})
 
 	case errors.Is(err, ssouc.ErrSSOEmailAnotherMethod):
 		*result = "error_email_conflict"
 		clearSSOStateCookie(w)
 		response.WriteErrorWithDetails(w, http.StatusConflict, errCodeConflict, "Email requires another login method",
-			[]response.ErrorDetail{{Field: "email", Code: "SSO_EMAIL_ANOTHER_METHOD", Message: "Email is linked to a different login method"}})
+			[]response.ErrorDetail{{
+				Field: "email", Code: "SSO_EMAIL_ANOTHER_METHOD",
+				Message: "Email is linked to a different login method",
+			}})
 
 	case errors.Is(err, ssouc.ErrIdentityProviderFailed):
 		*result = "error_idp"
@@ -191,7 +199,7 @@ func (h *SSOCallbackHandler) writeCallbackError(w http.ResponseWriter, r *http.R
 }
 
 func (h *SSOCallbackHandler) writeCallbackSuccess(
-	w http.ResponseWriter, r *http.Request, out ssouc.CompleteAuthorizationOutput, result *string,
+	w http.ResponseWriter, out ssouc.CompleteAuthorizationOutput, result *string,
 ) {
 	*result = string(out.Status)
 

@@ -3,7 +3,6 @@ package handler_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -67,7 +66,10 @@ func newSSOCallbackHandler(
 // JSON body and optional sso_state cookie.
 func ssoCallbackRequest(t *testing.T, body map[string]string, cookieState string) *http.Request {
 	t.Helper()
-	b, _ := json.Marshal(body)
+	b, err := json.Marshal(body)
+	if err != nil {
+		t.Fatalf("marshal request body: %v", err)
+	}
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, ssoCallbackPath, strings.NewReader(string(b)))
 	req.Header.Set("Content-Type", "application/json")
 	if cookieState != "" {
@@ -78,7 +80,7 @@ func ssoCallbackRequest(t *testing.T, body map[string]string, cookieState string
 }
 
 func goodBody() map[string]string {
-	return map[string]string{"code": "auth-code", "state": testSSOBodyState}
+	return map[string]string{fieldCode: "auth-code", fieldState: testSSOBodyState}
 }
 
 // assertSSOStateCookieCleared asserts that the response contains a Max-Age=0
@@ -154,7 +156,7 @@ func TestSSOCallback_MissingCode_Returns400(t *testing.T) {
 	}
 	h := newSSOCallbackHandler(t, exec, true)
 	rec := httptest.NewRecorder()
-	req := ssoCallbackRequest(t, map[string]string{"state": testSSOBodyState}, testSSOCookieState)
+	req := ssoCallbackRequest(t, map[string]string{fieldState: testSSOBodyState}, testSSOCookieState)
 	h.Callback(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", rec.Code)
@@ -171,7 +173,7 @@ func TestSSOCallback_MissingState_Returns400(t *testing.T) {
 	}
 	h := newSSOCallbackHandler(t, exec, true)
 	rec := httptest.NewRecorder()
-	req := ssoCallbackRequest(t, map[string]string{"code": "code"}, testSSOCookieState)
+	req := ssoCallbackRequest(t, map[string]string{fieldCode: fieldCode}, testSSOCookieState)
 	h.Callback(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", rec.Code)
@@ -222,7 +224,7 @@ func TestSSOCallback_StateMismatch_Returns400WithDetails(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}
-	if len(body.Details) == 0 || body.Details[0].Field != "state" {
+	if len(body.Details) == 0 || body.Details[0].Field != fieldState {
 		t.Errorf("expected details[0].field=state, got %+v", body.Details)
 	}
 }
@@ -340,7 +342,9 @@ func TestSSOCallback_IdPFailed_Returns502(t *testing.T) {
 		t.Errorf("status = %d, want 502", rec.Code)
 	}
 	assertSSOStateCookieCleared(t, rec)
-	var body struct{ Code string }
+	var body struct {
+		Code string `json:"code"`
+	}
 	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -354,7 +358,7 @@ func TestSSOCallback_IdPFailed_Returns502(t *testing.T) {
 func TestSSOCallback_InternalError_Returns500(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
-			return ssouc.CompleteAuthorizationOutput{}, errors.New("unexpected db failure")
+			return ssouc.CompleteAuthorizationOutput{}, errUnexpected
 		},
 	}
 	h := newSSOCallbackHandler(t, exec, true)
@@ -370,7 +374,10 @@ func TestSSOCallback_InternalError_Returns500(t *testing.T) {
 // --- success: logged_in → 200, session cookie, sso_state cleared ---
 
 func TestSSOCallback_LoggedIn_Returns200WithSessionCookie(t *testing.T) {
-	token, _ := session.GenerateToken()
+	token, err := session.GenerateToken()
+	if err != nil {
+		t.Fatalf("GenerateToken: %v", err)
+	}
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(_ context.Context, in ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
 			return ssouc.CompleteAuthorizationOutput{
@@ -400,7 +407,10 @@ func TestSSOCallback_LoggedIn_Returns200WithSessionCookie(t *testing.T) {
 // --- success: registered → 200, session cookie ---
 
 func TestSSOCallback_Registered_Returns200WithSessionCookie(t *testing.T) {
-	token, _ := session.GenerateToken()
+	token, err := session.GenerateToken()
+	if err != nil {
+		t.Fatalf("GenerateToken: %v", err)
+	}
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
 			return ssouc.CompleteAuthorizationOutput{
@@ -419,7 +429,7 @@ func TestSSOCallback_Registered_Returns200WithSessionCookie(t *testing.T) {
 	assertSSOStateCookieCleared(t, rec)
 	assertSessionCookieSet(t, rec)
 	body := decodeCallbackBody(t, rec)
-	if body["status"] != "registered" {
+	if body["status"] != statusRegistered {
 		t.Errorf("status = %q, want registered", body["status"])
 	}
 }
@@ -433,7 +443,7 @@ func TestSSOCallback_LinkRequired_Returns200WithLinkCookieAndEmail(t *testing.T)
 			return ssouc.CompleteAuthorizationOutput{
 				Status:    ssouc.StatusLinkRequired,
 				LinkToken: linkToken,
-				Email:     user.Email("alice@example.com"),
+				Email:     user.Email(testAliceEmail),
 			}, nil
 		},
 	}
@@ -448,10 +458,10 @@ func TestSSOCallback_LinkRequired_Returns200WithLinkCookieAndEmail(t *testing.T)
 	assertSSOLinkCookieSet(t, rec)
 	assertNoSessionCookie(t, rec)
 	body := decodeCallbackBody(t, rec)
-	if body["status"] != "link_required" {
+	if body["status"] != statusLinkRequired {
 		t.Errorf("status = %q, want link_required", body["status"])
 	}
-	if body["email"] != "alice@example.com" {
+	if body["email"] != testAliceEmail {
 		t.Errorf("email = %q, want alice@example.com", body["email"])
 	}
 }
@@ -483,7 +493,7 @@ func TestSSOCallback_InputForwardedToExecute(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(_ context.Context, in ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
 			got = in
-			return ssouc.CompleteAuthorizationOutput{}, errors.New("ok")
+			return ssouc.CompleteAuthorizationOutput{}, errInternal
 		},
 	}
 	h := newSSOCallbackHandler(t, exec, true)
@@ -505,8 +515,7 @@ func TestSSOCallback_InputForwardedToExecute(t *testing.T) {
 
 // ErrIdentityProviderFailed wrapping a cause should still map to 502.
 func TestSSOCallback_WrappedIdPFailed_Returns502(t *testing.T) {
-	cause := errors.New("connection refused")
-	wrapped := fmt.Errorf("%w: %w", ssouc.ErrIdentityProviderFailed, cause)
+	wrapped := fmt.Errorf("%w: %w", ssouc.ErrIdentityProviderFailed, errInternal)
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
 			return ssouc.CompleteAuthorizationOutput{}, wrapped

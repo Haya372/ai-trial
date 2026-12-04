@@ -104,7 +104,7 @@ func TestSSOLinkHandler_GetCurrentLink_valid_returns200WithEmail(t *testing.T) {
 		_ context.Context, token ssolinkrequest.Token,
 	) (ssouc.GetCurrentLinkOutput, error) {
 		got = token
-		return ssouc.GetCurrentLinkOutput{Email: user.Email("alice@example.com")}, nil
+		return ssouc.GetCurrentLinkOutput{Email: user.Email(testAliceEmail)}, nil
 	}}
 	h := handler.NewSSOLinkHandler(exec, mustNotCancelLink(t), testLogger)
 	rec := httptest.NewRecorder()
@@ -121,7 +121,7 @@ func TestSSOLinkHandler_GetCurrentLink_valid_returns200WithEmail(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}
-	if len(body) != 1 || body[fieldEmail] != "alice@example.com" {
+	if len(body) != 1 || body[fieldEmail] != testAliceEmail {
 		t.Errorf("body = %v, want only email alice@example.com", body)
 	}
 	if got.String() != secretLinkToken {

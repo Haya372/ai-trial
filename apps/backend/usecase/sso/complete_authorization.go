@@ -94,31 +94,15 @@ func (c *CompleteAuthorizationCommand) Execute(
 	}
 
 	// Step 2: state must match the cookie (login CSRF prevention, SPEC-012).
-	if in.CookieState == "" || in.CookieState != in.State {
-		return CompleteAuthorizationOutput{}, ErrSSOStateMismatch
+	if err := validateSSOState(in.CookieState, in.State); err != nil {
+		return CompleteAuthorizationOutput{}, err
 	}
 
 	// Step 3: consume the authorization record inside a transaction so
 	// concurrent callbacks for the same state serialize on the row lock.
-	var auth ssoauthorization.SSOAuthorization
 	now := c.clock.Now()
-	if err := c.tx.RunInTx(ctx, func(ctx context.Context) error {
-		stateHash := ssoauthorization.NewState(in.State).Hash()
-		a, err := c.authRepo.FindByStateHashForUpdate(ctx, stateHash)
-		if err != nil {
-			return fmt.Errorf("find authorization: %w", err)
-		}
-		if err := a.Verify(in.Provider, now); err != nil {
-			// Delete even on failure so the record is not retried (one-shot).
-			_ = c.authRepo.Delete(ctx, stateHash)
-			return err
-		}
-		if err := c.authRepo.Delete(ctx, stateHash); err != nil {
-			return fmt.Errorf("delete authorization: %w", err)
-		}
-		auth = a
-		return nil
-	}); err != nil {
+	auth, err := c.consumeAuthorization(ctx, in.Provider, in.State, now)
+	if err != nil {
 		return CompleteAuthorizationOutput{}, err
 	}
 
@@ -131,12 +115,11 @@ func (c *CompleteAuthorizationCommand) Execute(
 	}
 
 	// Step 5: check if the IdP account is already linked (outside tx).
-	identity, err := c.identityRepo.FindByProviderSubject(ctx, in.Provider, claims.Subject)
-	if err != nil && !errors.Is(err, useridentity.ErrUserIdentityNotFound) {
-		return CompleteAuthorizationOutput{}, fmt.Errorf("find identity: %w", err)
+	identity, linked, err := c.checkIdentityLinked(ctx, in.Provider, claims.Subject)
+	if err != nil {
+		return CompleteAuthorizationOutput{}, err
 	}
-
-	if err == nil {
+	if linked {
 		// Already linked → log in directly (no email/verified check per SPEC-012).
 		// FindByID is outside a transaction: locked accounts still get a session
 		// and the users row is never modified (SPEC-012).
@@ -154,6 +137,59 @@ func (c *CompleteAuthorizationCommand) Execute(
 
 	// Step 7: advisory lock + re-check + branch.
 	return c.handleUnlinked(ctx, in.Provider, claims.Subject, email, claims.Name, now)
+}
+
+// validateSSOState returns ErrSSOStateMismatch when the cookie is absent or
+// does not equal the body state (SPEC-012 login CSRF prevention).
+func validateSSOState(cookie, state string) error {
+	if cookie == "" || cookie != state {
+		return ErrSSOStateMismatch
+	}
+	return nil
+}
+
+// checkIdentityLinked returns (identity, true, nil) when found,
+// (nil, false, nil) when not found, or (nil, false, err) on another error.
+func (c *CompleteAuthorizationCommand) checkIdentityLinked(
+	ctx context.Context, provider, subject string,
+) (useridentity.UserIdentity, bool, error) {
+	identity, err := c.identityRepo.FindByProviderSubject(ctx, provider, subject)
+	if errors.Is(err, useridentity.ErrUserIdentityNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("find identity: %w", err)
+	}
+	return identity, true, nil
+}
+
+// consumeAuthorization fetches, verifies and deletes the authorization record
+// in a transaction. The record is deleted even when Verify fails so that it
+// cannot be replayed (one-shot, SPEC-012).
+func (c *CompleteAuthorizationCommand) consumeAuthorization(
+	ctx context.Context, provider, state string, now time.Time,
+) (ssoauthorization.SSOAuthorization, error) {
+	var auth ssoauthorization.SSOAuthorization
+	if err := c.tx.RunInTx(ctx, func(ctx context.Context) error {
+		stateHash := ssoauthorization.NewState(state).Hash()
+		a, err := c.authRepo.FindByStateHashForUpdate(ctx, stateHash)
+		if err != nil {
+			return fmt.Errorf("find authorization: %w", err)
+		}
+		if err := a.Verify(provider, now); err != nil {
+			// Delete even on failure so the record is not retried (one-shot).
+			_ = c.authRepo.Delete(ctx, stateHash) //nolint:errcheck // best-effort cleanup; original error takes precedence
+			return err
+		}
+		if err := c.authRepo.Delete(ctx, stateHash); err != nil {
+			return fmt.Errorf("delete authorization: %w", err)
+		}
+		auth = a
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return auth, nil
 }
 
 // issueSessionForUser finds the user by ID and creates a session. It is
@@ -209,29 +245,31 @@ func (c *CompleteAuthorizationCommand) handleUnlinked(
 		if err != nil {
 			return fmt.Errorf("find users by email: %w", err)
 		}
-
-		switch len(users) {
-		case 0:
-			o, err := c.register(ctx, provider, subject, email, name, now)
-			if err != nil {
-				return err
-			}
-			out = o
-			return nil
-		case 1:
-			o, err := c.linkOrConflict(ctx, provider, subject, email, users[0], now)
-			if err != nil {
-				return err
-			}
-			out = o
-			return nil
-		default:
-			return ErrSSOEmailAnotherMethod
+		o, err := c.branchOnEmailMatches(ctx, provider, subject, email, name, users, now)
+		if err != nil {
+			return err
 		}
+		out = o
+		return nil
 	}); err != nil {
 		return CompleteAuthorizationOutput{}, err
 	}
 	return out, nil
+}
+
+// branchOnEmailMatches picks the action based on how many local accounts
+// share the email: 0 → register, 1 → linkOrConflict, 2+ → conflict.
+func (c *CompleteAuthorizationCommand) branchOnEmailMatches(
+	ctx context.Context, provider, subject string, email user.Email, name string, users []user.User, now time.Time,
+) (CompleteAuthorizationOutput, error) {
+	switch len(users) {
+	case 0:
+		return c.register(ctx, provider, subject, email, name, now)
+	case 1:
+		return c.linkOrConflict(ctx, provider, subject, users[0], now)
+	default:
+		return CompleteAuthorizationOutput{}, ErrSSOEmailAnotherMethod
+	}
 }
 
 // register creates a passwordless account, links the IdP account and issues a session.
@@ -263,7 +301,7 @@ func (c *CompleteAuthorizationCommand) register(
 // linkOrConflict handles the single-match case: decides between link_required
 // and ErrSSOEmailAnotherMethod.
 func (c *CompleteAuthorizationCommand) linkOrConflict(
-	ctx context.Context, provider, subject string, email user.Email, u user.User, now time.Time,
+	ctx context.Context, provider, subject string, u user.User, now time.Time,
 ) (CompleteAuthorizationOutput, error) {
 	if !u.HasPassword() {
 		return CompleteAuthorizationOutput{}, ErrSSOEmailAnotherMethod
