@@ -82,7 +82,7 @@ func TestNewRouter_ssoLinkRoutesArePublic(t *testing.T) {
 			mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 			r := newRouter(
 				nil, nil, nil, nil, nil, nil, nil, nil,
-				handler.NewSSOLinkHandler(nil, nil, slog.New(slog.DiscardHandler)),
+				handler.NewSSOLinkHandler(nil, nil, nil, mp, slog.New(slog.DiscardHandler)),
 				nil, nil,
 				slog.New(slog.DiscardHandler),
 				tracenoop.NewTracerProvider(),

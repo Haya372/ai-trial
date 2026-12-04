@@ -29,6 +29,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	"github.com/Haya372/ai-trial/backend/infrastructure/telemetry"
@@ -98,6 +99,8 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newDeleteTagExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
+		newLoginFailureRecorder,
+		newLinkIdentityExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
 		handler.NewPasswordResetHandler,
@@ -338,6 +341,28 @@ func newCancelLinkExecutor(r ssolinkrequest.Repository) handler.CancelLinkExecut
 	return sso.NewCancelLinkCommand(r)
 }
 
+func newLoginFailureRecorder(
+	ur user.Repository,
+	nr emailnotification.Repository,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+	clock usecase.Clock,
+) *authuc.LoginFailureRecorder {
+	return authuc.NewLoginFailureRecorder(ur, nr, templates, origin, clock)
+}
+
+func newLinkIdentityExecutor(
+	lr ssolinkrequest.Repository,
+	ur user.Repository,
+	ir useridentity.Repository,
+	sr session.Repository,
+	failures *authuc.LoginFailureRecorder,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.LinkIdentityExecutor {
+	return sso.NewLinkIdentityCommand(lr, ur, ir, sr, failures, tx, clock)
+}
+
 func newRouter(
 	health *handler.HealthHandler,
 	auth *handler.AuthHandler,
@@ -367,6 +392,7 @@ func newRouter(
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
+	r.Post("/auth/sso/links/current", ssoLink.CompleteLink)
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
