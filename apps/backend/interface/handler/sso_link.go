@@ -154,9 +154,7 @@ func (h *SSOLinkHandler) CompleteLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var body struct {
-		Password string `json:"password"`
-	}
+	var body api.CompleteSSOLinkJSONRequestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		h.addCompletion(r.Context(), providerUnknown, "error_validation")
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
