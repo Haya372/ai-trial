@@ -1,0 +1,890 @@
+package sso_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"go.uber.org/mock/gomock"
+
+	"github.com/Haya372/ai-trial/backend/domain/session"
+	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
+	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
+	ssoauthmock "github.com/Haya372/ai-trial/backend/domain/ssoauthorization/generated"
+	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
+	ssolinkrequestmock "github.com/Haya372/ai-trial/backend/domain/ssolinkrequest/generated"
+	"github.com/Haya372/ai-trial/backend/domain/user"
+	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
+	"github.com/Haya372/ai-trial/backend/domain/useridentity"
+	useridentitymock "github.com/Haya372/ai-trial/backend/domain/useridentity/generated"
+	"github.com/Haya372/ai-trial/backend/usecase/sso"
+	ssomock "github.com/Haya372/ai-trial/backend/usecase/sso/generated"
+	"github.com/Haya372/ai-trial/backend/usecase/testutil"
+)
+
+var (
+	cbNow         = time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	cbProvider    = "mock"
+	cbCode        = "auth-code-123"
+	cbCookieState = "cookie-state-abc"
+	cbBodyState   = "cookie-state-abc" // matches cookie by default
+	cbUserID      = uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	errCBDB       = errors.New("db error")
+)
+
+// buildAuthorizationForCB returns a valid SSOAuthorization for cbProvider.
+func buildAuthorizationForCB(t *testing.T) ssoauthorization.SSOAuthorization {
+	t.Helper()
+	a, _, err := ssoauthorization.Issue(cbProvider, strings.Repeat("a", 43), cbNow)
+	if err != nil {
+		t.Fatalf("issue authorization: %v", err)
+	}
+	return a
+}
+
+// buildUser returns a user with the given email and optional password hash.
+func buildUser(t *testing.T, email string, hasPassword bool) user.User {
+	t.Helper()
+	var passwordHash string
+	if hasPassword {
+		passwordHash = "bcrypt-hash"
+	}
+	u, err := user.Restore(user.RestoreParams{
+		ID:           cbUserID,
+		Email:        user.Email(email),
+		DisplayName:  "Test User",
+		PasswordHash: passwordHash,
+	})
+	if err != nil {
+		t.Fatalf("restore user: %v", err)
+	}
+	return u
+}
+
+// buildLinkedIdentity returns a UserIdentity for cbProvider linked to cbUserID.
+func buildLinkedIdentity(t *testing.T) useridentity.UserIdentity {
+	t.Helper()
+	i, err := useridentity.New(cbUserID, cbProvider, "sub-abc", cbNow)
+	if err != nil {
+		t.Fatalf("new identity: %v", err)
+	}
+	return i
+}
+
+// buildCmd constructs the CompleteAuthorizationCommand with mocks. It wires
+// cbCookieState into the registry for the default provider and uses a stub tx.
+func buildCmd(
+	t *testing.T,
+	userRepo user.Repository,
+	identityRepo useridentity.Repository,
+	sessionRepo session.Repository,
+	linkRepo ssolinkrequest.Repository,
+	authRepo ssoauthorization.Repository,
+	idp sso.IdentityProvider,
+) *sso.CompleteAuthorizationCommand {
+	t.Helper()
+	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{cbProvider: idp})
+	return sso.NewCompleteAuthorizationCommand(
+		registry, authRepo, identityRepo, userRepo, sessionRepo, linkRepo,
+		&testutil.StubTxManager{}, testutil.FixedClock{Time: cbNow},
+	)
+}
+
+// defaultInput returns the default CompleteAuthorizationInput with matching states.
+func defaultInput() sso.CompleteAuthorizationInput {
+	return sso.CompleteAuthorizationInput{
+		Provider:    cbProvider,
+		Code:        cbCode,
+		State:       cbBodyState,
+		CookieState: cbCookieState,
+	}
+}
+
+// --- provider not registered ---
+
+func TestCompleteAuthorization_UnknownProvider_ReturnsError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		useridentitymock.NewMockRepository(ctrl),
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo,
+		ssomock.NewMockIdentityProvider(ctrl),
+	)
+	in := defaultInput()
+	in.Provider = "unknown"
+	_, err := cmd.Execute(context.Background(), in)
+	if !errors.Is(err, sso.ErrUnknownIdentityProvider) {
+		t.Errorf("expected ErrUnknownIdentityProvider, got %v", err)
+	}
+}
+
+// --- state mismatch ---
+
+func TestCompleteAuthorization_EmptyCookieState_ReturnsStateMismatch(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		useridentitymock.NewMockRepository(ctrl),
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		ssoauthmock.NewMockRepository(ctrl),
+		ssomock.NewMockIdentityProvider(ctrl),
+	)
+	in := defaultInput()
+	in.CookieState = ""
+	_, err := cmd.Execute(context.Background(), in)
+	if !errors.Is(err, sso.ErrSSOStateMismatch) {
+		t.Errorf("expected ErrSSOStateMismatch, got %v", err)
+	}
+}
+
+func TestCompleteAuthorization_StateMismatch_ReturnsStateMismatch(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		useridentitymock.NewMockRepository(ctrl),
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		ssoauthmock.NewMockRepository(ctrl),
+		ssomock.NewMockIdentityProvider(ctrl),
+	)
+	in := defaultInput()
+	in.CookieState = "other-state"
+	_, err := cmd.Execute(context.Background(), in)
+	if !errors.Is(err, sso.ErrSSOStateMismatch) {
+		t.Errorf("expected ErrSSOStateMismatch, got %v", err)
+	}
+}
+
+// --- authorization record errors ---
+
+func TestCompleteAuthorization_AuthorizationNotFound_ReturnsNotFound(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).
+		Return(nil, ssoauthorization.ErrSSOAuthorizationNotFound)
+	// Delete must not be called when the record is not found.
+
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		useridentitymock.NewMockRepository(ctrl),
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo,
+		ssomock.NewMockIdentityProvider(ctrl),
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, ssoauthorization.ErrSSOAuthorizationNotFound) {
+		t.Errorf("expected ErrSSOAuthorizationNotFound, got %v", err)
+	}
+}
+
+func TestCompleteAuthorization_AuthorizationExpired_DeletesAndReturnsExpired(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	// Expired exactly at cbNow.
+	expired, _, _ := ssoauthorization.Issue(cbProvider, strings.Repeat("a", 43),
+		cbNow.Add(-ssoauthorization.ExpiryDuration))
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(expired, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		useridentitymock.NewMockRepository(ctrl),
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo,
+		ssomock.NewMockIdentityProvider(ctrl),
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, ssoauthorization.ErrSSOAuthorizationExpired) {
+		t.Errorf("expected ErrSSOAuthorizationExpired, got %v", err)
+	}
+}
+
+func TestCompleteAuthorization_AuthorizationProviderMismatch_DeletesAndReturnsError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	// Issue an authorization for a different provider.
+	wrongProvider, _, _ := ssoauthorization.Issue("other", strings.Repeat("a", 43), cbNow.Add(-time.Second))
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(wrongProvider, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		useridentitymock.NewMockRepository(ctrl),
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo,
+		ssomock.NewMockIdentityProvider(ctrl),
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, ssoauthorization.ErrSSOAuthorizationProviderMismatch) {
+		t.Errorf("expected ErrSSOAuthorizationProviderMismatch, got %v", err)
+	}
+}
+
+// --- ExchangeCode failures ---
+
+func TestCompleteAuthorization_ExchangeCodeFails_ReturnsIdPFailed(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	idp.EXPECT().ExchangeCode(gomock.Any(), cbCode, auth.CodeVerifier(), auth.Nonce()).
+		Return(sso.IdPClaims{}, errors.New("token endpoint error"))
+
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		useridentitymock.NewMockRepository(ctrl),
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo,
+		idp,
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, sso.ErrIdentityProviderFailed) {
+		t.Errorf("expected ErrIdentityProviderFailed, got %v", err)
+	}
+}
+
+func TestCompleteAuthorization_ExchangeCode_ContextHasDeadline(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	var deadlineSet bool
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(ctx context.Context, _, _, _ string) (sso.IdPClaims, error) {
+			_, ok := ctx.Deadline()
+			deadlineSet = ok
+			return sso.IdPClaims{}, errors.New("fail")
+		})
+
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		useridentitymock.NewMockRepository(ctrl),
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo,
+		idp,
+	)
+	_, _ = cmd.Execute(context.Background(), defaultInput())
+	if !deadlineSet {
+		t.Error("expected ExchangeCode context to have a deadline")
+	}
+}
+
+// --- logged_in (identity already linked) ---
+
+func TestCompleteAuthorization_LinkedIdentity_ReturnsLoggedIn(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "alice@example.com", EmailVerified: true, Name: "Alice"}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identity := buildLinkedIdentity(t)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-abc").Return(identity, nil)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	u := buildUser(t, "alice@example.com", true)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
+		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
+		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	out, err := cmd.Execute(context.Background(), defaultInput())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.Status != sso.StatusLoggedIn {
+		t.Errorf("status = %q, want logged_in", out.Status)
+	}
+	if out.SessionToken.String() == "" {
+		t.Error("expected a non-empty session token")
+	}
+}
+
+// Linked identity: email_verified=false and email format invalid are still logged in (SPEC-012).
+func TestCompleteAuthorization_LinkedIdentity_EmailUnverifiedAndInvalid_StillLoggedIn(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	// email_verified=false and email is not a valid address
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "not-an-email", EmailVerified: false, Name: "Alice"}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identity := buildLinkedIdentity(t)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-abc").Return(identity, nil)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	u := buildUser(t, "alice@example.com", true)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
+		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
+		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	out, err := cmd.Execute(context.Background(), defaultInput())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.Status != sso.StatusLoggedIn {
+		t.Errorf("status = %q, want logged_in", out.Status)
+	}
+}
+
+// Linked identity: account is locked, still logs in (SPEC-012 "セッションとアカウントロック").
+func TestCompleteAuthorization_LinkedIdentity_AccountLocked_StillLoggedIn(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "alice@example.com", EmailVerified: true}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identity := buildLinkedIdentity(t)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-abc").Return(identity, nil)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	lockedUntil := cbNow.Add(10 * time.Minute)
+	locked, _ := user.Restore(user.RestoreParams{
+		ID:          cbUserID,
+		Email:       "alice@example.com",
+		DisplayName: "Alice",
+		LockedUntil: &lockedUntil,
+	})
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(locked, nil)
+	// Update must NOT be called (lock state must not change).
+
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
+		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
+		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	out, err := cmd.Execute(context.Background(), defaultInput())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.Status != sso.StatusLoggedIn {
+		t.Errorf("status = %q, want logged_in", out.Status)
+	}
+}
+
+// --- unlinked: email_verified=false ---
+
+func TestCompleteAuthorization_Unlinked_EmailUnverified_ReturnsEmailUnverified(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	// email_verified=false and email is also invalid; email_verified error wins (SPEC-012).
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "not-an-email", EmailVerified: false}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-abc").
+		Return(nil, useridentity.ErrUserIdentityNotFound)
+
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		identityRepo,
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo,
+		idp,
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, sso.ErrSSOEmailUnverified) {
+		t.Errorf("expected ErrSSOEmailUnverified, got %v", err)
+	}
+}
+
+// Unlinked: email_verified=true but email is invalid → ErrIdentityProviderFailed.
+func TestCompleteAuthorization_Unlinked_InvalidEmail_ReturnsIdPFailed(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "not-an-email", EmailVerified: true}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-abc").
+		Return(nil, useridentity.ErrUserIdentityNotFound)
+
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		identityRepo,
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo,
+		idp,
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, sso.ErrIdentityProviderFailed) {
+		t.Errorf("expected ErrIdentityProviderFailed, got %v", err)
+	}
+}
+
+// --- unlinked: re-check after lock finds the identity (another goroutine won) ---
+
+func TestCompleteAuthorization_Unlinked_RecheckFindsLinked_ReturnsLoggedIn(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "alice@example.com", EmailVerified: true, Name: "Alice"}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	// First check: not found. After lock (re-check): found.
+	gomock.InOrder(
+		identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-abc").
+			Return(nil, useridentity.ErrUserIdentityNotFound),
+	)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), user.Email("alice@example.com")).Return(nil)
+
+	identity := buildLinkedIdentity(t)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-abc").Return(identity, nil)
+
+	u := buildUser(t, "alice@example.com", true)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
+		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
+		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	out, err := cmd.Execute(context.Background(), defaultInput())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.Status != sso.StatusLoggedIn {
+		t.Errorf("status = %q, want logged_in", out.Status)
+	}
+}
+
+// LockEmailIgnoringCase must be called before the second FindByProviderSubject.
+func TestCompleteAuthorization_Unlinked_LockOrder(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "alice@example.com", EmailVerified: true}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	userRepo := usermock.NewMockRepository(ctrl)
+
+	sessRepo := sessionmock.NewMockRepository(ctrl)
+	sessRepo.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(session.New(uuid.New(), cbUserID, cbNow), nil).AnyTimes()
+
+	gomock.InOrder(
+		identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-abc").
+			Return(nil, useridentity.ErrUserIdentityNotFound),
+		userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), user.Email("alice@example.com")).Return(nil),
+		identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-abc").
+			Return(nil, useridentity.ErrUserIdentityNotFound),
+		userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), user.Email("alice@example.com")).
+			Return([]user.User{}, nil),
+		userRepo.EXPECT().CreateWithoutPassword(gomock.Any(), user.Email("alice@example.com"), gomock.Any()).
+			Return(buildUser(t, "alice@example.com", false), nil),
+		identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil),
+	)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessRepo,
+		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	_, _ = cmd.Execute(context.Background(), defaultInput())
+}
+
+// --- unlinked: 2+ email matches → conflict ---
+
+func TestCompleteAuthorization_Unlinked_TwoEmailMatches_ReturnsConflict(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "alice@example.com", EmailVerified: true}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-abc").
+		Return(nil, useridentity.ErrUserIdentityNotFound).Times(2)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), gomock.Any()).Return(nil)
+	u1 := buildUser(t, "alice@example.com", true)
+	u2 := buildUser(t, "Alice@example.com", true)
+	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).
+		Return([]user.User{u1, u2}, nil)
+
+	cmd := buildCmd(t,
+		userRepo, identityRepo,
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo, idp,
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, sso.ErrSSOEmailAnotherMethod) {
+		t.Errorf("expected ErrSSOEmailAnotherMethod, got %v", err)
+	}
+}
+
+// --- unlinked: 0 email matches → registered ---
+
+func TestCompleteAuthorization_Unlinked_NoMatch_ReturnsRegistered(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "alice@example.com", EmailVerified: true, Name: "Alice"}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-abc").
+		Return(nil, useridentity.ErrUserIdentityNotFound).Times(2)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), gomock.Any()).Return(nil)
+	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{}, nil)
+	newUser := buildUser(t, "alice@example.com", false)
+	userRepo.EXPECT().CreateWithoutPassword(gomock.Any(), user.Email("alice@example.com"), "Alice").
+		Return(newUser, nil)
+
+	identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
+
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
+		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
+		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	out, err := cmd.Execute(context.Background(), defaultInput())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.Status != sso.StatusRegistered {
+		t.Errorf("status = %q, want registered", out.Status)
+	}
+	if out.SessionToken.String() == "" {
+		t.Error("expected a non-empty session token")
+	}
+}
+
+// Display name: name is 51 runes → use local part of email.
+func TestCompleteAuthorization_Unlinked_NoMatch_LongName_UsesLocalPart(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	longName := strings.Repeat("a", 51)
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "alice@example.com", EmailVerified: true, Name: longName}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil, useridentity.ErrUserIdentityNotFound).Times(2)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), gomock.Any()).Return(nil)
+	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{}, nil)
+	newUser := buildUser(t, "alice@example.com", false)
+	// Display name should be "alice" (the local part).
+	userRepo.EXPECT().CreateWithoutPassword(gomock.Any(), gomock.Any(), "alice").Return(newUser, nil)
+
+	identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
+		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// ErrEmailTaken during CreateWithoutPassword → wrapped ErrIdentityProviderFailed.
+func TestCompleteAuthorization_Unlinked_CreateEmailTaken_ReturnsIdPFailed(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "alice@example.com", EmailVerified: true}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil, useridentity.ErrUserIdentityNotFound).Times(2)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), gomock.Any()).Return(nil)
+	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{}, nil)
+	userRepo.EXPECT().CreateWithoutPassword(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil, user.ErrEmailTaken)
+
+	cmd := buildCmd(t,
+		userRepo, identityRepo,
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo, idp,
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, sso.ErrIdentityProviderFailed) {
+		t.Errorf("expected ErrIdentityProviderFailed, got %v", err)
+	}
+}
+
+// ErrIdentityAlreadyLinked during Create → wrapped ErrIdentityProviderFailed.
+func TestCompleteAuthorization_Unlinked_IdentityAlreadyLinked_ReturnsIdPFailed(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "alice@example.com", EmailVerified: true}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil, useridentity.ErrUserIdentityNotFound).Times(2)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), gomock.Any()).Return(nil)
+	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{}, nil)
+	newUser := buildUser(t, "alice@example.com", false)
+	userRepo.EXPECT().CreateWithoutPassword(gomock.Any(), gomock.Any(), gomock.Any()).Return(newUser, nil)
+	identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(useridentity.ErrIdentityAlreadyLinked)
+
+	cmd := buildCmd(t,
+		userRepo, identityRepo,
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo, idp,
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, sso.ErrIdentityProviderFailed) {
+		t.Errorf("expected ErrIdentityProviderFailed, got %v", err)
+	}
+}
+
+// --- unlinked: 1 match without password → conflict ---
+
+func TestCompleteAuthorization_Unlinked_OneMatchNoPassword_ReturnsConflict(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: "alice@example.com", EmailVerified: true}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil, useridentity.ErrUserIdentityNotFound).Times(2)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), gomock.Any()).Return(nil)
+	// User without password (passwordless SSO account).
+	u := buildUser(t, "alice@example.com", false)
+	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{u}, nil)
+
+	cmd := buildCmd(t,
+		userRepo, identityRepo,
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo, idp,
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, sso.ErrSSOEmailAnotherMethod) {
+		t.Errorf("expected ErrSSOEmailAnotherMethod, got %v", err)
+	}
+}
+
+// 1 match, same IdP already linked → conflict.
+func TestCompleteAuthorization_Unlinked_OneMatch_SameIdPLinked_ReturnsConflict(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-new", Email: "alice@example.com", EmailVerified: true}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-new").
+		Return(nil, useridentity.ErrUserIdentityNotFound).Times(2)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), gomock.Any()).Return(nil)
+	u := buildUser(t, "alice@example.com", true) // has password
+	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{u}, nil)
+
+	// Same IdP already linked to this account → conflict.
+	existingLink := buildLinkedIdentity(t)
+	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).Return(existingLink, nil)
+
+	cmd := buildCmd(t,
+		userRepo, identityRepo,
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo, idp,
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, sso.ErrSSOEmailAnotherMethod) {
+		t.Errorf("expected ErrSSOEmailAnotherMethod, got %v", err)
+	}
+}
+
+// 1 match, password present, no same-IdP link → link_required.
+func TestCompleteAuthorization_Unlinked_OneMatch_WithPassword_ReturnsLinkRequired(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-new", Email: "alice@example.com", EmailVerified: true}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, "sub-new").
+		Return(nil, useridentity.ErrUserIdentityNotFound).Times(2)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), gomock.Any()).Return(nil)
+	u := buildUser(t, "alice@example.com", true)
+	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{u}, nil)
+
+	// No same-IdP link.
+	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).
+		Return(nil, useridentity.ErrUserIdentityNotFound)
+
+	linkRepo := ssolinkrequestmock.NewMockRepository(ctrl)
+	linkRepo.EXPECT().ReplaceForUser(gomock.Any(), gomock.Any()).Return(nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionmock.NewMockRepository(ctrl), linkRepo, authRepo, idp)
+	out, err := cmd.Execute(context.Background(), defaultInput())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.Status != sso.StatusLinkRequired {
+		t.Errorf("status = %q, want link_required", out.Status)
+	}
+	if out.LinkToken.String() == "" {
+		t.Error("expected a non-empty link token")
+	}
+	if out.Email != user.Email("alice@example.com") {
+		t.Errorf("Email = %q, want alice@example.com", out.Email)
+	}
+}
+
+// --- display name boundary values ---
+
+func TestCompleteAuthorization_Unlinked_NoMatch_LocalPart51Chars_TruncatesTo50(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	longLocal := strings.Repeat("x", 51)
+	email := fmt.Sprintf("%s@example.com", longLocal)
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "sub-abc", Email: email, EmailVerified: true, Name: ""}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil, useridentity.ErrUserIdentityNotFound).Times(2)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), gomock.Any()).Return(nil)
+	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{}, nil)
+	newUser := buildUser(t, email, false)
+	want50 := strings.Repeat("x", 50)
+	userRepo.EXPECT().CreateWithoutPassword(gomock.Any(), gomock.Any(), want50).Return(newUser, nil)
+
+	identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
+		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
