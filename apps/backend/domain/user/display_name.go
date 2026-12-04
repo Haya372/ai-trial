@@ -31,11 +31,7 @@ func DisplayNameFromIdP(name string, email string) string {
 	if trimmed != "" && len([]rune(trimmed)) <= maxDisplayNameLength {
 		return trimmed
 	}
-	at := strings.IndexByte(email, '@')
-	local := email
-	if at >= 0 {
-		local = email[:at]
-	}
+	local, _, _ := strings.Cut(email, "@")
 	runes := []rune(local)
 	if len(runes) > maxDisplayNameLength {
 		return string(runes[:maxDisplayNameLength])
