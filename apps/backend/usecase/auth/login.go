@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/session"
@@ -18,11 +17,11 @@ type LoginInput struct {
 }
 
 type LoginCommand struct {
-	userRepo    user.Repository
-	sessionRepo session.Repository
-	failures    *LoginFailureRecorder
-	tx          usecase.TransactionManager
-	clock       usecase.Clock
+	userRepo user.Repository
+	sessions *SessionStarter
+	failures *LoginFailureRecorder
+	tx       usecase.TransactionManager
+	clock    usecase.Clock
 }
 
 // NewLoginCommand takes the failure recorder instead of building one, so the
@@ -34,7 +33,7 @@ func NewLoginCommand(
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) *LoginCommand {
-	return &LoginCommand{userRepo: ur, sessionRepo: sr, failures: failures, tx: tx, clock: clock}
+	return &LoginCommand{userRepo: ur, sessions: NewSessionStarter(ur, sr), failures: failures, tx: tx, clock: clock}
 }
 
 // Execute runs exactly one bcrypt comparison for every rejected login,
@@ -108,32 +107,12 @@ func (c *LoginCommand) judge(ctx context.Context, compared user.User, matchErr e
 	}
 
 	now := c.clock.Now()
-	// A different hash means a password reset committed after the
-	// comparison above, so its result says nothing about the new password.
-	if current.IsLocked(now) || current.PasswordHash() != compared.PasswordHash() {
+	if JudgeLockedRow(current, compared, now) != LockedRowAccepted {
 		return nil, nil
 	}
 
 	if matchErr != nil {
 		return nil, c.failures.Record(ctx, compared, current)
 	}
-	return c.succeed(ctx, current, now)
-}
-
-// succeed clears the counted failures and starts a session.
-func (c *LoginCommand) succeed(ctx context.Context, current user.User, now time.Time) (*AuthOutput, error) {
-	if current.FailedLoginCount() != 0 || current.LockedUntil() != nil {
-		if err := c.userRepo.Update(ctx, current.ClearLoginFailures()); err != nil {
-			return nil, fmt.Errorf("clear login failures: %w", err)
-		}
-	}
-	token, err := session.GenerateToken()
-	if err != nil {
-		return nil, fmt.Errorf("generate session token: %w", err)
-	}
-	// Only the token's hash is stored (ADR-033).
-	if _, err := c.sessionRepo.Create(ctx, current.ID(), token.Hash(), session.ExpiresAt(now)); err != nil {
-		return nil, fmt.Errorf("create session: %w", err)
-	}
-	return &AuthOutput{User: current, SessionToken: token}, nil
+	return c.sessions.Start(ctx, current, now)
 }

@@ -39,7 +39,7 @@ type LinkIdentityCommand struct {
 	linkRepo ssolinkrequest.Repository
 	userRepo user.Repository
 	idRepo   useridentity.Repository
-	sessRepo session.Repository
+	sessions *authuc.SessionStarter
 	failures *authuc.LoginFailureRecorder
 	tx       usecase.TransactionManager
 	clock    usecase.Clock
@@ -56,7 +56,7 @@ func NewLinkIdentityCommand(
 	clock usecase.Clock,
 ) *LinkIdentityCommand {
 	return &LinkIdentityCommand{
-		linkRepo: lr, userRepo: ur, idRepo: ir, sessRepo: sr,
+		linkRepo: lr, userRepo: ur, idRepo: ir, sessions: authuc.NewSessionStarter(ur, sr),
 		failures: failures, tx: tx, clock: clock,
 	}
 }
@@ -151,14 +151,14 @@ func (c *LinkIdentityCommand) confirm(
 
 	now := c.clock.Now()
 
-	if current.IsLocked(now) {
-		// Commit without changes; the outer Execute will return ErrLinkAccountLocked.
+	// Rejections commit without changing the account; the outer Execute maps
+	// them to ErrLinkAccountLocked or ErrPasswordMismatch.
+	switch authuc.JudgeLockedRow(current, compared, now) {
+	case authuc.LockedRowLocked:
 		return nil, true, nil
-	}
-	// A different hash means a password reset committed after the comparison
-	// above; its result says nothing about the new password (same as LoginCommand).
-	if current.PasswordHash() != compared.PasswordHash() {
+	case authuc.LockedRowPasswordChanged:
 		return nil, false, nil
+	case authuc.LockedRowAccepted:
 	}
 
 	if matchErr != nil {
@@ -170,9 +170,8 @@ func (c *LinkIdentityCommand) confirm(
 	return a, false, err
 }
 
-// link performs the actual identity creation, optional failure-counter clear,
-// link request deletion and session creation — all within the caller's
-// transaction.
+// link creates the identity, deletes the link request and starts the session,
+// all within the caller's transaction.
 func (c *LinkIdentityCommand) link(
 	ctx context.Context,
 	req ssolinkrequest.SSOLinkRequest,
@@ -187,25 +186,9 @@ func (c *LinkIdentityCommand) link(
 		return nil, fmt.Errorf("create identity: %w", err)
 	}
 
-	// Clear counters only when there is something to clear, so a clean account
-	// does not get an unnecessary UPDATE.
-	if current.FailedLoginCount() != 0 || current.LockedUntil() != nil {
-		if err := c.userRepo.Update(ctx, current.ClearLoginFailures()); err != nil {
-			return nil, fmt.Errorf("clear login failures: %w", err)
-		}
-	}
-
 	if err := c.linkRepo.DeleteByTokenHash(ctx, req.TokenHash()); err != nil {
 		return nil, fmt.Errorf("delete link request: %w", err)
 	}
 
-	token, err := session.GenerateToken()
-	if err != nil {
-		return nil, fmt.Errorf("generate session token: %w", err)
-	}
-	// Only the token hash is stored (ADR-033).
-	if _, err := c.sessRepo.Create(ctx, current.ID(), token.Hash(), session.ExpiresAt(now)); err != nil {
-		return nil, fmt.Errorf("create session: %w", err)
-	}
-	return &authuc.AuthOutput{User: current, SessionToken: token}, nil
+	return c.sessions.Start(ctx, current, now)
 }
