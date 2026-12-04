@@ -19,13 +19,11 @@ type LoginInput struct {
 }
 
 type LoginCommand struct {
-	userRepo         user.Repository
-	sessionRepo      session.Repository
-	notificationRepo emailnotification.Repository
-	tx               usecase.TransactionManager
-	clock            usecase.Clock
-	templates        emailnotification.TemplateRegistry
-	origin           WebAppOrigin
+	userRepo    user.Repository
+	sessionRepo session.Repository
+	failures    *LoginFailureRecorder
+	tx          usecase.TransactionManager
+	clock       usecase.Clock
 }
 
 func NewLoginCommand(
@@ -38,7 +36,11 @@ func NewLoginCommand(
 	origin WebAppOrigin,
 ) *LoginCommand {
 	return &LoginCommand{
-		userRepo: ur, sessionRepo: sr, notificationRepo: nr, tx: tx, clock: clock, templates: templates, origin: origin,
+		userRepo:    ur,
+		sessionRepo: sr,
+		failures:    NewLoginFailureRecorder(ur, nr, templates, origin, clock),
+		tx:          tx,
+		clock:       clock,
 	}
 }
 
@@ -85,20 +87,19 @@ func (c *LoginCommand) Execute(ctx context.Context, in LoginInput) (*AuthOutput,
 	return out, nil
 }
 
-// comparePassword runs the single bcrypt comparison of a login. A malformed
-// password is compared against the dummy hash and counts as a mismatch, so
-// it pays the same cost as a wrong one and is counted like one (SPEC-011).
-// An account without a password is compared against the dummy hash, so
-// rejecting it costs the same as rejecting an unknown email (SPEC-012).
+// comparePassword runs the single bcrypt comparison of a login attempt.
+// Unknown emails pay the same bcrypt cost as a wrong password so they cannot
+// be distinguished by response time (SPEC-011). Found users are compared via
+// ComparePasswordOnce.
 func comparePassword(u user.User, notFound bool, plain string) error {
-	password, err := user.NewLoginPassword(plain)
-	if err != nil {
-		return user.RejectMalformedPassword(plain)
-	}
-	if notFound || !u.HasPassword() {
+	if notFound {
+		password, err := user.NewLoginPassword(plain)
+		if err != nil {
+			return user.RejectMalformedPassword(plain)
+		}
 		return user.CompareDummyPassword(password)
 	}
-	return u.ComparePassword(password)
+	return ComparePasswordOnce(u, plain)
 }
 
 // judge decides the login on the row it locks, so concurrent logins for the
@@ -121,7 +122,7 @@ func (c *LoginCommand) judge(ctx context.Context, compared user.User, matchErr e
 	}
 
 	if matchErr != nil {
-		return nil, c.recordFailure(ctx, compared, current)
+		return nil, c.failures.Record(ctx, compared, current)
 	}
 	return c.succeed(ctx, current, now)
 }
@@ -142,17 +143,4 @@ func (c *LoginCommand) succeed(ctx context.Context, current user.User, now time.
 		return nil, fmt.Errorf("create session: %w", err)
 	}
 	return &AuthOutput{User: current, SessionToken: token}, nil
-}
-
-func (c *LoginCommand) recordFailure(ctx context.Context, recipient, current user.User) error {
-	now := c.clock.Now()
-	next, locked := current.RecordLoginFailure(now)
-	if err := c.userRepo.Update(ctx, next); err != nil {
-		return fmt.Errorf("record login failure: %w", err)
-	}
-	if !locked {
-		return nil
-	}
-	return requestEmail(ctx, c.notificationRepo, c.templates, recipient, emailnotification.EmailKindAccountLocked,
-		map[string]string{emailnotification.ParamResetRequestURL: c.origin.ResetRequestURL()}, now)
 }
