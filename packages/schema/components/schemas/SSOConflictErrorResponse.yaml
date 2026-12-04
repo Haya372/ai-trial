@@ -1,0 +1,17 @@
+type: object
+required:
+  - code
+  - message
+  - details
+properties:
+  code:
+    type: string
+    enum: ["CONFLICT"]
+    example: "CONFLICT"
+  message:
+    type: string
+    example: "Email requires another login method"
+  details:
+    type: array
+    items:
+      $ref: "./ValidationErrorDetail.yaml"

@@ -26,9 +26,11 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
 	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	"github.com/Haya372/ai-trial/backend/infrastructure/telemetry"
@@ -72,6 +74,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		repository.NewEventSubscriptionRepository,
 		repository.NewRecurringEventSeriesRepository,
 		repository.NewPasswordResetTokenRepository,
+		repository.NewSSOAuthorizationRepository,
 		repository.NewUserIdentityRepository,
 		repository.NewSSOLinkRequestRepository,
 		emailnotification.NewDefaultTemplateRegistry,
@@ -98,6 +101,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newDeleteTagExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
+		newCompleteAuthorizationExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
 		handler.NewPasswordResetHandler,
@@ -107,6 +111,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		handler.NewEventSubscriptionHandler,
 		handler.NewTagHandler,
 		handler.NewSSOLinkHandler,
+		handler.NewSSOCallbackHandler,
 		newRouter,
 	} {
 		if err := c.Provide(p); err != nil {
@@ -338,6 +343,21 @@ func newCancelLinkExecutor(r ssolinkrequest.Repository) handler.CancelLinkExecut
 	return sso.NewCancelLinkCommand(r)
 }
 
+func newCompleteAuthorizationExecutor(
+	registry *sso.IdentityProviderRegistry,
+	authRepo ssoauthorization.Repository,
+	identityRepo useridentity.Repository,
+	userRepo user.Repository,
+	sessionRepo session.Repository,
+	linkRepo ssolinkrequest.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.CompleteAuthorizationExecutor {
+	return sso.NewCompleteAuthorizationCommand(
+		registry, authRepo, identityRepo, userRepo, sessionRepo, linkRepo, tx, clock,
+	)
+}
+
 func newRouter(
 	health *handler.HealthHandler,
 	auth *handler.AuthHandler,
@@ -348,6 +368,7 @@ func newRouter(
 	sub *handler.EventSubscriptionHandler,
 	tg *handler.TagHandler,
 	ssoLink *handler.SSOLinkHandler,
+	ssoCallback *handler.SSOCallbackHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -368,6 +389,7 @@ func newRouter(
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
+	r.Post("/auth/sso/{provider}/callback", ssoCallback.Callback)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)

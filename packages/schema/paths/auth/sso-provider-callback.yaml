@@ -1,0 +1,72 @@
+post:
+  operationId: completeSSOAuthorization
+  summary: Complete SSO authorization after IdP redirect
+  tags:
+    - auth
+  parameters:
+    - name: provider
+      in: path
+      required: true
+      description: Identity provider name (e.g. google)
+      schema:
+        type: string
+    - name: sso_state
+      in: cookie
+      required: false
+      description: State value set at the start of the SSO flow; used for CSRF verification
+      schema:
+        type: string
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../components/schemas/SSOCallbackRequest.yaml"
+  responses:
+    "200":
+      description: |
+        SSO callback processed successfully. The status field indicates the outcome:
+        - logged_in: an existing linked account was found and a session was issued
+        - registered: a new account was created and a session was issued
+        - link_required: a local account with the same email exists; the client should prompt for password confirmation
+      headers:
+        Set-Cookie:
+          description: |
+            logged_in/registered: session_id cookie with the session token.
+            link_required: sso_link cookie with the link request token (Max-Age=600).
+            sso_state cookie is always expired.
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/SSOCallbackResponse.yaml"
+    "400":
+      description: Invalid request; sso_state cookie is expired when the error is state-related
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+    "409":
+      description: Email is associated with an account that uses a different login method
+      headers:
+        Set-Cookie:
+          description: "sso_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/SSOConflictErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"
+    "502":
+      description: Identity provider returned an error or an unusable response
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/BadGatewayErrorResponse.yaml"
