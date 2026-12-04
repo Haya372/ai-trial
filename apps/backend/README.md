@@ -14,7 +14,7 @@
 | `METRICS_BEARER_TOKEN` | - | `/metrics` エンドポイントのBearerトークン |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | - | OTLPエクスポーター先のURL |
 
-`.env.example` にローカル開発用の値のサンプルがある。
+ローカル開発では、`mise exec` で実行すると `mise.toml` の `[env]`（`.env.example` を読み込む）からローカルの `docker compose` に合わせた値が設定される。
 
 ## 開発
 

@@ -16,6 +16,8 @@ semgrep       = "1.161.0"
 [env]
 _.file = ".env.example"
 DATABASE_URL = "postgres://{{env.DB_USER}}:{{env.DB_PASSWORD}}@{{env.DB_HOST}}:{{env.DB_PORT}}/{{env.DB_NAME}}?sslmode=disable"
+# Matches the redis service in docker-compose.yml (ADR-045).
+REDIS_URL = "redis://localhost:{{ get_env(name='REDIS_PORT', default='6379') }}/0"
 TURBO_TELEMETRY_DISABLED = "1"
 SEMGREP_ENABLE_VERSION_CHECK = "0"
 SEMGREP_SEND_METRICS = "off"
