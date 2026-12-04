@@ -2,10 +2,24 @@
 
 バックエンドAPIサーバー（Go）。
 
+## 環境変数
+
+| 変数名 | 必須 | 説明 |
+|---|---|---|
+| `DATABASE_URL` | ✓ | PostgreSQL接続URL（`postgresql://` 形式） |
+| `REDIS_URL` | ✓ | Redis接続URL（`redis://` 形式） |
+| `WEB_APP_ORIGIN` | ✓ | フロントエンドのオリジン（`https://example.com` 形式） |
+| `TRUSTED_PROXIES` | - | 信頼するプロキシのCIDR、カンマ区切り（例: `10.0.0.0/8,192.168.0.1`）。未設定時はプロキシなし |
+| `PORT` | - | リッスンポート（デフォルト: `8080`） |
+| `METRICS_BEARER_TOKEN` | - | `/metrics` エンドポイントのBearerトークン |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | - | OTLPエクスポーター先のURL |
+
+`.env.example` にローカル開発用の値のサンプルがある。
+
 ## 開発
 
 ```bash
-# DB起動（プロジェクトルートで実行）
+# DB・Redis起動（プロジェクトルートで実行）
 docker compose up -d
 
 # DBマイグレーション
