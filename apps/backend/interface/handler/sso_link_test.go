@@ -592,10 +592,8 @@ func TestSSOLinkHandler_CompleteLink_identityConflict_returns409WithMetric(t *te
 		t.Fatalf("status = %d, want 409: %s", rec.Code, rec.Body.String())
 	}
 	var body struct {
-		Code    string `json:"code"`
-		Details []struct {
-			Code string `json:"code"`
-		} `json:"details"`
+		Code    string           `json:"code"`
+		Details []map[string]any `json:"details"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode body: %v", err)
@@ -603,8 +601,17 @@ func TestSSOLinkHandler_CompleteLink_identityConflict_returns409WithMetric(t *te
 	if body.Code != "CONFLICT" {
 		t.Errorf("code = %q, want CONFLICT", body.Code)
 	}
-	if len(body.Details) != 1 || body.Details[0].Code != "SSO_EMAIL_ANOTHER_METHOD" {
-		t.Errorf("details = %v, want one SSO_EMAIL_ANOTHER_METHOD", body.Details)
+	// ADR-013 requires field, code and message on every detail; this
+	// conflict is not about a request field, so field is empty.
+	if len(body.Details) != 1 {
+		t.Fatalf("details = %v, want exactly one", body.Details)
+	}
+	d := body.Details[0]
+	if d["code"] != "SSO_EMAIL_ANOTHER_METHOD" || d["field"] != "" {
+		t.Errorf("detail = %v, want code SSO_EMAIL_ANOTHER_METHOD with empty field", d)
+	}
+	if msg, _ := d["message"].(string); msg == "" {
+		t.Errorf("detail message = %v, want a predefined message (ADR-013)", d["message"])
 	}
 	assertCompletionsCounter(t, reader, testLinkProvider, "conflict")
 }

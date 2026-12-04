@@ -26,6 +26,12 @@ const (
 	ssoLinkCookieName = "sso_link"
 	msgSSOLinkGone    = "SSO link request has expired"
 
+	// errDetailSSOEmailAnotherMethod tells the SPA to show "sign in to this
+	// account with another method" (SPEC-012). Field stays empty because the
+	// conflict is not about a request field.
+	errDetailSSOEmailAnotherMethod = "SSO_EMAIL_ANOTHER_METHOD"
+	msgSSOEmailAnotherMethod       = "Sign in to this account with another method"
+
 	// metricSSLinkCompletions is the counter name for POST /auth/sso/links/current.
 	metricSSOLinkCompletions = "sso_link_completions_total"
 
@@ -224,7 +230,7 @@ func (h *SSOLinkHandler) writeCompleteLinkError(
 		case useridentity.CodeIdentityAlreadyLinked:
 			h.addCompletion(r.Context(), provider, "conflict")
 			response.WriteErrorWithDetails(w, http.StatusConflict, errCodeConflict, "SSO account already linked",
-				[]response.ErrorDetail{{Code: "SSO_EMAIL_ANOTHER_METHOD"}})
+				[]response.ErrorDetail{{Code: errDetailSSOEmailAnotherMethod, Message: msgSSOEmailAnotherMethod}})
 
 		default:
 			h.logger.Error("unexpected domain error in sso link complete", "error", err, "path", route.Pattern(r))
