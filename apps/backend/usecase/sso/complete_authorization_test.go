@@ -193,7 +193,7 @@ func TestCompleteAuthorization_AuthorizationNotFound_ReturnsNotFound(t *testing.
 	}
 }
 
-func TestCompleteAuthorization_AuthorizationExpired_DeletesAndReturnsExpired(t *testing.T) {
+func TestCompleteAuthorization_AuthorizationExpired_KeepsRowAndReturnsExpired(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
 	// Expired exactly at cbNow.
@@ -203,7 +203,7 @@ func TestCompleteAuthorization_AuthorizationExpired_DeletesAndReturnsExpired(t *
 		t.Fatalf("issue authorization: %v", err)
 	}
 	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(expired, nil)
-	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+	// The transaction rolls back, so Delete is not called (SPEC-012).
 
 	cmd := buildCmd(t,
 		usermock.NewMockRepository(ctrl),
@@ -219,7 +219,7 @@ func TestCompleteAuthorization_AuthorizationExpired_DeletesAndReturnsExpired(t *
 	}
 }
 
-func TestCompleteAuthorization_AuthorizationProviderMismatch_DeletesAndReturnsError(t *testing.T) {
+func TestCompleteAuthorization_AuthorizationProviderMismatch_KeepsRowAndReturnsError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
 	// Issue an authorization for a different provider.
@@ -228,7 +228,7 @@ func TestCompleteAuthorization_AuthorizationProviderMismatch_DeletesAndReturnsEr
 		t.Fatalf("issue authorization: %v", err)
 	}
 	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(wrongProvider, nil)
-	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+	// The transaction rolls back, so Delete is not called (SPEC-012).
 
 	cmd := buildCmd(t,
 		usermock.NewMockRepository(ctrl),

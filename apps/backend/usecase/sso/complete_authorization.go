@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
@@ -120,10 +118,18 @@ func (c *CompleteAuthorizationCommand) Execute(
 		return CompleteAuthorizationOutput{}, err
 	}
 	if linked {
-		// Already linked → log in directly (no email/verified check per SPEC-012).
-		// FindByID is outside a transaction: locked accounts still get a session
-		// and the users row is never modified (SPEC-012).
-		return c.issueSessionForUser(ctx, identity.UserID(), now)
+		// Already linked: log in without checking email or email_verified,
+		// even while the account is locked, and leave the users row as is
+		// (SPEC-012).
+		var out CompleteAuthorizationOutput
+		if err := c.tx.RunInTx(ctx, func(ctx context.Context) error {
+			o, err := c.issueSessionInTx(ctx, identity, now)
+			out = o
+			return err
+		}); err != nil {
+			return CompleteAuthorizationOutput{}, err
+		}
+		return out, nil
 	}
 
 	// Step 6: unlinked — check email_verified first (SPEC-012 priority).
@@ -177,8 +183,7 @@ func (c *CompleteAuthorizationCommand) consumeAuthorization(
 			return fmt.Errorf("find authorization: %w", err)
 		}
 		if err := a.Verify(provider, now); err != nil {
-			// Delete even on failure so the record is not retried (one-shot).
-			_ = c.authRepo.Delete(ctx, stateHash) //nolint:errcheck // best-effort cleanup; original error takes precedence
+			// Returning the error rolls the transaction back (SPEC-012).
 			return err
 		}
 		if err := c.authRepo.Delete(ctx, stateHash); err != nil {
@@ -190,26 +195,6 @@ func (c *CompleteAuthorizationCommand) consumeAuthorization(
 		return nil, err
 	}
 	return auth, nil
-}
-
-// issueSessionForUser finds the user by ID and creates a session. It is
-// intentionally called outside any transaction so that a locked account still
-// gets a session and the users row is never modified (SPEC-012).
-func (c *CompleteAuthorizationCommand) issueSessionForUser(
-	ctx context.Context, userID uuid.UUID, now time.Time,
-) (CompleteAuthorizationOutput, error) {
-	u, err := c.userRepo.FindByID(ctx, userID)
-	if err != nil {
-		return CompleteAuthorizationOutput{}, fmt.Errorf("find user: %w", err)
-	}
-	token, err := session.GenerateToken()
-	if err != nil {
-		return CompleteAuthorizationOutput{}, fmt.Errorf("generate session token: %w", err)
-	}
-	if _, err := c.sessionRepo.Create(ctx, u.ID(), token.Hash(), session.ExpiresAt(now)); err != nil {
-		return CompleteAuthorizationOutput{}, fmt.Errorf("create session: %w", err)
-	}
-	return CompleteAuthorizationOutput{Status: StatusLoggedIn, SessionToken: token}, nil
 }
 
 // handleUnlinked acquires the email advisory lock and decides between
