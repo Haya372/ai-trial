@@ -358,8 +358,9 @@ var errMissingRedisURL = errors.New("REDIS_URL is required")
 
 // newRedisClient creates a Redis client from REDIS_URL (ADR-045, decision 1 and 2).
 // It fails at startup if the URL is missing or invalid. It does not ping Redis
-// on startup (ADR-045, decision 2). The client is closed when ctx is done.
-func newRedisClient(ctx context.Context, logger *slog.Logger) (*redis.Client, error) {
+// on startup (ADR-045, decision 2). cmd/server closes the client after the
+// HTTP server has drained in-flight requests.
+func newRedisClient() (*redis.Client, error) {
 	url := os.Getenv("REDIS_URL")
 	if url == "" {
 		return nil, errMissingRedisURL
@@ -371,15 +372,7 @@ func newRedisClient(ctx context.Context, logger *slog.Logger) (*redis.Client, er
 	opts.DialTimeout = 2 * time.Second
 	opts.ReadTimeout = 1 * time.Second
 	opts.WriteTimeout = 1 * time.Second
-	client := redis.NewClient(opts)
-	// Close the client when the application context is done.
-	go func() {
-		<-ctx.Done()
-		if err := client.Close(); err != nil {
-			logger.Error("close redis client", "error", err)
-		}
-	}()
-	return client, nil
+	return redis.NewClient(opts), nil
 }
 
 func newRateLimiter(client *redis.Client) ratelimit.Limiter {
