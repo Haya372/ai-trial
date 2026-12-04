@@ -166,7 +166,8 @@ func newRouteTestLoginCommand(
 ) *authuc.LoginCommand {
 	templates, origin := newRouteTestEmailDeps()
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
-	return authuc.NewLoginCommand(userRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin)
+	failures := authuc.NewLoginFailureRecorder(userRepo, notifRepo, templates, origin, usecase.RealClock{})
+	return authuc.NewLoginCommand(userRepo, sessRepo, failures, txMgr, usecase.RealClock{})
 }
 
 func newRouteTestRequestPasswordResetCommand(

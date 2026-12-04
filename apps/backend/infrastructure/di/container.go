@@ -223,13 +223,11 @@ func newWebAppOrigin() (authuc.WebAppOrigin, error) {
 func newLoginExecutor(
 	ur user.Repository,
 	sr session.Repository,
-	nr emailnotification.Repository,
+	failures *authuc.LoginFailureRecorder,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
-	templates emailnotification.TemplateRegistry,
-	origin authuc.WebAppOrigin,
 ) handler.LoginExecutor {
-	return authuc.NewLoginCommand(ur, sr, nr, tx, clock, templates, origin)
+	return authuc.NewLoginCommand(ur, sr, failures, tx, clock)
 }
 
 func newLogoutExecutor(sr session.Repository) handler.LogoutExecutor {

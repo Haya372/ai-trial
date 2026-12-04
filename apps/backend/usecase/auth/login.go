@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Haya372/ai-trial/backend/domain"
-	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/usecase"
@@ -26,22 +25,16 @@ type LoginCommand struct {
 	clock       usecase.Clock
 }
 
+// NewLoginCommand takes the failure recorder instead of building one, so the
+// login and the SSO link share one configured recorder (SPEC-012).
 func NewLoginCommand(
 	ur user.Repository,
 	sr session.Repository,
-	nr emailnotification.Repository,
+	failures *LoginFailureRecorder,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
-	templates emailnotification.TemplateRegistry,
-	origin WebAppOrigin,
 ) *LoginCommand {
-	return &LoginCommand{
-		userRepo:    ur,
-		sessionRepo: sr,
-		failures:    NewLoginFailureRecorder(ur, nr, templates, origin, clock),
-		tx:          tx,
-		clock:       clock,
-	}
+	return &LoginCommand{userRepo: ur, sessionRepo: sr, failures: failures, tx: tx, clock: clock}
 }
 
 // Execute runs exactly one bcrypt comparison for every rejected login,
