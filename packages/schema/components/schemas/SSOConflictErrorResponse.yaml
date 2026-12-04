@@ -1,0 +1,24 @@
+type: object
+required:
+  - code
+  - message
+  - details
+properties:
+  code:
+    type: string
+    enum: ["CONFLICT"]
+    example: "CONFLICT"
+  message:
+    type: string
+    example: "SSO account already linked"
+  details:
+    type: array
+    items:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          enum: ["SSO_EMAIL_ANOTHER_METHOD"]
+          example: "SSO_EMAIL_ANOTHER_METHOD"
