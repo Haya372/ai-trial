@@ -92,7 +92,11 @@ func TestNewContainer_redisClientOutlivesContainerContext(t *testing.T) {
 	cancel()
 
 	err = c.Invoke(func(client *redis.Client) {
-		t.Cleanup(func() { _ = client.Close() })
+		t.Cleanup(func() {
+			if err := client.Close(); err != nil {
+				t.Errorf("Close error = %v", err)
+			}
+		})
 		// Give a context-bound closer time to run, so the test fails if one exists.
 		time.Sleep(50 * time.Millisecond)
 		if err := client.Ping(context.Background()).Err(); errors.Is(err, redis.ErrClosed) {

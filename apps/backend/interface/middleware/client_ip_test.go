@@ -288,7 +288,7 @@ func TestClientIP_TrustedProxyConfiguredAsIPv4MappedIPv6(t *testing.T) {
 	h := middleware.ClientIP(trusted)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		got, _ = middleware.ClientIPFrom(r.Context())
 	}))
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	req.RemoteAddr = "10.0.0.1:1234"
 	req.Header.Set("X-Forwarded-For", "203.0.113.5")
 	h.ServeHTTP(httptest.NewRecorder(), req)
