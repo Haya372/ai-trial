@@ -81,7 +81,9 @@ func TestRoute_CompleteSSOLink_wrongPassword_returns401LeavingLinkRequestIntact(
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d: %s", rec.Code, rec.Body.String())
 	}
-	var body struct{ Code string }
+	var body struct {
+		Code string `json:"code"`
+	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}

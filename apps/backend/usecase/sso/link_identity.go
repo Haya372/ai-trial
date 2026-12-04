@@ -126,7 +126,7 @@ func (c *LinkIdentityCommand) confirm(
 	req ssolinkrequest.SSOLinkRequest,
 	compared user.User,
 	matchErr error,
-) (auth *authuc.AuthOutput, locked bool, err error) {
+) (*authuc.AuthOutput, bool, error) {
 	// Lock users row before the link request row to match the deadlock
 	// avoidance order in ssolinkrequest.Repository (SPEC-012).
 	current, err := c.userRepo.FindByIDForUpdate(ctx, compared.ID())

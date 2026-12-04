@@ -410,7 +410,9 @@ func newCompleteLinkSuccessOutput(t *testing.T) ssouc.LinkIdentityOutput {
 func TestSSOLinkHandler_CompleteLink_success_returns200WithSessionAndExpiresCookie(t *testing.T) {
 	reader, mp := newSSOLinkTestMeter(t)
 	successOut := newCompleteLinkSuccessOutput(t)
-	exec := &stubLinkIdentityExec{fn: func(_ context.Context, in ssouc.LinkIdentityInput) (ssouc.LinkIdentityOutput, error) {
+	exec := &stubLinkIdentityExec{fn: func(
+		_ context.Context, in ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
 		if in.Token.String() != secretLinkToken {
 			t.Errorf("token = %q, want %q", in.Token.String(), secretLinkToken)
 		}
@@ -464,7 +466,9 @@ func TestSSOLinkHandler_CompleteLink_noCookie_returns410ClearingCookieWithMetric
 
 func TestSSOLinkHandler_CompleteLink_invalidJSON_returns400WithMetric(t *testing.T) {
 	reader, mp := newSSOLinkTestMeter(t)
-	exec := &stubLinkIdentityExec{fn: func(context.Context, ssouc.LinkIdentityInput) (ssouc.LinkIdentityOutput, error) {
+	exec := &stubLinkIdentityExec{fn: func(
+		context.Context, ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
 		t.Fatal("Execute must not be called on invalid JSON")
 		return ssouc.LinkIdentityOutput{}, nil
 	}}
@@ -481,9 +485,11 @@ func TestSSOLinkHandler_CompleteLink_invalidJSON_returns400WithMetric(t *testing
 
 func TestSSOLinkHandler_CompleteLink_validationError_returns400WithMetric(t *testing.T) {
 	reader, mp := newSSOLinkTestMeter(t)
-	exec := &stubLinkIdentityExec{fn: func(_ context.Context, _ ssouc.LinkIdentityInput) (ssouc.LinkIdentityOutput, error) {
+	exec := &stubLinkIdentityExec{fn: func(
+		_ context.Context, _ ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
 		return ssouc.LinkIdentityOutput{}, &domain.ValidationError{
-			Details: []domain.ValidationDetail{{Field: "password", Code: "REQUIRED", Message: "required"}},
+			Details: []domain.ValidationDetail{{Field: "password", Code: codeRequired, Message: "required"}},
 		}
 	}}
 	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
@@ -499,7 +505,9 @@ func TestSSOLinkHandler_CompleteLink_validationError_returns400WithMetric(t *tes
 
 func TestSSOLinkHandler_CompleteLink_accountLocked_returns401WithMetric(t *testing.T) {
 	reader, mp := newSSOLinkTestMeter(t)
-	exec := &stubLinkIdentityExec{fn: func(_ context.Context, _ ssouc.LinkIdentityInput) (ssouc.LinkIdentityOutput, error) {
+	exec := &stubLinkIdentityExec{fn: func(
+		_ context.Context, _ ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
 		return ssouc.LinkIdentityOutput{Provider: testLinkProvider}, ssouc.ErrLinkAccountLocked
 	}}
 	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
@@ -510,7 +518,9 @@ func TestSSOLinkHandler_CompleteLink_accountLocked_returns401WithMetric(t *testi
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401: %s", rec.Code, rec.Body.String())
 	}
-	var body struct{ Code string }
+	var body struct {
+		Code string `json:"code"`
+	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}
@@ -522,7 +532,9 @@ func TestSSOLinkHandler_CompleteLink_accountLocked_returns401WithMetric(t *testi
 
 func TestSSOLinkHandler_CompleteLink_passwordMismatch_returns401WithMetric(t *testing.T) {
 	reader, mp := newSSOLinkTestMeter(t)
-	exec := &stubLinkIdentityExec{fn: func(_ context.Context, _ ssouc.LinkIdentityInput) (ssouc.LinkIdentityOutput, error) {
+	exec := &stubLinkIdentityExec{fn: func(
+		_ context.Context, _ ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
 		return ssouc.LinkIdentityOutput{Provider: testLinkProvider}, user.ErrPasswordMismatch
 	}}
 	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
@@ -547,7 +559,9 @@ func TestSSOLinkHandler_CompleteLink_linkExpiredOrNotFound_returns410ClearingCoo
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader, mp := newSSOLinkTestMeter(t)
-			exec := &stubLinkIdentityExec{fn: func(_ context.Context, _ ssouc.LinkIdentityInput) (ssouc.LinkIdentityOutput, error) {
+			exec := &stubLinkIdentityExec{fn: func(
+				_ context.Context, _ ssouc.LinkIdentityInput,
+			) (ssouc.LinkIdentityOutput, error) {
 				return ssouc.LinkIdentityOutput{Provider: tc.provider}, tc.err
 			}}
 			h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
@@ -564,7 +578,9 @@ func TestSSOLinkHandler_CompleteLink_linkExpiredOrNotFound_returns410ClearingCoo
 
 func TestSSOLinkHandler_CompleteLink_identityConflict_returns409WithMetric(t *testing.T) {
 	reader, mp := newSSOLinkTestMeter(t)
-	exec := &stubLinkIdentityExec{fn: func(_ context.Context, _ ssouc.LinkIdentityInput) (ssouc.LinkIdentityOutput, error) {
+	exec := &stubLinkIdentityExec{fn: func(
+		_ context.Context, _ ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
 		return ssouc.LinkIdentityOutput{Provider: testLinkProvider}, useridentity.ErrIdentityAlreadyLinked
 	}}
 	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
@@ -595,7 +611,9 @@ func TestSSOLinkHandler_CompleteLink_identityConflict_returns409WithMetric(t *te
 
 func TestSSOLinkHandler_CompleteLink_internalError_returns500WithMetric(t *testing.T) {
 	reader, mp := newSSOLinkTestMeter(t)
-	exec := &stubLinkIdentityExec{fn: func(_ context.Context, _ ssouc.LinkIdentityInput) (ssouc.LinkIdentityOutput, error) {
+	exec := &stubLinkIdentityExec{fn: func(
+		_ context.Context, _ ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
 		return ssouc.LinkIdentityOutput{Provider: testLinkProvider}, errInternal
 	}}
 	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)

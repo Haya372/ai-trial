@@ -737,7 +737,6 @@ func insertRouteTestEventTag(t *testing.T, eventID, tagID string, position int) 
 	}
 }
 
-
 func newRouteTestLinkIdentityCommand(
 	userRepo user.Repository,
 	sessRepo session.Repository,

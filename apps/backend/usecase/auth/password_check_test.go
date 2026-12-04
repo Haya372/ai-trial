@@ -72,7 +72,9 @@ func TestComparePasswordOnce_PasswordlessAccount_ReturnsMismatch(t *testing.T) {
 	}
 }
 
-func newLoginFailureRecorder(t *testing.T, users *usermock.MockRepository, notifs *notificationmock.MockRepository) *authuc.LoginFailureRecorder {
+func newLoginFailureRecorder(
+	t *testing.T, users *usermock.MockRepository, notifs *notificationmock.MockRepository,
+) *authuc.LoginFailureRecorder {
 	t.Helper()
 	registry, err := emailnotification.NewDefaultTemplateRegistry()
 	if err != nil {
