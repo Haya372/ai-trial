@@ -456,3 +456,57 @@ func captureSessionCreateSSO(
 		})
 	return &got
 }
+
+// Another tab linked, cancelled or replaced the request while the password was
+// being compared (SPEC-012: shown as expired). The identity and session mocks
+// have no expectations, so creating either fails the test.
+func TestLinkIdentityCommand_Execute_LinkRequestGoneInsideTx_ReturnsNotFoundError(t *testing.T) {
+	f := newLinkFixture(t)
+	u := f.storedUser(t, 0, nil)
+
+	f.expectPreTxLookups(t, u)
+	f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.userID).Return(u, nil)
+	f.linkRepo.EXPECT().FindByTokenHashForUpdate(inSSOTxMatcher{}, f.token.Hash()).
+		Return(nil, ssolinkrequest.ErrSSOLinkRequestNotFound)
+
+	out, err := f.execute(linkTestPassword)
+
+	if !errors.Is(err, ssolinkrequest.ErrSSOLinkRequestNotFound) {
+		t.Errorf("expected ErrSSOLinkRequestNotFound, got %v", err)
+	}
+	if out.Auth != nil || out.Provider != linkTestProvider {
+		t.Errorf("output = %+v, want no auth and provider %q", out, linkTestProvider)
+	}
+}
+
+// The request was valid before the transaction but has expired by the time
+// its row is locked.
+func TestLinkIdentityCommand_Execute_LinkRequestExpiredInsideTx_ReturnsExpiredError(t *testing.T) {
+	f := newLinkFixture(t)
+	u := f.storedUser(t, 0, nil)
+	expired, err := ssolinkrequest.Restore(ssolinkrequest.RestoreParams{
+		TokenHash: f.token.Hash(),
+		UserID:    f.userID,
+		Provider:  linkTestProvider,
+		Subject:   linkTestSubject,
+		Email:     user.Email(linkTestEmail),
+		ExpiresAt: linkNow,
+		CreatedAt: linkNow.Add(-ssolinkrequest.ExpiryDuration),
+	})
+	if err != nil {
+		t.Fatalf("Restore link request: %v", err)
+	}
+
+	f.expectPreTxLookups(t, u)
+	f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.userID).Return(u, nil)
+	f.linkRepo.EXPECT().FindByTokenHashForUpdate(inSSOTxMatcher{}, f.token.Hash()).Return(expired, nil)
+
+	out, err := f.execute(linkTestPassword)
+
+	if !errors.Is(err, ssolinkrequest.ErrSSOLinkRequestExpired) {
+		t.Errorf("expected ErrSSOLinkRequestExpired, got %v", err)
+	}
+	if out.Auth != nil {
+		t.Errorf("output auth = %+v, want nil", out.Auth)
+	}
+}
