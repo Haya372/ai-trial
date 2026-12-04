@@ -62,3 +62,11 @@ func (r *IdentityProviderRegistry) Get(provider string) (IdentityProvider, error
 	}
 	return p, nil
 }
+
+// Has reports whether provider is registered. The handler uses it to
+// normalise the provider label in metrics so arbitrary path values do not
+// inflate cardinality (SPEC-012).
+func (r *IdentityProviderRegistry) Has(provider string) bool {
+	_, ok := r.providers[provider]
+	return ok
+}
