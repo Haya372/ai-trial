@@ -60,3 +60,15 @@ func TestNewContainer_providesWebAppOrigin(t *testing.T) {
 		t.Fatalf("Invoke(WebAppOrigin) error = %v", err)
 	}
 }
+
+func TestNewContainer_rejectsMissingOrInvalidRedisURL(t *testing.T) {
+	t.Setenv("WEB_APP_ORIGIN", "http://localhost:5173")
+	for _, raw := range []string{"", "http://localhost:6379"} {
+		t.Run(raw, func(t *testing.T) {
+			t.Setenv("REDIS_URL", raw)
+			if _, err := NewContainer(context.Background()); err == nil {
+				t.Errorf("NewContainer error = nil with REDIS_URL %q, want a startup error", raw)
+			}
+		})
+	}
+}

@@ -137,6 +137,12 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 	if err := c.Invoke(func(*sso.IdentityProviderRegistry) {}); err != nil {
 		return nil, fmt.Errorf("validate identity providers: %w", err)
 	}
+	// Report a missing or malformed REDIS_URL at startup. Building the client
+	// does not connect, so an unreachable Redis does not stop the backend
+	// (ADR-045).
+	if err := c.Invoke(func(*redis.Client) {}); err != nil {
+		return nil, fmt.Errorf("validate REDIS_URL: %w", err)
+	}
 	return c, nil
 }
 
