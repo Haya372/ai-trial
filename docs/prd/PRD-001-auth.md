@@ -1,7 +1,7 @@
 # PRD-001 ログイン・認証
 
 - 作成日: 2026-09-05
-- 更新日: 2026-11-23
+- 更新日: 2026-12-04
 
 ## 概要
 
@@ -20,9 +20,10 @@
 ## 非目標
 
 - OAuthログイン（SSOログインは [PRD-012](./PRD-012-sso-login.md) で扱う）
-- 2要素認証
+- 2要素認証（[PRD-016](./PRD-016-two-factor-authentication.md) で扱う）
 - パスワードレス認証
 - パスワードリセット（[PRD-011](./PRD-011-account-lock-password-reset.md) で扱う）
+- パスワード・メールアドレスの変更、退会（[PRD-013](./PRD-013-account-management.md) で扱う）
 
 ## ユーザーストーリー
 
