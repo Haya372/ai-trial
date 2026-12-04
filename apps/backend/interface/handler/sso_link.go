@@ -32,7 +32,7 @@ const (
 	errDetailSSOEmailAnotherMethod = "SSO_EMAIL_ANOTHER_METHOD"
 	msgSSOEmailAnotherMethod       = "Sign in to this account with another method"
 
-	// metricSSLinkCompletions is the counter name for POST /auth/sso/links/current.
+	// metricSSOLinkCompletions is the counter name for POST /auth/sso/links/current.
 	metricSSOLinkCompletions = "sso_link_completions_total"
 
 	// labelProvider and labelResult are the attribute keys on the completions
