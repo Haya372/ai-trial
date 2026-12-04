@@ -254,3 +254,46 @@ func TestClientIPFrom_NotInContext(t *testing.T) {
 		t.Error("ClientIPFrom should return ok=false for empty context")
 	}
 }
+
+func TestParseTrustedProxies_IPv4MappedIPv6IsUnmapped(t *testing.T) {
+	// リクエスト側（RemoteAddr・X-Forwarded-For）はIPv4射影IPv6をIPv4に直して判定するため、
+	// 設定側も同じ形に直さないとプロキシとして認識されない（ADR-046 decision 3）
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "plain address", in: "::ffff:10.0.0.1", want: "10.0.0.1/32"},
+		{name: "CIDR", in: "::ffff:10.0.0.0/104", want: "10.0.0.0/8"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			prefixes, err := middleware.ParseTrustedProxies(tt.in)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(prefixes) != 1 || prefixes[0].String() != tt.want {
+				t.Errorf("prefixes = %v, want [%s]", prefixes, tt.want)
+			}
+		})
+	}
+}
+
+func TestClientIP_TrustedProxyConfiguredAsIPv4MappedIPv6(t *testing.T) {
+	trusted, err := middleware.ParseTrustedProxies("::ffff:10.0.0.1")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var got netip.Addr
+	h := middleware.ClientIP(trusted)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got, _ = middleware.ClientIPFrom(r.Context())
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "10.0.0.1:1234"
+	req.Header.Set("X-Forwarded-For", "203.0.113.5")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+
+	if want := netip.MustParseAddr("203.0.113.5"); got != want {
+		t.Errorf("client IP = %v, want %v", got, want)
+	}
+}

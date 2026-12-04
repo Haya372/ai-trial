@@ -31,12 +31,13 @@ func ParseTrustedProxies(s string) ([]netip.Prefix, error) {
 			if err != nil {
 				return nil, err
 			}
-			prefixes = append(prefixes, pfx)
+			prefixes = append(prefixes, unmapPrefix(pfx))
 		} else {
 			addr, err := netip.ParseAddr(p)
 			if err != nil {
 				return nil, err
 			}
+			addr = addr.Unmap()
 			bits := 32
 			if addr.Is6() {
 				bits = 128
@@ -45,6 +46,17 @@ func ParseTrustedProxies(s string) ([]netip.Prefix, error) {
 		}
 	}
 	return prefixes, nil
+}
+
+// unmapPrefix rewrites an IPv4-mapped IPv6 prefix (::ffff:a.b.c.d/n, n >= 96)
+// as the IPv4 prefix it covers. Request addresses are unmapped before the
+// trust check, so a mapped prefix would otherwise never match them.
+func unmapPrefix(p netip.Prefix) netip.Prefix {
+	const mappedPrefixBits = 96
+	if !p.Addr().Is4In6() || p.Bits() < mappedPrefixBits {
+		return p
+	}
+	return netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-mappedPrefixBits)
 }
 
 // ClientIP returns a middleware that determines the client IP address
