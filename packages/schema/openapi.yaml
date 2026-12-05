@@ -89,6 +89,10 @@ components:
       $ref: "./components/schemas/TooManyRequestsErrorResponse.yaml"
     IdPErrorResponse:
       $ref: "./components/schemas/IdPErrorResponse.yaml"
+    SSOLinkCompleteRequest:
+      $ref: "./components/schemas/SSOLinkCompleteRequest.yaml"
+    SSOConflictErrorResponse:
+      $ref: "./components/schemas/SSOConflictErrorResponse.yaml"
     EventSubscriptionResponse:
       $ref: "./components/schemas/EventSubscriptionResponse.yaml"
     ForbiddenErrorResponse:

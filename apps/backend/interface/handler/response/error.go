@@ -40,3 +40,9 @@ func WriteValidationError(w http.ResponseWriter, details []ErrorDetail) {
 		Details: details,
 	})
 }
+
+// WriteErrorWithDetails writes an error response with a details slice, used
+// when the error body carries structured sub-codes (e.g. conflict details).
+func WriteErrorWithDetails(w http.ResponseWriter, status int, code, message string, details []ErrorDetail) {
+	writeJSON(w, status, errorBody{Code: code, Message: message, Details: details})
+}

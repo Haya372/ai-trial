@@ -4,14 +4,24 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/Haya372/ai-trial/backend/domain"
+	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
+	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	ssouc "github.com/Haya372/ai-trial/backend/usecase/sso"
 )
 
@@ -55,6 +65,116 @@ func mustNotCancelLink(t *testing.T) *stubCancelLinkExec {
 		t.Fatal("CancelLink Execute() must not be called")
 		return nil
 	}}
+}
+
+type stubLinkIdentityExec struct {
+	fn func(context.Context, ssouc.LinkIdentityInput) (ssouc.LinkIdentityOutput, error)
+}
+
+func (s *stubLinkIdentityExec) Execute(
+	ctx context.Context, in ssouc.LinkIdentityInput,
+) (ssouc.LinkIdentityOutput, error) {
+	return s.fn(ctx, in)
+}
+
+func mustNotLinkIdentity(t *testing.T) *stubLinkIdentityExec {
+	t.Helper()
+	return &stubLinkIdentityExec{fn: func(context.Context, ssouc.LinkIdentityInput) (ssouc.LinkIdentityOutput, error) {
+		t.Fatal("LinkIdentity Execute() must not be called")
+		return ssouc.LinkIdentityOutput{}, nil
+	}}
+}
+
+// newSSOLinkTestMeter returns a ManualReader-backed meter provider for handler
+// tests that want to assert on metric values.
+func newSSOLinkTestMeter(t *testing.T) (*sdkmetric.ManualReader, *sdkmetric.MeterProvider) {
+	t.Helper()
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() {
+		if err := mp.Shutdown(context.Background()); err != nil {
+			t.Errorf("mp.Shutdown: %v", err)
+		}
+	})
+	return reader, mp
+}
+
+// newSSOLinkHandler creates the handler under test with no-op telemetry.
+// Tests that need to assert on metrics should build the handler directly.
+func newSSOLinkHandler(
+	t *testing.T,
+	g handler.GetCurrentLinkExecutor,
+	c handler.CancelLinkExecutor,
+	l handler.LinkIdentityExecutor,
+) *handler.SSOLinkHandler {
+	t.Helper()
+	_, mp := newSSOLinkTestMeter(t)
+	return handler.NewSSOLinkHandler(g, c, l, mp, testLogger)
+}
+
+// completeLinkRequest builds a POST to /auth/sso/links/current with optional
+// sso_link cookie and JSON body.
+func completeLinkRequest(t *testing.T, cookieValue string, withCookie bool, body io.Reader) *http.Request {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, ssoLinkPath, body)
+	req.Header.Set("Content-Type", "application/json")
+	if withCookie {
+		//nolint:gosec // a request cookie in a test; Secure/HttpOnly do not apply
+		req.AddCookie(&http.Cookie{Name: ssoLinkCookieName, Value: cookieValue})
+	}
+	return req
+}
+
+func completeLinkBody(t *testing.T, password string) io.Reader {
+	t.Helper()
+	b, err := json.Marshal(map[string]string{fieldPassword: password})
+	if err != nil {
+		t.Fatalf("marshal body: %v", err)
+	}
+	return bytes.NewReader(b)
+}
+
+func assertCompletionsCounter(
+	t *testing.T,
+	reader *sdkmetric.ManualReader,
+	wantProvider, wantResult string,
+) {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "sso_link_completions_total" {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				t.Fatalf("unexpected metric type %T", m.Data)
+			}
+			for _, dp := range sum.DataPoints {
+				var provider, result string
+				for _, a := range dp.Attributes.ToSlice() {
+					switch a.Key {
+					case attribute.Key("provider"):
+						provider = a.Value.AsString()
+					case attribute.Key("result"):
+						result = a.Value.AsString()
+					}
+				}
+				if provider == wantProvider && result == wantResult {
+					if dp.Value != 1 {
+						t.Errorf("counter value = %d, want 1", dp.Value)
+					}
+					return
+				}
+			}
+			t.Errorf("no data point with provider=%q result=%q; got %+v", wantProvider, wantResult, sum.DataPoints)
+			return
+		}
+	}
+	t.Error("sso_link_completions_total metric not found")
 }
 
 func ssoLinkRequest(t *testing.T, method, cookieValue string, withCookie bool) *http.Request {
@@ -106,7 +226,7 @@ func TestSSOLinkHandler_GetCurrentLink_valid_returns200WithEmail(t *testing.T) {
 		got = token
 		return ssouc.GetCurrentLinkOutput{Email: user.Email("alice@example.com")}, nil
 	}}
-	h := handler.NewSSOLinkHandler(exec, mustNotCancelLink(t), testLogger)
+	h := newSSOLinkHandler(t, exec, mustNotCancelLink(t), mustNotLinkIdentity(t))
 	rec := httptest.NewRecorder()
 
 	h.GetCurrentLink(rec, ssoLinkRequest(t, http.MethodGet, secretLinkToken, true))
@@ -139,7 +259,7 @@ func TestSSOLinkHandler_GetCurrentLink_missingOrEmptyCookie_returns410ClearingCo
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), testLogger)
+			h := newSSOLinkHandler(t, mustNotGetCurrentLink(t), mustNotCancelLink(t), mustNotLinkIdentity(t))
 			rec := httptest.NewRecorder()
 
 			h.GetCurrentLink(rec, ssoLinkRequest(t, http.MethodGet, "", tt.withCookie))
@@ -159,7 +279,7 @@ func TestSSOLinkHandler_GetCurrentLink_notFoundOrExpired_returns410ClearingCooki
 			exec := &stubGetCurrentLinkExec{fn: func(context.Context, ssolinkrequest.Token) (ssouc.GetCurrentLinkOutput, error) {
 				return ssouc.GetCurrentLinkOutput{}, domainErr
 			}}
-			h := handler.NewSSOLinkHandler(exec, mustNotCancelLink(t), testLogger)
+			h := newSSOLinkHandler(t, exec, mustNotCancelLink(t), mustNotLinkIdentity(t))
 			rec := httptest.NewRecorder()
 
 			h.GetCurrentLink(rec, ssoLinkRequest(t, http.MethodGet, secretLinkToken, true))
@@ -175,7 +295,8 @@ func TestSSOLinkHandler_GetCurrentLink_internalError_returns500KeepingCookieWith
 		return ssouc.GetCurrentLinkOutput{}, errInternal
 	}}
 	logger, logs := newBufferLogger()
-	h := handler.NewSSOLinkHandler(exec, mustNotCancelLink(t), logger)
+	_, mp := newSSOLinkTestMeter(t)
+	h := handler.NewSSOLinkHandler(exec, mustNotCancelLink(t), mustNotLinkIdentity(t), mp, logger)
 	rec := httptest.NewRecorder()
 
 	h.GetCurrentLink(rec, ssoLinkRequest(t, http.MethodGet, secretLinkToken, true))
@@ -197,7 +318,7 @@ func TestSSOLinkHandler_CancelLink_withCookie_executesAndReturns204ClearingCooki
 		got = token
 		return nil
 	}}
-	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), exec, testLogger)
+	h := newSSOLinkHandler(t, mustNotGetCurrentLink(t), exec, mustNotLinkIdentity(t))
 	rec := httptest.NewRecorder()
 
 	h.CancelLink(rec, ssoLinkRequest(t, http.MethodDelete, secretLinkToken, true))
@@ -221,7 +342,7 @@ func TestSSOLinkHandler_CancelLink_missingOrEmptyCookie_returns204ClearingCookie
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), testLogger)
+			h := newSSOLinkHandler(t, mustNotGetCurrentLink(t), mustNotCancelLink(t), mustNotLinkIdentity(t))
 			rec := httptest.NewRecorder()
 
 			h.CancelLink(rec, ssoLinkRequest(t, http.MethodDelete, "", tt.withCookie))
@@ -239,7 +360,8 @@ func TestSSOLinkHandler_CancelLink_internalError_returns500ClearingCookieWithout
 		return errInternal
 	}}
 	logger, logs := newBufferLogger()
-	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), exec, logger)
+	_, mp2 := newSSOLinkTestMeter(t)
+	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), exec, mustNotLinkIdentity(t), mp2, logger)
 	rec := httptest.NewRecorder()
 
 	h.CancelLink(rec, ssoLinkRequest(t, http.MethodDelete, secretLinkToken, true))
@@ -259,4 +381,255 @@ func assertLinkTokenNotLogged(t *testing.T, logs *bytes.Buffer) {
 	if strings.Contains(logs.String(), secretLinkToken) {
 		t.Fatalf("link token leaked into logs:\n%s", logs.String())
 	}
+}
+
+// --- CompleteLink tests ---
+
+const (
+	testLinkProvider = "test-provider"
+	testLinkUserID   = "11111111-1111-1111-1111-111111111111"
+)
+
+func newCompleteLinkSuccessOutput(t *testing.T) ssouc.LinkIdentityOutput {
+	t.Helper()
+	u, err := user.Restore(user.RestoreParams{
+		ID:          uuid.MustParse(testLinkUserID),
+		Email:       user.Email("alice@example.com"),
+		DisplayName: "Alice",
+	})
+	if err != nil {
+		t.Fatalf("Restore user: %v", err)
+	}
+	token := session.NewToken("plain-session-token")
+	return ssouc.LinkIdentityOutput{
+		Provider: testLinkProvider,
+		Auth:     &authuc.AuthOutput{User: u, SessionToken: token},
+	}
+}
+
+func TestSSOLinkHandler_CompleteLink_success_returns200WithSessionAndExpiresCookie(t *testing.T) {
+	reader, mp := newSSOLinkTestMeter(t)
+	successOut := newCompleteLinkSuccessOutput(t)
+	exec := &stubLinkIdentityExec{fn: func(
+		_ context.Context, in ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
+		if in.Token.String() != secretLinkToken {
+			t.Errorf("token = %q, want %q", in.Token.String(), secretLinkToken)
+		}
+		if in.Password != testPassword {
+			t.Errorf("password = %q, want %q", in.Password, testPassword)
+		}
+		return successOut, nil
+	}}
+	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
+	rec := httptest.NewRecorder()
+
+	h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, completeLinkBody(t, testPassword)))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body["id"] == nil || body["email"] == nil || body["displayName"] == nil {
+		t.Errorf("body missing user fields: %v", body)
+	}
+	// session_id cookie must be set
+	var sessionCookie *http.Cookie
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == testSessionCookieName {
+			sessionCookie = c
+		}
+	}
+	if sessionCookie == nil || sessionCookie.Value == "" {
+		t.Error("expected session_id cookie")
+	}
+	// sso_link cookie must be expired
+	assertSSOLinkCookieCleared(t, rec)
+	// metric
+	assertCompletionsCounter(t, reader, testLinkProvider, "linked")
+}
+
+func TestSSOLinkHandler_CompleteLink_noCookie_returns410ClearingCookieWithMetric(t *testing.T) {
+	reader, mp := newSSOLinkTestMeter(t)
+	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), mustNotLinkIdentity(t), mp, testLogger)
+	rec := httptest.NewRecorder()
+
+	h.CompleteLink(rec, completeLinkRequest(t, "", false, completeLinkBody(t, testPassword)))
+
+	assertGoneBody(t, rec)
+	assertSSOLinkCookieCleared(t, rec)
+	assertCompletionsCounter(t, reader, "unknown", "expired")
+}
+
+func TestSSOLinkHandler_CompleteLink_invalidJSON_returns400WithMetric(t *testing.T) {
+	reader, mp := newSSOLinkTestMeter(t)
+	exec := &stubLinkIdentityExec{fn: func(
+		context.Context, ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
+		t.Fatal("Execute must not be called on invalid JSON")
+		return ssouc.LinkIdentityOutput{}, nil
+	}}
+	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
+	rec := httptest.NewRecorder()
+
+	h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, strings.NewReader("not-json")))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	assertCompletionsCounter(t, reader, "unknown", "error_validation")
+}
+
+func TestSSOLinkHandler_CompleteLink_validationError_returns400WithMetric(t *testing.T) {
+	reader, mp := newSSOLinkTestMeter(t)
+	exec := &stubLinkIdentityExec{fn: func(
+		_ context.Context, _ ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
+		return ssouc.LinkIdentityOutput{}, &domain.ValidationError{
+			Details: []domain.ValidationDetail{{Field: "password", Code: codeRequired, Message: "required"}},
+		}
+	}}
+	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
+	rec := httptest.NewRecorder()
+
+	h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, completeLinkBody(t, "")))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	assertCompletionsCounter(t, reader, "unknown", "error_validation")
+}
+
+func TestSSOLinkHandler_CompleteLink_accountLocked_returns401WithMetric(t *testing.T) {
+	reader, mp := newSSOLinkTestMeter(t)
+	exec := &stubLinkIdentityExec{fn: func(
+		_ context.Context, _ ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
+		return ssouc.LinkIdentityOutput{Provider: testLinkProvider}, ssouc.ErrLinkAccountLocked
+	}}
+	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
+	rec := httptest.NewRecorder()
+
+	h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, completeLinkBody(t, testPassword)))
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401: %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body.Code != "UNAUTHORIZED" {
+		t.Errorf("code = %q, want UNAUTHORIZED", body.Code)
+	}
+	assertCompletionsCounter(t, reader, testLinkProvider, "locked")
+}
+
+func TestSSOLinkHandler_CompleteLink_passwordMismatch_returns401WithMetric(t *testing.T) {
+	reader, mp := newSSOLinkTestMeter(t)
+	exec := &stubLinkIdentityExec{fn: func(
+		_ context.Context, _ ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
+		return ssouc.LinkIdentityOutput{Provider: testLinkProvider}, user.ErrPasswordMismatch
+	}}
+	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
+	rec := httptest.NewRecorder()
+
+	h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, completeLinkBody(t, "WrongPass1!")))
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401: %s", rec.Code, rec.Body.String())
+	}
+	assertCompletionsCounter(t, reader, testLinkProvider, "password_mismatch")
+}
+
+func TestSSOLinkHandler_CompleteLink_linkExpiredOrNotFound_returns410ClearingCookieWithMetric(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		err      error
+		provider string
+	}{
+		{"not found", ssolinkrequest.ErrSSOLinkRequestNotFound, "unknown"},
+		{"expired with provider", ssolinkrequest.ErrSSOLinkRequestExpired, testLinkProvider},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader, mp := newSSOLinkTestMeter(t)
+			exec := &stubLinkIdentityExec{fn: func(
+				_ context.Context, _ ssouc.LinkIdentityInput,
+			) (ssouc.LinkIdentityOutput, error) {
+				return ssouc.LinkIdentityOutput{Provider: tc.provider}, tc.err
+			}}
+			h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
+			rec := httptest.NewRecorder()
+
+			h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, completeLinkBody(t, testPassword)))
+
+			assertGoneBody(t, rec)
+			assertSSOLinkCookieCleared(t, rec)
+			assertCompletionsCounter(t, reader, tc.provider, "expired")
+		})
+	}
+}
+
+func TestSSOLinkHandler_CompleteLink_identityConflict_returns409WithMetric(t *testing.T) {
+	reader, mp := newSSOLinkTestMeter(t)
+	exec := &stubLinkIdentityExec{fn: func(
+		_ context.Context, _ ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
+		return ssouc.LinkIdentityOutput{Provider: testLinkProvider}, useridentity.ErrIdentityAlreadyLinked
+	}}
+	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
+	rec := httptest.NewRecorder()
+
+	h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, completeLinkBody(t, testPassword)))
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409: %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Code    string           `json:"code"`
+		Details []map[string]any `json:"details"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body.Code != "CONFLICT" {
+		t.Errorf("code = %q, want CONFLICT", body.Code)
+	}
+	// ADR-013 requires field, code and message on every detail; this
+	// conflict is not about a request field, so field is empty.
+	if len(body.Details) != 1 {
+		t.Fatalf("details = %v, want exactly one", body.Details)
+	}
+	d := body.Details[0]
+	if d["code"] != "SSO_EMAIL_ANOTHER_METHOD" || d["field"] != "" {
+		t.Errorf("detail = %v, want code SSO_EMAIL_ANOTHER_METHOD with empty field", d)
+	}
+	if msg, _ := d["message"].(string); msg == "" {
+		t.Errorf("detail message = %v, want a predefined message (ADR-013)", d["message"])
+	}
+	assertCompletionsCounter(t, reader, testLinkProvider, "conflict")
+}
+
+func TestSSOLinkHandler_CompleteLink_internalError_returns500WithMetric(t *testing.T) {
+	reader, mp := newSSOLinkTestMeter(t)
+	exec := &stubLinkIdentityExec{fn: func(
+		_ context.Context, _ ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
+		return ssouc.LinkIdentityOutput{Provider: testLinkProvider}, errInternal
+	}}
+	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
+	rec := httptest.NewRecorder()
+
+	h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, completeLinkBody(t, testPassword)))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500: %s", rec.Code, rec.Body.String())
+	}
+	assertCompletionsCounter(t, reader, testLinkProvider, "error_internal")
 }

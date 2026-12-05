@@ -34,6 +34,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	infraredis "github.com/Haya372/ai-trial/backend/infrastructure/redis"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
@@ -110,6 +111,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
 		newCreateAuthorizationExecutor,
+		newLinkIdentityExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
 		handler.NewPasswordResetHandler,
@@ -367,6 +369,20 @@ func newCreateAuthorizationExecutor(
 	return sso.NewCreateAuthorizationCommand(registry, r, limiter, clock, logger)
 }
 
+func newLinkIdentityExecutor(
+	lr ssolinkrequest.Repository,
+	ur user.Repository,
+	ir useridentity.Repository,
+	sr session.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+) handler.LinkIdentityExecutor {
+	return sso.NewLinkIdentityCommand(lr, ur, ir, sr, nr, tx, clock, templates, origin)
+}
+
 // errMissingRedisURL is returned when REDIS_URL is not set (ADR-045, decision 1).
 var errMissingRedisURL = errors.New("REDIS_URL is required")
 
@@ -441,6 +457,7 @@ func newRouter(
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	r.Post("/auth/sso/{provider}/authorizations", ssoAuthz.CreateAuthorization)
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
+	r.Post("/auth/sso/links/current", ssoLink.CompleteLink)
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
