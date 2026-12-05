@@ -1,0 +1,8 @@
+type: object
+required:
+  - password
+properties:
+  password:
+    type: string
+    description: The account password to confirm ownership before linking the SSO identity
+    example: "SecurePass1!"

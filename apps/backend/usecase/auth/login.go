@@ -85,20 +85,19 @@ func (c *LoginCommand) Execute(ctx context.Context, in LoginInput) (*AuthOutput,
 	return out, nil
 }
 
-// comparePassword runs the single bcrypt comparison of a login. A malformed
-// password is compared against the dummy hash and counts as a mismatch, so
-// it pays the same cost as a wrong one and is counted like one (SPEC-011).
-// An account without a password is compared against the dummy hash, so
-// rejecting it costs the same as rejecting an unknown email (SPEC-012).
+// comparePassword runs the single bcrypt comparison of a login attempt.
+// Unknown emails pay the same bcrypt cost as a wrong password so they cannot
+// be distinguished by response time (SPEC-011). Found users are compared via
+// User.ComparePasswordOnce.
 func comparePassword(u user.User, notFound bool, plain string) error {
-	password, err := user.NewLoginPassword(plain)
-	if err != nil {
-		return user.RejectMalformedPassword(plain)
-	}
-	if notFound || !u.HasPassword() {
+	if notFound {
+		password, err := user.NewLoginPassword(plain)
+		if err != nil {
+			return user.RejectMalformedPassword(plain)
+		}
 		return user.CompareDummyPassword(password)
 	}
-	return u.ComparePassword(password)
+	return u.ComparePasswordOnce(plain)
 }
 
 // judge decides the login on the row it locks, so concurrent logins for the
@@ -114,9 +113,7 @@ func (c *LoginCommand) judge(ctx context.Context, compared user.User, matchErr e
 	}
 
 	now := c.clock.Now()
-	// A different hash means a password reset committed after the
-	// comparison above, so its result says nothing about the new password.
-	if current.IsLocked(now) || current.PasswordHash() != compared.PasswordHash() {
+	if user.JudgeLockedRow(current, compared, now) != user.LockedRowAccepted {
 		return nil, nil
 	}
 
