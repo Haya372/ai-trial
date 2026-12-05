@@ -105,11 +105,9 @@ func (c *CompleteAuthorizationCommand) Execute(
 	}
 
 	// Step 4: exchange the code with the IdP within a 2-second budget.
-	exchangeCtx, cancel := context.WithTimeout(ctx, idpExchangeTimeout)
-	defer cancel()
-	claims, err := idp.ExchangeCode(exchangeCtx, in.Code, auth.CodeVerifier(), auth.Nonce())
+	claims, err := exchangeCode(ctx, idp, in.Code, auth)
 	if err != nil {
-		return CompleteAuthorizationOutput{}, fmt.Errorf("%w: %w", ErrIdentityProviderFailed, err)
+		return CompleteAuthorizationOutput{}, err
 	}
 
 	// Step 5: check if the IdP account is already linked (outside tx).
@@ -143,6 +141,26 @@ func (c *CompleteAuthorizationCommand) Execute(
 
 	// Step 7: advisory lock + re-check + branch.
 	return c.handleUnlinked(ctx, in.Provider, claims.Subject, email, claims.Name, now)
+}
+
+// exchangeCode exchanges the authorization code within idpExchangeTimeout and
+// reports every failure, including an unusable ID token, as
+// ErrIdentityProviderFailed (502, SPEC-012).
+func exchangeCode(
+	ctx context.Context, idp IdentityProvider, code string, auth ssoauthorization.SSOAuthorization,
+) (IdPClaims, error) {
+	exchangeCtx, cancel := context.WithTimeout(ctx, idpExchangeTimeout)
+	defer cancel()
+	claims, err := idp.ExchangeCode(exchangeCtx, code, auth.CodeVerifier(), auth.Nonce())
+	if err != nil {
+		return IdPClaims{}, fmt.Errorf("%w: %w", ErrIdentityProviderFailed, err)
+	}
+	// Without a subject the IdP account cannot be identified, so the response
+	// is unusable rather than an internal error later on.
+	if claims.Subject == "" {
+		return IdPClaims{}, fmt.Errorf("%w: id token has no subject", ErrIdentityProviderFailed)
+	}
+	return claims, nil
 }
 
 // validateSSOState returns ErrSSOStateMismatch when the cookie is absent or

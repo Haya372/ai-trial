@@ -271,6 +271,33 @@ func TestCompleteAuthorization_ExchangeCodeFails_ReturnsIdPFailed(t *testing.T) 
 	}
 }
 
+// An ID token without a subject cannot identify the IdP account, so it is an
+// unusable IdP response (502) and no repository is touched (SPEC-012).
+func TestCompleteAuthorization_EmptySubject_ReturnsIdPFailed(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: "", Email: cbAliceEmail, EmailVerified: true}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		useridentitymock.NewMockRepository(ctrl),
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo,
+		idp,
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, sso.ErrIdentityProviderFailed) {
+		t.Errorf("expected ErrIdentityProviderFailed, got %v", err)
+	}
+}
+
 func TestCompleteAuthorization_ExchangeCode_ContextHasDeadline(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
