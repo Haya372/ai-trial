@@ -263,8 +263,10 @@ func TestRoute_CreateSSOAuthorization_failedRequestsDoNotCount_returns200After30
 	limiter := newMemoryLimiter()
 
 	failing := buildSSOAuthorizationTestRouter(errStubIdPDiscovery, limiter)
-	for range 30 {
-		postSSOAuthorization(t, failing, testSSOProvider, "192.0.2.35:5000")
+	for i := range 30 {
+		if rec := postSSOAuthorization(t, failing, testSSOProvider, "192.0.2.35:5000"); rec.Code != http.StatusBadGateway {
+			t.Fatalf("failing request %d: expected 502, got %d: %s", i+1, rec.Code, rec.Body.String())
+		}
 	}
 
 	rec := postSSOAuthorization(t, buildSSOAuthorizationTestRouter(nil, limiter), testSSOProvider, "192.0.2.35:5000")
