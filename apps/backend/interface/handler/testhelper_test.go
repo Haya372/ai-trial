@@ -14,6 +14,8 @@ const (
 	fieldEmail            = "email"
 	fieldPassword         = "password"
 	codeValidationError   = "VALIDATION_ERROR"
+	codeInternalError     = "INTERNAL_ERROR"
+	testSSOProvider       = "mock"
 	codeGone              = "GONE"
 	codeInvalidDateRange  = "INVALID_DATE_RANGE"
 	fieldScope            = "scope"
