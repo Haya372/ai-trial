@@ -17,6 +17,8 @@ paths:
     $ref: "./paths/auth/password-reset.yaml"
   /auth/password-reset/requests:
     $ref: "./paths/auth/password-reset-requests.yaml"
+  /auth/sso/{provider}/authorizations:
+    $ref: "./paths/auth/sso-authorizations.yaml"
   /auth/sso/links/current:
     $ref: "./paths/auth/sso-links-current.yaml"
   /events:
@@ -81,6 +83,12 @@ components:
       $ref: "./components/schemas/GoneErrorResponse.yaml"
     SSOLinkResponse:
       $ref: "./components/schemas/SSOLinkResponse.yaml"
+    SSOAuthorizationResponse:
+      $ref: "./components/schemas/SSOAuthorizationResponse.yaml"
+    TooManyRequestsErrorResponse:
+      $ref: "./components/schemas/TooManyRequestsErrorResponse.yaml"
+    IdPErrorResponse:
+      $ref: "./components/schemas/IdPErrorResponse.yaml"
     EventSubscriptionResponse:
       $ref: "./components/schemas/EventSubscriptionResponse.yaml"
     ForbiddenErrorResponse:

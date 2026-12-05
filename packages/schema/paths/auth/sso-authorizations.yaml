@@ -1,0 +1,58 @@
+post:
+  operationId: createSSOAuthorization
+  summary: Create an SSO authorization request
+  description: |
+    Creates an authorization request for the IdP and returns its authorization endpoint URL.
+    The request is saved only when the URL could be built, and only saved requests count toward the per-IP limit of 30 per 10 minutes.
+  tags:
+    - auth
+  parameters:
+    - name: provider
+      in: path
+      required: true
+      description: Identifier of the IdP. Only registered providers are accepted.
+      schema:
+        type: string
+        example: mock
+  responses:
+    "200":
+      description: The authorization request is saved
+      headers:
+        Set-Cookie:
+          description: "sso_state=<state>; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600"
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/SSOAuthorizationResponse.yaml"
+    "400":
+      description: The provider is not registered
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+    "429":
+      description: 30 authorization requests have already been saved from the same IP address in the last 10 minutes
+      headers:
+        Retry-After:
+          description: Seconds until the next request can be created
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/TooManyRequestsErrorResponse.yaml"
+    "502":
+      description: The IdP's discovery failed or did not finish within 2 seconds. Nothing is saved
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/IdPErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"

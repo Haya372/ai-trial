@@ -1,0 +1,9 @@
+type: object
+required:
+  - authorizationUrl
+properties:
+  authorizationUrl:
+    type: string
+    format: uri
+    description: The IdP's authorization endpoint URL. The SPA navigates to it with location.assign.
+    example: "https://idp.example.com/authorize?client_id=app&response_type=code"
