@@ -3,7 +3,6 @@ package sso_test
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"net/netip"
 	"testing"
@@ -23,9 +22,11 @@ import (
 const authzURL = "https://idp.example.com/authorize?client_id=x"
 
 var (
-	authzNow   = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	authzIP    = netip.MustParseAddr("192.0.2.10")
-	errAuthzDB = errors.New("db failure")
+	authzNow      = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	authzIP       = netip.MustParseAddr("192.0.2.10")
+	errAuthzDB    = errors.New("db failure")
+	errAuthzRedis = errors.New("redis down")
+	errAuthzIdP   = errors.New("discovery failed")
 )
 
 type authzDeps struct {
@@ -41,15 +42,15 @@ func newAuthzDeps(t *testing.T) authzDeps {
 	idp := ssomock.NewMockIdentityProvider(ctrl)
 	repo := ssoauthorizationmock.NewMockRepository(ctrl)
 	limiter := ratelimitmock.NewMockLimiter(ctrl)
-	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{"mock": idp})
+	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{testProvider: idp})
 	cmd := sso.NewCreateAuthorizationCommand(
-		registry, repo, limiter, testutil.FixedClock{Time: authzNow}, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		registry, repo, limiter, testutil.FixedClock{Time: authzNow}, slog.New(slog.DiscardHandler),
 	)
 	return authzDeps{idp: idp, repo: repo, limiter: limiter, cmd: cmd}
 }
 
 func authzInput() sso.CreateAuthorizationInput {
-	return sso.CreateAuthorizationInput{Provider: "mock", ClientIP: authzIP}
+	return sso.CreateAuthorizationInput{Provider: testProvider, ClientIP: authzIP}
 }
 
 func (d authzDeps) allowCheck() {
@@ -95,7 +96,7 @@ func TestCreateAuthorizationCommand_Execute_Success_SavesAndRecords(t *testing.T
 	if saved.StateHash() != out.State.Hash() {
 		t.Error("saved StateHash is not the hash of the returned state")
 	}
-	if saved.Provider() != "mock" {
+	if saved.Provider() != testProvider {
 		t.Errorf("Provider = %q, want mock", saved.Provider())
 	}
 	if saved.Nonce() != gotNonce || saved.CodeVerifier() != gotVerifier {
@@ -149,12 +150,11 @@ func TestCreateAuthorizationCommand_Execute_LimitReached_ReturnsLimitExceeded(t 
 
 func TestCreateAuthorizationCommand_Execute_CheckFails_ReturnsError(t *testing.T) {
 	d := newAuthzDeps(t)
-	errRedis := errors.New("redis down")
 	d.limiter.EXPECT().Check(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(ratelimit.Decision{}, errRedis)
+		Return(ratelimit.Decision{}, errAuthzRedis)
 
 	_, err := d.cmd.Execute(context.Background(), authzInput())
-	if !errors.Is(err, errRedis) {
+	if !errors.Is(err, errAuthzRedis) {
 		t.Errorf("expected redis error, got %v", err)
 	}
 }
@@ -163,7 +163,7 @@ func TestCreateAuthorizationCommand_Execute_IdPFails_ReturnsUnavailableWithoutSa
 	d := newAuthzDeps(t)
 	d.allowCheck()
 	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return("", errors.New("discovery failed"))
+		Return("", errAuthzIdP)
 
 	_, err := d.cmd.Execute(context.Background(), authzInput())
 	if !errors.Is(err, sso.ErrIdentityProviderUnavailable) {
@@ -189,7 +189,7 @@ func TestCreateAuthorizationCommand_Execute_RecordFails_StillSucceeds(t *testing
 	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(authzURL, nil)
 	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 	d.limiter.EXPECT().Record(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(errors.New("redis down"))
+		Return(errAuthzRedis)
 
 	out, err := d.cmd.Execute(context.Background(), authzInput())
 	if err != nil {
