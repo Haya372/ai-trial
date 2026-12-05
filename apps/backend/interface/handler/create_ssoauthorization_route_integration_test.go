@@ -115,22 +115,6 @@ func postSSOAuthorization(t *testing.T, router *chi.Mux, provider, remoteAddr st
 	return rec
 }
 
-func ssoAuthorizationCount(t *testing.T) int {
-	t.Helper()
-	var n int
-	if err := routeTestPool.QueryRow(t.Context(), "SELECT COUNT(*) FROM sso_authorizations").Scan(&n); err != nil {
-		t.Fatalf("count sso_authorizations: %v", err)
-	}
-	return n
-}
-
-func clearSSOAuthorizations(t *testing.T) {
-	t.Helper()
-	if _, err := routeTestPool.Exec(t.Context(), "DELETE FROM sso_authorizations"); err != nil {
-		t.Fatalf("clear sso_authorizations: %v", err)
-	}
-}
-
 func ssoStateCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 	t.Helper()
 	for _, c := range rec.Result().Cookies() {
@@ -143,8 +127,7 @@ func ssoStateCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 }
 
 func TestRoute_CreateSSOAuthorization_mockProvider_returns200AndSavesHashedState(t *testing.T) {
-	setupRouteTest(t)
-	clearSSOAuthorizations(t)
+	setupSSORouteTest(t)
 	router := buildSSOAuthorizationTestRouter(nil, newMemoryLimiter())
 
 	before := time.Now()
@@ -181,14 +164,13 @@ func TestRoute_CreateSSOAuthorization_mockProvider_returns200AndSavesHashedState
 	if createdAt.Before(before.Add(-time.Second)) || !expiresAt.Equal(createdAt.Add(10*time.Minute)) {
 		t.Errorf("created_at = %v, expires_at = %v, want created now and expiring 10 minutes later", createdAt, expiresAt)
 	}
-	if n := ssoAuthorizationCount(t); n != 1 {
+	if n := authorizationCount(t); n != 1 {
 		t.Errorf("sso_authorizations rows = %d, want 1", n)
 	}
 }
 
 func TestRoute_CreateSSOAuthorization_unknownProvider_returns400WithoutSaving(t *testing.T) {
-	setupRouteTest(t)
-	clearSSOAuthorizations(t)
+	setupSSORouteTest(t)
 	router := buildSSOAuthorizationTestRouter(nil, newMemoryLimiter())
 
 	rec := postSSOAuthorization(t, router, "google", "192.0.2.31:5000")
@@ -199,14 +181,13 @@ func TestRoute_CreateSSOAuthorization_unknownProvider_returns400WithoutSaving(t 
 	if code, _ := decodeErrorBody(t, rec); code != codeValidationError {
 		t.Errorf("code = %q, want VALIDATION_ERROR", code)
 	}
-	if n := ssoAuthorizationCount(t); n != 0 {
+	if n := authorizationCount(t); n != 0 {
 		t.Errorf("sso_authorizations rows = %d, want 0", n)
 	}
 }
 
 func TestRoute_CreateSSOAuthorization_idpFails_returns502WithoutSaving(t *testing.T) {
-	setupRouteTest(t)
-	clearSSOAuthorizations(t)
+	setupSSORouteTest(t)
 	router := buildSSOAuthorizationTestRouter(errStubIdPDiscovery, newMemoryLimiter())
 
 	rec := postSSOAuthorization(t, router, testSSOProvider, "192.0.2.32:5000")
@@ -220,14 +201,13 @@ func TestRoute_CreateSSOAuthorization_idpFails_returns502WithoutSaving(t *testin
 	if len(rec.Result().Cookies()) != 0 {
 		t.Errorf("cookies = %v, want none", rec.Result().Cookies())
 	}
-	if n := ssoAuthorizationCount(t); n != 0 {
+	if n := authorizationCount(t); n != 0 {
 		t.Errorf("sso_authorizations rows = %d, want 0", n)
 	}
 }
 
 func TestRoute_CreateSSOAuthorization_31stFromSameIP_returns429WithRetryAfter(t *testing.T) {
-	setupRouteTest(t)
-	clearSSOAuthorizations(t)
+	setupSSORouteTest(t)
 	router := buildSSOAuthorizationTestRouter(nil, newMemoryLimiter())
 
 	for i := range 30 {
@@ -248,7 +228,7 @@ func TestRoute_CreateSSOAuthorization_31stFromSameIP_returns429WithRetryAfter(t 
 	if err != nil || secs < 1 || secs > 600 {
 		t.Errorf("Retry-After = %q, want 1..600 seconds", rec.Header().Get("Retry-After"))
 	}
-	if n := ssoAuthorizationCount(t); n != 30 {
+	if n := authorizationCount(t); n != 30 {
 		t.Errorf("sso_authorizations rows = %d, want 30", n)
 	}
 
@@ -258,8 +238,7 @@ func TestRoute_CreateSSOAuthorization_31stFromSameIP_returns429WithRetryAfter(t 
 }
 
 func TestRoute_CreateSSOAuthorization_failedRequestsDoNotCount_returns200After30Failures(t *testing.T) {
-	setupRouteTest(t)
-	clearSSOAuthorizations(t)
+	setupSSORouteTest(t)
 	limiter := newMemoryLimiter()
 
 	failing := buildSSOAuthorizationTestRouter(errStubIdPDiscovery, limiter)
