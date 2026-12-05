@@ -14,6 +14,8 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/Haya372/ai-trial/backend/interface/handler"
+	"github.com/Haya372/ai-trial/backend/usecase"
+	"github.com/Haya372/ai-trial/backend/usecase/sso"
 )
 
 const routerTestToken = "router-test-token"
@@ -26,7 +28,7 @@ func newMetricsTestRouter(t *testing.T, token string) http.Handler {
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	return newRouter(
-		nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil,
 		slog.New(slog.DiscardHandler),
 		tracenoop.NewTracerProvider(),
@@ -84,6 +86,7 @@ func TestNewRouter_ssoLinkRoutesArePublic(t *testing.T) {
 			r := newRouter(
 				nil, nil, nil, nil, nil, nil, nil, nil,
 				handler.NewSSOLinkHandler(nil, nil, slog.New(slog.DiscardHandler)),
+				nil,
 				nil, nil,
 				slog.New(slog.DiscardHandler),
 				tracenoop.NewTracerProvider(),
@@ -100,5 +103,35 @@ func TestNewRouter_ssoLinkRoutesArePublic(t *testing.T) {
 				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
 			}
 		})
+	}
+}
+
+// An unknown provider is rejected before the use case touches the database or
+// Redis, so the route can be checked to be public and to receive the client
+// IP without either.
+func TestNewRouter_ssoAuthorizationRouteIsPublic(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	logger := slog.New(slog.DiscardHandler)
+	create := sso.NewCreateAuthorizationCommand(
+		sso.NewIdentityProviderRegistry(nil), nil, nil, usecase.RealClock{}, logger,
+	)
+	r := newRouter(
+		nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		handler.NewSSOAuthorizationHandler(create, logger),
+		nil, nil,
+		logger,
+		tracenoop.NewTracerProvider(),
+		mp,
+		reader,
+		nil, // no trusted proxies in tests
+	)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/auth/sso/unknown/authorizations", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400: %s", rec.Code, rec.Body.String())
 	}
 }

@@ -30,6 +30,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
 	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -83,6 +84,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		repository.NewPasswordResetTokenRepository,
 		repository.NewUserIdentityRepository,
 		repository.NewSSOLinkRequestRepository,
+		repository.NewSSOAuthorizationRepository,
 		emailnotification.NewDefaultTemplateRegistry,
 		ownedevent.NewFinder,
 		occurrencetarget.NewLocker,
@@ -107,6 +109,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newDeleteTagExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
+		newCreateAuthorizationExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
 		handler.NewPasswordResetHandler,
@@ -116,6 +119,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		handler.NewEventSubscriptionHandler,
 		handler.NewTagHandler,
 		handler.NewSSOLinkHandler,
+		handler.NewSSOAuthorizationHandler,
 		newRouter,
 	} {
 		if err := c.Provide(p); err != nil {
@@ -353,6 +357,16 @@ func newCancelLinkExecutor(r ssolinkrequest.Repository) handler.CancelLinkExecut
 	return sso.NewCancelLinkCommand(r)
 }
 
+func newCreateAuthorizationExecutor(
+	registry *sso.IdentityProviderRegistry,
+	r ssoauthorization.Repository,
+	limiter ratelimit.Limiter,
+	clock usecase.Clock,
+	logger *slog.Logger,
+) handler.CreateAuthorizationExecutor {
+	return sso.NewCreateAuthorizationCommand(registry, r, limiter, clock, logger)
+}
+
 // errMissingRedisURL is returned when REDIS_URL is not set (ADR-045, decision 1).
 var errMissingRedisURL = errors.New("REDIS_URL is required")
 
@@ -404,6 +418,7 @@ func newRouter(
 	sub *handler.EventSubscriptionHandler,
 	tg *handler.TagHandler,
 	ssoLink *handler.SSOLinkHandler,
+	ssoAuthz *handler.SSOAuthorizationHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -424,6 +439,7 @@ func newRouter(
 	r.Post("/auth/login", auth.Login)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
+	r.Post("/auth/sso/{provider}/authorizations", ssoAuthz.CreateAuthorization)
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)
