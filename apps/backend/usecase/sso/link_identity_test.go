@@ -323,8 +323,17 @@ func TestLinkIdentityCommand_Execute_FifthWrongPassword_LocksAndKeepsLinkRequest
 
 	f.expectPreTxLookups(t, u)
 	f.expectTxLocks(t, u)
-	f.userRepo.EXPECT().Update(inSSOTxMatcher{}, gomock.Any()).Return(nil)
-	f.notifs.EXPECT().Create(inSSOTxMatcher{}, gomock.Any()).Return(nil)
+	var updated user.User
+	f.userRepo.EXPECT().Update(inSSOTxMatcher{}, gomock.Any()).DoAndReturn(func(_ context.Context, uu user.User) error {
+		updated = uu
+		return nil
+	})
+	var n emailnotification.EmailNotification
+	f.notifs.EXPECT().Create(inSSOTxMatcher{}, gomock.Any()).DoAndReturn(
+		func(_ context.Context, got emailnotification.EmailNotification) error {
+			n = got
+			return nil
+		})
 	// DeleteByTokenHash must NOT be called: the link request stays so the user can retry
 
 	_, err := f.execute("WrongPass1!")
@@ -334,6 +343,26 @@ func TestLinkIdentityCommand_Execute_FifthWrongPassword_LocksAndKeepsLinkRequest
 	}
 	if f.tx.result != nil {
 		t.Errorf("tx returned %v, want nil so lock commits", f.tx.result)
+	}
+	wantLockedUntil := linkNow.Add(user.LockDuration)
+	if got := updated.LockedUntil(); got == nil || !got.Equal(wantLockedUntil) {
+		t.Errorf("LockedUntil() = %v, want %v", got, wantLockedUntil)
+	}
+	if n == nil {
+		t.Fatal("no account_locked email was requested")
+	}
+	if n.Kind() != emailnotification.EmailKindAccountLocked {
+		t.Errorf("Kind() = %q, want %q", n.Kind(), emailnotification.EmailKindAccountLocked)
+	}
+	if n.UserID() != u.ID() || n.Recipient().String() != linkTestEmail {
+		t.Errorf("UserID(), Recipient() = %v, %q, want %v, %q", n.UserID(), n.Recipient(), u.ID(), linkTestEmail)
+	}
+	if !n.RequestedAt().Equal(linkNow) {
+		t.Errorf("RequestedAt() = %v, want %v", n.RequestedAt(), linkNow)
+	}
+	params := n.TemplateParams().Values()
+	if want := linkTestOrigin + "/password-reset/request"; len(params) != 1 || params["resetRequestUrl"] != want {
+		t.Errorf("TemplateParams() = %v, want only resetRequestUrl=%q", params, want)
 	}
 }
 
