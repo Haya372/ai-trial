@@ -44,8 +44,8 @@ var ssoAuthorizationErrors = map[string]domainErrorResponse{
 }
 
 func (h *SSOAuthorizationHandler) CreateAuthorization(w http.ResponseWriter, r *http.Request) {
-	// Without the client IP the rate limit cannot be applied, so the request
-	// is refused rather than written unlimited (SPEC-012).
+	// Without the client IP the rate limit cannot be checked, so the request
+	// is refused like when the limiter fails (ADR-045 decision 8).
 	ip, ok := middleware.ClientIPFrom(r.Context())
 	if !ok {
 		h.logger.Error("client ip missing from request context", "path", route.Pattern(r))
