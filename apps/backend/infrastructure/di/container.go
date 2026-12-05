@@ -50,7 +50,34 @@ const serviceName = "ai-trial-backend"
 
 func NewContainer(ctx context.Context) (*dig.Container, error) {
 	c := dig.New()
-	for _, p := range []any{
+	for _, p := range providers(ctx) {
+		if err := c.Provide(p); err != nil {
+			return nil, fmt.Errorf("provide: %w", err)
+		}
+	}
+	// Eagerly validate the template registry so that a bad template text
+	// fails at startup instead of on the first email send.
+	if err := c.Invoke(func(emailnotification.TemplateRegistry) {}); err != nil {
+		return nil, fmt.Errorf("validate template registry: %w", err)
+	}
+	// Resolve WEB_APP_ORIGIN here so a missing or malformed value is reported
+	// before run connects to the database and starts telemetry.
+	if err := c.Invoke(func(authuc.WebAppOrigin) {}); err != nil {
+		return nil, fmt.Errorf("validate WEB_APP_ORIGIN: %w", err)
+	}
+	// Report a misconfigured IdP at startup. This does not contact the IdP,
+	// so an unreachable IdP does not stop the backend (ADR-043).
+	if err := c.Invoke(func(*sso.IdentityProviderRegistry) {}); err != nil {
+		return nil, fmt.Errorf("validate identity providers: %w", err)
+	}
+	return c, nil
+}
+
+// providers lists every constructor registered in the container. It is
+// separate from NewContainer so that tests can check the dependency graph
+// with dig.DryRun without connecting to the database.
+func providers(ctx context.Context) []any {
+	return []any{
 		func() context.Context { return ctx },
 		newTelemetry,
 		tracerProviderOf,
@@ -62,6 +89,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newClock,
 		newWebAppOrigin,
 		newIdentityProviderRegistry,
+		newIdentityProviderLookup,
 		repository.NewEmailNotificationRepository,
 		newEmailSenderWorker,
 		repository.NewUserRepository,
@@ -113,27 +141,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		handler.NewSSOLinkHandler,
 		handler.NewSSOCallbackHandler,
 		newRouter,
-	} {
-		if err := c.Provide(p); err != nil {
-			return nil, fmt.Errorf("provide: %w", err)
-		}
 	}
-	// Eagerly validate the template registry so that a bad template text
-	// fails at startup instead of on the first email send.
-	if err := c.Invoke(func(emailnotification.TemplateRegistry) {}); err != nil {
-		return nil, fmt.Errorf("validate template registry: %w", err)
-	}
-	// Resolve WEB_APP_ORIGIN here so a missing or malformed value is reported
-	// before run connects to the database and starts telemetry.
-	if err := c.Invoke(func(authuc.WebAppOrigin) {}); err != nil {
-		return nil, fmt.Errorf("validate WEB_APP_ORIGIN: %w", err)
-	}
-	// Report a misconfigured IdP at startup. This does not contact the IdP,
-	// so an unreachable IdP does not stop the backend (ADR-043).
-	if err := c.Invoke(func(*sso.IdentityProviderRegistry) {}); err != nil {
-		return nil, fmt.Errorf("validate identity providers: %w", err)
-	}
-	return c, nil
 }
 
 func newTelemetry(ctx context.Context) (telemetry.Providers, error) {
@@ -341,6 +349,10 @@ func newGetCurrentLinkExecutor(r ssolinkrequest.Repository, clock usecase.Clock)
 
 func newCancelLinkExecutor(r ssolinkrequest.Repository) handler.CancelLinkExecutor {
 	return sso.NewCancelLinkCommand(r)
+}
+
+func newIdentityProviderLookup(r *sso.IdentityProviderRegistry) handler.IdentityProviderLookup {
+	return r
 }
 
 func newCompleteAuthorizationExecutor(
