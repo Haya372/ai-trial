@@ -26,33 +26,6 @@ func restoreWithHash(t *testing.T, id uuid.UUID, hash string, failedCount int, l
 	return u
 }
 
-func TestJudgeLockedRow(t *testing.T) {
-	id := uuid.New()
-	future := fixedNow.Add(time.Minute)
-	past := fixedNow.Add(-time.Minute)
-	compared := restoreWithHash(t, id, "$2a$10$compared", 0, nil)
-
-	tests := []struct {
-		name    string
-		current user.User
-		want    authuc.LockedRowVerdict
-	}{
-		{"unlocked and unchanged", restoreWithHash(t, id, "$2a$10$compared", 2, nil), authuc.LockedRowAccepted},
-		{"lock expired", restoreWithHash(t, id, "$2a$10$compared", 0, &past), authuc.LockedRowAccepted},
-		{"locked", restoreWithHash(t, id, "$2a$10$compared", 0, &future), authuc.LockedRowLocked},
-		{"locked and changed", restoreWithHash(t, id, "$2a$10$reset", 0, &future), authuc.LockedRowLocked},
-		{"password reset after comparison", restoreWithHash(t, id, "$2a$10$reset", 0, nil),
-			authuc.LockedRowPasswordChanged},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := authuc.JudgeLockedRow(tt.current, compared, fixedNow); got != tt.want {
-				t.Errorf("JudgeLockedRow() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestSessionStarter_Start_WithoutFailures_CreatesSessionOnly(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	users := usermock.NewMockRepository(ctrl)

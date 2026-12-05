@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
@@ -31,45 +30,6 @@ func newCheckFixtureUser(t *testing.T, failedCount int) user.User {
 		t.Fatalf("Restore: %v", err)
 	}
 	return u
-}
-
-func TestComparePasswordOnce_CorrectPassword_ReturnsNil(t *testing.T) {
-	u := newCheckFixtureUser(t, 0)
-	if err := authuc.ComparePasswordOnce(u, testPassword); err != nil {
-		t.Errorf("expected nil, got %v", err)
-	}
-}
-
-func TestComparePasswordOnce_WrongPassword_ReturnsMismatch(t *testing.T) {
-	u := newCheckFixtureUser(t, 0)
-	if err := authuc.ComparePasswordOnce(u, wrongPassword); !errors.Is(err, user.ErrPasswordMismatch) {
-		t.Errorf("expected ErrPasswordMismatch, got %v", err)
-	}
-}
-
-func TestComparePasswordOnce_MalformedPassword_ReturnsMismatchAfterDummyCompare(t *testing.T) {
-	u := newCheckFixtureUser(t, 0)
-
-	start := time.Now()
-	err := authuc.ComparePasswordOnce(u, malformedPassword)
-	elapsed := time.Since(start)
-
-	if !errors.Is(err, user.ErrPasswordMismatch) {
-		t.Errorf("expected ErrPasswordMismatch, got %v", err)
-	}
-	if elapsed < minBcryptDuration {
-		t.Errorf("took %v, want at least %v so a bcrypt comparison ran", elapsed, minBcryptDuration)
-	}
-}
-
-func TestComparePasswordOnce_PasswordlessAccount_ReturnsMismatch(t *testing.T) {
-	u, err := user.Restore(user.RestoreParams{ID: uuid.New(), Email: user.Email(loginTestEmail), DisplayName: "U"})
-	if err != nil {
-		t.Fatalf("Restore: %v", err)
-	}
-	if err := authuc.ComparePasswordOnce(u, testPassword); !errors.Is(err, user.ErrPasswordMismatch) {
-		t.Errorf("expected ErrPasswordMismatch, got %v", err)
-	}
 }
 
 func newLoginFailureRecorder(

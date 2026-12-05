@@ -9,20 +9,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase"
 )
 
-// ComparePasswordOnce runs the single bcrypt comparison for a known user.
-// A malformed password pays the same bcrypt cost as a wrong one and returns
-// ErrPasswordMismatch. An account without a password does the same (SPEC-012).
-func ComparePasswordOnce(u user.User, plain string) error {
-	password, err := user.NewLoginPassword(plain)
-	if err != nil {
-		return user.RejectMalformedPassword(plain)
-	}
-	if !u.HasPassword() {
-		return user.CompareDummyPassword(password)
-	}
-	return u.ComparePassword(password)
-}
-
 // LoginFailureRecorder records a login failure for an account: it increments
 // the failure counter, persists it, and requests the account_locked email when
 // the counter reaches the threshold (SPEC-011, SPEC-012).

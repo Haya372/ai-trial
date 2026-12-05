@@ -82,7 +82,7 @@ func (c *LoginCommand) Execute(ctx context.Context, in LoginInput) (*AuthOutput,
 // comparePassword runs the single bcrypt comparison of a login attempt.
 // Unknown emails pay the same bcrypt cost as a wrong password so they cannot
 // be distinguished by response time (SPEC-011). Found users are compared via
-// ComparePasswordOnce.
+// User.ComparePasswordOnce.
 func comparePassword(u user.User, notFound bool, plain string) error {
 	if notFound {
 		password, err := user.NewLoginPassword(plain)
@@ -91,7 +91,7 @@ func comparePassword(u user.User, notFound bool, plain string) error {
 		}
 		return user.CompareDummyPassword(password)
 	}
-	return ComparePasswordOnce(u, plain)
+	return u.ComparePasswordOnce(plain)
 }
 
 // judge decides the login on the row it locks, so concurrent logins for the
@@ -107,7 +107,7 @@ func (c *LoginCommand) judge(ctx context.Context, compared user.User, matchErr e
 	}
 
 	now := c.clock.Now()
-	if JudgeLockedRow(current, compared, now) != LockedRowAccepted {
+	if user.JudgeLockedRow(current, compared, now) != user.LockedRowAccepted {
 		return nil, nil
 	}
 

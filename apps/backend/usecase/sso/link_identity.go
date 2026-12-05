@@ -95,7 +95,7 @@ func (c *LinkIdentityCommand) Execute(ctx context.Context, in LinkIdentityInput)
 	// bcrypt runs before the row lock so the lock is held only briefly (same
 	// rule as LoginCommand). The result is re-evaluated inside the transaction
 	// against the locked row to handle concurrent password resets.
-	matchErr := authuc.ComparePasswordOnce(u, in.Password)
+	matchErr := u.ComparePasswordOnce(in.Password)
 
 	var auth *authuc.AuthOutput
 	var locked bool
@@ -153,12 +153,12 @@ func (c *LinkIdentityCommand) confirm(
 
 	// Rejections commit without changing the account; the outer Execute maps
 	// them to ErrLinkAccountLocked or ErrPasswordMismatch.
-	switch authuc.JudgeLockedRow(current, compared, now) {
-	case authuc.LockedRowLocked:
+	switch user.JudgeLockedRow(current, compared, now) {
+	case user.LockedRowLocked:
 		return nil, true, nil
-	case authuc.LockedRowPasswordChanged:
+	case user.LockedRowPasswordChanged:
 		return nil, false, nil
-	case authuc.LockedRowAccepted:
+	case user.LockedRowAccepted:
 	}
 
 	if matchErr != nil {
