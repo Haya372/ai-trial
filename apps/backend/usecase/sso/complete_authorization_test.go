@@ -754,6 +754,82 @@ func TestCompleteAuthorization_Unlinked_IdentityAlreadyLinked_ReturnsIdPFailed(t
 	}
 }
 
+// A database failure during registration is an internal error, not an IdP
+// error: only unique violations map to 502 (SPEC-012).
+func TestCompleteAuthorization_Unlinked_CreateUserDBError_ReturnsInternalError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: cbSubABC, Email: cbAliceEmail, EmailVerified: true}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil, useridentity.ErrUserIdentityNotFound).Times(2)
+
+	dbErr := errCBFail
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), gomock.Any()).Return(nil)
+	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{}, nil)
+	userRepo.EXPECT().CreateWithoutPassword(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, dbErr)
+
+	cmd := buildCmd(t,
+		userRepo, identityRepo,
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo, idp,
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, dbErr) {
+		t.Errorf("expected the database error, got %v", err)
+	}
+	if errors.Is(err, sso.ErrIdentityProviderFailed) {
+		t.Errorf("database error must not be reported as ErrIdentityProviderFailed: %v", err)
+	}
+}
+
+func TestCompleteAuthorization_Unlinked_CreateIdentityDBError_ReturnsInternalError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	auth := buildAuthorizationForCB(t)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	claims := sso.IdPClaims{Subject: cbSubABC, Email: cbAliceEmail, EmailVerified: true}
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
+
+	dbErr := errCBFail
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil, useridentity.ErrUserIdentityNotFound).Times(2)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), gomock.Any()).Return(nil)
+	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{}, nil)
+	newUser := buildUser(t, cbAliceEmail, false)
+	userRepo.EXPECT().CreateWithoutPassword(gomock.Any(), gomock.Any(), gomock.Any()).Return(newUser, nil)
+	identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(dbErr)
+
+	cmd := buildCmd(t,
+		userRepo, identityRepo,
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo, idp,
+	)
+	_, err := cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, dbErr) {
+		t.Errorf("expected the database error, got %v", err)
+	}
+	if errors.Is(err, sso.ErrIdentityProviderFailed) {
+		t.Errorf("database error must not be reported as ErrIdentityProviderFailed: %v", err)
+	}
+}
+
 // --- unlinked: 1 match without password → conflict ---
 
 func TestCompleteAuthorization_Unlinked_OneMatchNoPassword_ReturnsConflict(t *testing.T) {

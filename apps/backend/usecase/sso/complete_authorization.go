@@ -264,14 +264,14 @@ func (c *CompleteAuthorizationCommand) register(
 	displayName := user.DisplayNameFromIdP(name, string(email))
 	u, err := c.userRepo.CreateWithoutPassword(ctx, email, displayName)
 	if err != nil {
-		return CompleteAuthorizationOutput{}, fmt.Errorf("%w: %w", ErrIdentityProviderFailed, err)
+		return CompleteAuthorizationOutput{}, registrationError("create user", err)
 	}
 	identity, err := useridentity.New(u.ID(), provider, subject, now)
 	if err != nil {
 		return CompleteAuthorizationOutput{}, fmt.Errorf("create identity: %w", err)
 	}
 	if err := c.identityRepo.Create(ctx, identity); err != nil {
-		return CompleteAuthorizationOutput{}, fmt.Errorf("%w: %w", ErrIdentityProviderFailed, err)
+		return CompleteAuthorizationOutput{}, registrationError("create identity", err)
 	}
 	token, err := session.GenerateToken()
 	if err != nil {
@@ -281,6 +281,17 @@ func (c *CompleteAuthorizationCommand) register(
 		return CompleteAuthorizationOutput{}, fmt.Errorf("create session: %w", err)
 	}
 	return CompleteAuthorizationOutput{Status: StatusRegistered, SessionToken: token}, nil
+}
+
+// registrationError maps a unique violation during SSO registration (a
+// concurrent sign-up took the email or the IdP account) to
+// ErrIdentityProviderFailed, which SPEC-012 returns as 502. Any other error,
+// such as a database failure, stays an internal error.
+func registrationError(op string, err error) error {
+	if errors.Is(err, user.ErrEmailTaken) || errors.Is(err, useridentity.ErrIdentityAlreadyLinked) {
+		return fmt.Errorf("%w: %s: %w", ErrIdentityProviderFailed, op, err)
+	}
+	return fmt.Errorf("%s: %w", op, err)
 }
 
 // linkOrConflict handles the single-match case: decides between link_required
