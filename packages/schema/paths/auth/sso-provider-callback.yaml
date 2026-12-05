@@ -7,7 +7,7 @@ post:
     - name: provider
       in: path
       required: true
-      description: Identity provider name (e.g. google)
+      description: Identity provider name (e.g. mock)
       schema:
         type: string
     - name: sso_state
@@ -42,7 +42,18 @@ post:
           schema:
             $ref: "../../components/schemas/SSOCallbackResponse.yaml"
     "400":
-      description: Invalid request; sso_state cookie is expired when the error is state-related
+      description: |
+        Invalid request.
+        The sso_state cookie is expired only when the body state matches the cookie
+        (SSO_STATE_INVALID for an expired, used or other-provider authorization, and
+        SSO_EMAIL_UNVERIFIED). It is kept when the cookie is missing or does not match
+        the body state, and for a 400 without details, so that an SSO in progress in
+        another tab is not cancelled.
+      headers:
+        Set-Cookie:
+          description: "sso_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0 (only when the body state matches the cookie)"
+          schema:
+            type: string
       content:
         application/json:
           schema:
@@ -60,12 +71,22 @@ post:
             $ref: "../../components/schemas/SSOConflictErrorResponse.yaml"
     "500":
       description: Internal server error
+      headers:
+        Set-Cookie:
+          description: "sso_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+          schema:
+            type: string
       content:
         application/json:
           schema:
             $ref: "../../components/schemas/InternalErrorResponse.yaml"
     "502":
       description: Identity provider returned an error or an unusable response
+      headers:
+        Set-Cookie:
+          description: "sso_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+          schema:
+            type: string
       content:
         application/json:
           schema:
