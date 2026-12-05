@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Haya372/ai-trial/backend/domain"
+	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -36,13 +39,15 @@ type LinkIdentityOutput struct {
 // account password with the same rules as LoginCommand, then atomically links
 // the IdP account and starts a session.
 type LinkIdentityCommand struct {
-	linkRepo ssolinkrequest.Repository
-	userRepo user.Repository
-	idRepo   useridentity.Repository
-	sessions *authuc.SessionStarter
-	failures *authuc.LoginFailureRecorder
-	tx       usecase.TransactionManager
-	clock    usecase.Clock
+	linkRepo  ssolinkrequest.Repository
+	userRepo  user.Repository
+	idRepo    useridentity.Repository
+	sessRepo  session.Repository
+	notifRepo emailnotification.Repository
+	tx        usecase.TransactionManager
+	clock     usecase.Clock
+	templates emailnotification.TemplateRegistry
+	origin    authuc.WebAppOrigin
 }
 
 // NewLinkIdentityCommand constructs a LinkIdentityCommand.
@@ -51,13 +56,15 @@ func NewLinkIdentityCommand(
 	ur user.Repository,
 	ir useridentity.Repository,
 	sr session.Repository,
-	failures *authuc.LoginFailureRecorder,
+	nr emailnotification.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
 ) *LinkIdentityCommand {
 	return &LinkIdentityCommand{
-		linkRepo: lr, userRepo: ur, idRepo: ir, sessions: authuc.NewSessionStarter(ur, sr),
-		failures: failures, tx: tx, clock: clock,
+		linkRepo: lr, userRepo: ur, idRepo: ir, sessRepo: sr, notifRepo: nr,
+		tx: tx, clock: clock, templates: templates, origin: origin,
 	}
 }
 
@@ -162,16 +169,17 @@ func (c *LinkIdentityCommand) confirm(
 	}
 
 	if matchErr != nil {
-		// Record the failure (may lock the account) and commit.
-		return nil, false, c.failures.Record(ctx, compared, current)
+		// The failure must commit, so this returns no error on success.
+		return nil, false, c.recordFailure(ctx, compared, current, now)
 	}
 
 	a, err := c.link(ctx, lockedReq, current, now)
 	return a, false, err
 }
 
-// link creates the identity, deletes the link request and starts the session,
-// all within the caller's transaction.
+// link creates the identity, clears the counted failures, deletes the link
+// request and starts the session, all within the caller's transaction
+// (SPEC-012).
 func (c *LinkIdentityCommand) link(
 	ctx context.Context,
 	req ssolinkrequest.SSOLinkRequest,
@@ -186,9 +194,51 @@ func (c *LinkIdentityCommand) link(
 		return nil, fmt.Errorf("create identity: %w", err)
 	}
 
+	// A clean account skips the UPDATE.
+	if current.FailedLoginCount() != 0 || current.LockedUntil() != nil {
+		if err := c.userRepo.Update(ctx, current.ClearLoginFailures()); err != nil {
+			return nil, fmt.Errorf("clear login failures: %w", err)
+		}
+	}
+
 	if err := c.linkRepo.DeleteByTokenHash(ctx, req.TokenHash()); err != nil {
 		return nil, fmt.Errorf("delete link request: %w", err)
 	}
 
-	return c.sessions.Start(ctx, current, now)
+	token, err := session.GenerateToken()
+	if err != nil {
+		return nil, fmt.Errorf("generate session token: %w", err)
+	}
+	// Only the token's hash is stored (ADR-033).
+	if _, err := c.sessRepo.Create(ctx, current.ID(), token.Hash(), session.ExpiresAt(now)); err != nil {
+		return nil, fmt.Errorf("create session: %w", err)
+	}
+	return &authuc.AuthOutput{User: current, SessionToken: token}, nil
+}
+
+// recordFailure counts the wrong password like a failed login (SPEC-011). The
+// lock notification is requested in the same transaction as the lock, so
+// both commit or roll back together (ADR-038).
+func (c *LinkIdentityCommand) recordFailure(ctx context.Context, recipient, current user.User, now time.Time) error {
+	next, locked := current.RecordLoginFailure(now)
+	if err := c.userRepo.Update(ctx, next); err != nil {
+		return fmt.Errorf("record login failure: %w", err)
+	}
+	if !locked {
+		return nil
+	}
+	n, err := emailnotification.New(
+		uuid.New(), recipient, emailnotification.EmailKindAccountLocked,
+		emailnotification.NewTemplateParams(map[string]string{
+			emailnotification.ParamResetRequestURL: c.origin.ResetRequestURL(),
+		}),
+		c.templates, now,
+	)
+	if err != nil {
+		return fmt.Errorf("build account_locked email: %w", err)
+	}
+	if err := c.notifRepo.Create(ctx, n); err != nil {
+		return fmt.Errorf("request account_locked email: %w", err)
+	}
+	return nil
 }

@@ -99,7 +99,6 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newDeleteTagExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
-		newLoginFailureRecorder,
 		newLinkIdentityExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
@@ -223,11 +222,13 @@ func newWebAppOrigin() (authuc.WebAppOrigin, error) {
 func newLoginExecutor(
 	ur user.Repository,
 	sr session.Repository,
-	failures *authuc.LoginFailureRecorder,
+	nr emailnotification.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
 ) handler.LoginExecutor {
-	return authuc.NewLoginCommand(ur, sr, failures, tx, clock)
+	return authuc.NewLoginCommand(ur, sr, nr, tx, clock, templates, origin)
 }
 
 func newLogoutExecutor(sr session.Repository) handler.LogoutExecutor {
@@ -339,26 +340,18 @@ func newCancelLinkExecutor(r ssolinkrequest.Repository) handler.CancelLinkExecut
 	return sso.NewCancelLinkCommand(r)
 }
 
-func newLoginFailureRecorder(
-	ur user.Repository,
-	nr emailnotification.Repository,
-	templates emailnotification.TemplateRegistry,
-	origin authuc.WebAppOrigin,
-	clock usecase.Clock,
-) *authuc.LoginFailureRecorder {
-	return authuc.NewLoginFailureRecorder(ur, nr, templates, origin, clock)
-}
-
 func newLinkIdentityExecutor(
 	lr ssolinkrequest.Repository,
 	ur user.Repository,
 	ir useridentity.Repository,
 	sr session.Repository,
-	failures *authuc.LoginFailureRecorder,
+	nr emailnotification.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
 ) handler.LinkIdentityExecutor {
-	return sso.NewLinkIdentityCommand(lr, ur, ir, sr, failures, tx, clock)
+	return sso.NewLinkIdentityCommand(lr, ur, ir, sr, nr, tx, clock, templates, origin)
 }
 
 func newRouter(

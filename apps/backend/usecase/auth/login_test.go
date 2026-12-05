@@ -99,9 +99,9 @@ func newLoginFixture(t *testing.T) *loginFixture {
 		tx:       &recordingTx{},
 		email:    email,
 	}
-	clock := testutil.FixedClock{Time: fixedNow}
-	failures := authuc.NewLoginFailureRecorder(f.users, f.notifs, registry, origin, clock)
-	f.cmd = authuc.NewLoginCommand(f.users, f.sessions, failures, f.tx, clock)
+	f.cmd = authuc.NewLoginCommand(
+		f.users, f.sessions, f.notifs, f.tx, testutil.FixedClock{Time: fixedNow}, registry, origin,
+	)
 	return f
 }
 

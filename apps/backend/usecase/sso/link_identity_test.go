@@ -114,9 +114,7 @@ func newLinkFixture(t *testing.T) *linkFixture {
 	nr := notificationmock.NewMockRepository(ctrl)
 
 	tx := &recordingTxSSO{}
-	failures := authuc.NewLoginFailureRecorder(ur, nr, registry, origin, testutil.FixedClock{Time: linkNow})
-
-	cmd := sso.NewLinkIdentityCommand(lr, ur, ir, sr, failures, tx, testutil.FixedClock{Time: linkNow})
+	cmd := sso.NewLinkIdentityCommand(lr, ur, ir, sr, nr, tx, testutil.FixedClock{Time: linkNow}, registry, origin)
 
 	return &linkFixture{
 		ctrl:     ctrl,
@@ -508,5 +506,28 @@ func TestLinkIdentityCommand_Execute_LinkRequestExpiredInsideTx_ReturnsExpiredEr
 	}
 	if out.Auth != nil {
 		t.Errorf("output auth = %+v, want nil", out.Auth)
+	}
+}
+
+// A failed write of the counted failure rolls back the transaction, and the
+// notification mock has no expectations, so a lock email is never requested.
+func TestLinkIdentityCommand_Execute_RecordFailureUpdateFails_ReturnsErrorAndRollsBack(t *testing.T) {
+	f := newLinkFixture(t)
+	u := f.storedUser(t, user.MaxFailedLoginAttempts-1, nil)
+
+	f.expectPreTxLookups(t, u)
+	f.expectTxLocks(t, u)
+	f.userRepo.EXPECT().Update(inSSOTxMatcher{}, gomock.Any()).Return(errLinkDBFail)
+
+	_, err := f.execute("WrongPass1!")
+
+	if !errors.Is(err, errLinkDBFail) {
+		t.Fatalf("expected the storage error, got %v", err)
+	}
+	if errors.Is(err, user.ErrPasswordMismatch) {
+		t.Errorf("got ErrPasswordMismatch, want a 500-class error so the failure is not reported as counted")
+	}
+	if !errors.Is(f.tx.result, errLinkDBFail) {
+		t.Errorf("tx returned %v, want the storage error so the transaction rolls back", f.tx.result)
 	}
 }

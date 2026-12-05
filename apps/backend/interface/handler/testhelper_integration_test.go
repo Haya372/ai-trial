@@ -166,8 +166,7 @@ func newRouteTestLoginCommand(
 ) *authuc.LoginCommand {
 	templates, origin := newRouteTestEmailDeps()
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
-	failures := authuc.NewLoginFailureRecorder(userRepo, notifRepo, templates, origin, usecase.RealClock{})
-	return authuc.NewLoginCommand(userRepo, sessRepo, failures, txMgr, usecase.RealClock{})
+	return authuc.NewLoginCommand(userRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin)
 }
 
 func newRouteTestRequestPasswordResetCommand(
@@ -747,6 +746,7 @@ func newRouteTestLinkIdentityCommand(
 ) *ssouc.LinkIdentityCommand {
 	templates, origin := newRouteTestEmailDeps()
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
-	failures := authuc.NewLoginFailureRecorder(userRepo, notifRepo, templates, origin, usecase.RealClock{})
-	return ssouc.NewLinkIdentityCommand(linkRepo, userRepo, idRepo, sessRepo, failures, txMgr, usecase.RealClock{})
+	return ssouc.NewLinkIdentityCommand(
+		linkRepo, userRepo, idRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
+	)
 }

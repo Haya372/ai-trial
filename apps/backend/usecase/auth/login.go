@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Haya372/ai-trial/backend/domain"
+	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/usecase"
@@ -17,23 +19,27 @@ type LoginInput struct {
 }
 
 type LoginCommand struct {
-	userRepo user.Repository
-	sessions *SessionStarter
-	failures *LoginFailureRecorder
-	tx       usecase.TransactionManager
-	clock    usecase.Clock
+	userRepo         user.Repository
+	sessionRepo      session.Repository
+	notificationRepo emailnotification.Repository
+	tx               usecase.TransactionManager
+	clock            usecase.Clock
+	templates        emailnotification.TemplateRegistry
+	origin           WebAppOrigin
 }
 
-// NewLoginCommand takes the failure recorder instead of building one, so the
-// login and the SSO link share one configured recorder (SPEC-012).
 func NewLoginCommand(
 	ur user.Repository,
 	sr session.Repository,
-	failures *LoginFailureRecorder,
+	nr emailnotification.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin WebAppOrigin,
 ) *LoginCommand {
-	return &LoginCommand{userRepo: ur, sessions: NewSessionStarter(ur, sr), failures: failures, tx: tx, clock: clock}
+	return &LoginCommand{
+		userRepo: ur, sessionRepo: sr, notificationRepo: nr, tx: tx, clock: clock, templates: templates, origin: origin,
+	}
 }
 
 // Execute runs exactly one bcrypt comparison for every rejected login,
@@ -112,7 +118,38 @@ func (c *LoginCommand) judge(ctx context.Context, compared user.User, matchErr e
 	}
 
 	if matchErr != nil {
-		return nil, c.failures.Record(ctx, compared, current)
+		return nil, c.recordFailure(ctx, compared, current)
 	}
-	return c.sessions.Start(ctx, current, now)
+	return c.succeed(ctx, current, now)
+}
+
+// succeed clears the counted failures and starts a session.
+func (c *LoginCommand) succeed(ctx context.Context, current user.User, now time.Time) (*AuthOutput, error) {
+	if current.FailedLoginCount() != 0 || current.LockedUntil() != nil {
+		if err := c.userRepo.Update(ctx, current.ClearLoginFailures()); err != nil {
+			return nil, fmt.Errorf("clear login failures: %w", err)
+		}
+	}
+	token, err := session.GenerateToken()
+	if err != nil {
+		return nil, fmt.Errorf("generate session token: %w", err)
+	}
+	// Only the token's hash is stored (ADR-033).
+	if _, err := c.sessionRepo.Create(ctx, current.ID(), token.Hash(), session.ExpiresAt(now)); err != nil {
+		return nil, fmt.Errorf("create session: %w", err)
+	}
+	return &AuthOutput{User: current, SessionToken: token}, nil
+}
+
+func (c *LoginCommand) recordFailure(ctx context.Context, recipient, current user.User) error {
+	now := c.clock.Now()
+	next, locked := current.RecordLoginFailure(now)
+	if err := c.userRepo.Update(ctx, next); err != nil {
+		return fmt.Errorf("record login failure: %w", err)
+	}
+	if !locked {
+		return nil
+	}
+	return requestEmail(ctx, c.notificationRepo, c.templates, recipient, emailnotification.EmailKindAccountLocked,
+		map[string]string{emailnotification.ParamResetRequestURL: c.origin.ResetRequestURL()}, now)
 }
