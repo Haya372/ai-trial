@@ -29,6 +29,9 @@ type User interface {
 	// password yet; such an account cannot log in with a password.
 	HasPassword() bool
 	ComparePassword(password LoginPassword) error
+	// ComparePasswordOnce takes the typed password as is, for the login and
+	// the SSO link, and always pays one bcrypt comparison.
+	ComparePasswordOnce(plain string) error
 	// PasswordHash is empty when HasPassword is false.
 	PasswordHash() string
 	FailedLoginCount() int

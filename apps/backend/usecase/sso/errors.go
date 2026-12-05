@@ -26,3 +26,10 @@ var ErrSSOEmailAnotherMethod = domain.NewDomainError(CodeSSOEmailAnotherMethod, 
 // response cannot be used. The underlying cause is wrapped for logs and must
 // never include the code, state, nonce, verifier or tokens (SPEC-012).
 var ErrIdentityProviderFailed = domain.NewDomainError(CodeIdentityProviderFailed, "identity provider failed")
+
+const CodeLinkAccountLocked = "SSO_LINK_ACCOUNT_LOCKED"
+
+// ErrLinkAccountLocked is returned when a link confirmation is attempted while
+// the account is locked. Its HTTP mapping (401 UNAUTHORIZED) intentionally
+// matches ErrPasswordMismatch so callers cannot tell the two apart (SPEC-012).
+var ErrLinkAccountLocked = domain.NewDomainError(CodeLinkAccountLocked, "account is locked")

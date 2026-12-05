@@ -292,7 +292,7 @@ func TestSSOCallback_EmailUnverified_Returns400WithEmailDetail(t *testing.T) {
 	}
 }
 
-// --- ErrSSOEmailAnotherMethod → 409 CONFLICT with email field, cookie cleared ---
+// --- ErrSSOEmailAnotherMethod → 409 CONFLICT, cookie cleared ---
 
 func TestSSOCallback_EmailAnotherMethod_Returns409WithDetail(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
@@ -321,8 +321,10 @@ func TestSSOCallback_EmailAnotherMethod_Returns409WithDetail(t *testing.T) {
 	if body.Code != codeConflict {
 		t.Errorf("code = %q, want CONFLICT", body.Code)
 	}
-	if len(body.Details) == 0 || body.Details[0].Field != "email" {
-		t.Errorf("expected email detail, got %+v", body.Details)
+	// Field stays empty, as in POST /auth/sso/links/current: the conflict is
+	// not about a request field (SSOConflictErrorResponse).
+	if len(body.Details) != 1 || body.Details[0].Field != "" || body.Details[0].Code != codeSSOEmailAnotherMethod {
+		t.Errorf("expected one SSO_EMAIL_ANOTHER_METHOD detail with empty field, got %+v", body.Details)
 	}
 }
 

@@ -1,3 +1,68 @@
+post:
+  operationId: completeSSOLink
+  summary: Confirm the pending SSO link request with account password
+  tags:
+    - auth
+  parameters:
+    - name: sso_link
+      in: cookie
+      required: false
+      description: Plaintext token of the pending link request. A missing cookie is answered with 410.
+      schema:
+        type: string
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../components/schemas/SSOLinkCompleteRequest.yaml"
+  responses:
+    "200":
+      description: Password confirmed and SSO identity linked; session started
+      headers:
+        Set-Cookie:
+          description: "sso_link=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0 and session_id=<token>"
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UserResponse.yaml"
+    "400":
+      description: Missing or invalid password field
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+    "401":
+      description: Wrong password or account locked (indistinguishable by design)
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "409":
+      description: The IdP account is already linked to another method
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/SSOConflictErrorResponse.yaml"
+    "410":
+      description: The cookie is missing, or the link request is unknown, expired or its user was deleted
+      headers:
+        Set-Cookie:
+          description: "sso_link=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/GoneErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"
 get:
   operationId: getCurrentSSOLink
   summary: Get the pending SSO link request

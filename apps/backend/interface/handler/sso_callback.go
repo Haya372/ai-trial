@@ -179,10 +179,7 @@ func (h *SSOCallbackHandler) writeCallbackError(w http.ResponseWriter, err error
 		*result = "error_email_conflict"
 		clearSSOStateCookie(w)
 		response.WriteErrorWithDetails(w, http.StatusConflict, errCodeConflict, "Email requires another login method",
-			[]response.ErrorDetail{{
-				Field: "email", Code: "SSO_EMAIL_ANOTHER_METHOD",
-				Message: "Email is linked to a different login method",
-			}})
+			[]response.ErrorDetail{{Code: errDetailSSOEmailAnotherMethod, Message: msgSSOEmailAnotherMethod}})
 
 	case errors.Is(err, ssouc.ErrIdentityProviderFailed):
 		*result = "error_idp"

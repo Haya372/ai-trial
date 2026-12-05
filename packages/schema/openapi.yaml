@@ -83,12 +83,14 @@ components:
       $ref: "./components/schemas/GoneErrorResponse.yaml"
     SSOLinkResponse:
       $ref: "./components/schemas/SSOLinkResponse.yaml"
+    SSOLinkCompleteRequest:
+      $ref: "./components/schemas/SSOLinkCompleteRequest.yaml"
+    SSOConflictErrorResponse:
+      $ref: "./components/schemas/SSOConflictErrorResponse.yaml"
     SSOCallbackRequest:
       $ref: "./components/schemas/SSOCallbackRequest.yaml"
     SSOCallbackResponse:
       $ref: "./components/schemas/SSOCallbackResponse.yaml"
-    SSOConflictErrorResponse:
-      $ref: "./components/schemas/SSOConflictErrorResponse.yaml"
     BadGatewayErrorResponse:
       $ref: "./components/schemas/BadGatewayErrorResponse.yaml"
     EventSubscriptionResponse:

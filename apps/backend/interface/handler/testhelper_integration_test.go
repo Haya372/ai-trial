@@ -23,8 +23,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+	"go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/trace"
-	"go.opentelemetry.io/otel/trace/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	domaineventshare "github.com/Haya372/ai-trial/backend/domain/eventshare"
@@ -35,6 +36,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
@@ -53,7 +55,8 @@ const (
 	routeTestTagIndigo   = "indigo"
 )
 
-var testTracerProvider trace.TracerProvider = noop.NewTracerProvider()
+var testTracerProvider trace.TracerProvider = tracenoop.NewTracerProvider()
+var testMeterProvider = noop.NewMeterProvider()
 
 var routeTestPool *pgxpool.Pool
 
@@ -121,8 +124,14 @@ func buildRouteTestRouter() *chi.Mux {
 	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
 	pwReset := handler.NewPasswordResetHandler(requestReset, resetPassword, testLogger)
 	linkRepo := repository.NewSSOLinkRequestRepository(routeTestPool, testTracerProvider)
+	idRepo := repository.NewUserIdentityRepository(routeTestPool, testTracerProvider)
+	linkIdentity := newRouteTestLinkIdentityCommand(userRepo, sessRepo, linkRepo, idRepo, txMgr)
 	ssoLink := handler.NewSSOLinkHandler(
-		ssouc.NewGetCurrentLinkQuery(linkRepo, usecase.RealClock{}), ssouc.NewCancelLinkCommand(linkRepo), testLogger,
+		ssouc.NewGetCurrentLinkQuery(linkRepo, usecase.RealClock{}),
+		ssouc.NewCancelLinkCommand(linkRepo),
+		linkIdentity,
+		testMeterProvider,
+		testLogger,
 	)
 
 	r := chi.NewRouter()
@@ -131,6 +140,7 @@ func buildRouteTestRouter() *chi.Mux {
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
+	r.Post("/auth/sso/links/current", ssoLink.CompleteLink)
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Get("/auth/me", auth.GetMe)
@@ -725,4 +735,18 @@ func insertRouteTestEventTag(t *testing.T, eventID, tagID string, position int) 
 	); err != nil {
 		t.Fatalf("insert event tag: %v", err)
 	}
+}
+
+func newRouteTestLinkIdentityCommand(
+	userRepo user.Repository,
+	sessRepo session.Repository,
+	linkRepo ssolinkrequest.Repository,
+	idRepo useridentity.Repository,
+	txMgr usecase.TransactionManager,
+) *ssouc.LinkIdentityCommand {
+	templates, origin := newRouteTestEmailDeps()
+	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
+	return ssouc.NewLinkIdentityCommand(
+		linkRepo, userRepo, idRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
+	)
 }

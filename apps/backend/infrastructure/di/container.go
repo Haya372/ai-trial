@@ -144,6 +144,7 @@ func providers(ctx context.Context) []any {
 		newDeleteTagExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
+		newLinkIdentityExecutor,
 		newCompleteAuthorizationExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
@@ -385,6 +386,20 @@ func newCompleteAuthorizationExecutor(
 	)
 }
 
+func newLinkIdentityExecutor(
+	lr ssolinkrequest.Repository,
+	ur user.Repository,
+	ir useridentity.Repository,
+	sr session.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+) handler.LinkIdentityExecutor {
+	return sso.NewLinkIdentityCommand(lr, ur, ir, sr, nr, tx, clock, templates, origin)
+}
+
 // errMissingRedisURL is returned when REDIS_URL is not set (ADR-045, decision 1).
 var errMissingRedisURL = errors.New("REDIS_URL is required")
 
@@ -458,6 +473,7 @@ func newRouter(
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
+	r.Post("/auth/sso/links/current", ssoLink.CompleteLink)
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
 	r.Post("/auth/sso/{provider}/callback", ssoCallback.Callback)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)

@@ -10,8 +10,24 @@ properties:
     example: "CONFLICT"
   message:
     type: string
-    example: "Email requires another login method"
+    example: "SSO account already linked"
   details:
     type: array
     items:
-      $ref: "./ValidationErrorDetail.yaml"
+      type: object
+      required:
+        - field
+        - code
+        - message
+      properties:
+        field:
+          type: string
+          description: Always empty, because the conflict is not about a request field (ADR-013 requires the key)
+          example: ""
+        code:
+          type: string
+          enum: ["SSO_EMAIL_ANOTHER_METHOD"]
+          example: "SSO_EMAIL_ANOTHER_METHOD"
+        message:
+          type: string
+          example: "Sign in to this account with another method"
