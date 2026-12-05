@@ -14,9 +14,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 )
 
-// idpTimeout bounds the IdP exchange in one request (SPEC-012).
-const idpTimeout = 2 * time.Second
-
 // persistTimeout bounds saving and recording once they no longer follow the
 // request's cancellation.
 const persistTimeout = 5 * time.Second

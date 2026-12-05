@@ -8,12 +8,17 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"time"
 
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 )
 
 const CodeUnknownIdentityProvider = "UNKNOWN_IDENTITY_PROVIDER"
+
+// idpTimeout bounds the IdP traffic of one request, both when building the
+// authorization URL and when exchanging the code (SPEC-012).
+const idpTimeout = 2 * time.Second
 
 // ErrUnknownIdentityProvider means no IdentityProvider is registered for the
 // requested provider. It is a DomainError so handlers can map it to the 400

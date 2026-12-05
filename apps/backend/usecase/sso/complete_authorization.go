@@ -14,9 +14,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase"
 )
 
-// idpExchangeTimeout is the per-call budget for IdP traffic (SPEC-012).
-const idpExchangeTimeout = 2 * time.Second
-
 // CompleteAuthorizationStatus describes how the callback resolved.
 type CompleteAuthorizationStatus string
 
@@ -143,13 +140,13 @@ func (c *CompleteAuthorizationCommand) Execute(
 	return c.handleUnlinked(ctx, in.Provider, claims.Subject, email, claims.Name, now)
 }
 
-// exchangeCode exchanges the authorization code within idpExchangeTimeout and
+// exchangeCode exchanges the authorization code within idpTimeout and
 // reports every failure, including an unusable ID token, as
 // ErrIdentityProviderFailed (502, SPEC-012).
 func exchangeCode(
 	ctx context.Context, idp IdentityProvider, code string, auth ssoauthorization.SSOAuthorization,
 ) (IdPClaims, error) {
-	exchangeCtx, cancel := context.WithTimeout(ctx, idpExchangeTimeout)
+	exchangeCtx, cancel := context.WithTimeout(ctx, idpTimeout)
 	defer cancel()
 	claims, err := idp.ExchangeCode(exchangeCtx, code, auth.CodeVerifier(), auth.Nonce())
 	if err != nil {
