@@ -32,6 +32,7 @@ func newMetricsTestRouter(t *testing.T, token string) http.Handler {
 		tracenoop.NewTracerProvider(),
 		mp,
 		reader,
+		nil, // no trusted proxies in tests
 	)
 }
 
@@ -88,6 +89,7 @@ func TestNewRouter_ssoLinkRoutesArePublic(t *testing.T) {
 				tracenoop.NewTracerProvider(),
 				mp,
 				reader,
+				nil, // no trusted proxies in tests
 			)
 
 			req := httptest.NewRequestWithContext(t.Context(), tt.method, "/auth/sso/links/current", nil)

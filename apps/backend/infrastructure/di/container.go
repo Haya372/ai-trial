@@ -2,13 +2,17 @@ package di
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net/netip"
 	"os"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -30,6 +34,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
+	infraredis "github.com/Haya372/ai-trial/backend/infrastructure/redis"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	"github.com/Haya372/ai-trial/backend/infrastructure/telemetry"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
@@ -40,6 +45,7 @@ import (
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 	eventshareuc "github.com/Haya372/ai-trial/backend/usecase/eventshare"
 	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
+	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 	"github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
 )
@@ -60,6 +66,9 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newClock,
 		newWebAppOrigin,
 		newIdentityProviderRegistry,
+		newRedisClient,
+		newRateLimiter,
+		newTrustedProxies,
 		repository.NewEmailNotificationRepository,
 		newEmailSenderWorker,
 		repository.NewUserRepository,
@@ -127,6 +136,12 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 	// so an unreachable IdP does not stop the backend (ADR-043).
 	if err := c.Invoke(func(*sso.IdentityProviderRegistry) {}); err != nil {
 		return nil, fmt.Errorf("validate identity providers: %w", err)
+	}
+	// Report a missing or malformed REDIS_URL at startup. Building the client
+	// does not connect, so an unreachable Redis does not stop the backend
+	// (ADR-045).
+	if err := c.Invoke(func(*redis.Client) {}); err != nil {
+		return nil, fmt.Errorf("validate REDIS_URL: %w", err)
 	}
 	return c, nil
 }
@@ -338,6 +353,47 @@ func newCancelLinkExecutor(r ssolinkrequest.Repository) handler.CancelLinkExecut
 	return sso.NewCancelLinkCommand(r)
 }
 
+// errMissingRedisURL is returned when REDIS_URL is not set (ADR-045, decision 1).
+var errMissingRedisURL = errors.New("REDIS_URL is required")
+
+// newRedisClient creates a Redis client from REDIS_URL (ADR-045, decision 1 and 2).
+// It fails at startup if the URL is missing or invalid. It does not ping Redis
+// on startup (ADR-045, decision 2). cmd/server closes the client after the
+// HTTP server has drained in-flight requests.
+func newRedisClient() (*redis.Client, error) {
+	url := os.Getenv("REDIS_URL")
+	if url == "" {
+		return nil, errMissingRedisURL
+	}
+	opts, err := redis.ParseURL(url)
+	if err != nil {
+		return nil, fmt.Errorf("parse REDIS_URL: %w", err)
+	}
+	opts.DialTimeout = 2 * time.Second
+	opts.ReadTimeout = 1 * time.Second
+	opts.WriteTimeout = 1 * time.Second
+	return redis.NewClient(opts), nil
+}
+
+func newRateLimiter(client *redis.Client) ratelimit.Limiter {
+	return infraredis.NewRedisLimiter(client)
+}
+
+// newTrustedProxies parses TRUSTED_PROXIES from the environment (ADR-046,
+// decision 1). An invalid value fails the startup.
+func newTrustedProxies() (trustedProxies, error) {
+	prefixes, err := mw.ParseTrustedProxies(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		return nil, fmt.Errorf("parse TRUSTED_PROXIES: %w", err)
+	}
+	return trustedProxies(prefixes), nil
+}
+
+// trustedProxies is a named type so dig can distinguish it from []netip.Prefix
+// returned by other providers (there are none today, but the named type keeps
+// the dependency graph unambiguous).
+type trustedProxies []netip.Prefix
+
 func newRouter(
 	health *handler.HealthHandler,
 	auth *handler.AuthHandler,
@@ -354,11 +410,13 @@ func newRouter(
 	tp trace.TracerProvider,
 	mp metric.MeterProvider,
 	metricsReader *sdkmetric.ManualReader,
+	proxies trustedProxies,
 ) *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(mw.Tracing(tp))
 	r.Use(mw.Metrics(mp))
 	r.Use(mw.AccessLog(logger))
+	r.Use(mw.ClientIP([]netip.Prefix(proxies)))
 	r.Get("/health", health.ServeHTTP)
 	r.With(mw.RequireMetricsToken(os.Getenv("METRICS_BEARER_TOKEN"))).
 		Handle("/metrics", telemetry.NewMetricsHandler(metricsReader))

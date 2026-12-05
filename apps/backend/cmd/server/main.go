@@ -16,6 +16,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/Haya372/ai-trial/backend/infrastructure/di"
 	"github.com/Haya372/ai-trial/backend/infrastructure/telemetry"
@@ -46,7 +47,13 @@ func start() error {
 	return c.Invoke(run)
 }
 
-func run(r *chi.Mux, logger *slog.Logger, tel telemetry.Providers, emailWorker *worker.EmailSenderWorker) error {
+func run(
+	r *chi.Mux,
+	logger *slog.Logger,
+	tel telemetry.Providers,
+	emailWorker *worker.EmailSenderWorker,
+	redisClient *redis.Client,
+) error {
 	// Deferred (not tied to the graceful-shutdown path below) so pending
 	// spans/metrics are flushed even if the server fails to start.
 	defer func() {
@@ -54,6 +61,14 @@ func run(r *chi.Mux, logger *slog.Logger, tel telemetry.Providers, emailWorker *
 		defer cancel()
 		if err := tel.Shutdown(shutdownCtx); err != nil {
 			logger.Error("shutdown telemetry", "error", err)
+		}
+	}()
+
+	// Deferred after the telemetry shutdown so it runs first on return, which
+	// is after srv.Shutdown has drained in-flight requests that use Redis.
+	defer func() {
+		if err := redisClient.Close(); err != nil {
+			logger.Error("close redis client", "error", err)
 		}
 	}()
 
