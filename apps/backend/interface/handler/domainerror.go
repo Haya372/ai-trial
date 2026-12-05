@@ -3,11 +3,15 @@ package handler
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/interface/handler/response"
 	"github.com/Haya372/ai-trial/backend/interface/route"
+	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 )
 
 // domainErrorResponse is the HTTP status/code/message a domain error code
@@ -22,20 +26,39 @@ type domainErrorResponse struct {
 // error mapping, so handlers don't each restate the same literal.
 const msgResourceNotFound = "Resource not found"
 
+// errCodeTooManyRequests is the error code for 429 responses (ADR-013).
+const errCodeTooManyRequests = "TOO_MANY_REQUESTS"
+
+// retryAfterSeconds converts d to whole seconds, rounded up, with a minimum
+// of 1 (ADR-045, decision 6).
+func retryAfterSeconds(d time.Duration) int {
+	secs := math.Ceil(d.Seconds())
+	if secs < 1 {
+		return 1
+	}
+	return int(secs)
+}
+
 // writeDomainError maps a *domain.ValidationError to a 400 with field
-// details, and a *domain.DomainError to whatever mapping registers for its
-// Code(); anything else, including an unmapped domain error code, is logged
-// and reported as a 500. Shared by every handler's usecase-error translation
-// so a new domain error code needs updating in exactly one mapping.
+// details, a *ratelimit.LimitExceededError to 429 with Retry-After, and a
+// *domain.DomainError to whatever mapping registers for its Code(); anything
+// else, including an unmapped domain error code, is logged and reported as a
+// 500. Shared by every handler's usecase-error translation so a new domain
+// error code needs updating in exactly one mapping.
 func writeDomainError(
 	w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error, mapping map[string]domainErrorResponse,
 ) {
 	var ve *domain.ValidationError
 	var de *domain.DomainError
+	var le *ratelimit.LimitExceededError
 
 	switch {
 	case errors.As(err, &ve):
 		writeValidationError(w, ve)
+	case errors.As(err, &le):
+		secs := retryAfterSeconds(le.RetryAfter)
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+		response.WriteError(w, http.StatusTooManyRequests, errCodeTooManyRequests, "Too many requests")
 	case errors.As(err, &de):
 		if m, ok := mapping[de.Code()]; ok {
 			response.WriteError(w, m.status, m.code, m.message)
