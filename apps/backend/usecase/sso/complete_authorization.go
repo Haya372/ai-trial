@@ -170,8 +170,10 @@ func (c *CompleteAuthorizationCommand) checkIdentityLinked(
 }
 
 // consumeAuthorization fetches, verifies and deletes the authorization record
-// in a transaction. The record is deleted even when Verify fails so that it
-// cannot be replayed (one-shot, SPEC-012).
+// in a transaction. The record is deleted only when Verify succeeds; when
+// Verify fails the transaction rolls back and the record is kept (SPEC-012).
+// The row lock serializes concurrent callbacks for the same state, so the
+// second one finds no record (one-shot).
 func (c *CompleteAuthorizationCommand) consumeAuthorization(
 	ctx context.Context, provider, state string, now time.Time,
 ) (ssoauthorization.SSOAuthorization, error) {

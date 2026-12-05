@@ -29,8 +29,10 @@ type Repository interface {
 	// returns ErrUserNotFound if the row is gone. Call it in the same
 	// transaction as FindByIDForUpdate (ADR-024).
 	Update(ctx context.Context, u User) error
-	// LockEmailIgnoringCase acquires a session-level advisory lock keyed on
-	// the lower-cased email, serializing concurrent SSO registrations for the
-	// same address. It must be called inside a transaction (ADR-024).
+	// LockEmailIgnoringCase acquires a transaction-level advisory lock keyed
+	// on the lower-cased email, serializing concurrent SSO registrations for
+	// the same address. The lock is released when the transaction commits or
+	// rolls back, so the check and the registration must run in the same
+	// transaction (ADR-024).
 	LockEmailIgnoringCase(ctx context.Context, email Email) error
 }
