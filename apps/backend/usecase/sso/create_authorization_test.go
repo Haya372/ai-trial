@@ -199,3 +199,28 @@ func TestCreateAuthorizationCommand_Execute_RecordFails_StillSucceeds(t *testing
 		t.Errorf("AuthorizationURL = %q, want %q", out.AuthorizationURL, authzURL)
 	}
 }
+
+// The row is already saved when Record runs, so a client that disconnects
+// right then must not keep the request from being counted.
+func TestCreateAuthorizationCommand_Execute_ClientGoneAfterSave_StillRecords(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.allowCheck()
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(authzURL, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(context.Context, ssoauthorization.SSOAuthorization) error {
+			cancel()
+			return nil
+		})
+	d.limiter.EXPECT().Record(gomock.Any(), sso.AuthorizationPolicy, "192.0.2.10", authzNow).
+		DoAndReturn(func(ctx context.Context, _ ratelimit.Policy, _ string, _ time.Time) error {
+			if err := ctx.Err(); err != nil {
+				t.Errorf("Record got a done context: %v", err)
+			}
+			return nil
+		})
+
+	if _, err := d.cmd.Execute(ctx, authzInput()); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}

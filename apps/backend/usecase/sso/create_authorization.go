@@ -93,8 +93,10 @@ func (c *CreateAuthorizationCommand) Execute(
 	}
 
 	// The row is already saved and cannot be taken back, so a failed Record
-	// only gets logged (ADR-045 decision 8).
-	if err := c.limiter.Record(ctx, AuthorizationPolicy, key, now); err != nil {
+	// only gets logged (ADR-045 decision 8). It ignores the client's
+	// cancellation, or a client that disconnects right after the save would
+	// get rows that are never counted.
+	if err := c.limiter.Record(context.WithoutCancel(ctx), AuthorizationPolicy, key, now); err != nil {
 		c.logger.ErrorContext(ctx, "record sso authorization rate limit", "error", err, "provider", in.Provider)
 	}
 
