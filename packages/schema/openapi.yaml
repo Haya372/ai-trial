@@ -89,8 +89,6 @@ components:
       $ref: "./components/schemas/SSOAuthorizationResponse.yaml"
     TooManyRequestsErrorResponse:
       $ref: "./components/schemas/TooManyRequestsErrorResponse.yaml"
-    IdPErrorResponse:
-      $ref: "./components/schemas/IdPErrorResponse.yaml"
     BadRequestErrorResponse:
       $ref: "./components/schemas/BadRequestErrorResponse.yaml"
     SSOLinkCompleteRequest:
