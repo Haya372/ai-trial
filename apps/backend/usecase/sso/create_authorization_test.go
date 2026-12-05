@@ -261,6 +261,9 @@ func TestCreateAuthorizationCommand_Execute_ClientGoneBeforeSave_SavesAndRecords
 		})
 	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(ctx context.Context, _ ssoauthorization.SSOAuthorization) error {
+			if _, ok := ctx.Deadline(); !ok {
+				t.Error("Create ctx has no deadline")
+			}
 			return ctx.Err()
 		})
 	d.limiter.EXPECT().Record(gomock.Any(), sso.AuthorizationPolicy, "192.0.2.10", authzNow).Return(nil)

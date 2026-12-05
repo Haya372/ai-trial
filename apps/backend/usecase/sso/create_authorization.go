@@ -26,6 +26,10 @@ var ErrIdentityProviderUnavailable = domain.NewDomainError(
 // idpTimeout bounds the IdP exchange in one request (SPEC-012).
 const idpTimeout = 2 * time.Second
 
+// persistTimeout bounds saving and recording once they no longer follow the
+// request's cancellation.
+const persistTimeout = 5 * time.Second
+
 type CreateAuthorizationInput struct {
 	Provider string
 	ClientIP netip.Addr
@@ -93,8 +97,10 @@ func (c *CreateAuthorizationCommand) Execute(
 
 	// Saving and recording ignore the client's cancellation: a client that
 	// disconnects mid-save could otherwise leave a committed row whose Record
-	// never runs, and so is never counted.
-	persistCtx := context.WithoutCancel(ctx)
+	// never runs, and so is never counted. The timeout keeps a stalled
+	// database from holding the connection after the client has gone.
+	persistCtx, cancelPersist := context.WithTimeout(context.WithoutCancel(ctx), persistTimeout)
+	defer cancelPersist()
 	if err := c.repo.Create(persistCtx, authz); err != nil {
 		return CreateAuthorizationOutput{}, fmt.Errorf("save sso authorization: %w", err)
 	}
