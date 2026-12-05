@@ -9,18 +9,9 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/usecase"
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
-)
-
-const CodeIdentityProviderUnavailable = "IDP_UNAVAILABLE"
-
-// ErrIdentityProviderUnavailable means the IdP could not be used, e.g. its
-// discovery failed or timed out, so handlers can answer 502 (SPEC-012).
-var ErrIdentityProviderUnavailable = domain.NewDomainError(
-	CodeIdentityProviderUnavailable, "identity provider unavailable",
 )
 
 // idpTimeout bounds the IdP exchange in one request (SPEC-012).
@@ -92,7 +83,7 @@ func (c *CreateAuthorizationCommand) Execute(
 		// The handler maps this to 502 without logging it, so the IdP failure
 		// is recorded here (observability-guidelines: external API failures).
 		c.logger.ErrorContext(ctx, "build sso authorization url", "error", err, "provider", in.Provider)
-		return CreateAuthorizationOutput{}, fmt.Errorf("%w: build authorization url: %w", ErrIdentityProviderUnavailable, err)
+		return CreateAuthorizationOutput{}, fmt.Errorf("%w: build authorization url: %w", ErrIdentityProviderFailed, err)
 	}
 
 	// Saving and recording ignore the client's cancellation: a client that

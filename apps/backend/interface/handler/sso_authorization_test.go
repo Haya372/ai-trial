@@ -119,8 +119,8 @@ func TestSSOAuthorizationHandler_CreateAuthorization_Errors(t *testing.T) {
 			wantStatus: http.StatusBadRequest, wantCode: codeValidationError,
 		},
 		{
-			name:       "idp unavailable",
-			err:        fmt.Errorf("%w: discovery", ssouc.ErrIdentityProviderUnavailable),
+			name:       "idp failed",
+			err:        fmt.Errorf("%w: discovery", ssouc.ErrIdentityProviderFailed),
 			wantStatus: http.StatusBadGateway, wantCode: "IDP_ERROR",
 		},
 		{
@@ -175,5 +175,21 @@ func TestSSOAuthorizationHandler_CreateAuthorization_NoClientIP_Returns500Withou
 	}
 	if code, _ := decodeErrorBody(t, rec); code != codeInternalError {
 		t.Errorf("code = %q, want INTERNAL_ERROR", code)
+	}
+}
+
+// The callback answers IdP failures with the same message, so the SPA sees one
+// IDP_ERROR body whichever endpoint failed.
+func TestSSOAuthorizationHandler_CreateAuthorization_IdPFailed_UsesCallbackMessage(t *testing.T) {
+	rec := serveCreateAuthorization(t, returningAuthzErr(ssouc.ErrIdentityProviderFailed), true)
+
+	var body struct {
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body.Message != "Identity provider failed" {
+		t.Errorf("message = %q, want %q", body.Message, "Identity provider failed")
 	}
 }

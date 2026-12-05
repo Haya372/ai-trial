@@ -33,8 +33,8 @@ var ssoAuthorizationErrors = map[string]domainErrorResponse{
 	ssouc.CodeUnknownIdentityProvider: {
 		status: http.StatusBadRequest, code: errCodeValidation, message: "Unknown identity provider",
 	},
-	ssouc.CodeIdentityProviderUnavailable: {
-		status: http.StatusBadGateway, code: errCodeIDPError, message: "Identity provider error",
+	ssouc.CodeIdentityProviderFailed: {
+		status: http.StatusBadGateway, code: errCodeIDPError, message: "Identity provider failed",
 	},
 }
 

@@ -163,15 +163,15 @@ func TestCreateAuthorizationCommand_Execute_CheckFails_ReturnsError(t *testing.T
 	}
 }
 
-func TestCreateAuthorizationCommand_Execute_IdPFails_ReturnsUnavailableWithoutSaving(t *testing.T) {
+func TestCreateAuthorizationCommand_Execute_IdPFails_ReturnsFailedWithoutSaving(t *testing.T) {
 	d := newAuthzDeps(t)
 	d.allowCheck()
 	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		Return("", errAuthzIdP)
 
 	_, err := d.cmd.Execute(context.Background(), authzInput())
-	if !errors.Is(err, sso.ErrIdentityProviderUnavailable) {
-		t.Errorf("expected ErrIdentityProviderUnavailable, got %v", err)
+	if !errors.Is(err, sso.ErrIdentityProviderFailed) {
+		t.Errorf("expected ErrIdentityProviderFailed, got %v", err)
 	}
 }
 
@@ -235,8 +235,8 @@ func TestCreateAuthorizationCommand_Execute_IdPFails_LogsError(t *testing.T) {
 	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		Return("", errAuthzIdP)
 
-	if _, err := d.cmd.Execute(context.Background(), authzInput()); !errors.Is(err, sso.ErrIdentityProviderUnavailable) {
-		t.Fatalf("expected ErrIdentityProviderUnavailable, got %v", err)
+	if _, err := d.cmd.Execute(context.Background(), authzInput()); !errors.Is(err, sso.ErrIdentityProviderFailed) {
+		t.Fatalf("expected ErrIdentityProviderFailed, got %v", err)
 	}
 
 	var entry map[string]any
