@@ -1,0 +1,474 @@
+//go:build integration
+
+package handler_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"go.opentelemetry.io/otel/metric/noop"
+
+	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
+	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
+	"github.com/Haya372/ai-trial/backend/interface/handler"
+	"github.com/Haya372/ai-trial/backend/usecase"
+	ssouc "github.com/Haya372/ai-trial/backend/usecase/sso"
+)
+
+const (
+	callbackProvider = "stub"
+	callbackPath     = "/auth/sso/stub/callback"
+	codeVerifier     = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk" // 44-char unreserved
+)
+
+// stubIdP is a controllable IdentityProvider for integration tests.
+type stubIdP struct {
+	mu     sync.Mutex
+	claims ssouc.IdPClaims
+	err    error
+}
+
+func (s *stubIdP) BuildAuthorizationURL(_ context.Context, _ ssoauthorization.State, _, _ string) (string, error) {
+	return "https://stub.example/authorize", nil
+}
+
+func (s *stubIdP) ExchangeCode(_ context.Context, _, _, _ string) (ssouc.IdPClaims, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.claims, s.err
+}
+
+func (s *stubIdP) setClaims(c ssouc.IdPClaims) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.claims = c
+}
+
+// ssoCallbackTestDeps bundles the dependencies for a callback integration test.
+type ssoCallbackTestDeps struct {
+	router   *chi.Mux
+	authRepo ssoauthorization.Repository
+	idp      *stubIdP
+}
+
+func buildSSOCallbackTestRouter() ssoCallbackTestDeps {
+	idp := &stubIdP{}
+	registry := ssouc.NewIdentityProviderRegistry(map[string]ssouc.IdentityProvider{
+		callbackProvider: idp,
+	})
+
+	txMgr := db.NewPgxTxManager(routeTestPool)
+	authRepo := repository.NewSSOAuthorizationRepository(routeTestPool, testTracerProvider)
+	userRepo := repository.NewUserRepository(routeTestPool, testTracerProvider)
+	sessRepo := repository.NewSessionRepository(routeTestPool, testTracerProvider)
+	identityRepo := repository.NewUserIdentityRepository(routeTestPool, testTracerProvider)
+	linkRepo := repository.NewSSOLinkRequestRepository(routeTestPool, testTracerProvider)
+
+	cmd := ssouc.NewCompleteAuthorizationCommand(
+		registry, authRepo, identityRepo, userRepo, sessRepo, linkRepo, txMgr, usecase.RealClock{},
+	)
+	h, err := handler.NewSSOCallbackHandler(cmd, registry, noop.NewMeterProvider(), testLogger)
+	if err != nil {
+		panic("build SSO callback handler: " + err.Error())
+	}
+
+	r := chi.NewRouter()
+	r.Post("/auth/sso/{provider}/callback", h.Callback)
+	return ssoCallbackTestDeps{router: r, authRepo: authRepo, idp: idp}
+}
+
+// insertSSOAuthorization creates a valid authorization record for callbackProvider
+// and returns its plaintext state.
+func insertSSOAuthorization(t *testing.T, authRepo ssoauthorization.Repository) ssoauthorization.State {
+	t.Helper()
+	auth, state, err := ssoauthorization.Issue(callbackProvider, codeVerifier, time.Now())
+	if err != nil {
+		t.Fatalf("issue authorization: %v", err)
+	}
+	if err := authRepo.Create(context.Background(), auth); err != nil {
+		t.Fatalf("store authorization: %v", err)
+	}
+	return state
+}
+
+// ssoCallbackReq builds a POST request to callbackPath with the given code,
+// state, and sso_state cookie.
+func ssoCallbackReq(t *testing.T, code, state, cookieState string) *http.Request {
+	t.Helper()
+	//nolint:errcheck,errchkjson // encoding a fixed string map cannot fail
+	body, _ := json.Marshal(map[string]string{fieldCode: code, fieldState: state})
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, callbackPath, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	//nolint:gosec // request cookie in test; Secure/HttpOnly do not apply
+	req.AddCookie(&http.Cookie{Name: ssoStateCookieName, Value: cookieState})
+	return req
+}
+
+func assertSSOStateCookieClearedInResponse(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == ssoStateCookieName && c.MaxAge < 0 {
+			return
+		}
+	}
+	t.Error("sso_state cookie should be cleared in response")
+}
+
+func userCountByEmail(t *testing.T, email string) int {
+	t.Helper()
+	var n int
+	if err := routeTestPool.QueryRow(context.Background(),
+		"SELECT COUNT(*) FROM users WHERE lower(email) = lower($1)", email,
+	).Scan(&n); err != nil {
+		t.Fatalf("count users: %v", err)
+	}
+	return n
+}
+
+func authorizationCount(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := routeTestPool.QueryRow(context.Background(),
+		"SELECT COUNT(*) FROM sso_authorizations",
+	).Scan(&n); err != nil {
+		t.Fatalf("count authorizations: %v", err)
+	}
+	return n
+}
+
+func ssoCallbackSetupRouteTest(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() {
+		if _, err := routeTestPool.Exec(context.Background(),
+			"TRUNCATE TABLE sessions, users, sso_authorizations RESTART IDENTITY CASCADE",
+		); err != nil {
+			t.Errorf("truncate tables: %v", err)
+		}
+	})
+}
+
+// --- success: logged_in ---
+
+func TestRoute_CompleteSSOAuthorization_linkedIdentity_returns200LoggedIn(t *testing.T) {
+	ssoCallbackSetupRouteTest(t)
+	deps := buildSSOCallbackTestRouter()
+	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-alice", Email: testAliceEmail, EmailVerified: true, Name: "Alice"})
+
+	// First call: register alice
+	state1 := insertSSOAuthorization(t, deps.authRepo)
+	rec1 := httptest.NewRecorder()
+	deps.router.ServeHTTP(rec1, ssoCallbackReq(t, "code1", state1.String(), state1.String()))
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("first callback expected 200, got %d: %s", rec1.Code, rec1.Body.String())
+	}
+	var body1 map[string]string
+	json.NewDecoder(rec1.Body).Decode(&body1) //nolint:errcheck,gosec // test decode; body shape known
+	if body1["status"] != statusRegistered {
+		t.Fatalf("expected registered, got %q", body1["status"])
+	}
+
+	// Second call: same sub → logged_in
+	state2 := insertSSOAuthorization(t, deps.authRepo)
+	rec2 := httptest.NewRecorder()
+	deps.router.ServeHTTP(rec2, ssoCallbackReq(t, "code2", state2.String(), state2.String()))
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("second callback expected 200, got %d: %s", rec2.Code, rec2.Body.String())
+	}
+	var body2 map[string]string
+	json.NewDecoder(rec2.Body).Decode(&body2) //nolint:errcheck,gosec // test decode; body shape known
+	if body2["status"] != "logged_in" {
+		t.Errorf("expected logged_in, got %q", body2["status"])
+	}
+	assertSSOStateCookieClearedInResponse(t, rec2)
+	assertSessionCookieSet(t, rec2)
+	// Token must be stored as a hash, not plaintext
+	for _, c := range rec2.Result().Cookies() {
+		if c.Name == testSessionCookieName {
+			assertSessionExistsInDB(t, c.Value)
+			break
+		}
+	}
+}
+
+// --- success: registered ---
+
+func TestRoute_CompleteSSOAuthorization_newAccount_returns200RegisteredWithSession(t *testing.T) {
+	ssoCallbackSetupRouteTest(t)
+	deps := buildSSOCallbackTestRouter()
+	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-bob", Email: "bob@example.com", EmailVerified: true, Name: "Bob"})
+
+	state := insertSSOAuthorization(t, deps.authRepo)
+	rec := httptest.NewRecorder()
+	deps.router.ServeHTTP(rec, ssoCallbackReq(t, "auth-code", state.String(), state.String()))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]string
+	json.NewDecoder(rec.Body).Decode(&body) //nolint:errcheck,gosec // test decode; body shape known
+	if body["status"] != statusRegistered {
+		t.Errorf("status = %q, want registered", body["status"])
+	}
+	assertSSOStateCookieClearedInResponse(t, rec)
+	assertSessionCookieSet(t, rec)
+
+	// Exactly one user and one identity should be in the DB.
+	if n := userCountByEmail(t, "bob@example.com"); n != 1 {
+		t.Errorf("user count = %d, want 1", n)
+	}
+	// Authorization record must be consumed.
+	if n := authorizationCount(t); n != 0 {
+		t.Errorf("authorization count = %d, want 0 (record should be deleted)", n)
+	}
+}
+
+// --- success: link_required ---
+
+func TestRoute_CompleteSSOAuthorization_emailMatchesPasswordAccount_returns200LinkRequired(t *testing.T) {
+	ssoCallbackSetupRouteTest(t)
+	deps := buildSSOCallbackTestRouter()
+
+	// Create a password-protected user via regular signup.
+	routerWithSignup := buildRouteTestRouter()
+	cookie := signupAndGetCookie(t, routerWithSignup, "carol@example.com")
+	carolID := getUserIDFromCookie(t, routerWithSignup, cookie)
+
+	// SSO callback with the same email but unknown IdP.
+	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-carol", Email: "carol@example.com", EmailVerified: true})
+	state := insertSSOAuthorization(t, deps.authRepo)
+	rec := httptest.NewRecorder()
+	deps.router.ServeHTTP(rec, ssoCallbackReq(t, "code", state.String(), state.String()))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]string
+	json.NewDecoder(rec.Body).Decode(&body) //nolint:errcheck,gosec // test decode; body shape known
+	if body["status"] != statusLinkRequired {
+		t.Errorf("status = %q, want link_required", body["status"])
+	}
+	if body["email"] != "carol@example.com" {
+		t.Errorf("email = %q, want carol@example.com", body["email"])
+	}
+	assertSSOStateCookieClearedInResponse(t, rec)
+	assertSSOLinkCookieSet(t, rec)
+	// No new user created.
+	if n := userCountByEmail(t, "carol@example.com"); n != 1 {
+		t.Errorf("user count = %d, want 1", n)
+	}
+	// No session for carol from this callback.
+	if n := sessionCountFor(t, "carol@example.com"); n != 1 {
+		t.Errorf("session count = %d, want 1 (from signup only)", n)
+	}
+	_ = carolID
+}
+
+// --- state reuse → SSO_STATE_INVALID ---
+
+func TestRoute_CompleteSSOAuthorization_stateReuse_returns400(t *testing.T) {
+	ssoCallbackSetupRouteTest(t)
+	deps := buildSSOCallbackTestRouter()
+	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-dave", Email: "dave@example.com", EmailVerified: true})
+
+	state := insertSSOAuthorization(t, deps.authRepo)
+
+	// First call consumes the authorization record.
+	rec1 := httptest.NewRecorder()
+	deps.router.ServeHTTP(rec1, ssoCallbackReq(t, "code", state.String(), state.String()))
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("first callback expected 200, got %d: %s", rec1.Code, rec1.Body.String())
+	}
+
+	// Second call with the same state must return 400.
+	rec2 := httptest.NewRecorder()
+	deps.router.ServeHTTP(rec2, ssoCallbackReq(t, "code", state.String(), state.String()))
+	if rec2.Code != http.StatusBadRequest {
+		t.Errorf("second callback expected 400, got %d: %s", rec2.Code, rec2.Body.String())
+	}
+}
+
+// --- email case mismatch → link_required ---
+
+func TestRoute_CompleteSSOAuthorization_emailDifferentCase_linkRequired(t *testing.T) {
+	ssoCallbackSetupRouteTest(t)
+	deps := buildSSOCallbackTestRouter()
+
+	// Create a user with the email in lowercase.
+	routerWithSignup := buildRouteTestRouter()
+	signupAndGetCookie(t, routerWithSignup, "eve@example.com")
+
+	// IdP returns the email in upper case.
+	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-eve", Email: "EVE@EXAMPLE.COM", EmailVerified: true})
+	state := insertSSOAuthorization(t, deps.authRepo)
+	rec := httptest.NewRecorder()
+	deps.router.ServeHTTP(rec, ssoCallbackReq(t, "code", state.String(), state.String()))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]string
+	json.NewDecoder(rec.Body).Decode(&body) //nolint:errcheck,gosec // test decode; body shape known
+	if body["status"] != statusLinkRequired {
+		t.Errorf("status = %q, want link_required", body["status"])
+	}
+}
+
+// --- concurrent registration, same sub → one registered, one logged_in ---
+
+func TestRoute_CompleteSSOAuthorization_concurrentSameSub_oneRegisteredOneLoggedIn(t *testing.T) {
+	ssoCallbackSetupRouteTest(t)
+	deps := buildSSOCallbackTestRouter()
+	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-frank", Email: "frank@example.com", EmailVerified: true})
+
+	state1 := insertSSOAuthorization(t, deps.authRepo)
+	state2 := insertSSOAuthorization(t, deps.authRepo)
+
+	type result struct {
+		code int
+		body string
+	}
+	results := make(chan result, 2)
+
+	for _, st := range []ssoauthorization.State{state1, state2} {
+		go func() {
+			rec := httptest.NewRecorder()
+			deps.router.ServeHTTP(rec, ssoCallbackReq(t, fmt.Sprintf("code-%s", st), st.String(), st.String()))
+			results <- result{code: rec.Code, body: rec.Body.String()}
+		}()
+	}
+
+	r1, r2 := <-results, <-results
+
+	statuses := map[string]int{}
+	for _, r := range []result{r1, r2} {
+		if r.code != http.StatusOK {
+			t.Errorf("expected 200, got %d: %s", r.code, r.body)
+			continue
+		}
+		var b map[string]string
+		json.Unmarshal([]byte(r.body), &b) //nolint:errcheck,gosec // test decode; body shape known
+		statuses[b["status"]]++
+	}
+	if statuses[statusRegistered] != 1 || statuses["logged_in"] != 1 {
+		t.Errorf("expected one registered and one logged_in, got %v", statuses)
+	}
+	// Only one user should be created.
+	if n := userCountByEmail(t, "frank@example.com"); n != 1 {
+		t.Errorf("user count = %d, want 1", n)
+	}
+}
+
+// --- concurrent registration, different sub → one registered, one 409 ---
+
+func TestRoute_CompleteSSOAuthorization_concurrentDifferentSubs_oneRegisteredOneConflict(t *testing.T) {
+	ssoCallbackSetupRouteTest(t)
+
+	// Two IdPs with different subjects for the same email.
+	idpA := &stubIdP{}
+	idpA.setClaims(ssouc.IdPClaims{Subject: "sub-grace-a", Email: "grace@example.com", EmailVerified: true})
+	idpB := &stubIdP{}
+	idpB.setClaims(ssouc.IdPClaims{Subject: "sub-grace-b", Email: "grace@example.com", EmailVerified: true})
+
+	registry := ssouc.NewIdentityProviderRegistry(map[string]ssouc.IdentityProvider{
+		"stubA": idpA,
+		"stubB": idpB,
+	})
+
+	txMgr := db.NewPgxTxManager(routeTestPool)
+	authRepo := repository.NewSSOAuthorizationRepository(routeTestPool, testTracerProvider)
+	userRepo := repository.NewUserRepository(routeTestPool, testTracerProvider)
+	sessRepo := repository.NewSessionRepository(routeTestPool, testTracerProvider)
+	identityRepo := repository.NewUserIdentityRepository(routeTestPool, testTracerProvider)
+	linkRepo := repository.NewSSOLinkRequestRepository(routeTestPool, testTracerProvider)
+
+	cmd := ssouc.NewCompleteAuthorizationCommand(
+		registry, authRepo, identityRepo, userRepo, sessRepo, linkRepo, txMgr, usecase.RealClock{},
+	)
+	h, err := handler.NewSSOCallbackHandler(cmd, registry, noop.NewMeterProvider(), testLogger)
+	if err != nil {
+		t.Fatalf("build SSO callback handler: %v", err)
+	}
+
+	r := chi.NewRouter()
+	r.Post("/auth/sso/{provider}/callback", h.Callback)
+
+	// Issue one authorization record per provider.
+	authA, stateA, err2 := ssoauthorization.Issue("stubA", codeVerifier, time.Now())
+	if err2 != nil {
+		t.Fatalf("issue authA: %v", err2)
+	}
+	authRepo.Create(context.Background(), authA) //nolint:errcheck,gosec // test setup; failure caught by next assertions
+	authB, stateB, err3 := ssoauthorization.Issue("stubB", codeVerifier, time.Now())
+	if err3 != nil {
+		t.Fatalf("issue authB: %v", err3)
+	}
+	authRepo.Create(context.Background(), authB) //nolint:errcheck,gosec // test setup; failure caught by next assertions
+
+	type result struct {
+		code int
+		body string
+	}
+	results := make(chan result, 2)
+
+	go func() {
+		rec := httptest.NewRecorder()
+		req := ssoCallbackReqForProvider(t, "stubA", "codeA", stateA.String(), stateA.String())
+		r.ServeHTTP(rec, req)
+		results <- result{code: rec.Code, body: rec.Body.String()}
+	}()
+	go func() {
+		rec := httptest.NewRecorder()
+		req := ssoCallbackReqForProvider(t, "stubB", "codeB", stateB.String(), stateB.String())
+		r.ServeHTTP(rec, req)
+		results <- result{code: rec.Code, body: rec.Body.String()}
+	}()
+
+	r1, r2 := <-results, <-results
+
+	statuses := map[string]int{}
+	for _, res := range []result{r1, r2} {
+		switch res.code {
+		case http.StatusOK:
+			var b map[string]string
+			json.Unmarshal([]byte(res.body), &b) //nolint:errcheck,gosec // test decode; body shape known
+			statuses[b["status"]]++
+		case http.StatusConflict:
+			statuses["conflict"]++
+		default:
+			t.Errorf("unexpected status %d: %s", res.code, res.body)
+		}
+	}
+
+	if statuses[statusRegistered] != 1 || statuses["conflict"] != 1 {
+		t.Errorf("expected one registered and one conflict (409), got %v", statuses)
+	}
+	if n := userCountByEmail(t, "grace@example.com"); n != 1 {
+		t.Errorf("user count = %d, want 1", n)
+	}
+}
+
+// ssoCallbackReqForProvider builds a callback request with an explicit provider path.
+func ssoCallbackReqForProvider(t *testing.T, provider, code, state, cookieState string) *http.Request {
+	t.Helper()
+	//nolint:errcheck,errchkjson // encoding a fixed string map cannot fail
+	body, _ := json.Marshal(map[string]string{fieldCode: code, fieldState: state})
+	path := fmt.Sprintf("/auth/sso/%s/callback", provider)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	//nolint:gosec // request cookie in test; Secure/HttpOnly do not apply
+	req.AddCookie(&http.Cookie{Name: ssoStateCookieName, Value: cookieState})
+	// Set chi routing context so chi.URLParam works
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("provider", provider)
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+	return req
+}

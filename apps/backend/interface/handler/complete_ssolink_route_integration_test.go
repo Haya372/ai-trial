@@ -191,7 +191,7 @@ func TestRoute_CompleteSSOLink_identityConflict_returns409WithDetails(t *testing
 	if body.Code != "CONFLICT" {
 		t.Errorf("code = %q, want CONFLICT", body.Code)
 	}
-	if len(body.Details) != 1 || body.Details[0].Code != "SSO_EMAIL_ANOTHER_METHOD" {
+	if len(body.Details) != 1 || body.Details[0].Code != codeSSOEmailAnotherMethod {
 		t.Errorf("details = %v, want SSO_EMAIL_ANOTHER_METHOD", body.Details)
 	}
 }

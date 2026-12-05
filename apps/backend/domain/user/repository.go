@@ -10,6 +10,9 @@ import (
 
 type Repository interface {
 	Create(ctx context.Context, email Email, displayName string, password Password) (User, error)
+	// CreateWithoutPassword creates a passwordless account for SSO sign-up
+	// (SPEC-012). It returns ErrEmailTaken on a UNIQUE(email) violation.
+	CreateWithoutPassword(ctx context.Context, email Email, displayName string) (User, error)
 	FindByEmail(ctx context.Context, email Email) (User, error)
 	// FindAllByEmailIgnoringCase returns every user whose email equals email
 	// ignoring case, oldest first. More than one can match because emails are
@@ -26,4 +29,10 @@ type Repository interface {
 	// returns ErrUserNotFound if the row is gone. Call it in the same
 	// transaction as FindByIDForUpdate (ADR-024).
 	Update(ctx context.Context, u User) error
+	// LockEmailIgnoringCase acquires a transaction-level advisory lock keyed
+	// on the lower-cased email, serializing concurrent SSO registrations for
+	// the same address. The lock is released when the transaction commits or
+	// rolls back, so the check and the registration must run in the same
+	// transaction (ADR-024).
+	LockEmailIgnoringCase(ctx context.Context, email Email) error
 }

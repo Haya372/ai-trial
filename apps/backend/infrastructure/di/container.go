@@ -30,6 +30,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/service/seriesexclusion"
 	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -55,7 +56,40 @@ const serviceName = "ai-trial-backend"
 
 func NewContainer(ctx context.Context) (*dig.Container, error) {
 	c := dig.New()
-	for _, p := range []any{
+	for _, p := range providers(ctx) {
+		if err := c.Provide(p); err != nil {
+			return nil, fmt.Errorf("provide: %w", err)
+		}
+	}
+	// Eagerly validate the template registry so that a bad template text
+	// fails at startup instead of on the first email send.
+	if err := c.Invoke(func(emailnotification.TemplateRegistry) {}); err != nil {
+		return nil, fmt.Errorf("validate template registry: %w", err)
+	}
+	// Resolve WEB_APP_ORIGIN here so a missing or malformed value is reported
+	// before run connects to the database and starts telemetry.
+	if err := c.Invoke(func(authuc.WebAppOrigin) {}); err != nil {
+		return nil, fmt.Errorf("validate WEB_APP_ORIGIN: %w", err)
+	}
+	// Report a misconfigured IdP at startup. This does not contact the IdP,
+	// so an unreachable IdP does not stop the backend (ADR-043).
+	if err := c.Invoke(func(*sso.IdentityProviderRegistry) {}); err != nil {
+		return nil, fmt.Errorf("validate identity providers: %w", err)
+	}
+	// Report a missing or malformed REDIS_URL at startup. Building the client
+	// does not connect, so an unreachable Redis does not stop the backend
+	// (ADR-045).
+	if err := c.Invoke(func(*redis.Client) {}); err != nil {
+		return nil, fmt.Errorf("validate REDIS_URL: %w", err)
+	}
+	return c, nil
+}
+
+// providers lists every constructor registered in the container. It is
+// separate from NewContainer so that tests can check the dependency graph
+// with dig.DryRun without connecting to the database.
+func providers(ctx context.Context) []any {
+	return []any{
 		func() context.Context { return ctx },
 		newTelemetry,
 		tracerProviderOf,
@@ -67,6 +101,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newClock,
 		newWebAppOrigin,
 		newIdentityProviderRegistry,
+		newIdentityProviderLookup,
 		newRedisClient,
 		newRateLimiter,
 		newTrustedProxies,
@@ -82,6 +117,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		repository.NewEventSubscriptionRepository,
 		repository.NewRecurringEventSeriesRepository,
 		repository.NewPasswordResetTokenRepository,
+		repository.NewSSOAuthorizationRepository,
 		repository.NewUserIdentityRepository,
 		repository.NewSSOLinkRequestRepository,
 		emailnotification.NewDefaultTemplateRegistry,
@@ -109,6 +145,7 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
 		newLinkIdentityExecutor,
+		newCompleteAuthorizationExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
 		handler.NewPasswordResetHandler,
@@ -118,34 +155,9 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		handler.NewEventSubscriptionHandler,
 		handler.NewTagHandler,
 		handler.NewSSOLinkHandler,
+		handler.NewSSOCallbackHandler,
 		newRouter,
-	} {
-		if err := c.Provide(p); err != nil {
-			return nil, fmt.Errorf("provide: %w", err)
-		}
 	}
-	// Eagerly validate the template registry so that a bad template text
-	// fails at startup instead of on the first email send.
-	if err := c.Invoke(func(emailnotification.TemplateRegistry) {}); err != nil {
-		return nil, fmt.Errorf("validate template registry: %w", err)
-	}
-	// Resolve WEB_APP_ORIGIN here so a missing or malformed value is reported
-	// before run connects to the database and starts telemetry.
-	if err := c.Invoke(func(authuc.WebAppOrigin) {}); err != nil {
-		return nil, fmt.Errorf("validate WEB_APP_ORIGIN: %w", err)
-	}
-	// Report a misconfigured IdP at startup. This does not contact the IdP,
-	// so an unreachable IdP does not stop the backend (ADR-043).
-	if err := c.Invoke(func(*sso.IdentityProviderRegistry) {}); err != nil {
-		return nil, fmt.Errorf("validate identity providers: %w", err)
-	}
-	// Report a missing or malformed REDIS_URL at startup. Building the client
-	// does not connect, so an unreachable Redis does not stop the backend
-	// (ADR-045).
-	if err := c.Invoke(func(*redis.Client) {}); err != nil {
-		return nil, fmt.Errorf("validate REDIS_URL: %w", err)
-	}
-	return c, nil
 }
 
 func newTelemetry(ctx context.Context) (telemetry.Providers, error) {
@@ -355,6 +367,25 @@ func newCancelLinkExecutor(r ssolinkrequest.Repository) handler.CancelLinkExecut
 	return sso.NewCancelLinkCommand(r)
 }
 
+func newIdentityProviderLookup(r *sso.IdentityProviderRegistry) handler.IdentityProviderLookup {
+	return r
+}
+
+func newCompleteAuthorizationExecutor(
+	registry *sso.IdentityProviderRegistry,
+	authRepo ssoauthorization.Repository,
+	identityRepo useridentity.Repository,
+	userRepo user.Repository,
+	sessionRepo session.Repository,
+	linkRepo ssolinkrequest.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.CompleteAuthorizationExecutor {
+	return sso.NewCompleteAuthorizationCommand(
+		registry, authRepo, identityRepo, userRepo, sessionRepo, linkRepo, tx, clock,
+	)
+}
+
 func newLinkIdentityExecutor(
 	lr ssolinkrequest.Repository,
 	ur user.Repository,
@@ -420,6 +451,7 @@ func newRouter(
 	sub *handler.EventSubscriptionHandler,
 	tg *handler.TagHandler,
 	ssoLink *handler.SSOLinkHandler,
+	ssoCallback *handler.SSOCallbackHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -443,6 +475,7 @@ func newRouter(
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
 	r.Post("/auth/sso/links/current", ssoLink.CompleteLink)
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
+	r.Post("/auth/sso/{provider}/callback", ssoCallback.Callback)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)

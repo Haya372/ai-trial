@@ -224,7 +224,7 @@ func TestSSOLinkHandler_GetCurrentLink_valid_returns200WithEmail(t *testing.T) {
 		_ context.Context, token ssolinkrequest.Token,
 	) (ssouc.GetCurrentLinkOutput, error) {
 		got = token
-		return ssouc.GetCurrentLinkOutput{Email: user.Email("alice@example.com")}, nil
+		return ssouc.GetCurrentLinkOutput{Email: user.Email(testAliceEmail)}, nil
 	}}
 	h := newSSOLinkHandler(t, exec, mustNotCancelLink(t), mustNotLinkIdentity(t))
 	rec := httptest.NewRecorder()
@@ -241,7 +241,7 @@ func TestSSOLinkHandler_GetCurrentLink_valid_returns200WithEmail(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}
-	if len(body) != 1 || body[fieldEmail] != "alice@example.com" {
+	if len(body) != 1 || body[fieldEmail] != testAliceEmail {
 		t.Errorf("body = %v, want only email alice@example.com", body)
 	}
 	if got.String() != secretLinkToken {
@@ -607,7 +607,7 @@ func TestSSOLinkHandler_CompleteLink_identityConflict_returns409WithMetric(t *te
 		t.Fatalf("details = %v, want exactly one", body.Details)
 	}
 	d := body.Details[0]
-	if d["code"] != "SSO_EMAIL_ANOTHER_METHOD" || d["field"] != "" {
+	if d["code"] != codeSSOEmailAnotherMethod || d["field"] != "" {
 		t.Errorf("detail = %v, want code SSO_EMAIL_ANOTHER_METHOD with empty field", d)
 	}
 	if msg, _ := d["message"].(string); msg == "" {
