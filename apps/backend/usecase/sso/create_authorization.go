@@ -85,6 +85,9 @@ func (c *CreateAuthorizationCommand) Execute(
 	defer cancel()
 	url, err := idp.BuildAuthorizationURL(idpCtx, state, authz.Nonce(), authz.CodeVerifier())
 	if err != nil {
+		// The handler maps this to 502 without logging it, so the IdP failure
+		// is recorded here (observability-guidelines: external API failures).
+		c.logger.ErrorContext(ctx, "build sso authorization url", "error", err, "provider", in.Provider)
 		return CreateAuthorizationOutput{}, fmt.Errorf("%w: build authorization url: %w", ErrIdentityProviderUnavailable, err)
 	}
 

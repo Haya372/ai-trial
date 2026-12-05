@@ -1,7 +1,9 @@
 package sso_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/netip"
@@ -33,6 +35,7 @@ type authzDeps struct {
 	idp     *ssomock.MockIdentityProvider
 	repo    *ssoauthorizationmock.MockRepository
 	limiter *ratelimitmock.MockLimiter
+	logs    *bytes.Buffer
 	cmd     *sso.CreateAuthorizationCommand
 }
 
@@ -43,10 +46,11 @@ func newAuthzDeps(t *testing.T) authzDeps {
 	repo := ssoauthorizationmock.NewMockRepository(ctrl)
 	limiter := ratelimitmock.NewMockLimiter(ctrl)
 	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{testProvider: idp})
+	logs := &bytes.Buffer{}
 	cmd := sso.NewCreateAuthorizationCommand(
-		registry, repo, limiter, testutil.FixedClock{Time: authzNow}, slog.New(slog.DiscardHandler),
+		registry, repo, limiter, testutil.FixedClock{Time: authzNow}, slog.New(slog.NewJSONHandler(logs, nil)),
 	)
-	return authzDeps{idp: idp, repo: repo, limiter: limiter, cmd: cmd}
+	return authzDeps{idp: idp, repo: repo, limiter: limiter, logs: logs, cmd: cmd}
 }
 
 func authzInput() sso.CreateAuthorizationInput {
@@ -222,5 +226,24 @@ func TestCreateAuthorizationCommand_Execute_ClientGoneAfterSave_StillRecords(t *
 
 	if _, err := d.cmd.Execute(ctx, authzInput()); err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestCreateAuthorizationCommand_Execute_IdPFails_LogsError(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.allowCheck()
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return("", errAuthzIdP)
+
+	if _, err := d.cmd.Execute(context.Background(), authzInput()); !errors.Is(err, sso.ErrIdentityProviderUnavailable) {
+		t.Fatalf("expected ErrIdentityProviderUnavailable, got %v", err)
+	}
+
+	var entry map[string]any
+	if err := json.Unmarshal(d.logs.Bytes(), &entry); err != nil {
+		t.Fatalf("want one JSON log entry, got %q: %v", d.logs.String(), err)
+	}
+	if entry["level"] != "ERROR" || entry["provider"] != testProvider || entry["error"] != errAuthzIdP.Error() {
+		t.Errorf("log = %v, want ERROR with provider %q and error %q", entry, testProvider, errAuthzIdP)
 	}
 }
