@@ -16,11 +16,6 @@ import (
 	ssouc "github.com/Haya372/ai-trial/backend/usecase/sso"
 )
 
-const (
-	ssoStateCookieName = "sso_state"
-	errCodeIdPError    = "IDP_ERROR"
-)
-
 type CreateAuthorizationExecutor interface {
 	Execute(ctx context.Context, in ssouc.CreateAuthorizationInput) (ssouc.CreateAuthorizationOutput, error)
 }
@@ -39,7 +34,7 @@ var ssoAuthorizationErrors = map[string]domainErrorResponse{
 		status: http.StatusBadRequest, code: errCodeValidation, message: "Unknown identity provider",
 	},
 	ssouc.CodeIdentityProviderUnavailable: {
-		status: http.StatusBadGateway, code: errCodeIdPError, message: "Identity provider error",
+		status: http.StatusBadGateway, code: errCodeIDPError, message: "Identity provider error",
 	},
 }
 

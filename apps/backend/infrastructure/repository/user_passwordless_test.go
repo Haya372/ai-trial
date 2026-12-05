@@ -283,3 +283,85 @@ func TestUsersPasswordlessMigration_DownRestoresPreviousSchema(t *testing.T) {
 }
 
 const passwordlessMigrationVersion = 14
+
+func TestUserRepository_CreateWithoutPassword_StoresNullAndReturnsPasswordlessUser(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+
+	u, err := repo.CreateWithoutPassword(context.Background(), mustEmail(t, "Sso@Example.com"), "SSO User")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if u.HasPassword() {
+		t.Error("expected the created user to have no password")
+	}
+	if u.Email() != "Sso@Example.com" || u.DisplayName() != "SSO User" {
+		t.Errorf("got email %q and display name %q", u.Email(), u.DisplayName())
+	}
+	if !passwordHashIsNull(t, u.ID()) {
+		t.Error("expected password_hash to be NULL")
+	}
+}
+
+func TestUserRepository_CreateWithoutPassword_DuplicateEmail_ReturnsErrEmailTaken(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	email := mustEmail(t, "taken@example.com")
+	if _, err := repo.CreateWithoutPassword(context.Background(), email, "First"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	_, err := repo.CreateWithoutPassword(context.Background(), email, "Second")
+	if !errors.Is(err, user.ErrEmailTaken) {
+		t.Errorf("expected ErrEmailTaken, got %v", err)
+	}
+}
+
+// tryEmailLockOutsideTx tries the advisory lock that LockEmailIgnoringCase
+// takes on a pool connection outside the caller's transaction, and reports
+// whether it was free.
+//
+//nolint:contextcheck,nolintlint // must not join the caller's transaction
+func tryEmailLockOutsideTx(t *testing.T, email string) bool {
+	t.Helper()
+	var acquired bool
+	err := testPool.QueryRow(context.Background(),
+		"SELECT pg_try_advisory_lock(hashtext(lower($1::text)))", email).Scan(&acquired)
+	if err != nil {
+		t.Fatalf("try advisory lock: %v", err)
+	}
+	if acquired {
+		if _, err := testPool.Exec(context.Background(),
+			"SELECT pg_advisory_unlock(hashtext(lower($1::text)))", email); err != nil {
+			t.Fatalf("advisory unlock: %v", err)
+		}
+	}
+	return acquired
+}
+
+func TestUserRepository_LockEmailIgnoringCase_HoldsLockForAnyCaseUntilTxEnds(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+
+	runInTestTx(t, func(ctx context.Context) {
+		if err := repo.LockEmailIgnoringCase(ctx, mustEmail(t, "alice@example.com")); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if tryEmailLockOutsideTx(t, "Alice@Example.com") {
+			t.Error("expected the lock to be held for an address that differs only in case")
+		}
+	})
+
+	if !tryEmailLockOutsideTx(t, "alice@example.com") {
+		t.Error("expected the lock to be released when the transaction ends")
+	}
+}
+
+func TestUserRepository_LockEmailIgnoringCase_OutsideTx_ReturnsError(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+
+	if err := repo.LockEmailIgnoringCase(context.Background(), mustEmail(t, "alice@example.com")); err == nil {
+		t.Error("expected an error outside a transaction")
+	}
+}

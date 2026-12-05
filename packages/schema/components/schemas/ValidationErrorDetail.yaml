@@ -25,6 +25,9 @@ properties:
       - NOT_IN_SERIES
       - SCOPE_NOT_ALLOWED
       - DATE_CHANGE_NOT_ALLOWED
+      - SSO_STATE_INVALID
+      - SSO_EMAIL_UNVERIFIED
+      - SSO_EMAIL_ANOTHER_METHOD
     example: "INVALID_FORMAT"
   message:
     type: string

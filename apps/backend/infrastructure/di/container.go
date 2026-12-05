@@ -56,74 +56,7 @@ const serviceName = "ai-trial-backend"
 
 func NewContainer(ctx context.Context) (*dig.Container, error) {
 	c := dig.New()
-	for _, p := range []any{
-		func() context.Context { return ctx },
-		newTelemetry,
-		tracerProviderOf,
-		meterProviderOf,
-		metricsReaderOf,
-		newLogger,
-		newPool,
-		newTxManager,
-		newClock,
-		newWebAppOrigin,
-		newIdentityProviderRegistry,
-		newRedisClient,
-		newRateLimiter,
-		newTrustedProxies,
-		repository.NewEmailNotificationRepository,
-		newEmailSenderWorker,
-		repository.NewUserRepository,
-		repository.NewSessionRepository,
-		repository.NewEventQueryRepository,
-		repository.NewEventRepository,
-		repository.NewTagQueryRepository,
-		repository.NewTagRepository,
-		repository.NewEventShareRepository,
-		repository.NewEventSubscriptionRepository,
-		repository.NewRecurringEventSeriesRepository,
-		repository.NewPasswordResetTokenRepository,
-		repository.NewUserIdentityRepository,
-		repository.NewSSOLinkRequestRepository,
-		repository.NewSSOAuthorizationRepository,
-		emailnotification.NewDefaultTemplateRegistry,
-		ownedevent.NewFinder,
-		occurrencetarget.NewLocker,
-		seriesexclusion.NewDecider,
-		validshare.NewFinder,
-		newGetShareByTokenExecutor,
-		newSubscribeToShareExecutor,
-		newDeleteSubscriptionExecutor,
-		newSignupExecutor,
-		newLoginExecutor,
-		newLogoutExecutor,
-		newRequestPasswordResetExecutor,
-		newResetPasswordExecutor,
-		newListEventsExecutor,
-		newCreateEventExecutor,
-		newUpdateEventExecutor,
-		newDeleteEventExecutor,
-		newCreateShareExecutor,
-		newListTagsExecutor,
-		newCreateTagExecutor,
-		newUpdateTagExecutor,
-		newDeleteTagExecutor,
-		newGetCurrentLinkExecutor,
-		newCancelLinkExecutor,
-		newCreateAuthorizationExecutor,
-		newLinkIdentityExecutor,
-		handler.NewHealthHandler,
-		handler.NewAuthHandler,
-		handler.NewPasswordResetHandler,
-		handler.NewEventHandler,
-		handler.NewEventShareHandler,
-		handler.NewShareHandler,
-		handler.NewEventSubscriptionHandler,
-		handler.NewTagHandler,
-		handler.NewSSOLinkHandler,
-		handler.NewSSOAuthorizationHandler,
-		newRouter,
-	} {
+	for _, p := range providers(ctx) {
 		if err := c.Provide(p); err != nil {
 			return nil, fmt.Errorf("provide: %w", err)
 		}
@@ -150,6 +83,83 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		return nil, fmt.Errorf("validate REDIS_URL: %w", err)
 	}
 	return c, nil
+}
+
+// providers lists every constructor registered in the container. It is
+// separate from NewContainer so that tests can check the dependency graph
+// with dig.DryRun without connecting to the database.
+func providers(ctx context.Context) []any {
+	return []any{
+		func() context.Context { return ctx },
+		newTelemetry,
+		tracerProviderOf,
+		meterProviderOf,
+		metricsReaderOf,
+		newLogger,
+		newPool,
+		newTxManager,
+		newClock,
+		newWebAppOrigin,
+		newIdentityProviderRegistry,
+		newIdentityProviderLookup,
+		newRedisClient,
+		newRateLimiter,
+		newTrustedProxies,
+		repository.NewEmailNotificationRepository,
+		newEmailSenderWorker,
+		repository.NewUserRepository,
+		repository.NewSessionRepository,
+		repository.NewEventQueryRepository,
+		repository.NewEventRepository,
+		repository.NewTagQueryRepository,
+		repository.NewTagRepository,
+		repository.NewEventShareRepository,
+		repository.NewEventSubscriptionRepository,
+		repository.NewRecurringEventSeriesRepository,
+		repository.NewPasswordResetTokenRepository,
+		repository.NewSSOAuthorizationRepository,
+		repository.NewUserIdentityRepository,
+		repository.NewSSOLinkRequestRepository,
+		emailnotification.NewDefaultTemplateRegistry,
+		ownedevent.NewFinder,
+		occurrencetarget.NewLocker,
+		seriesexclusion.NewDecider,
+		validshare.NewFinder,
+		newGetShareByTokenExecutor,
+		newSubscribeToShareExecutor,
+		newDeleteSubscriptionExecutor,
+		newSignupExecutor,
+		newLoginExecutor,
+		newLogoutExecutor,
+		newRequestPasswordResetExecutor,
+		newResetPasswordExecutor,
+		newListEventsExecutor,
+		newCreateEventExecutor,
+		newUpdateEventExecutor,
+		newDeleteEventExecutor,
+		newCreateShareExecutor,
+		newListTagsExecutor,
+		newCreateTagExecutor,
+		newUpdateTagExecutor,
+		newDeleteTagExecutor,
+		newGetCurrentLinkExecutor,
+		newCancelLinkExecutor,
+		newCreateAuthorizationExecutor,
+		newLinkIdentityExecutor,
+		newCompleteAuthorizationExecutor,
+		handler.NewHealthHandler,
+		handler.NewAuthHandler,
+		handler.NewPasswordResetHandler,
+		handler.NewEventHandler,
+		handler.NewEventShareHandler,
+		handler.NewShareHandler,
+		handler.NewEventSubscriptionHandler,
+		handler.NewTagHandler,
+		handler.NewSSOLinkHandler,
+		handler.NewSSOAuthorizationHandler,
+		handler.NewSSOCallbackHandler,
+		newRouter,
+	}
 }
 
 func newTelemetry(ctx context.Context) (telemetry.Providers, error) {
@@ -369,6 +379,25 @@ func newCreateAuthorizationExecutor(
 	return sso.NewCreateAuthorizationCommand(registry, r, limiter, clock, logger)
 }
 
+func newIdentityProviderLookup(r *sso.IdentityProviderRegistry) handler.IdentityProviderLookup {
+	return r
+}
+
+func newCompleteAuthorizationExecutor(
+	registry *sso.IdentityProviderRegistry,
+	authRepo ssoauthorization.Repository,
+	identityRepo useridentity.Repository,
+	userRepo user.Repository,
+	sessionRepo session.Repository,
+	linkRepo ssolinkrequest.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.CompleteAuthorizationExecutor {
+	return sso.NewCompleteAuthorizationCommand(
+		registry, authRepo, identityRepo, userRepo, sessionRepo, linkRepo, tx, clock,
+	)
+}
+
 func newLinkIdentityExecutor(
 	lr ssolinkrequest.Repository,
 	ur user.Repository,
@@ -435,6 +464,7 @@ func newRouter(
 	tg *handler.TagHandler,
 	ssoLink *handler.SSOLinkHandler,
 	ssoAuthz *handler.SSOAuthorizationHandler,
+	ssoCallback *handler.SSOCallbackHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -459,6 +489,7 @@ func newRouter(
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
 	r.Post("/auth/sso/links/current", ssoLink.CompleteLink)
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
+	r.Post("/auth/sso/{provider}/callback", ssoCallback.Callback)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)

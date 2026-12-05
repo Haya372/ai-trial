@@ -31,3 +31,11 @@ SELECT id, email, display_name, password_hash, failed_login_count, locked_until
 FROM users
 WHERE lower(email) = lower(@email::text)
 ORDER BY created_at, id;
+
+-- name: InsertUserWithoutPassword :one
+INSERT INTO users (email, display_name, password_hash)
+VALUES ($1, $2, NULL)
+RETURNING id, email, display_name, created_at, updated_at;
+
+-- name: LockUserEmail :exec
+SELECT pg_advisory_xact_lock(hashtext(lower($1::text)));

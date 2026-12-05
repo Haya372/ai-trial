@@ -17,9 +17,11 @@ const (
 	codeInternalError     = "INTERNAL_ERROR"
 	testSSOProvider       = "mock"
 	codeGone              = "GONE"
-	codeInvalidDateRange  = "INVALID_DATE_RANGE"
-	fieldScope            = "scope"
-	codeRequired          = "REQUIRED"
+	// codeSSOEmailAnotherMethod is the detail code of the SSO 409 responses.
+	codeSSOEmailAnotherMethod = "SSO_EMAIL_ANOTHER_METHOD"
+	codeInvalidDateRange      = "INVALID_DATE_RANGE"
+	fieldScope                = "scope"
+	codeRequired              = "REQUIRED"
 
 	// Recurrence JSON field keys and common values used across handler tests.
 	keyRecurrence        = "recurrence"
@@ -34,6 +36,13 @@ const (
 	valUTC               = "UTC"
 	valAsiaTokyoTZ       = "Asia/Tokyo"
 	jsonNull             = "null"
+
+	// SSO status and field constants used across SSO handler tests.
+	testAliceEmail     = "alice@example.com"
+	statusRegistered   = "registered"
+	statusLinkRequired = "link_required"
+	fieldCode          = "code"
+	fieldState         = "state"
 )
 
 var (

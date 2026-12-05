@@ -21,6 +21,8 @@ paths:
     $ref: "./paths/auth/sso-authorizations.yaml"
   /auth/sso/links/current:
     $ref: "./paths/auth/sso-links-current.yaml"
+  /auth/sso/{provider}/callback:
+    $ref: "./paths/auth/sso-provider-callback.yaml"
   /events:
     $ref: "./paths/events/index.yaml"
   /events/{id}:
@@ -95,6 +97,12 @@ components:
       $ref: "./components/schemas/SSOLinkCompleteRequest.yaml"
     SSOConflictErrorResponse:
       $ref: "./components/schemas/SSOConflictErrorResponse.yaml"
+    SSOCallbackRequest:
+      $ref: "./components/schemas/SSOCallbackRequest.yaml"
+    SSOCallbackResponse:
+      $ref: "./components/schemas/SSOCallbackResponse.yaml"
+    BadGatewayErrorResponse:
+      $ref: "./components/schemas/BadGatewayErrorResponse.yaml"
     EventSubscriptionResponse:
       $ref: "./components/schemas/EventSubscriptionResponse.yaml"
     ForbiddenErrorResponse:

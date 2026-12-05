@@ -166,17 +166,17 @@ func TestRoute_CreateSSOAuthorization_mockProvider_returns200AndSavesHashedState
 		t.Errorf("cookie = %+v, want non-empty value; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax", c)
 	}
 
-	var provider, codeVerifier, nonce string
+	var provider, savedVerifier, nonce string
 	var createdAt, expiresAt time.Time
 	err := routeTestPool.QueryRow(t.Context(),
 		"SELECT provider, code_verifier, nonce, created_at, expires_at FROM sso_authorizations WHERE state_hash = $1",
 		ssoauthorization.NewState(c.Value).Hash().String(),
-	).Scan(&provider, &codeVerifier, &nonce, &createdAt, &expiresAt)
+	).Scan(&provider, &savedVerifier, &nonce, &createdAt, &expiresAt)
 	if err != nil {
 		t.Fatalf("saved row for the cookie's state not found: %v", err)
 	}
-	if provider != testSSOProvider || codeVerifier == "" || nonce == "" {
-		t.Errorf("row = provider %q, code_verifier len %d, nonce len %d", provider, len(codeVerifier), len(nonce))
+	if provider != testSSOProvider || savedVerifier == "" || nonce == "" {
+		t.Errorf("row = provider %q, code_verifier len %d, nonce len %d", provider, len(savedVerifier), len(nonce))
 	}
 	if createdAt.Before(before.Add(-time.Second)) || !expiresAt.Equal(createdAt.Add(10*time.Minute)) {
 		t.Errorf("created_at = %v, expires_at = %v, want created now and expiring 10 minutes later", createdAt, expiresAt)

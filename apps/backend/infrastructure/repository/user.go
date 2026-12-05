@@ -103,6 +103,38 @@ func (r *userRepository) FindByIDForUpdate(ctx context.Context, id uuid.UUID) (u
 	return userFromRow(query.FindUserByIDRow(row))
 }
 
+func (r *userRepository) CreateWithoutPassword(
+	ctx context.Context, email user.Email, displayName string,
+) (user.User, error) {
+	spanCtx, span := r.startDBSpan(ctx, "INSERT", usersTable)
+	row, err := r.querier(spanCtx).InsertUserWithoutPassword(spanCtx, query.InsertUserWithoutPasswordParams{
+		Email:       string(email),
+		DisplayName: displayName,
+	})
+	endDBSpan(span, err)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, user.ErrEmailTaken
+		}
+		return nil, err
+	}
+	return user.NewWithoutPassword(uuid.UUID(row.ID.Bytes), email, row.DisplayName), nil
+}
+
+func (r *userRepository) LockEmailIgnoringCase(ctx context.Context, email user.Email) error {
+	if _, ok := db.GetTx(ctx); !ok {
+		return fmt.Errorf("lock email: %w", errNoTransaction)
+	}
+	spanCtx, span := r.startDBSpan(ctx, "SELECT", usersTable)
+	err := r.querier(spanCtx).LockUserEmail(spanCtx, string(email))
+	endDBSpan(span, err)
+	if err != nil {
+		return fmt.Errorf("lock email: %w", err)
+	}
+	return nil
+}
+
 func (r *userRepository) Update(ctx context.Context, u user.User) error {
 	lockedUntil := u.LockedUntil()
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", usersTable)
