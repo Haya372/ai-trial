@@ -247,3 +247,25 @@ func TestCreateAuthorizationCommand_Execute_IdPFails_LogsError(t *testing.T) {
 		t.Errorf("log = %v, want ERROR with provider %q and error %q", entry, testProvider, errAuthzIdP)
 	}
 }
+
+// A client that disconnects while the row is being saved must not leave a
+// row that is never counted.
+func TestCreateAuthorizationCommand_Execute_ClientGoneBeforeSave_SavesAndRecords(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.allowCheck()
+	ctx, cancel := context.WithCancel(context.Background())
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(context.Context, ssoauthorization.State, string, string) (string, error) {
+			cancel()
+			return authzURL, nil
+		})
+	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(ctx context.Context, _ ssoauthorization.SSOAuthorization) error {
+			return ctx.Err()
+		})
+	d.limiter.EXPECT().Record(gomock.Any(), sso.AuthorizationPolicy, "192.0.2.10", authzNow).Return(nil)
+
+	if _, err := d.cmd.Execute(ctx, authzInput()); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}

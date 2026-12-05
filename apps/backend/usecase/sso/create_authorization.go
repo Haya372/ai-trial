@@ -91,15 +91,17 @@ func (c *CreateAuthorizationCommand) Execute(
 		return CreateAuthorizationOutput{}, fmt.Errorf("%w: build authorization url: %w", ErrIdentityProviderUnavailable, err)
 	}
 
-	if err := c.repo.Create(ctx, authz); err != nil {
+	// Saving and recording ignore the client's cancellation: a client that
+	// disconnects mid-save could otherwise leave a committed row whose Record
+	// never runs, and so is never counted.
+	persistCtx := context.WithoutCancel(ctx)
+	if err := c.repo.Create(persistCtx, authz); err != nil {
 		return CreateAuthorizationOutput{}, fmt.Errorf("save sso authorization: %w", err)
 	}
 
 	// The row is already saved and cannot be taken back, so a failed Record
-	// only gets logged (ADR-045 decision 8). It ignores the client's
-	// cancellation, or a client that disconnects right after the save would
-	// get rows that are never counted.
-	if err := c.limiter.Record(context.WithoutCancel(ctx), AuthorizationPolicy, key, now); err != nil {
+	// only gets logged (ADR-045 decision 8).
+	if err := c.limiter.Record(persistCtx, AuthorizationPolicy, key, now); err != nil {
 		c.logger.ErrorContext(ctx, "record sso authorization rate limit", "error", err, "provider", in.Provider)
 	}
 
