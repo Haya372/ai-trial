@@ -31,7 +31,7 @@ post:
       content:
         application/json:
           schema:
-            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+            $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
     "429":
       description: 30 authorization requests have already been saved from the same IP address in the last 10 minutes
       headers:
