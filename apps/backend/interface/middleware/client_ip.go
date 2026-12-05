@@ -2,6 +2,8 @@ package middleware
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -26,37 +28,54 @@ func ParseTrustedProxies(s string) ([]netip.Prefix, error) {
 		if p == "" {
 			continue
 		}
-		if strings.Contains(p, "/") {
-			pfx, err := netip.ParsePrefix(p)
-			if err != nil {
-				return nil, err
-			}
-			prefixes = append(prefixes, unmapPrefix(pfx))
-		} else {
-			addr, err := netip.ParseAddr(p)
-			if err != nil {
-				return nil, err
-			}
-			addr = addr.Unmap()
-			bits := 32
-			if addr.Is6() {
-				bits = 128
-			}
-			prefixes = append(prefixes, netip.PrefixFrom(addr, bits))
+		pfx, err := parseTrustedProxy(p)
+		if err != nil {
+			return nil, err
 		}
+		prefixes = append(prefixes, pfx)
 	}
 	return prefixes, nil
 }
 
+// parseTrustedProxy parses one TRUSTED_PROXIES entry, a CIDR or a plain IP
+// address, into the prefix compared against unmapped request addresses.
+func parseTrustedProxy(entry string) (netip.Prefix, error) {
+	if strings.Contains(entry, "/") {
+		pfx, err := netip.ParsePrefix(entry)
+		if err != nil {
+			return netip.Prefix{}, err
+		}
+		return unmapPrefix(pfx)
+	}
+	addr, err := netip.ParseAddr(entry)
+	if err != nil {
+		return netip.Prefix{}, err
+	}
+	addr = addr.Unmap()
+	bits := 32
+	if addr.Is6() {
+		bits = 128
+	}
+	return netip.PrefixFrom(addr, bits), nil
+}
+
+// errShortMappedPrefix reports an IPv4-mapped prefix shorter than /96.
+var errShortMappedPrefix = errors.New("IPv4-mapped prefix must be /96 or longer")
+
 // unmapPrefix rewrites an IPv4-mapped IPv6 prefix (::ffff:a.b.c.d/n, n >= 96)
 // as the IPv4 prefix it covers. Request addresses are unmapped before the
-// trust check, so a mapped prefix would otherwise never match them.
-func unmapPrefix(p netip.Prefix) netip.Prefix {
+// trust check, so a mapped prefix would otherwise never match them. A mapped
+// prefix shorter than /96 has no IPv4 equivalent and would silently match
+// nothing, so it is rejected.
+func unmapPrefix(p netip.Prefix) (netip.Prefix, error) {
 	const mappedPrefixBits = 96
-	if !p.Addr().Is4In6() || p.Bits() < mappedPrefixBits {
-		return p
+	if !p.Addr().Is4In6() {
+		return p, nil
 	}
-	return netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-mappedPrefixBits)
+	if p.Bits() < mappedPrefixBits {
+		return netip.Prefix{}, fmt.Errorf("%s: %w", p, errShortMappedPrefix)
+	}
+	return netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-mappedPrefixBits), nil
 }
 
 // ClientIP returns a middleware that determines the client IP address

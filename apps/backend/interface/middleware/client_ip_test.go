@@ -297,3 +297,11 @@ func TestClientIP_TrustedProxyConfiguredAsIPv4MappedIPv6(t *testing.T) {
 		t.Errorf("client IP = %v, want %v", got, want)
 	}
 }
+
+func TestParseTrustedProxies_RejectsIPv4MappedPrefixShorterThan96(t *testing.T) {
+	// /96より短いと射影の範囲外も含み、IPv4に直せない。そのままではUnmap済みの
+	// リクエストのアドレスに一致せず設定が黙って効かなくなるため、起動時に拒否する
+	if _, err := middleware.ParseTrustedProxies("::ffff:10.0.0.0/95"); err == nil {
+		t.Error("ParseTrustedProxies error = nil, want an error")
+	}
+}
