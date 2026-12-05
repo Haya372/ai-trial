@@ -1,0 +1,201 @@
+package sso_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/netip"
+	"testing"
+	"time"
+
+	"go.uber.org/mock/gomock"
+
+	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
+	ssoauthorizationmock "github.com/Haya372/ai-trial/backend/domain/ssoauthorization/generated"
+	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
+	ratelimitmock "github.com/Haya372/ai-trial/backend/usecase/ratelimit/generated"
+	"github.com/Haya372/ai-trial/backend/usecase/sso"
+	ssomock "github.com/Haya372/ai-trial/backend/usecase/sso/generated"
+	"github.com/Haya372/ai-trial/backend/usecase/testutil"
+)
+
+const authzURL = "https://idp.example.com/authorize?client_id=x"
+
+var (
+	authzNow   = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	authzIP    = netip.MustParseAddr("192.0.2.10")
+	errAuthzDB = errors.New("db failure")
+)
+
+type authzDeps struct {
+	idp     *ssomock.MockIdentityProvider
+	repo    *ssoauthorizationmock.MockRepository
+	limiter *ratelimitmock.MockLimiter
+	cmd     *sso.CreateAuthorizationCommand
+}
+
+func newAuthzDeps(t *testing.T) authzDeps {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	repo := ssoauthorizationmock.NewMockRepository(ctrl)
+	limiter := ratelimitmock.NewMockLimiter(ctrl)
+	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{"mock": idp})
+	cmd := sso.NewCreateAuthorizationCommand(
+		registry, repo, limiter, testutil.FixedClock{Time: authzNow}, slog.New(slog.NewTextHandler(io.Discard, nil)),
+	)
+	return authzDeps{idp: idp, repo: repo, limiter: limiter, cmd: cmd}
+}
+
+func authzInput() sso.CreateAuthorizationInput {
+	return sso.CreateAuthorizationInput{Provider: "mock", ClientIP: authzIP}
+}
+
+func (d authzDeps) allowCheck() {
+	d.limiter.EXPECT().Check(gomock.Any(), sso.AuthorizationPolicy, "192.0.2.10", authzNow).
+		Return(ratelimit.Decision{Allowed: true}, nil)
+}
+
+func TestCreateAuthorizationCommand_Execute_Success_SavesAndRecords(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.allowCheck()
+
+	var gotState ssoauthorization.State
+	var gotNonce, gotVerifier string
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(ctx context.Context, s ssoauthorization.State, nonce, cv string) (string, error) {
+			if _, ok := ctx.Deadline(); !ok {
+				t.Error("BuildAuthorizationURL ctx has no deadline")
+			}
+			gotState, gotNonce, gotVerifier = s, nonce, cv
+			return authzURL, nil
+		})
+	var saved ssoauthorization.SSOAuthorization
+	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, a ssoauthorization.SSOAuthorization) error {
+			saved = a
+			return nil
+		})
+	d.limiter.EXPECT().Record(gomock.Any(), sso.AuthorizationPolicy, "192.0.2.10", authzNow).Return(nil)
+
+	out, err := d.cmd.Execute(context.Background(), authzInput())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.AuthorizationURL != authzURL {
+		t.Errorf("AuthorizationURL = %q, want %q", out.AuthorizationURL, authzURL)
+	}
+	if out.State.String() == "" || out.State != gotState {
+		t.Errorf("returned state differs from the one sent to the IdP")
+	}
+	if saved == nil {
+		t.Fatal("authorization not saved")
+	}
+	if saved.StateHash() != out.State.Hash() {
+		t.Error("saved StateHash is not the hash of the returned state")
+	}
+	if saved.Provider() != "mock" {
+		t.Errorf("Provider = %q, want mock", saved.Provider())
+	}
+	if saved.Nonce() != gotNonce || saved.CodeVerifier() != gotVerifier {
+		t.Error("saved nonce/code_verifier differ from the ones sent to the IdP")
+	}
+	if !saved.ExpiresAt().Equal(authzNow.Add(ssoauthorization.ExpiryDuration)) {
+		t.Errorf("ExpiresAt = %v, want now+10m", saved.ExpiresAt())
+	}
+}
+
+func TestCreateAuthorizationCommand_Execute_IPv6_UsesSlash64Key(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.limiter.EXPECT().Check(gomock.Any(), sso.AuthorizationPolicy, "2001:db8:1:2::/64", authzNow).
+		Return(ratelimit.Decision{Allowed: true}, nil)
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(authzURL, nil)
+	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
+	d.limiter.EXPECT().Record(gomock.Any(), sso.AuthorizationPolicy, "2001:db8:1:2::/64", authzNow).Return(nil)
+
+	in := authzInput()
+	in.ClientIP = netip.MustParseAddr("2001:db8:1:2:3:4:5:6")
+	if _, err := d.cmd.Execute(context.Background(), in); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestCreateAuthorizationCommand_Execute_UnknownProvider_ReturnsErrorWithoutCheck(t *testing.T) {
+	d := newAuthzDeps(t)
+
+	in := authzInput()
+	in.Provider = "google"
+	_, err := d.cmd.Execute(context.Background(), in)
+	if !errors.Is(err, sso.ErrUnknownIdentityProvider) {
+		t.Errorf("expected ErrUnknownIdentityProvider, got %v", err)
+	}
+}
+
+func TestCreateAuthorizationCommand_Execute_LimitReached_ReturnsLimitExceeded(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.limiter.EXPECT().Check(gomock.Any(), sso.AuthorizationPolicy, "192.0.2.10", authzNow).
+		Return(ratelimit.Decision{Allowed: false, RetryAfter: 90 * time.Second}, nil)
+
+	_, err := d.cmd.Execute(context.Background(), authzInput())
+	var le *ratelimit.LimitExceededError
+	if !errors.As(err, &le) {
+		t.Fatalf("expected *ratelimit.LimitExceededError, got %v", err)
+	}
+	if le.RetryAfter != 90*time.Second {
+		t.Errorf("RetryAfter = %v, want 90s", le.RetryAfter)
+	}
+}
+
+func TestCreateAuthorizationCommand_Execute_CheckFails_ReturnsError(t *testing.T) {
+	d := newAuthzDeps(t)
+	errRedis := errors.New("redis down")
+	d.limiter.EXPECT().Check(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(ratelimit.Decision{}, errRedis)
+
+	_, err := d.cmd.Execute(context.Background(), authzInput())
+	if !errors.Is(err, errRedis) {
+		t.Errorf("expected redis error, got %v", err)
+	}
+}
+
+func TestCreateAuthorizationCommand_Execute_IdPFails_ReturnsUnavailableWithoutSaving(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.allowCheck()
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return("", errors.New("discovery failed"))
+
+	_, err := d.cmd.Execute(context.Background(), authzInput())
+	if !errors.Is(err, sso.ErrIdentityProviderUnavailable) {
+		t.Errorf("expected ErrIdentityProviderUnavailable, got %v", err)
+	}
+}
+
+func TestCreateAuthorizationCommand_Execute_CreateFails_ReturnsErrorWithoutRecording(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.allowCheck()
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(authzURL, nil)
+	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(errAuthzDB)
+
+	_, err := d.cmd.Execute(context.Background(), authzInput())
+	if !errors.Is(err, errAuthzDB) {
+		t.Errorf("expected db error, got %v", err)
+	}
+}
+
+func TestCreateAuthorizationCommand_Execute_RecordFails_StillSucceeds(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.allowCheck()
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(authzURL, nil)
+	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
+	d.limiter.EXPECT().Record(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(errors.New("redis down"))
+
+	out, err := d.cmd.Execute(context.Background(), authzInput())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.AuthorizationURL != authzURL {
+		t.Errorf("AuthorizationURL = %q, want %q", out.AuthorizationURL, authzURL)
+	}
+}

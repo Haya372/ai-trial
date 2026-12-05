@@ -1,0 +1,102 @@
+package sso
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/netip"
+	"time"
+
+	"golang.org/x/oauth2"
+
+	"github.com/Haya372/ai-trial/backend/domain"
+	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
+	"github.com/Haya372/ai-trial/backend/usecase"
+	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
+)
+
+const CodeIdentityProviderUnavailable = "IDP_UNAVAILABLE"
+
+// ErrIdentityProviderUnavailable means the IdP could not be used, e.g. its
+// discovery failed or timed out, so handlers can answer 502 (SPEC-012).
+var ErrIdentityProviderUnavailable = domain.NewDomainError(
+	CodeIdentityProviderUnavailable, "identity provider unavailable",
+)
+
+// idpTimeout bounds the IdP exchange in one request (SPEC-012).
+const idpTimeout = 2 * time.Second
+
+type CreateAuthorizationInput struct {
+	Provider string
+	ClientIP netip.Addr
+}
+
+// CreateAuthorizationOutput carries the plaintext State for the sso_state
+// cookie; it is never stored.
+type CreateAuthorizationOutput struct {
+	AuthorizationURL string
+	State            ssoauthorization.State
+}
+
+type CreateAuthorizationCommand struct {
+	registry *IdentityProviderRegistry
+	repo     ssoauthorization.Repository
+	limiter  ratelimit.Limiter
+	clock    usecase.Clock
+	logger   *slog.Logger
+}
+
+func NewCreateAuthorizationCommand(
+	registry *IdentityProviderRegistry,
+	repo ssoauthorization.Repository,
+	limiter ratelimit.Limiter,
+	clock usecase.Clock,
+	logger *slog.Logger,
+) *CreateAuthorizationCommand {
+	return &CreateAuthorizationCommand{registry: registry, repo: repo, limiter: limiter, clock: clock, logger: logger}
+}
+
+// Execute builds the authorization URL before saving, so a failing IdP leaves
+// no row behind, and counts only saved requests toward the limit (SPEC-012).
+func (c *CreateAuthorizationCommand) Execute(
+	ctx context.Context, in CreateAuthorizationInput,
+) (CreateAuthorizationOutput, error) {
+	idp, err := c.registry.Get(in.Provider)
+	if err != nil {
+		return CreateAuthorizationOutput{}, err
+	}
+
+	now := c.clock.Now()
+	key := ratelimit.IPKey(in.ClientIP)
+	decision, err := c.limiter.Check(ctx, AuthorizationPolicy, key, now)
+	if err != nil {
+		return CreateAuthorizationOutput{}, fmt.Errorf("check sso authorization rate limit: %w", err)
+	}
+	if !decision.Allowed {
+		return CreateAuthorizationOutput{}, &ratelimit.LimitExceededError{RetryAfter: decision.RetryAfter}
+	}
+
+	authz, state, err := ssoauthorization.Issue(in.Provider, oauth2.GenerateVerifier(), now)
+	if err != nil {
+		return CreateAuthorizationOutput{}, fmt.Errorf("issue sso authorization: %w", err)
+	}
+
+	idpCtx, cancel := context.WithTimeout(ctx, idpTimeout)
+	defer cancel()
+	url, err := idp.BuildAuthorizationURL(idpCtx, state, authz.Nonce(), authz.CodeVerifier())
+	if err != nil {
+		return CreateAuthorizationOutput{}, fmt.Errorf("%w: build authorization url: %w", ErrIdentityProviderUnavailable, err)
+	}
+
+	if err := c.repo.Create(ctx, authz); err != nil {
+		return CreateAuthorizationOutput{}, fmt.Errorf("save sso authorization: %w", err)
+	}
+
+	// The row is already saved and cannot be taken back, so a failed Record
+	// only gets logged (ADR-045 decision 8).
+	if err := c.limiter.Record(ctx, AuthorizationPolicy, key, now); err != nil {
+		c.logger.ErrorContext(ctx, "record sso authorization rate limit", "error", err, "provider", in.Provider)
+	}
+
+	return CreateAuthorizationOutput{AuthorizationURL: url, State: state}, nil
+}
