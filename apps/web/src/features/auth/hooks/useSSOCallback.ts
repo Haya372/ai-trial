@@ -1,0 +1,81 @@
+import { useEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { completeSSOAuthorization, getMe } from '../../../api/generated'
+import { useAuthStore } from '../../../stores/auth'
+import {
+  readSSOCallbackParams,
+  SSO_PROVIDER,
+  type SSOCallbackDestination,
+  type SSOCallbackParams,
+  toSSOCallbackOutcome,
+} from '../sso'
+
+const failed: SSOCallbackDestination = { to: 'login', ssoError: 'failed' }
+
+export function useSSOCallback(
+  onDone: (destination: SSOCallbackDestination) => void,
+) {
+  const queryClient = useQueryClient()
+  const setUser = useAuthStore((s) => s.setUser)
+  // StrictMode runs the effect twice on the same instance; the code is
+  // one-shot, so it must be sent only once per page view.
+  const startedRef = useRef(false)
+
+  useEffect(() => {
+    if (startedRef.current) {
+      return
+    }
+    startedRef.current = true
+    const params = readSSOCallbackParams(window.location.search)
+    // Remove the code and state so that reloading or going back to this page
+    // does not resend them (SPEC-012).
+    window.history.replaceState(
+      window.history.state,
+      '',
+      window.location.pathname,
+    )
+
+    const finish = async (
+      p: SSOCallbackParams,
+    ): Promise<SSOCallbackDestination> => {
+      switch (p.kind) {
+        case 'none':
+          return { to: 'login' }
+        case 'error':
+          return p.error === 'access_denied' ? { to: 'login' } : failed
+        case 'code':
+          break
+      }
+      try {
+        const outcome = toSSOCallbackOutcome(
+          await completeSSOAuthorization(SSO_PROVIDER, {
+            code: p.code,
+            state: p.state,
+          }),
+        )
+        switch (outcome.kind) {
+          case 'link':
+            return { to: 'link' }
+          case 'login':
+            return { to: 'login', ssoError: outcome.ssoError }
+          case 'session': {
+            // The callback response has no user, but the authenticated routes
+            // read the user from the store.
+            const me = await getMe()
+            if (me.status !== 200) {
+              return failed
+            }
+            // Same as password login: drop queries fetched while logged out.
+            queryClient.clear()
+            setUser(me.data)
+            return { to: 'calendar' }
+          }
+        }
+      } catch {
+        return failed
+      }
+    }
+
+    void finish(params).then(onDone)
+  }, [onDone, queryClient, setUser])
+}

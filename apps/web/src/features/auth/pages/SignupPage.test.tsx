@@ -7,8 +7,10 @@ import SignupPage from './SignupPage'
 
 vi.mock('../../../api/generated', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/generated')>()
-  return { ...actual, signup: vi.fn() }
+  return { ...actual, signup: vi.fn(), createSSOAuthorization: vi.fn() }
 })
+
+vi.mock('../../../lib/redirect', () => ({ redirectTo: vi.fn() }))
 
 const { mockToastError, mockToastSuccess } = vi.hoisted(() => ({
   mockToastError: vi.fn(),
@@ -189,5 +191,32 @@ describe('SignupPage', () => {
       expect(mockToastError).toHaveBeenCalled()
     })
     expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
+  })
+
+  it('フォームの下に「または」と「SSOでログイン」ボタンを表示する', () => {
+    renderPage(<SignupPage />)
+    expect(screen.getByText('または')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'SSOでログイン' })).toBeEnabled()
+  })
+
+  it('SSOの開始に失敗したらボタンを戻してフォームの上にエラーを表示し、入力値を保持する', async () => {
+    const { createSSOAuthorization } = await import('../../../api/generated')
+    vi.mocked(createSSOAuthorization).mockResolvedValueOnce({
+      status: 502,
+      data: { code: 'IDP_ERROR', message: 'x' },
+      headers: new Headers(),
+    } as never)
+    renderPage(<SignupPage />)
+    fireEvent.change(screen.getByLabelText(/メールアドレス/), {
+      target: { value: 'new@example.com' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'SSOでログイン' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'SSOでのログインを開始できませんでした。もう一度お試しください。',
+    )
+    expect(screen.getByRole('button', { name: 'SSOでログイン' })).toBeEnabled()
+    expect(screen.getByLabelText(/メールアドレス/)).toHaveValue(
+      'new@example.com',
+    )
   })
 })

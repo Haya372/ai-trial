@@ -14,7 +14,7 @@ const t = i18next.getFixedT('ja', 'auth')
 describe('getLoginErrorMessage', () => {
   it('returns unauthorized message for UNAUTHORIZED error', () => {
     expect(getLoginErrorMessage({ code: 'UNAUTHORIZED' }, t)).toBe(
-      'メールアドレスまたはパスワードが正しくありません',
+      'メールアドレスまたはパスワードが正しくありません。SSOで登録した場合は「SSOでログイン」をお使いください。',
     )
   })
 

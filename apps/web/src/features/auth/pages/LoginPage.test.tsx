@@ -59,7 +59,7 @@ describe('LoginPage', () => {
 
   it('shows validation error when email is empty and form submitted', async () => {
     renderPage(<LoginPage />)
-    fireEvent.click(screen.getByRole('button', { name: /ログイン/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'ログイン' }))
     await waitFor(() => {
       expect(
         screen.getByText(/メールアドレスを入力してください/),
@@ -72,7 +72,7 @@ describe('LoginPage', () => {
     fireEvent.change(screen.getByLabelText(/メールアドレス/), {
       target: { value: 'test@example.com' },
     })
-    fireEvent.click(screen.getByRole('button', { name: /ログイン/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'ログイン' }))
     await waitFor(() => {
       expect(
         screen.getByText(/パスワードを入力してください/),
@@ -103,7 +103,7 @@ describe('LoginPage', () => {
 
   it('updates a displayed validation error to the new language when the language changes', async () => {
     renderPage(<LoginPage />)
-    fireEvent.click(screen.getByRole('button', { name: /ログイン/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'ログイン' }))
     await waitFor(() => {
       expect(
         screen.getByText(/メールアドレスを入力してください/),
@@ -125,9 +125,9 @@ describe('LoginPage', () => {
     fireEvent.change(screen.getByLabelText(/パスワード/), {
       target: { value: 'password123' },
     })
-    fireEvent.click(screen.getByRole('button', { name: /ログイン/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'ログイン' }))
     await waitFor(() => {
-      const button = screen.getByRole('button', { name: /ログイン/ })
+      const button = screen.getByRole('button', { name: 'ログイン' })
       expect(button).toBeDisabled()
       expect(button).toHaveAttribute('aria-busy', 'true')
     })
@@ -147,10 +147,10 @@ describe('LoginPage', () => {
     fireEvent.change(screen.getByLabelText(/パスワード/), {
       target: { value: 'password123' },
     })
-    fireEvent.click(screen.getByRole('button', { name: /ログイン/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'ログイン' }))
     await waitFor(() => {
       expect(mockToastError).toHaveBeenCalledWith(
-        'メールアドレスまたはパスワードが正しくありません',
+        'メールアドレスまたはパスワードが正しくありません。SSOで登録した場合は「SSOでログイン」をお使いください。',
       )
     })
   })
@@ -171,7 +171,7 @@ describe('LoginPage', () => {
     fireEvent.change(screen.getByLabelText(/パスワード/), {
       target: { value: 'password123' },
     })
-    fireEvent.click(screen.getByRole('button', { name: /ログイン/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'ログイン' }))
     await waitFor(() => {
       expect(queryClient.getQueryCache().getAll()).toHaveLength(0)
     })
@@ -193,7 +193,7 @@ describe('LoginPage', () => {
     fireEvent.change(screen.getByLabelText(/パスワード/), {
       target: { value: 'password123' },
     })
-    fireEvent.click(screen.getByRole('button', { name: /ログイン/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'ログイン' }))
     await waitFor(() => {
       expect(mockToastError).toHaveBeenCalled()
     })
