@@ -47,14 +47,14 @@
 
 1. パスワードを持つユーザーが「パスワードを変更」をクリックすると、「パスワードを変更」ダイアログを開き、「現在のパスワード」「新しいパスワード」の入力欄、新しいパスワードの下に「8〜72文字で、英大文字・英小文字・数字・記号をそれぞれ1文字以上含めてください」、「変更する」ボタン、「キャンセル」ボタンを表示する。本人確認の有効期限にかかわらず、本人確認ダイアログは開かない
 2. 「変更する」をクリックすると、新しいパスワードの条件を確認してから、現在のパスワードを照合する
-3. 現在のパスワードが一致すれば、パスワードハッシュを新しいパスワードで更新し、失敗回数を0に戻し、操作したセッション以外のそのアカウントのセッションをすべて削除し、操作したセッションを本人確認済みにする（有効期限は成功から10分）。これらは1つのトランザクションで行う
+3. 現在のパスワードが一致すれば、パスワードハッシュを新しいパスワードで更新し、失敗回数を0に戻し、操作したセッション以外のそのアカウントのセッションをすべて削除し、未使用のメールアドレス変更の確認リンクを無効にし、操作したセッションを本人確認済みにする（有効期限は成功から10分）。これらは1つのトランザクションで行う
 4. ダイアログを閉じ、トースト「パスワードを変更しました」を表示する。操作した端末はログインしたままにする
 5. 現在のパスワードが一致しない場合は、本人確認と同じく失敗回数を加算し（5回でロック・ロック通知メールの送信を要求する）、現在のパスワードの入力欄の下に「パスワードが正しくありません」を表示する。現在のパスワードの入力値は消し、新しいパスワードの入力値は保持する
 
 #### パスワードの設定
 
 1. パスワードを持たないユーザーが「パスワードを設定」をクリックし、本人確認が有効期限内であれば、「パスワードを設定」ダイアログを開き、「新しいパスワード」の入力欄、パスワードの条件（パスワードの変更と同じ文言）、「設定する」ボタン、「キャンセル」ボタンを表示する
-2. 「設定する」をクリックすると、新しいパスワードの条件を確認し、パスワードを設定する。操作したセッション以外のそのアカウントのセッションをすべて削除する。これらは1つのトランザクションで行う。操作したセッションの本人確認の有効期限は更新しない（直前の本人確認が有効なため）
+2. 「設定する」をクリックすると、新しいパスワードの条件を確認し、パスワードを設定する。操作したセッション以外のそのアカウントのセッションをすべて削除し、未使用のメールアドレス変更の確認リンクを無効にする。これらは1つのトランザクションで行う。操作したセッションの本人確認の有効期限は更新しない（直前の本人確認が有効なため）
 3. ダイアログを閉じ、トースト「パスワードを設定しました」を表示する。「パスワード」セクションを「パスワードを変更」ボタンの表示に切り替える
 4. 以降はメールアドレス + パスワードでもログインできる。IdPアカウントの連携は維持する
 
@@ -116,6 +116,7 @@
 - 新しいパスワードの条件は、SPEC-001 のサインアップと同じにする（8〜72文字、ASCII印字可能文字のみ、英大文字・英小文字・数字・記号を各1文字以上。PRDの要件）
 - 新しいパスワードが現在のパスワードと同じでも受け付ける（SPEC-011 の再設定と同じく、同じパスワードの再利用は禁止しない）
 - パスワードの変更・設定では、操作したセッション以外の、そのアカウントのセッションをすべて同じトランザクションで削除する（PRDの要件。成功指標「パスワードの変更・設定の後に、操作した端末以外のセッションで認証に成功したリクエストが0件」を、変更と削除を同時に確定させることで満たす）
+- パスワードの変更・設定と、SPEC-011 のパスワードの再設定では、そのアカウントの未使用のメールアドレス変更の確認リンクを同じトランザクションで無効にする（乗っ取られたアカウントを取り戻すためにパスワードを変えた後も、攻撃者が申請した確認リンクで登録メールアドレスを奪われないようにするため）
 - パスワードの設定はパスワードを持たないアカウントだけ、パスワードの変更はパスワードを持つアカウントだけ受け付ける
 
 #### メールアドレス
@@ -450,6 +451,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
    - `UPDATE users SET password_hash = newHash, failed_login_count = 0, locked_until = NULL WHERE id = ?`
    - `UPDATE sessions SET reauthenticated_at = NOW() WHERE id = <現セッション>`
    - `DELETE FROM sessions WHERE user_id = ? AND id <> <現セッション>`
+   - `DELETE FROM email_change_requests WHERE user_id = ?`（未使用の確認リンクを無効にする）
 8. 2で不一致なら SPEC-011 の `RecordLoginFailure` を呼び、ロック時は `account_locked` の送信要求を同一トランザクションで INSERT → COMMIT して 400 `PASSWORD_MISMATCH`
 
 #### POST /auth/me/password-setup
@@ -491,6 +493,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 6. 以下を同一トランザクションで実行し COMMIT して 204
    - `UPDATE users SET password_hash = newHash WHERE id = ?`（`failed_login_count`・`locked_until` は変えない）
    - `DELETE FROM sessions WHERE user_id = ? AND id <> <現セッション>`
+   - `DELETE FROM email_change_requests WHERE user_id = ?`（未使用の確認リンクを無効にする）
 
 #### POST /auth/me/email-change-requests
 
@@ -681,6 +684,10 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 レスポンスの `status` に `reauthenticated` を追加する。`Set-Cookie` は本人確認では `session_id`・`sso_link` のどちらも付けない（セッションは既存のまま維持する）。`sso_state` の失効は SPEC-012 と同じく、state が Cookie と一致した送信への応答では付ける。
 
+##### POST /auth/password-reset
+
+[SPEC-011](./SPEC-011-account-lock-password-reset.md#post-authpassword-reset) を参照。本仕様で、パスワードの更新・セッションの削除と同じトランザクションで `DELETE FROM email_change_requests WHERE user_id = ?` を行うことを追加する（制約条件「パスワードの変更・設定と、SPEC-011 のパスワードの再設定では、未使用のメールアドレス変更の確認リンクを無効にする」）。レスポンス・エラーは変更しない
+
 ##### GET /auth/me
 
 [SPEC-001](./SPEC-001-auth.md#get-authme) を参照。本仕様では変更しない（アカウント設定画面は本仕様の `GET /auth/me/account` を使う）。
@@ -863,6 +870,7 @@ sequenceDiagram
         UC->>DB: UPDATE users SET password_hash=newHash, failed_login_count=0, locked_until=NULL WHERE id=?
         UC->>DB: UPDATE sessions SET reauthenticated_at=NOW() WHERE id=<現セッション>
         UC->>DB: DELETE FROM sessions WHERE user_id=? AND id<><現セッション>
+        UC->>DB: DELETE FROM email_change_requests WHERE user_id=?
         UC->>DB: COMMIT
         API-->>UI: 204
         UI->>User: ダイアログを閉じ、トースト「パスワードを変更しました」を表示
@@ -909,6 +917,7 @@ sequenceDiagram
         else NULL
             UC->>DB: UPDATE users SET password_hash=newHash WHERE id=?
             UC->>DB: DELETE FROM sessions WHERE user_id=? AND id<><現セッション>
+            UC->>DB: DELETE FROM email_change_requests WHERE user_id=?
             UC->>DB: COMMIT
             API-->>UI: 204
             UI->>User: ダイアログを閉じ、トースト「パスワードを設定しました」を表示し、「パスワード」セクションを「パスワードを変更」ボタンに切り替え
