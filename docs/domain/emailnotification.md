@@ -36,7 +36,7 @@
 
 ### 宛先の規則
 
-- 既定では、`recipient_email` を宛先の `User` の登録アドレスで固定する。送信要求のAPI `emailnotification.New(id, User, Kind, Params, Registry, now)` はこの経路だけを提供する（任意の宛先に送れない）
+- 既定では、`recipient_email` を宛先の `User` の登録アドレスで固定する。送信要求のAPI `emailnotification.New(id, User, Kind, Params, Registry, now)` はこの経路だけを提供する（任意の宛先に送れない）。`AllowsExplicitRecipient = true` の `EmailKind` を `New` に渡すとエラーにする（明示的な宛先が必要なメールを、登録アドレスに送ってしまわないため）
 - 例外として、`EmailKind` が `AllowsExplicitRecipient = true` と定義されたものだけ、明示的な宛先を受け取れる送信要求のAPI `emailnotification.NewToAddress(id, User, Kind, Params, Registry, now, recipient)` を使う。`recipient` は `Email` 値オブジェクトで形式を検証し、`User` の登録アドレスを使わずに `recipient_email` にスナップショットする。`AllowsExplicitRecipient = false` の `EmailKind` を `NewToAddress` に渡すとエラーにする
 - 明示的な宛先を許可する `EmailKind` は、新しいメールアドレスに送る必要があるメール（メールアドレス変更の確認メールなど）に限定する。「登録アドレスとは別のアドレスに送る」理由を仕様書で明記したうえで `AllowsExplicitRecipient = true` を宣言する
 

@@ -265,7 +265,7 @@
   - `UserID`: `Purpose = reauth` のときだけ値を持ち、認可リクエストを作成したセッションのユーザーIDを記録する。IdPから戻った送信を同じユーザーのセッションで送った場合だけ本人確認を成立させる判定に使う
 - [EmailNotification ドメイン](../domain/emailnotification.md) — 本仕様で以下を変更する
   - `EmailKind` に `AllowsExplicitRecipient` を追加し、宛先の明示指定を許すメール種別を定義する（詳細は `docs/domain/emailnotification.md` の「宛先の規則」節。SPEC-010 の「宛先は送信要求時点のユーザーの登録メールアドレス」の例外として、新しいメールアドレスに送る必要があるメールに限定する）
-  - 送信要求のAPIを拡張する: 既存の `emailnotification.New(id, User, Kind, Params, Registry, now)` を、宛先が `User` の登録アドレス固定のメール種別だけで使える API にし、宛先を明示指定できる `emailnotification.NewToAddress(id, User, Kind, Params, Registry, now, recipient)` を追加する。`NewToAddress` は `AllowsExplicitRecipient = true` の `EmailKind` だけを受け付け、`recipient` を `Email` 値オブジェクトで検証して `recipient_email` にスナップショットする
+  - 送信要求のAPIを拡張する: 既存の `emailnotification.New(id, User, Kind, Params, Registry, now)` を、宛先が `User` の登録アドレス固定のメール種別だけで使える API にし（`AllowsExplicitRecipient = true` の種別を渡すとエラーにする）、宛先を明示指定できる `emailnotification.NewToAddress(id, User, Kind, Params, Registry, now, recipient)` を追加する。`NewToAddress` は `AllowsExplicitRecipient = true` の `EmailKind` だけを受け付け、`recipient` を `Email` 値オブジェクトで検証して `recipient_email` にスナップショットする
   - 本仕様で `EmailKind` に以下2つを追加する
 
 | `EmailKind` | 用途 | `TemplateParams` のキー | `AllowsExplicitRecipient` |
