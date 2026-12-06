@@ -67,13 +67,19 @@ func (h *SSOAuthorizationHandler) CreateAuthorization(w http.ResponseWriter, r *
 }
 
 func setSSOStateCookie(w http.ResponseWriter, state ssoauthorization.State) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, ssoStateCookie(state.String(), int(ssoauthorization.ExpiryDuration.Seconds())))
+}
+
+// ssoStateCookie builds both the sso_state cookie and its deletion, because a
+// browser deletes a cookie only when the attributes match (SPEC-012).
+func ssoStateCookie(value string, maxAge int) *http.Cookie {
+	return &http.Cookie{
 		Name:     ssoStateCookieName,
-		Value:    state.String(),
+		Value:    value,
 		Path:     "/",
-		MaxAge:   int(ssoauthorization.ExpiryDuration.Seconds()),
+		MaxAge:   maxAge,
 		HttpOnly: true,
 		Secure:   true,
 		SameSite: http.SameSiteLaxMode,
-	})
+	}
 }
