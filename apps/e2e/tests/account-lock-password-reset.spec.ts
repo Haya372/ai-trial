@@ -6,7 +6,8 @@ import { readPasswordResetPath } from '../support/mail'
 const NEW_PASSWORD = 'NewPassw0rd!5678'
 const WRONG_PASSWORD = 'Wr0ngPassword!'
 const LOCK_THRESHOLD = 5
-const LOGIN_FAILED_MESSAGE = 'メールアドレスまたはパスワードが正しくありません'
+const LOGIN_FAILED_MESSAGE =
+  'メールアドレスまたはパスワードが正しくありません。SSOで登録した場合は「SSOでログイン」をお使いください。'
 
 /** 誤ったパスワードでロックがかかるまでログインし、ロック前の通常のログイン失敗のレスポンスボディを返す */
 async function lockAccount(page: Page, email: string): Promise<unknown> {

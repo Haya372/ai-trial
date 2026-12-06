@@ -150,7 +150,7 @@ describe('LoginPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /ログイン/ }))
     await waitFor(() => {
       expect(mockToastError).toHaveBeenCalledWith(
-        'メールアドレスまたはパスワードが正しくありません',
+        'メールアドレスまたはパスワードが正しくありません。SSOで登録した場合は「SSOでログイン」をお使いください。',
       )
     })
   })
