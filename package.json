@@ -1,7 +1,7 @@
 {
   "name": "ai-trial",
   "private": true,
-  "packageManager": "pnpm@12.3.4",
+  "packageManager": "pnpm@12.24.0",
   "scripts": {
     "dev:web": "pnpm --filter web dev",
     "dev:schema": "pnpm --filter @ai-trial/schema dev",
