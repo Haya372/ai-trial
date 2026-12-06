@@ -704,8 +704,10 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | `email_change_requests_total` | Counter | `result` | `POST /auth/me/email-change-requests` の結果ごとの件数。`result` ∈ `sent`（確認メールの送信要求を出した）/ `silent_taken`（変更先が別アカウントで登録済みのため何もしなかった。レート制限には数える）/ `same_as_current` / `rate_limited`（429）/ `reauth_required`（403）/ `error_validation`（400）/ `error_internal`（500） |
 | `email_change_confirmations_total` | Counter | `result` | `POST /auth/email-change` の結果ごとの件数。`result` ∈ `changed` / `email_taken`（409）/ `invalid_or_expired`（410）/ `error_validation`（400）/ `error_internal`（500） |
 | `email_change_confirmation_duration_seconds` | Histogram | - | 成功指標「確認メールの送信の99%以上が、申請から1分以内に完了」の確認用。SPEC-010 の `email_send_duration_seconds` を `kind = "email_change_confirmation"` で絞って算出するため、本仕様では新規のHistogramは作らず、ラベルフィルタの集計クエリで対応する（備考欄で参照する） |
-| `identity_unlink_total` | Counter | `provider`, `result` | `DELETE /auth/me/identities/{provider}` の結果ごとの件数。`result` ∈ `unlinked` / `reauth_required`（403）/ `password_required`（409）/ `error_validation`（400）/ `error_internal`（500） |
+| `identity_unlink_total` | Counter | `provider`, `result` | `DELETE /auth/me/identities/{provider}` の結果ごとの件数。`provider` には `IdentityProviderRegistry` に登録された値だけを入れ、登録されていない値（`error_validation` になるもの）は `unknown` にする（パスの値をそのままラベルにすると、任意の文字列でラベルの種類が際限なく増えるため）。`result` ∈ `unlinked` / `reauth_required`（403）/ `password_required`（409）/ `error_validation`（400）/ `error_internal`（500） |
 | `account_withdrawals_total` | Counter | `result` | `DELETE /auth/me` の結果ごとの件数。`result` ∈ `withdrawn` / `reauth_required`（403）/ `error_internal`（500） |
+
+- `purpose = 'reauth'` の認可リクエストを照会した後の `POST /auth/sso/{provider}/callback` の応答は、SPEC-012 の `sso_callbacks_total`・`sso_callback_duration_seconds` に数えず、`reauthentications_total`（`method = "sso"`）だけに数える（SPEC-012 の成功指標の式 `sso_callbacks_total{result=~"logged_in|registered|link_required"} / sso_callbacks_total` を、ログインの callback だけで算出できるようにするため）。認可リクエストを照会する前の応答（`details` を返さない 400、認可リクエストが見つからない・期限切れの `SSO_STATE_INVALID`）は用途が分からないため、SPEC-012 のとおり `sso_callbacks_total` に数える
 
 #### API呼び出しシーケンス
 
