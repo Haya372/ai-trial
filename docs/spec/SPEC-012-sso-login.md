@@ -1,7 +1,7 @@
 # SSOログイン 仕様書
 
 - 作成日: 2026-11-30
-- 更新日: 2026-11-30
+- 更新日: 2026-12-06（[SPEC-014](./SPEC-014-account-management.md) により、本人確認用（`purpose = reauth`）の認可リクエストと、callback の本人確認の分岐を追加）
 - ステータス: 承認済
 
 ## PRD参照
@@ -222,6 +222,7 @@
 
 - `password_hash` を NULL 許容にするマイグレーションでは、既存のCHECK制約・関連する外部キーは変更しない。パスワードを持たないアカウントは、DBでは必ず NULL で表す（空文字は CHECK 制約で拒否する）。Repository は、書き込み時（`Create`・`Update`）にドメインの空のハッシュを NULL に変換して保存し、読み込み時（`Restore`）に NULL を空のハッシュに変換してドメインに渡す。SQL での判定は `password_hash IS NULL`、ドメインでの判定は `HasPassword()` で行う
 - `user_identities`・`sso_authorizations`・`sso_link_requests` の `provider` 列には、DBの CHECK 制約を付けない（[ADR-019](../adr/ADR-019-enum-management.md) の「DBにはENUM制約を持たせず、アプリ側で管理する」に従う。IdPを追加するときにマイグレーションを不要にするため）。書き込む値は `IdentityProviderRegistry` に登録された `provider` だけで、APIはパスの `{provider}` が登録されていなければ 400 を返す
+- `sso_authorizations` には、[SPEC-014](./SPEC-014-account-management.md#db設計) で用途 `purpose`（`login` / `reauth`）とユーザーID `user_id` を追加する。本仕様の認可リクエストは `purpose = 'login'` で、`user_id` を持たない
 - 期限切れの `sso_authorizations`・`sso_link_requests` の削除バッチは本仕様ではスコープ外とし、別Issueで扱う（レコード数は10分で自然に無効化されるため、当面は蓄積量が運用上問題になる規模にならない）
 
 ### API設計
@@ -250,7 +251,7 @@
 
 #### POST /auth/sso/{provider}/authorizations
 
-ログイン・サインアップ画面の「SSOでログイン」ボタンから送る。IdPごとに `provider` を切り替えても呼び出し元ユースケースは変わらない。
+ログイン・サインアップ画面の「SSOでログイン」ボタンから送る。IdPごとに `provider` を切り替えても呼び出し元ユースケースは変わらない。本人確認用の認可リクエスト（`purpose = "reauth"`）の作成は [SPEC-014](./SPEC-014-account-management.md#post-authssoproviderauthorizations) を参照。
 
 ##### リクエスト
 
@@ -278,7 +279,7 @@
 
 #### POST /auth/sso/{provider}/callback
 
-`/sso/callback` 画面から送る。IDトークンを検証し、連携済み・新規登録・連携画面の3分岐のどれかを返す。結果の分岐は HTTP ステータスではなく `status` フィールドで区別する（成功系の3分岐は同じ 200）。
+`/sso/callback` 画面から送る。IDトークンを検証し、連携済み・新規登録・連携画面の3分岐のどれかを返す。結果の分岐は HTTP ステータスではなく `status` フィールドで区別する（成功系の3分岐は同じ 200）。照会した認可リクエストが `purpose = 'reauth'` の場合は、この3分岐を行わず、[SPEC-014](./SPEC-014-account-management.md#post-authssoprovidercallback) の本人確認の分岐で処理する（`status = reauthenticated`。`session_id`・`sso_link` は発行しない）。
 
 ##### リクエスト
 
