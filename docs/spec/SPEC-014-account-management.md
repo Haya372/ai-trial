@@ -991,6 +991,7 @@ sequenceDiagram
             API-->>UI: 410 GONE
             UI->>User: 「この確認リンクは無効か、有効期限が切れています…」を表示
         else 有効
+            UC->>DB: SELECT pg_advisory_xact_lock(hashtext(lower(new_email)))（同じメールアドレスへの確定を直列化）
             UC->>DB: SELECT id FROM users WHERE lower(email)=lower(new_email) AND id<>user_id
             alt 別アカウントで登録済み
                 UC->>DB: DELETE FROM email_change_requests WHERE id=?
