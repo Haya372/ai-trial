@@ -57,6 +57,89 @@ WHERE e.user_id = sqlc.arg('user_id')
   AND e.start_at < sqlc.arg('end_date')
 ORDER BY e.start_at, et.position;
 
+-- name: SearchEventsWithTagsByUser :many
+-- SPEC-013 keyword search over the user's calendar. Own events match by title
+-- or tag name; subscribed events by title only, since subscribers cannot see
+-- the owner's tags (SPEC-008). Own series collapse to one representative
+-- occurrence: the earliest matching one from today_start_at, else the latest
+-- matching one. Subscribed occurrences are never collapsed because
+-- subscriptions are per occurrence (SPEC-009).
+-- The limit is applied in the page CTE, before joining tags, so it counts
+-- events rather than tag rows. Callers pass their limit + 1 to detect hasMore.
+-- ESCAPE '\' states the escape character escapeLikePattern uses on the
+-- keyword, so the pairing is visible here rather than implied by the default.
+WITH matched_own AS (
+    SELECT e.id, e.series_id, e.start_at
+    FROM events e
+    WHERE e.user_id = sqlc.arg('user_id')
+      AND e.title ILIKE sqlc.arg('pattern')::text ESCAPE '\'
+    UNION
+    SELECT e.id, e.series_id, e.start_at
+    FROM tags t
+    JOIN event_tags et ON et.tag_id = t.id
+    JOIN events e ON e.id = et.event_id
+    WHERE t.user_id = sqlc.arg('user_id')
+      AND t.name ILIKE sqlc.arg('pattern')::text ESCAPE '\'
+      AND e.user_id = sqlc.arg('user_id')
+),
+ranked_own AS (
+    SELECT id, series_id,
+           ROW_NUMBER() OVER (
+               PARTITION BY series_id
+               ORDER BY start_at < sqlc.arg('today_start_at')::timestamptz,
+                        CASE WHEN start_at >= sqlc.arg('today_start_at')::timestamptz THEN start_at END,
+                        start_at DESC,
+                        id
+           ) AS rn
+    FROM matched_own
+),
+candidates AS (
+    SELECT id, NULL::uuid AS subscription_id
+    FROM ranked_own
+    WHERE series_id IS NULL OR rn = 1
+    -- SubscribeToShare rejects subscribing to one's own event (no DB
+    -- constraint), so no event appears in both branches.
+    UNION ALL
+    SELECT e.id, es.id
+    FROM event_subscriptions es
+    JOIN events e ON e.id = es.event_id
+    WHERE es.user_id = sqlc.arg('user_id')
+      AND e.title ILIKE sqlc.arg('pattern')::text ESCAPE '\'
+),
+-- ord fixes the SPEC-013 order once, so the LIMIT and the final ORDER BY
+-- cannot drift apart.
+ordered AS (
+    SELECT c.id, c.subscription_id,
+           ROW_NUMBER() OVER (
+               ORDER BY e.start_at < sqlc.arg('today_start_at')::timestamptz,
+                        CASE WHEN e.start_at >= sqlc.arg('today_start_at')::timestamptz THEN e.start_at END,
+                        e.start_at DESC,
+                        e.title,
+                        e.id
+           ) AS ord
+    FROM candidates c
+    JOIN events e ON e.id = c.id
+),
+page AS (
+    SELECT id, subscription_id, ord
+    FROM ordered
+    ORDER BY ord
+    LIMIT sqlc.arg('row_limit')::int
+)
+SELECT e.id, e.user_id, e.title, e.description, e.start_at, e.end_at, e.location, e.url,
+       (p.subscription_id IS NOT NULL)::boolean AS is_subscribed, p.subscription_id,
+       rs.id AS series_id, rs.pattern_type AS series_pattern_type, rs.monthly_nth AS series_monthly_nth,
+       rs.end_type AS series_end_type, rs.end_until_date AS series_end_until_date,
+       rs.end_count AS series_end_count, rs.timezone AS series_timezone,
+       et.tag_id, t.name AS tag_name, t.color AS tag_color
+FROM page p
+JOIN events e ON e.id = p.id
+-- The owner's series and tags are never exposed to subscribers (SPEC-008/009).
+LEFT JOIN recurring_event_series rs ON rs.id = e.series_id AND p.subscription_id IS NULL
+LEFT JOIN event_tags et ON et.event_id = e.id AND p.subscription_id IS NULL
+LEFT JOIN tags t ON t.id = et.tag_id
+ORDER BY p.ord, et.position NULLS FIRST;
+
 -- name: InsertEvent :one
 INSERT INTO events (id, user_id, title, description, start_at, end_at, location, url, series_id)
 VALUES (

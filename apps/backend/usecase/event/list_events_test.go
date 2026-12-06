@@ -22,6 +22,10 @@ func (s *stubQueryService) List(ctx context.Context, filter eventuc.ListFilter) 
 	return s.fn(ctx, filter)
 }
 
+func (s *stubQueryService) Search(context.Context, eventuc.SearchFilter) (eventuc.SearchResult, error) {
+	return eventuc.SearchResult{}, nil
+}
+
 func (s *stubQueryService) FindByID(ctx context.Context, id uuid.UUID) (eventuc.EventReadModel, error) {
 	if s.findByIDFn == nil {
 		return eventuc.EventReadModel{}, nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -35,8 +36,9 @@ func NewEventQueryRepository(pool *pgxpool.Pool, logger *slog.Logger, tp trace.T
 	return &eventQueryRepository{baseRepository{pool: pool, tracer: tp.Tracer(tracerName)}, logger}
 }
 
-// eventListRow is the common shape returned by both tag-aware list queries;
-// it lets aggregateEventRows handle both without duplicating logic.
+// eventListRow is the common shape returned by the two tag-aware list queries
+// and the search query; it lets aggregateEventRows handle all three without
+// duplicating logic.
 type eventListRow struct {
 	ID             pgtype.UUID
 	UserID         pgtype.UUID
@@ -120,8 +122,10 @@ func newRecurringSeriesReadModelFromListRow(row eventListRow) *eventuc.Recurring
 	return m
 }
 
-// aggregateEventRows collapses a 1-row-per-tag result set (from both
-// list queries) into one EventReadModel per event in first-seen order.
+// aggregateEventRows collapses a 1-row-per-tag result set (from the list and
+// search queries) into one EventReadModel per event in first-seen order.
+// Callers rely on that order to keep the SQL ordering: Search has no other
+// way to preserve SPEC-013's upcoming-then-past order.
 func aggregateEventRows(rows []eventListRow) []eventuc.EventReadModel {
 	seen := make(map[uuid.UUID]*eventuc.EventReadModel)
 	order := make([]uuid.UUID, 0, len(rows))
@@ -213,6 +217,42 @@ func (r *eventQueryRepository) List(ctx context.Context, filter eventuc.ListFilt
 		return nil, fmt.Errorf("list events: %w", err)
 	}
 	return aggregateEventRows(rawRows), nil
+}
+
+// likeEscaper escapes LIKE metacharacters so the keyword matches literally
+// (SPEC-013). The query pairs it with an explicit ESCAPE '\'. strings.Replacer
+// replaces in a single pass, so an inserted backslash is never escaped again.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// escapeLikePattern also wraps the keyword in % for a substring match.
+func escapeLikePattern(keyword string) string {
+	return "%" + likeEscaper.Replace(keyword) + "%"
+}
+
+func (r *eventQueryRepository) Search(ctx context.Context, filter eventuc.SearchFilter) (eventuc.SearchResult, error) {
+	spanCtx, span := r.startDBSpan(ctx, "SELECT", eventsTable)
+	rows, err := r.querier(spanCtx).SearchEventsWithTagsByUser(spanCtx, query.SearchEventsWithTagsByUserParams{
+		UserID:       toPgUUID(filter.UserID),
+		Pattern:      escapeLikePattern(filter.Keyword),
+		TodayStartAt: pgtype.Timestamptz{Time: filter.TodayStartAt, Valid: true},
+		//nolint:gosec // SearchFilter.Limit is a small page size by contract, far below MaxInt32
+		RowLimit: int32(filter.Limit + 1),
+	})
+	endDBSpan(span, err)
+	if err != nil {
+		r.logger.Error("search events query failed", "error", err)
+		return eventuc.SearchResult{}, fmt.Errorf("search events: %w", err)
+	}
+
+	rawRows := make([]eventListRow, len(rows))
+	for i, row := range rows {
+		rawRows[i] = eventListRow(row)
+	}
+	events := aggregateEventRows(rawRows)
+	if len(events) > filter.Limit {
+		return eventuc.SearchResult{Events: events[:filter.Limit], HasMore: true}, nil
+	}
+	return eventuc.SearchResult{Events: events, HasMore: false}, nil
 }
 
 func (r *eventQueryRepository) FindByID(ctx context.Context, id uuid.UUID) (eventuc.EventReadModel, error) {
