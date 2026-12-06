@@ -671,7 +671,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
   3. セッションのユーザーの `password_hash` を読み、`IS NOT NULL` なら 409 `CONFLICT` + `PASSWORD_SET`（IdPで再認証している間にパスワードが設定された）
   4. `IdentityProvider.ExchangeCode` でIDトークンを取得・検証（SPEC-012 の2秒上限・`nonce` 照合はそのまま）
   5. IDトークンの `(provider, sub)` が、`user_identities(user_id = <セッションのユーザー>, provider = <path の provider>)` の `subject` と一致するかを確認する。一致しなければ 400 `VALIDATION_ERROR` + `REAUTH_IDENTITY_MISMATCH`（「連携しているものとは別のIdPアカウントでIdPにログインした」）
-  6. 一致すれば、現在のセッションの `reauthenticated_at = NOW()` を更新して COMMIT し、200 `{status: "reauthenticated"}` を返す
+  6. 一致すれば、BEGIN → `users` 行を `SELECT ... FOR UPDATE` でロックし、`password_hash IS NULL` をもう一度確かめる。`IS NOT NULL` なら（4の `ExchangeCode` の間にパスワードの再設定などでパスワードが設定された）ROLLBACK して 409 `CONFLICT` + `PASSWORD_SET`。`IS NULL` なら現在のセッションの `reauthenticated_at = NOW()` を更新して COMMIT し、200 `{status: "reauthenticated"}` を返す（3の確認だけでは、4の間に設定されたパスワードを見落とすため）
 - `purpose = "reauth"` の callback では、ロック中でもアカウントロックに触れない（本人確認はIdP再認証で、パスワード推測ではないため。SPEC-012 の連携済みログインと同じ扱い）
 - `purpose = "reauth"` の callback は、`email_verified` と IDトークンの `email` の形式を確認しない（連携済みのIdPアカウントと照合するため。SPEC-012 の連携済みログインと同じ扱い）
 
@@ -826,9 +826,16 @@ sequenceDiagram
             else 検証成功
                 UC->>DB: SELECT subject FROM user_identities WHERE user_id=? AND provider=?
                 alt subject と IDトークンの sub が一致
-                    UC->>DB: UPDATE sessions SET reauthenticated_at=NOW() WHERE id=<現セッション>
-                    CbAPI-->>Callback: 200 {status: "reauthenticated"} + sso_state 失効
-                    Callback->>UI: /settings/account へ遷移し、sessionStorage から操作の種類を取り出して元の操作のダイアログを開く
+                    UC->>DB: BEGIN; SELECT password_hash FROM users WHERE id=? FOR UPDATE
+                    alt password_hash IS NOT NULL（ExchangeCode の間にパスワードが設定された）
+                        UC->>DB: ROLLBACK
+                        CbAPI-->>Callback: 409 PASSWORD_SET + sso_state 失効
+                        Callback->>UI: /settings/account へ遷移し「パスワードが設定されているため、パスワードで本人確認してください。」を表示
+                    else password_hash IS NULL
+                        UC->>DB: UPDATE sessions SET reauthenticated_at=NOW() WHERE id=<現セッション>; COMMIT
+                        CbAPI-->>Callback: 200 {status: "reauthenticated"} + sso_state 失効
+                        Callback->>UI: /settings/account へ遷移し、sessionStorage から操作の種類を取り出して元の操作のダイアログを開く
+                    end
                 else 不一致（連携しているIdPアカウントが別、または連携なし）
                     CbAPI-->>Callback: 400 REAUTH_IDENTITY_MISMATCH + sso_state 失効
                     Callback->>UI: /settings/account へ遷移し「ログイン中のアカウントに連携しているIdPアカウントで本人確認してください。」を表示
