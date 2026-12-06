@@ -317,6 +317,7 @@
 | メールアドレス変更の確定で、確認リンクが無効（未発行・有効期限切れ・使用済み・より新しい申請で削除済み・ユーザー削除） | 410 | `GONE` | - | 「この確認リンクは無効か、有効期限が切れています。アカウント設定からもう一度メールアドレスの変更を申請してください。」を表示する |
 | メールアドレス変更の確定で、変更先が確定時点で別アカウントに登録済みになっていた | 409 | `CONFLICT` | `EMAIL_TAKEN` | 「このメールアドレスは別のアカウントで使われているため、変更できませんでした。」を表示する |
 | IdP連携解除のAPIを、パスワードを持たないアカウントで呼んだ | 409 | `CONFLICT` | `PASSWORD_REQUIRED` | 画面からは通常この応答に至らない（UIで「先にパスワードを設定してください」ダイアログに切り替える）。API直叩きの拒否応答 |
+| 本人確認（パスワード）・パスワードの変更を、パスワードを持たないアカウントで呼んだ | 409 | `CONFLICT` | `PASSWORD_NOT_SET` | アカウント情報を取得し直し、本人確認はIdPでの本人確認の表示に、「パスワード」セクションは「パスワードを設定」の表示に切り替える |
 | パスワードの設定を、パスワードを持つアカウントで呼んだ（別タブで設定済み） | 409 | `CONFLICT` | `PASSWORD_ALREADY_SET` | ダイアログを閉じてトースト「パスワードはすでに設定されています。」を表示し、アカウント情報を取得し直す（エッジケース） |
 | IdPでの本人確認で、IDトークンの `(provider, sub)` がセッションのユーザーに連携しているIdPアカウントと一致しない | 400 | `VALIDATION_ERROR` | `REAUTH_IDENTITY_MISMATCH` | アカウント設定画面に「ログイン中のアカウントに連携しているIdPアカウントで本人確認してください。」を表示する |
 | IdPでの本人確認で、本人確認用の認可リクエストを作成したセッションのユーザーと、callbackを送ったセッションのユーザーが一致しない | 400 | `VALIDATION_ERROR` | `SSO_STATE_INVALID` | アカウント設定画面に「本人確認の有効期限が切れました。もう一度本人確認をしてください。」を表示する（期限切れと区別しない。詳細仕様「本人確認用の認可リクエストを作成した後、IdPから戻る前に同じブラウザで別のアカウントにログインし直した」） |
@@ -441,9 +442,9 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 1. `newPassword` の形式を検証（不正なら 400、トランザクションも照合も開始しない）
 2. `currentPassword` と `password_hash` を bcrypt で1回照合する（形式不正・`password_hash IS NULL` はダミーハッシュと照合）。`password_hash IS NULL` は後の409分岐で検出する
-3. `newHash = bcrypt(newPassword)` をトランザクションの外で生成する（行ロックを持つ時間を短くするため、SPEC-011 と同じ）
+3. 2で一致した場合だけ、`newHash = bcrypt(newPassword)` をトランザクションの外で生成する（行ロックを持つ時間を短くするため、SPEC-011 と同じ。不一致のときに生成しないのは、誤った現在のパスワードの送信ごとに bcrypt を2回走らせないため）
 4. BEGIN → `users` 行を `SELECT ... FOR UPDATE`
-5. `password_hash IS NULL` なら ROLLBACK して 409 `PASSWORD_ALREADY_SET`
+5. `password_hash IS NULL` なら ROLLBACK して 409 `PASSWORD_NOT_SET`
 6. ロック中、または読み直した `password_hash` が2で照合に使った値と異なる場合は、失敗回数・ロックを変えずに COMMIT して 400 `PASSWORD_MISMATCH`
 7. 2で一致していれば以下を同一トランザクションで実行し COMMIT して 204
    - `UPDATE users SET password_hash = newHash, failed_login_count = 0, locked_until = NULL WHERE id = ?`
@@ -848,7 +849,7 @@ sequenceDiagram
     UC->>UC: newPassword の形式を検証（不正なら 400 VALIDATION_ERROR。失敗回数は加算しない）
     UC->>DB: FindSessionByToken → FindUserByID
     UC->>UC: bcrypt(currentPassword, password_hash) を1回（password_hash IS NULL・形式不正はダミーハッシュと照合）
-    UC->>UC: newHash = bcrypt(newPassword)
+    UC->>UC: 照合が一致した場合だけ newHash = bcrypt(newPassword)
     UC->>DB: BEGIN
     UC->>DB: SELECT password_hash, failed_login_count, locked_until FROM users WHERE id=? FOR UPDATE
     alt password_hash IS NULL
