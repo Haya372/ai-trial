@@ -14,8 +14,8 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 )
 
-// persistTimeout bounds saving and recording once they no longer follow the
-// request's cancellation.
+// persistTimeout bounds saving, and separately recording, once they no longer
+// follow the request's cancellation.
 const persistTimeout = 5 * time.Second
 
 type CreateAuthorizationInput struct {
@@ -87,15 +87,18 @@ func (c *CreateAuthorizationCommand) Execute(
 	// disconnects mid-save could otherwise leave a committed row whose Record
 	// never runs, and so is never counted. The timeout keeps a stalled
 	// database from holding the connection after the client has gone.
-	persistCtx, cancelPersist := context.WithTimeout(context.WithoutCancel(ctx), persistTimeout)
-	defer cancelPersist()
-	if err := c.repo.Create(persistCtx, authz); err != nil {
+	saveCtx, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), persistTimeout)
+	defer cancelSave()
+	if err := c.repo.Create(saveCtx, authz); err != nil {
 		return CreateAuthorizationOutput{}, fmt.Errorf("save sso authorization: %w", err)
 	}
 
 	// The row is already saved and cannot be taken back, so a failed Record
-	// only gets logged (ADR-045 decision 8).
-	if err := c.limiter.Record(persistCtx, AuthorizationPolicy, key, now); err != nil {
+	// only gets logged (ADR-045 decision 8). Record gets its own timeout so a
+	// slow save does not leave it too little time.
+	recordCtx, cancelRecord := context.WithTimeout(context.WithoutCancel(ctx), persistTimeout)
+	defer cancelRecord()
+	if err := c.limiter.Record(recordCtx, AuthorizationPolicy, key, now); err != nil {
 		c.logger.ErrorContext(ctx, "record sso authorization rate limit", "error", err, "provider", in.Provider)
 	}
 

@@ -272,3 +272,30 @@ func TestCreateAuthorizationCommand_Execute_ClientGoneBeforeSave_SavesAndRecords
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+// A slow save must not use up the time Record needs, or the saved row would
+// go uncounted.
+func TestCreateAuthorizationCommand_Execute_SlowSave_RecordGetsItsOwnBudget(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.allowCheck()
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(authzURL, nil)
+	var saveDeadline time.Time
+	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(ctx context.Context, _ ssoauthorization.SSOAuthorization) error {
+			saveDeadline, _ = ctx.Deadline()
+			time.Sleep(20 * time.Millisecond)
+			return nil
+		})
+	d.limiter.EXPECT().Record(gomock.Any(), sso.AuthorizationPolicy, "192.0.2.10", authzNow).
+		DoAndReturn(func(ctx context.Context, _ ratelimit.Policy, _ string, _ time.Time) error {
+			recordDeadline, ok := ctx.Deadline()
+			if !ok || !recordDeadline.After(saveDeadline) {
+				t.Errorf("Record deadline %v is not later than the save deadline %v", recordDeadline, saveDeadline)
+			}
+			return nil
+		})
+
+	if _, err := d.cmd.Execute(context.Background(), authzInput()); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
