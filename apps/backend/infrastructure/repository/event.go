@@ -36,8 +36,9 @@ func NewEventQueryRepository(pool *pgxpool.Pool, logger *slog.Logger, tp trace.T
 	return &eventQueryRepository{baseRepository{pool: pool, tracer: tp.Tracer(tracerName)}, logger}
 }
 
-// eventListRow is the common shape returned by both tag-aware list queries;
-// it lets aggregateEventRows handle both without duplicating logic.
+// eventListRow is the common shape returned by the two tag-aware list queries
+// and the search query; it lets aggregateEventRows handle all three without
+// duplicating logic.
 type eventListRow struct {
 	ID             pgtype.UUID
 	UserID         pgtype.UUID
@@ -121,8 +122,10 @@ func newRecurringSeriesReadModelFromListRow(row eventListRow) *eventuc.Recurring
 	return m
 }
 
-// aggregateEventRows collapses a 1-row-per-tag result set (from both
-// list queries) into one EventReadModel per event in first-seen order.
+// aggregateEventRows collapses a 1-row-per-tag result set (from the list and
+// search queries) into one EventReadModel per event in first-seen order.
+// Callers rely on that order to keep the SQL ordering: Search has no other
+// way to preserve SPEC-013's upcoming-then-past order.
 func aggregateEventRows(rows []eventListRow) []eventuc.EventReadModel {
 	seen := make(map[uuid.UUID]*eventuc.EventReadModel)
 	order := make([]uuid.UUID, 0, len(rows))
