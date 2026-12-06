@@ -106,15 +106,24 @@ candidates AS (
     WHERE es.user_id = sqlc.arg('user_id')
       AND e.title ILIKE sqlc.arg('pattern')::text ESCAPE '\'
 ),
-page AS (
-    SELECT c.id, c.subscription_id, e.start_at, e.title
+-- ord fixes the SPEC-013 order once, so the LIMIT and the final ORDER BY
+-- cannot drift apart.
+ordered AS (
+    SELECT c.id, c.subscription_id,
+           ROW_NUMBER() OVER (
+               ORDER BY e.start_at < sqlc.arg('today_start_at')::timestamptz,
+                        CASE WHEN e.start_at >= sqlc.arg('today_start_at')::timestamptz THEN e.start_at END,
+                        e.start_at DESC,
+                        e.title,
+                        e.id
+           ) AS ord
     FROM candidates c
     JOIN events e ON e.id = c.id
-    ORDER BY e.start_at < sqlc.arg('today_start_at')::timestamptz,
-             CASE WHEN e.start_at >= sqlc.arg('today_start_at')::timestamptz THEN e.start_at END,
-             e.start_at DESC,
-             e.title,
-             e.id
+),
+page AS (
+    SELECT id, subscription_id, ord
+    FROM ordered
+    ORDER BY ord
     LIMIT sqlc.arg('row_limit')::int
 )
 SELECT e.id, e.user_id, e.title, e.description, e.start_at, e.end_at, e.location, e.url,
@@ -129,12 +138,7 @@ JOIN events e ON e.id = p.id
 LEFT JOIN recurring_event_series rs ON rs.id = e.series_id AND p.subscription_id IS NULL
 LEFT JOIN event_tags et ON et.event_id = e.id AND p.subscription_id IS NULL
 LEFT JOIN tags t ON t.id = et.tag_id
-ORDER BY p.start_at < sqlc.arg('today_start_at')::timestamptz,
-         CASE WHEN p.start_at >= sqlc.arg('today_start_at')::timestamptz THEN p.start_at END,
-         p.start_at DESC,
-         p.title,
-         p.id,
-         et.position NULLS FIRST;
+ORDER BY p.ord, et.position NULLS FIRST;
 
 -- name: InsertEvent :one
 INSERT INTO events (id, user_id, title, description, start_at, end_at, location, url, series_id)
