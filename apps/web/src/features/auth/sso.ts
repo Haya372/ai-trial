@@ -88,3 +88,8 @@ export function toSSOCallbackOutcome(
       return failed
   }
 }
+
+export type SSOCallbackDestination =
+  | { to: 'calendar' }
+  | { to: 'link' }
+  | { to: 'login'; ssoError?: SSOErrorKind }

@@ -28,7 +28,7 @@ export function useSSOLogin(initialError?: SSOErrorKind) {
         redirectTo(res.data.authorizationUrl)
         return
       }
-      setError(res.status === 429 ?'startRateLimited' : 'startFailed')
+      setError(res.status === 429 ? 'startRateLimited' : 'startFailed')
     } catch {
       setError('startFailed')
     }
