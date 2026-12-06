@@ -144,6 +144,7 @@ func providers(ctx context.Context) []any {
 		newDeleteTagExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
+		newCreateAuthorizationExecutor,
 		newLinkIdentityExecutor,
 		newCompleteAuthorizationExecutor,
 		handler.NewHealthHandler,
@@ -155,6 +156,7 @@ func providers(ctx context.Context) []any {
 		handler.NewEventSubscriptionHandler,
 		handler.NewTagHandler,
 		handler.NewSSOLinkHandler,
+		handler.NewSSOAuthorizationHandler,
 		handler.NewSSOCallbackHandler,
 		newRouter,
 	}
@@ -367,6 +369,16 @@ func newCancelLinkExecutor(r ssolinkrequest.Repository) handler.CancelLinkExecut
 	return sso.NewCancelLinkCommand(r)
 }
 
+func newCreateAuthorizationExecutor(
+	registry *sso.IdentityProviderRegistry,
+	r ssoauthorization.Repository,
+	limiter ratelimit.Limiter,
+	clock usecase.Clock,
+	logger *slog.Logger,
+) handler.CreateAuthorizationExecutor {
+	return sso.NewCreateAuthorizationCommand(registry, r, limiter, clock, logger)
+}
+
 func newIdentityProviderLookup(r *sso.IdentityProviderRegistry) handler.IdentityProviderLookup {
 	return r
 }
@@ -451,6 +463,7 @@ func newRouter(
 	sub *handler.EventSubscriptionHandler,
 	tg *handler.TagHandler,
 	ssoLink *handler.SSOLinkHandler,
+	ssoAuthz *handler.SSOAuthorizationHandler,
 	ssoCallback *handler.SSOCallbackHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
@@ -472,6 +485,7 @@ func newRouter(
 	r.Post("/auth/login", auth.Login)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
+	r.Post("/auth/sso/{provider}/authorizations", ssoAuthz.CreateAuthorization)
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
 	r.Post("/auth/sso/links/current", ssoLink.CompleteLink)
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)

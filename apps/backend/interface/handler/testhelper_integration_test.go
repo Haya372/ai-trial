@@ -750,3 +750,27 @@ func newRouteTestLinkIdentityCommand(
 		linkRepo, userRepo, idRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
 	)
 }
+
+// setupSSORouteTest also truncates sso_authorizations, which setupRouteTest
+// leaves alone because the table has no foreign key to users.
+func setupSSORouteTest(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() {
+		if _, err := routeTestPool.Exec(context.Background(),
+			"TRUNCATE TABLE sessions, users, sso_authorizations RESTART IDENTITY CASCADE",
+		); err != nil {
+			t.Errorf("truncate tables: %v", err)
+		}
+	})
+}
+
+func authorizationCount(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := routeTestPool.QueryRow(context.Background(),
+		"SELECT COUNT(*) FROM sso_authorizations",
+	).Scan(&n); err != nil {
+		t.Fatalf("count authorizations: %v", err)
+	}
+	return n
+}

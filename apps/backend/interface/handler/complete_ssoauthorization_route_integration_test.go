@@ -134,32 +134,10 @@ func userCountByEmail(t *testing.T, email string) int {
 	return n
 }
 
-func authorizationCount(t *testing.T) int {
-	t.Helper()
-	var n int
-	if err := routeTestPool.QueryRow(context.Background(),
-		"SELECT COUNT(*) FROM sso_authorizations",
-	).Scan(&n); err != nil {
-		t.Fatalf("count authorizations: %v", err)
-	}
-	return n
-}
-
-func ssoCallbackSetupRouteTest(t *testing.T) {
-	t.Helper()
-	t.Cleanup(func() {
-		if _, err := routeTestPool.Exec(context.Background(),
-			"TRUNCATE TABLE sessions, users, sso_authorizations RESTART IDENTITY CASCADE",
-		); err != nil {
-			t.Errorf("truncate tables: %v", err)
-		}
-	})
-}
-
 // --- success: logged_in ---
 
 func TestRoute_CompleteSSOAuthorization_linkedIdentity_returns200LoggedIn(t *testing.T) {
-	ssoCallbackSetupRouteTest(t)
+	setupSSORouteTest(t)
 	deps := buildSSOCallbackTestRouter()
 	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-alice", Email: testAliceEmail, EmailVerified: true, Name: "Alice"})
 
@@ -202,7 +180,7 @@ func TestRoute_CompleteSSOAuthorization_linkedIdentity_returns200LoggedIn(t *tes
 // --- success: registered ---
 
 func TestRoute_CompleteSSOAuthorization_newAccount_returns200RegisteredWithSession(t *testing.T) {
-	ssoCallbackSetupRouteTest(t)
+	setupSSORouteTest(t)
 	deps := buildSSOCallbackTestRouter()
 	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-bob", Email: "bob@example.com", EmailVerified: true, Name: "Bob"})
 
@@ -234,7 +212,7 @@ func TestRoute_CompleteSSOAuthorization_newAccount_returns200RegisteredWithSessi
 // --- success: link_required ---
 
 func TestRoute_CompleteSSOAuthorization_emailMatchesPasswordAccount_returns200LinkRequired(t *testing.T) {
-	ssoCallbackSetupRouteTest(t)
+	setupSSORouteTest(t)
 	deps := buildSSOCallbackTestRouter()
 
 	// Create a password-protected user via regular signup.
@@ -275,7 +253,7 @@ func TestRoute_CompleteSSOAuthorization_emailMatchesPasswordAccount_returns200Li
 // --- state reuse → SSO_STATE_INVALID ---
 
 func TestRoute_CompleteSSOAuthorization_stateReuse_returns400(t *testing.T) {
-	ssoCallbackSetupRouteTest(t)
+	setupSSORouteTest(t)
 	deps := buildSSOCallbackTestRouter()
 	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-dave", Email: "dave@example.com", EmailVerified: true})
 
@@ -299,7 +277,7 @@ func TestRoute_CompleteSSOAuthorization_stateReuse_returns400(t *testing.T) {
 // --- email case mismatch → link_required ---
 
 func TestRoute_CompleteSSOAuthorization_emailDifferentCase_linkRequired(t *testing.T) {
-	ssoCallbackSetupRouteTest(t)
+	setupSSORouteTest(t)
 	deps := buildSSOCallbackTestRouter()
 
 	// Create a user with the email in lowercase.
@@ -325,7 +303,7 @@ func TestRoute_CompleteSSOAuthorization_emailDifferentCase_linkRequired(t *testi
 // --- concurrent registration, same sub → one registered, one logged_in ---
 
 func TestRoute_CompleteSSOAuthorization_concurrentSameSub_oneRegisteredOneLoggedIn(t *testing.T) {
-	ssoCallbackSetupRouteTest(t)
+	setupSSORouteTest(t)
 	deps := buildSSOCallbackTestRouter()
 	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-frank", Email: "frank@example.com", EmailVerified: true})
 
@@ -370,7 +348,7 @@ func TestRoute_CompleteSSOAuthorization_concurrentSameSub_oneRegisteredOneLogged
 // --- concurrent registration, different sub → one registered, one 409 ---
 
 func TestRoute_CompleteSSOAuthorization_concurrentDifferentSubs_oneRegisteredOneConflict(t *testing.T) {
-	ssoCallbackSetupRouteTest(t)
+	setupSSORouteTest(t)
 
 	// Two IdPs with different subjects for the same email.
 	idpA := &stubIdP{}
