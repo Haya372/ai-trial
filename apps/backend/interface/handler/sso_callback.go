@@ -226,18 +226,8 @@ func (h *SSOCallbackHandler) writeCallbackSuccess(
 	_, _ = w.Write(body)
 }
 
-// clearSSOStateCookie invalidates the sso_state cookie with the same
-// attributes as the cookie set by the SSO begin handler (SPEC-012).
 func clearSSOStateCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     ssoStateCookieName,
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	http.SetCookie(w, ssoStateCookie("", -1))
 }
 
 // setSSOLinkCookie sets the sso_link cookie that the link page reads.
