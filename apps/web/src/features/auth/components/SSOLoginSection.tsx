@@ -14,11 +14,15 @@ export function SSOLoginSection({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <Divider />
+        <div className="flex-1">
+          <Divider />
+        </div>
         <span className="shrink-0 text-sm text-muted-foreground">
           {t('sso.divider')}
         </span>
-        <Divider />
+        <div className="flex-1">
+          <Divider />
+        </div>
       </div>
       <Button
         type="button"
