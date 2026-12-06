@@ -212,7 +212,8 @@
 - 発行から24時間を過ぎた・使用済み・より新しい申請で無効になった・存在しない確認リンクで「変更を確定する」をクリックした → 本文を「この確認リンクは無効か、有効期限が切れています。アカウント設定からもう一度メールアドレスの変更を申請してください。」と「トップへ」リンクに切り替え、変更しない
 - 発行からちょうど24時間の時点で確定した → 有効期限切れとして扱う
 - 確認リンクを開いた時点で、変更先のメールアドレスが別のアカウントに登録済みになっていた（申請の後に、そのアドレスでサインアップ・別アカウントのメールアドレス変更が行われた）→ 変更せず、確認リンクを無効にし、本文を「このメールアドレスは別のアカウントで使われているため、変更できませんでした。」と「トップへ」リンクに切り替える（確認リンクを開けるのは変更先のアドレスの受信者だけのため、登録済みであることを示してよい）
-- 2つのアカウントが同じメールアドレスへの変更の確認リンクを同時に確定した → 先に確定したほうだけ変更し、後のほうは上と同じ「別のアカウントで使われている」の表示にする
+- 2つのアカウントが同じメールアドレス（大文字・小文字だけ異なる場合を含む）への変更の確認リンクを同時に確定した → 同じメールアドレスの確定は1件ずつ順に処理し、先に確定したほうだけ変更する。後のほうは上と同じ「別のアカウントで使われている」の表示にする
+- 確定と同時に、同じメールアドレスでサインアップ（SPEC-001）した → 大文字・小文字まで同じなら、後に処理したほうが失敗する（確定が後なら「別のアカウントで使われている」の表示）。大文字・小文字だけ異なる場合は両方とも登録されうる（サインアップは大文字・小文字を区別せずに重複を確認しないため。SPEC-012 のSSOでの登録と同じ前提）
 - 確認リンクを開いたまま、別の端末で同じアカウントが新しく変更を申請した → 開いていた確認リンクは無効として扱う
 - 確認リンクを開いたまま、そのアカウントが退会した → 無効な確認リンクとして扱う
 - 確認リンクを、申請したのとは別のアカウントでログインしている端末で開いた → 確認リンクを申請したアカウントのメールアドレスを変更する（確定はログイン不要で、トークンでアカウントを特定するため）。ログイン中のアカウントには影響しない
@@ -553,7 +554,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | HTTPステータス | code | details[].code | 発生条件 |
 |---|---|---|---|
 | 400 | VALIDATION_ERROR | - | リクエストボディの JSON デコードに失敗した、または `token` が空 |
-| 409 | CONFLICT | `EMAIL_TAKEN` | 確定時点で、`email_change_requests.new_email` が別のアカウントに登録済みになっている（申請の後に別のサインアップ・他アカウントのメールアドレス変更で登録された。詳細仕様のエッジケース）。確認リンクは無効にする |
+| 409 | CONFLICT | `EMAIL_TAKEN` | 確定時点で、`email_change_requests.new_email` が別のアカウントに登録済みになっている（申請の後に別のサインアップ・他アカウントのメールアドレス変更で登録された。詳細仕様のエッジケース）、または `UPDATE users SET email` が UNIQUE (`email`) 違反で失敗した（advisory lock を取らないサインアップ（SPEC-001）が同じメールアドレスで同時に登録した）。確認リンクは無効にする（UNIQUE 違反の場合は、ロールバックした後に別のトランザクションで確認リンクを削除する） |
 | 410 | GONE | - | `sha256(token)` に一致する行がない（未発行・新しい申請で削除済み・使用済みで削除済み）、`expires_at <= NOW()`、または対象ユーザーが削除済み（退会）。4つのケースを区別せず同一の `message` を返す |
 | 500 | INTERNAL_ERROR | - | DB障害・レスポンスのマーシャリング失敗など内部エラー |
 
@@ -565,7 +566,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 2. `SELECT user_id FROM email_change_requests WHERE token_hash = sha256(token)`（なければ 410）
 3. BEGIN → `users` 行を `SELECT ... FOR UPDATE`（`user_id` で特定）。users 行がなければ ROLLBACK して 410
 4. `email_change_requests` 行を `SELECT ... FOR UPDATE`（同じトークンの同時確定と、新しい申請による削除を直列化）。行がなくなっている、または `expires_at <= NOW()` なら ROLLBACK して 410
-5. 変更先が別アカウントで登録済みかを確認（`SELECT id FROM users WHERE lower(email) = lower(email_change_requests.new_email) AND id <> email_change_requests.user_id`）
+5. `pg_advisory_xact_lock(hashtext(lower(email_change_requests.new_email)))` を取り、同じメールアドレス（小文字化した値）への確定を直列化する（各リクエストは自分の users 行しかロックせず、`idx_users_lower_email` は UNIQUE ではないため。SPEC-012 のSSOでの登録と同じ advisory lock を使い、SSOでの登録とも直列化する）。その後、変更先が別アカウントで登録済みかを確認する（`SELECT id FROM users WHERE lower(email) = lower(email_change_requests.new_email) AND id <> email_change_requests.user_id`）
 6. 登録済みなら `DELETE FROM email_change_requests WHERE id = ?` を同一トランザクションで実行して COMMIT し、409 `EMAIL_TAKEN`（確認リンクは無効にする）
 7. 登録済みでない場合は以下を同一トランザクションで実行し COMMIT して 204
    - `emailnotification.New(id, User(変更前), email_change_notification, {changedAt = now (JST)}, Registry, now)` → `Repository.Create`（宛先は変更前のメールアドレスのスナップショットで固定、SPEC-010）
