@@ -84,11 +84,15 @@ func goodBody() map[string]string {
 }
 
 // assertSSOStateCookieCleared asserts that the response contains a Max-Age=0
-// Set-Cookie for sso_state.
+// Set-Cookie for sso_state with the attributes the cookie was set with, since
+// browsers only delete a cookie whose Path matches.
 func assertSSOStateCookieCleared(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	for _, c := range rec.Result().Cookies() {
 		if c.Name == ssoStateCookieName && c.MaxAge < 0 {
+			if c.Path != "/" || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
+				t.Errorf("cleared sso_state = %+v, want Path=/; HttpOnly; Secure; SameSite=Lax", c)
+			}
 			return
 		}
 	}

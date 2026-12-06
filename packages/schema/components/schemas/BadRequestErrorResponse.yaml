@@ -1,0 +1,13 @@
+type: object
+description: A 400 without field details, e.g. a path parameter that is not accepted.
+required:
+  - code
+  - message
+properties:
+  code:
+    type: string
+    enum: ["VALIDATION_ERROR"]
+    example: "VALIDATION_ERROR"
+  message:
+    type: string
+    example: "Unknown identity provider"

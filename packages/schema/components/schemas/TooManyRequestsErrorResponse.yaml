@@ -1,0 +1,12 @@
+type: object
+required:
+  - code
+  - message
+properties:
+  code:
+    type: string
+    enum: ["TOO_MANY_REQUESTS"]
+    example: "TOO_MANY_REQUESTS"
+  message:
+    type: string
+    example: "Too many requests"
