@@ -16,7 +16,28 @@ type ListFilter struct {
 	TagID *uuid.UUID
 }
 
+type SearchFilter struct {
+	UserID uuid.UUID
+	// Keyword must already be trimmed and length-checked by the caller. Pass
+	// it raw: the implementation escapes LIKE metacharacters itself.
+	Keyword string
+	// TodayStartAt splits upcoming from past events and picks each series'
+	// representative occurrence (SPEC-013).
+	TodayStartAt time.Time
+	// Limit is the maximum number of events returned: a page size between 1
+	// and a few hundred (SPEC-013 uses 100).
+	Limit int
+}
+
+type SearchResult struct {
+	// Events holds at most Limit events in SPEC-013 order.
+	Events []EventReadModel
+	// HasMore reports whether more than Limit events matched.
+	HasMore bool
+}
+
 type QueryService interface {
 	List(ctx context.Context, filter ListFilter) ([]EventReadModel, error)
 	FindByID(ctx context.Context, id uuid.UUID) (EventReadModel, error)
+	Search(ctx context.Context, filter SearchFilter) (SearchResult, error)
 }

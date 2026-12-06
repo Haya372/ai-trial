@@ -47,13 +47,18 @@ func newTestShare(eventID uuid.UUID, expired bool) domaineventshare.EventShare {
 }
 
 // stubEventQueryService implements eventuc.QueryService with only the method
-// the share use cases need (FindByID); List is unused by this package's tests.
+// the share use cases need (FindByID); List and Search are unused by this
+// package's tests.
 type stubEventQueryService struct {
 	findByIDFn func(context.Context, uuid.UUID) (eventuc.EventReadModel, error)
 }
 
 func (s *stubEventQueryService) List(context.Context, eventuc.ListFilter) ([]eventuc.EventReadModel, error) {
 	return nil, nil
+}
+
+func (s *stubEventQueryService) Search(context.Context, eventuc.SearchFilter) (eventuc.SearchResult, error) {
+	return eventuc.SearchResult{}, nil
 }
 
 func (s *stubEventQueryService) FindByID(ctx context.Context, id uuid.UUID) (eventuc.EventReadModel, error) {

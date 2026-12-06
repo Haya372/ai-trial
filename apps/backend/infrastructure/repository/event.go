@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -213,6 +214,42 @@ func (r *eventQueryRepository) List(ctx context.Context, filter eventuc.ListFilt
 		return nil, fmt.Errorf("list events: %w", err)
 	}
 	return aggregateEventRows(rawRows), nil
+}
+
+// likeEscaper escapes LIKE metacharacters so the keyword matches literally
+// (SPEC-013). The query pairs it with an explicit ESCAPE '\'. strings.Replacer
+// replaces in a single pass, so an inserted backslash is never escaped again.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// escapeLikePattern also wraps the keyword in % for a substring match.
+func escapeLikePattern(keyword string) string {
+	return "%" + likeEscaper.Replace(keyword) + "%"
+}
+
+func (r *eventQueryRepository) Search(ctx context.Context, filter eventuc.SearchFilter) (eventuc.SearchResult, error) {
+	spanCtx, span := r.startDBSpan(ctx, "SELECT", eventsTable)
+	rows, err := r.querier(spanCtx).SearchEventsWithTagsByUser(spanCtx, query.SearchEventsWithTagsByUserParams{
+		UserID:       toPgUUID(filter.UserID),
+		Pattern:      escapeLikePattern(filter.Keyword),
+		TodayStartAt: pgtype.Timestamptz{Time: filter.TodayStartAt, Valid: true},
+		//nolint:gosec // SearchFilter.Limit is a small page size by contract, far below MaxInt32
+		RowLimit: int32(filter.Limit + 1),
+	})
+	endDBSpan(span, err)
+	if err != nil {
+		r.logger.Error("search events query failed", "error", err)
+		return eventuc.SearchResult{}, fmt.Errorf("search events: %w", err)
+	}
+
+	rawRows := make([]eventListRow, len(rows))
+	for i, row := range rows {
+		rawRows[i] = eventListRow(row)
+	}
+	events := aggregateEventRows(rawRows)
+	if len(events) > filter.Limit {
+		return eventuc.SearchResult{Events: events[:filter.Limit], HasMore: true}, nil
+	}
+	return eventuc.SearchResult{Events: events, HasMore: false}, nil
 }
 
 func (r *eventQueryRepository) FindByID(ctx context.Context, id uuid.UUID) (eventuc.EventReadModel, error) {
