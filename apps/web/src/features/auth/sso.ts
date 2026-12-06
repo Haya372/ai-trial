@@ -63,7 +63,9 @@ export function toSSOCallbackOutcome(
           return failed
       }
     case 400:
-      if (hasDetailCode(res.data, ValidationErrorDetailCode.SSO_STATE_INVALID)) {
+      if (
+        hasDetailCode(res.data, ValidationErrorDetailCode.SSO_STATE_INVALID)
+      ) {
         return { kind: 'login', ssoError: 'stateInvalid' }
       }
       if (
