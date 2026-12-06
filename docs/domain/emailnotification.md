@@ -9,7 +9,7 @@
 | 用語 | 説明 |
 |---|---|
 | EmailNotification | 送信履歴1件を表す集約ルート。ID・ユーザーID・宛先アドレスのスナップショット・メール種別・状態・試行回数・時刻群・失敗コード・本文用パラメータを持つ |
-| EmailKind | メールの種別を表す値オブジェクト。種別の識別子をとる。具体的な値はメールの種類を追加する仕様書で定義する。各値には対応する `EmailTemplate` の登録が必須 |
+| EmailKind | メールの種別を表す値オブジェクト。種別の識別子をとる。具体的な値はメールの種類を追加する仕様書で定義する。各値には対応する `EmailTemplate` の登録が必須。`AllowsExplicitRecipient` でそのメール種別がユーザーの登録アドレス以外の宛先を受け取れるかを定義する（既定は `false`。詳細は「宛先の規則」節） |
 | EmailStatus | 送信履歴の状態を表す値オブジェクト。`pending`（送信待ち）・`sent`（送信完了）・`failed`（送信失敗）のいずれか |
 | EmailTemplate | メール種別ごとの件名・本文のテンプレートと、埋め込むパラメータのキーの定義。パスワードの埋め込みは禁止。アプリケーション起動時に静的レジストリへ登録し、`EmailKind` をキーに取り出す。形式は [ADR-041](../adr/ADR-041-email-template-format.md) を参照 |
 | TemplateParams | 本文テンプレートに埋め込む1通分のパラメータ（リセット用URL等）。`pending` の間だけ EmailNotification に保持し、`sent` / `failed` に遷移した時点で空にする |
@@ -33,6 +33,12 @@
   - `requested_at = next_attempt_at = now`（即時に送信試行可）
   - `template_params` には要求で受け取ったパラメータを格納する
 - 送信を要求するユースケースは、自分が張るトランザクション（`TransactionManager.RunInTx`）の中で EmailNotification を生成・保存し、業務データの永続化と送信履歴の作成を同一トランザクションで扱う（アウトボックス方式）
+
+### 宛先の規則
+
+- 既定では、`recipient_email` を宛先の `User` の登録アドレスで固定する。送信要求のAPI `emailnotification.New(id, User, Kind, Params, Registry, now)` はこの経路だけを提供する（任意の宛先に送れない）
+- 例外として、`EmailKind` が `AllowsExplicitRecipient = true` と定義されたものだけ、明示的な宛先を受け取れる送信要求のAPI `emailnotification.NewToAddress(id, User, Kind, Params, Registry, now, recipient)` を使う。`recipient` は `Email` 値オブジェクトで形式を検証し、`User` の登録アドレスを使わずに `recipient_email` にスナップショットする。`AllowsExplicitRecipient = false` の `EmailKind` を `NewToAddress` に渡すとエラーにする
+- 明示的な宛先を許可する `EmailKind` は、新しいメールアドレスに送る必要があるメール（メールアドレス変更の確認メールなど）に限定する。「登録アドレスとは別のアドレスに送る」理由を仕様書で明記したうえで `AllowsExplicitRecipient = true` を宣言する
 
 ### 状態遷移
 
