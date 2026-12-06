@@ -565,13 +565,13 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 ##### 処理順序（要点）
 
-パスワード再設定（SPEC-011）と同じく、確認リンクは `users` 行を先にロックしてから使う（デッドロック回避順）。
+ロックは advisory lock（変更先のメールアドレス）→ `users` 行 → `email_change_requests` 行の順に取る。advisory lock を先に取るのは、SPEC-012 のSSOでの登録（advisory lock の後に、外部キーの確認で users 行を共有ロックする）と順序を揃えてデッドロックを防ぐため。users 行を確認リンクより先にロックするのは、パスワード再設定（SPEC-011）と同じデッドロック回避順。
 
 1. `token` の存在検証（400）
-2. `SELECT user_id FROM email_change_requests WHERE token_hash = sha256(token)`（なければ 410）
-3. BEGIN → `users` 行を `SELECT ... FOR UPDATE`（`user_id` で特定）。users 行がなければ ROLLBACK して 410
-4. `email_change_requests` 行を `SELECT ... FOR UPDATE`（同じトークンの同時確定と、新しい申請による削除を直列化）。行がなくなっている、または `expires_at <= NOW()` なら ROLLBACK して 410
-5. `pg_advisory_xact_lock(hashtext(lower(email_change_requests.new_email)))` を取り、同じメールアドレス（小文字化した値）への確定を直列化する（各リクエストは自分の users 行しかロックせず、`idx_users_lower_email` は UNIQUE ではないため。SPEC-012 のSSOでの登録と同じ advisory lock を使い、SSOでの登録とも直列化する）。その後、変更先が別アカウントで登録済みかを確認する（`SELECT id FROM users WHERE lower(email) = lower(email_change_requests.new_email) AND id <> email_change_requests.user_id`）
+2. `SELECT user_id, new_email FROM email_change_requests WHERE token_hash = sha256(token)`（なければ 410）
+3. BEGIN → `pg_advisory_xact_lock(hashtext(lower(new_email)))` を取り、同じメールアドレス（小文字化した値）への確定を直列化する（各リクエストは自分の users 行しかロックせず、`idx_users_lower_email` は UNIQUE ではないため。SPEC-012 のSSOでの登録と同じ advisory lock を使い、SSOでの登録とも直列化する）。`new_email` は2で読んだ値を使う（同じトークンの行の `new_email` は変わらない。新しい申請は別のトークンの行に置き換えるため、4で行がなくなる）
+4. `users` 行を `SELECT ... FOR UPDATE`（`user_id` で特定）。users 行がなければ ROLLBACK して 410
+5. `email_change_requests` 行を `SELECT ... FOR UPDATE`（同じトークンの同時確定と、新しい申請による削除を直列化）。行がなくなっている、または `expires_at <= NOW()` なら ROLLBACK して 410。その後、変更先が別アカウントで登録済みかを確認する（`SELECT id FROM users WHERE lower(email) = lower(email_change_requests.new_email) AND id <> email_change_requests.user_id`）
 6. 登録済みなら `DELETE FROM email_change_requests WHERE id = ?` を同一トランザクションで実行して COMMIT し、409 `EMAIL_TAKEN`（確認リンクは無効にする）
 7. 登録済みでない場合は以下を同一トランザクションで実行し COMMIT して 204
    - `emailnotification.New(id, User(変更前), email_change_notification, {changedAt = now (JST)}, Registry, now)` → `Repository.Create`（宛先は変更前のメールアドレスのスナップショットで固定、SPEC-010）
@@ -1000,6 +1000,7 @@ sequenceDiagram
         UI->>User: 「この確認リンクは無効か、有効期限が切れています…」を表示
     else 存在する
         UC->>DB: BEGIN
+        UC->>DB: SELECT pg_advisory_xact_lock(hashtext(lower(new_email)))（同じメールアドレスへの確定を直列化。SPEC-012 のSSO登録と同じ順序で先に取る）
         UC->>DB: SELECT id, email FROM users WHERE id=user_id FOR UPDATE
         UC->>DB: SELECT id, new_email, expires_at FROM email_change_requests WHERE token_hash=sha256(token) FOR UPDATE
         alt users 行がない、request 行がなくなった、または expires_at <= NOW
@@ -1007,7 +1008,6 @@ sequenceDiagram
             API-->>UI: 410 GONE
             UI->>User: 「この確認リンクは無効か、有効期限が切れています…」を表示
         else 有効
-            UC->>DB: SELECT pg_advisory_xact_lock(hashtext(lower(new_email)))（同じメールアドレスへの確定を直列化）
             UC->>DB: SELECT id FROM users WHERE lower(email)=lower(new_email) AND id<>user_id
             alt 別アカウントで登録済み
                 UC->>DB: DELETE FROM email_change_requests WHERE id=?
