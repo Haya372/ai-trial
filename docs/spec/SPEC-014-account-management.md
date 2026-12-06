@@ -302,7 +302,7 @@
 
 - 制約条件「申請は1アカウントにつき直近1時間で5回まで」は、[ADR-045](../adr/ADR-045-ip-rate-limit-redis.md) の `ratelimit.Limiter` を使って Redis に保持する。キーは `ratelimit:email_change_requests:<user_id>`、時間枠1時間、上限5回
 - アカウントごとの件数のためキーはユーザーID（IPアドレスではない）にする。認証済みの操作であり、認証なしのログイン失敗・SSO認可リクエスト作成（IPアドレスで数える）とは数える単位が異なる
-- 上限判定（`Check`）は確認リンクの発行の前、記録（`Record`）は変更先が別アカウントで登録済みだった場合（何もしなかった場合）も含めて申請を受け付けた時点で行う（制約条件「変更先が登録済みで何もしなかった申請も数える」）
+- 上限判定（`Check`）と記録（`Record`）は、どちらも users 行を `SELECT ... FOR UPDATE` でロックしている間に行う。ADR-045 は `Check` と `Record` の間に別のリクエストが入って上限を超えることを許容するが、本仕様では任意のアドレスへの大量送信を防ぐため、同じアカウントの申請を users 行のロックで直列化して超過を防ぐ。記録は、変更先が別アカウントで登録済みだった場合（何もしなかった場合）も含めて行う（制約条件「変更先が登録済みで何もしなかった申請も数える」）
 
 ### API設計
 
@@ -523,17 +523,18 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 1. 本人確認の判定（切れていれば 403）
 2. `newEmail` を前後の空白を除去し、形式検証（不正なら 400）
 3. 現在の登録メールアドレスと大文字・小文字を区別せずに比較（同じなら 400 `SAME_AS_CURRENT`）
-4. `ratelimit.Limiter.Check(ctx, {name: "email_change_requests", limit: 5, window: 1h}, user_id, now)` で上限を確認する。上限超過なら 429
-5. BEGIN → `users` 行を `SELECT ... FOR UPDATE`（同じアカウントへの同時の申請を直列化）
+4. BEGIN → `users` 行を `SELECT ... FOR UPDATE`（同じアカウントへの同時の申請を直列化する。以降のレート制限の確認と記録もこのロックの中で行う）
+5. `ratelimit.Limiter.Check(ctx, {name: "email_change_requests", limit: 5, window: 1h}, user_id, now)` で上限を確認する。上限超過なら ROLLBACK して 429。`Check` がRedisのエラーで失敗したら ROLLBACK して 500（ADR-045）
 6. 別のアカウントが `lower(email) = lower(newEmail)` で登録済みかを確認する（`SELECT id FROM users WHERE lower(email) = lower(?)`。自分の `user_id` を除いて判定する）
 7. 登録済みでない場合は以下を同一トランザクションで行う
    - `DELETE FROM email_change_requests WHERE user_id = ?`（既存の未使用の確認リンクを無効化）
    - `Token = base64url(crypto/rand.Read(32)); TokenHash = sha256(Token)`
    - `INSERT INTO email_change_requests (user_id, token_hash, new_email, expires_at = NOW() + 24h)`
    - `emailnotification.NewToAddress(id, User, email_change_confirmation, {confirmationUrl = WEB_APP_ORIGIN + "/email-change#token=" + Token}, Registry, now, newEmail)` → `Repository.Create` で INSERT
-8. 登録済みの場合は確認リンクの発行と送信要求を行わず、COMMIT する（応答は未登録の場合と同じ）
-9. COMMIT 後、`ratelimit.Limiter.Record(ctx, ..., user_id, now)` を呼ぶ（登録済みで何もしなかった場合も数える。`Record` の失敗は応答の成功を変えず、エラーログに出す。ADR-045）
-10. 202 を返す
+8. 登録済みの場合は確認リンクの発行と送信要求を行わない（応答は未登録の場合と同じ）
+9. COMMIT の前に、`ratelimit.Limiter.Record(ctx, ..., user_id, now)` を呼ぶ（登録済みで何もしなかった場合も数える。users 行のロックを持ったまま記録するため、同じアカウントの次の申請の `Check` はこの記録を数える）。`Record` の失敗は応答の成功を変えず、エラーログに出す（ADR-045）。COMMIT が失敗した場合は記録だけが残り、多めに数える側に倒れる
+10. COMMIT
+11. 202 を返す
 
 #### POST /auth/email-change
 
@@ -932,16 +933,16 @@ sequenceDiagram
     UC->>UC: reauthenticated_at + 10分 > NOW() を確認（切れなら 403）
     UC->>UC: newEmail の前後空白除去・形式検証（不正なら 400）
     UC->>UC: 現在のメールアドレスと lower() で比較（一致なら 400 SAME_AS_CURRENT）
+    UC->>DB: BEGIN
+    UC->>DB: SELECT id FROM users WHERE id=? FOR UPDATE（同じアカウントの申請を直列化）
     UC->>RL: Check({email_change_requests, 5, 1h}, user_id, now)
     alt 上限超過
+        UC->>DB: ROLLBACK
         API-->>UI: 429 TOO_MANY_REQUESTS + Retry-After
     else 上限内
-        UC->>DB: BEGIN
-        UC->>DB: SELECT id FROM users WHERE id=? FOR UPDATE
         UC->>DB: SELECT id FROM users WHERE lower(email)=lower(?) AND id<>?
         alt 別アカウントで登録済み
             Note over UC,DB: 確認リンクは発行しない、送信要求もしない（応答は未登録と同じ）
-            UC->>DB: COMMIT
         else 未登録
             UC->>DB: DELETE FROM email_change_requests WHERE user_id=?（既存の未使用を無効化）
             UC->>UC: Token = base64url(crypto/rand.Read(32)); TokenHash = sha256(Token)
@@ -950,9 +951,9 @@ sequenceDiagram
             Domain-->>UC: EmailNotification(pending, recipient_email=newEmail)
             UC->>Repo: Create(EmailNotification)
             Repo->>DB: INSERT email_notifications
-            UC->>DB: COMMIT
         end
-        UC->>RL: Record（登録済みで何もしなかった場合も含めて数える）
+        UC->>RL: Record（users 行のロック中に記録する。登録済みで何もしなかった場合も含めて数える）
+        UC->>DB: COMMIT
         API-->>UI: 202 Accepted
         UI->>User: 「{newEmail} に確認メールを送信しました…」を表示
     end
