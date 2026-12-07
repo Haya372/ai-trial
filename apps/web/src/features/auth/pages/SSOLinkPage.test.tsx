@@ -1,6 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   cancelSSOLink,
@@ -86,6 +91,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks()
+  focusManager.setFocused(undefined)
+  onlineManager.setOnline(true)
 })
 
 describe('SSOLinkPage', () => {
@@ -129,6 +136,34 @@ describe('SSOLinkPage', () => {
       vi.mocked(getCurrentSSOLink).mockRejectedValueOnce(new TypeError('x'))
       renderPage()
       expect(await screen.findByText(NETWORK_MESSAGE)).toBeInTheDocument()
+    })
+
+    it.each([
+      [
+        'ウィンドウにフォーカスが戻った',
+        () => {
+          focusManager.setFocused(false)
+          focusManager.setFocused(true)
+        },
+      ],
+      [
+        '通信が回復した',
+        () => {
+          onlineManager.setOnline(false)
+          onlineManager.setOnline(true)
+        },
+      ],
+    ])('%s後も、入力中のフォームを表示し続ける', async (_, trigger) => {
+      await renderReadyPage()
+      vi.mocked(getCurrentSSOLink).mockRejectedValue(new TypeError('x'))
+      fireEvent.change(passwordInput(), { target: { value: 'Password1!' } })
+      await act(async () => {
+        trigger()
+        // Give a refetch, if one starts, time to fail and re-render.
+        await new Promise((r) => setTimeout(r, 50))
+      })
+      expect(passwordInput().value).toBe('Password1!')
+      expect(screen.queryByText(NETWORK_MESSAGE)).not.toBeInTheDocument()
     })
   })
 
