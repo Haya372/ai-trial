@@ -432,7 +432,11 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | `sso_callback_duration_seconds` | Histogram | `provider` | `POST /auth/sso/{provider}/callback` の処理時間（非機能要件の3秒以内の確認用）。`purpose = 'reauth'` の応答は含めない |
 | `sso_link_completions_total` | Counter | `provider`, `result` | `POST /auth/sso/links/current` の結果ごとの件数。`result` ∈ `linked` / `password_mismatch`（ロック中でない不一致、照合中にパスワードが再設定された場合を含む）/ `locked` / `expired`（410）/ `conflict`（409）/ `error_validation`（400）/ `error_internal`（500）。返したすべての応答をいずれか1つに数える |
 
-- `provider` ラベルには、`IdentityProviderRegistry` に登録された値だけを入れる（パスの値などをそのままラベルにすると、任意の文字列でラベルの種類が際限なく増えるため）。`sso_callbacks_total`・`sso_callback_duration_seconds` では、パスの `{provider}` が登録されていなければ `unknown` にする。`sso_link_completions_total` では、連携待ちの状態の IdP を使い、連携待ちの状態を参照する前の応答（`error_validation`）と、見つからなかった応答（`expired`）では `unknown` にする
+`provider` ラベルには、`IdentityProviderRegistry` に登録された値か `unknown` のどちらかだけを入れる（任意の文字列でリクエストを送るたびに時系列が増え、ラベルの種類が際限なく増えるのを防ぐため）。
+
+- `sso_callbacks_total`・`sso_callback_duration_seconds`: パスの `{provider}` が登録されていればその値、登録されていなければ `unknown` を入れる
+- `sso_link_completions_total`: 連携待ち（`sso_link_requests`）を取得できた応答では、その連携待ちの `provider` を入れる。連携待ちを取得する前に返す応答（Cookie `sso_link` がない・値が空、ボディを解釈できない、パスワードが空）と、取得できなかった応答（連携待ちがない、検索で内部エラーが起きた）では `unknown` を入れる
+
 成功指標（PRDの99%以上）は `sso_callbacks_total{result=~"logged_in|registered|link_required"} / sso_callbacks_total` で算出する。IdPでキャンセル・エラーになった戻りはサーバーに送らないため、`sso_callbacks_total` の全件が「IdPでの認証に成功して戻ったリクエスト」に当たる。
 
 #### API呼び出しシーケンス
