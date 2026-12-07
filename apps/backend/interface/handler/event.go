@@ -131,15 +131,28 @@ func (h *EventHandler) GetEvents(w http.ResponseWriter, r *http.Request, params 
 		return
 	}
 
-	resp := eventsListResponseBody{
-		Events: make([]eventResponseBody, len(events)),
+	resp := eventsListResponseBody{Events: toEventResponseBodies(events)}
+
+	body, err := json.Marshal(resp)
+	if err != nil {
+		h.logger.Error("failed to marshal events response", "error", err)
+		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
+		return
 	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
+}
+
+// toEventResponseBodies is shared by GET /events and GET /events/search so
+// both return the same EventResponse that EventDetailModal consumes (SPEC-013).
+func toEventResponseBodies(events []eventuc.EventReadModel) []eventResponseBody {
+	bodies := make([]eventResponseBody, len(events))
 	for i, e := range events {
 		tags := make([]eventTagResponseBody, len(e.Tags))
 		for j, t := range e.Tags {
 			tags[j] = eventTagResponseBody{ID: t.ID, Name: t.Name, Color: t.Color}
 		}
-		resp.Events[i] = eventResponseBody{
+		bodies[i] = eventResponseBody{
 			ID:              e.ID,
 			Title:           e.Title,
 			StartAt:         e.StartAt,
@@ -153,15 +166,7 @@ func (h *EventHandler) GetEvents(w http.ResponseWriter, r *http.Request, params 
 			RecurringSeries: toRecurringSeriesResponseFromReadModel(e.RecurringSeries),
 		}
 	}
-
-	body, err := json.Marshal(resp)
-	if err != nil {
-		h.logger.Error("failed to marshal events response", "error", err)
-		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(body)
+	return bodies
 }
 
 // buildCreateEventInput converts the API request body to a usecase input.
