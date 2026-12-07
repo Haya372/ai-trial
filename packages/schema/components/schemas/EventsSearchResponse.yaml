@@ -1,0 +1,17 @@
+type: object
+required:
+  - events
+  - hasMore
+properties:
+  events:
+    type: array
+    description: >-
+      At most 100 matching events. Upcoming events (startAt >= todayStartAt)
+      come first in ascending startAt, then past events in descending startAt;
+      ties are broken by title, then id. A recurring series appears once, as
+      its representative occurrence.
+    items:
+      $ref: "./EventResponse.yaml"
+  hasMore:
+    type: boolean
+    description: True when more than 100 events matched

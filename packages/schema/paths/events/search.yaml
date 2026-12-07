@@ -1,0 +1,50 @@
+get:
+  operationId: searchEvents
+  summary: Search the caller's events by title or tag name
+  tags:
+    - events
+  parameters:
+    - name: q
+      in: query
+      required: true
+      schema:
+        type: string
+      description: >-
+        Keyword matched case-insensitively as a substring of the title or of a
+        tag name. Leading and trailing whitespace is trimmed, then it must be
+        1 to 100 Unicode code points. "%", "_" and "\" match literally.
+    - name: todayStartAt
+      in: query
+      required: true
+      schema:
+        type: string
+        format: date-time
+      description: >-
+        The device's local midnight of today (RFC 3339 in UTC, must end with
+        "Z"). Splits upcoming from past events and picks each series'
+        representative occurrence.
+  responses:
+    "200":
+      description: Matching events
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/EventsSearchResponse.yaml"
+    "400":
+      description: Invalid query parameters
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"

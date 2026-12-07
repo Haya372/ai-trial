@@ -25,6 +25,8 @@ paths:
     $ref: "./paths/auth/sso-provider-callback.yaml"
   /events:
     $ref: "./paths/events/index.yaml"
+  /events/search:
+    $ref: "./paths/events/search.yaml"
   /events/{id}:
     $ref: "./paths/events/detail.yaml"
   /events/{id}/shares:
