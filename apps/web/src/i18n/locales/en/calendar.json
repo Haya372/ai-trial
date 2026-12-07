@@ -54,5 +54,31 @@
     "minutesUntil": "In {{minutes}} min",
     "hoursMinutesUntil": "In {{hours}} h {{minutes}} min",
     "freeTime": "{{minutes}} min free"
+  },
+  "search": {
+    "placeholder": "Search events",
+    "submit": "Search",
+    "close": "Close",
+    "title": "Results for \"{{q}}\" ({{count}})",
+    "titleHasMore": "Results for \"{{q}}\" (100+)",
+    "titleWithoutCount": "Results for \"{{q}}\"",
+    "upcoming": "Upcoming",
+    "past": "Past",
+    "loading": "Searching...",
+    "error": "Search failed. Please try again.",
+    "empty": "No events match \"{{q}}\"",
+    "hasMoreNotice": "Showing the first 100 results. Try a more specific keyword.",
+    "dateFormat": "{{weekday}} {{month}}/{{day}}/{{year}}",
+    "weekday": {
+      "sun": "Sun",
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat"
+    },
+    "rangeSameDay": "{{date}} {{startTime}}–{{endTime}}",
+    "rangeDiffDay": "{{startDate}} {{startTime}} – {{endDate}} {{endTime}}"
   }
 }
