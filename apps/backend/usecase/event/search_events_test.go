@@ -24,13 +24,13 @@ func TestSearchEventsQuery_Execute_PassesFilterWithLimit100(t *testing.T) {
 
 	q := eventuc.NewSearchEventsQuery(stub)
 	if _, err := q.Execute(context.Background(), userID, eventuc.SearchEventsInput{
-		Keyword:      "会議",
+		Keyword:      "weekly sync",
 		TodayStartAt: todayStartAt,
 	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	want := eventuc.SearchFilter{UserID: userID, Keyword: "会議", TodayStartAt: todayStartAt, Limit: 100}
+	want := eventuc.SearchFilter{UserID: userID, Keyword: "weekly sync", TodayStartAt: todayStartAt, Limit: 100}
 	if got != want {
 		t.Errorf("filter mismatch: got %+v, want %+v", got, want)
 	}
@@ -41,7 +41,7 @@ func TestSearchEventsQuery_Execute_ReturnsResult(t *testing.T) {
 	stub := &stubQueryService{
 		searchFn: func(context.Context, eventuc.SearchFilter) (eventuc.SearchResult, error) {
 			return eventuc.SearchResult{
-				Events:  []eventuc.EventReadModel{{ID: eventID, Title: "Team meeting"}},
+				Events:  []eventuc.EventReadModel{{ID: eventID, Title: "Search hit"}},
 				HasMore: true,
 			}, nil
 		},
@@ -60,17 +60,18 @@ func TestSearchEventsQuery_Execute_ReturnsResult(t *testing.T) {
 	}
 }
 
+var errSearchQuery = errors.New("db down")
+
 func TestSearchEventsQuery_Execute_WrapsQueryServiceError(t *testing.T) {
-	errQuery := errors.New("db down")
 	stub := &stubQueryService{
 		searchFn: func(context.Context, eventuc.SearchFilter) (eventuc.SearchResult, error) {
-			return eventuc.SearchResult{}, errQuery
+			return eventuc.SearchResult{}, errSearchQuery
 		},
 	}
 
 	q := eventuc.NewSearchEventsQuery(stub)
 	_, err := q.Execute(context.Background(), uuid.New(), eventuc.SearchEventsInput{Keyword: "x"})
-	if !errors.Is(err, errQuery) {
+	if !errors.Is(err, errSearchQuery) {
 		t.Errorf("expected wrapped query error, got %v", err)
 	}
 }
