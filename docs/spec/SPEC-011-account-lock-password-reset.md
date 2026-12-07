@@ -192,7 +192,7 @@
 
 #### POST /auth/password-reset
 
-再設定画面から送信する。再設定リンクの検証・パスワード更新・ロック解除・全セッション削除・使用トークンの削除を同一トランザクションで行う（[ADR-024](../adr/ADR-024-transaction-management.md)）。
+再設定画面から送信する。再設定リンクの検証・パスワード更新・ロック解除・全セッション削除・使用トークンの削除・未使用のメールアドレス変更の確認リンクの削除（[SPEC-014](./SPEC-014-account-management.md)）を同一トランザクションで行う（[ADR-024](../adr/ADR-024-transaction-management.md)）。
 
 ##### リクエスト
 
