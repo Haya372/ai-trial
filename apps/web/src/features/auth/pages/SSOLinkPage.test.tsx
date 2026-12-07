@@ -154,18 +154,23 @@ describe('SSOLinkPage', () => {
           onlineManager.setOnline(true)
         },
       ],
-    ])('%s後も、入力中のフォームを表示し続ける', async (_, trigger) => {
-      await renderReadyPage()
-      vi.mocked(getCurrentSSOLink).mockRejectedValue(new TypeError('x'))
-      fireEvent.change(passwordInput(), { target: { value: 'Password1!' } })
-      await act(async () => {
-        trigger()
-        // Give a refetch, if one starts, time to fail and re-render.
-        await new Promise((r) => setTimeout(r, 50))
-      })
-      expect(passwordInput().value).toBe('Password1!')
-      expect(screen.queryByText(NETWORK_MESSAGE)).not.toBeInTheDocument()
-    })
+    ])(
+      '%sときに連携待ちを取り直さず、入力中のフォームを表示し続ける',
+      async (_, trigger) => {
+        await renderReadyPage()
+        fireEvent.change(passwordInput(), { target: { value: 'Password1!' } })
+        // TanStack Query batches the focus/online notification with a
+        // setTimeout(0), so one macrotask is enough for a refetch to call
+        // queryFn. Checking the call count does not depend on how long the
+        // refetch would take to fail and re-render.
+        await act(async () => {
+          trigger()
+          await new Promise((r) => setTimeout(r, 0))
+        })
+        expect(getCurrentSSOLink).toHaveBeenCalledTimes(1)
+        expect(passwordInput().value).toBe('Password1!')
+      },
+    )
   })
 
   describe('連携してログイン', () => {
