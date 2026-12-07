@@ -9,6 +9,8 @@ on:
       - .markdownlintignore
       - scripts/check-adr-immutable.sh
       - scripts/check-adr-immutable.test.sh
+      - scripts/check-doc-numbers.sh
+      - scripts/check-doc-numbers.test.sh
       - .github/workflows/markdown-lint.yml
 
 permissions:
@@ -50,3 +52,17 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: bash scripts/check-adr-immutable.sh --base "origin/${BASE_REF}"
+
+  doc-numbers:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # pull_request ではベースブランチとのマージ結果をチェックアウトするため、先にマージされたPRとの番号の衝突も検出できる
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test check-doc-numbers.sh
+        run: bash scripts/check-doc-numbers.test.sh
+      - name: Check document numbers are unique
+        run: bash scripts/check-doc-numbers.sh
