@@ -1,7 +1,7 @@
 # SSOログイン 仕様書
 
 - 作成日: 2026-11-30
-- 更新日: 2026-11-30
+- 更新日: 2026-12-07（[SPEC-014](./SPEC-014-account-management.md) により、本人確認用（`purpose = reauth`）の認可リクエストと、callback の本人確認の分岐、`IdentityProvider` ポートの `auth_time` と認可URLのオプションを追加。計測の `provider` ラベルに入る値を明記）
 - ステータス: 承認済
 
 ## PRD参照
@@ -21,7 +21,7 @@
 #### SSOでのログイン開始
 
 1. ログイン画面（`/login`）とアカウント登録画面（`/signup`）のフォームの下に、区切り線「または」と「SSOでログイン」ボタンを表示する
-2. ユーザーが「SSOでログイン」をクリックすると、ボタンを無効にして「IdPへ移動しています…」を表示し、認可リクエストの作成を要求する
+2. ユーザーが「SSOでログイン」をクリックすると、ボタンを無効にして「IdPへ移動しています…」を表示し、認可リクエストの作成を要求する。要求する前に、本人確認（[SPEC-014](./SPEC-014-account-management.md)）で `sessionStorage` に保存した用途と操作の種類を削除する
 3. サーバーは `state`・`nonce`・PKCEの `code_verifier` を生成して保存し、`state` をHTTP-Only Cookieに設定して、IdPの認可エンドポイントのURLを返す
 4. 画面はIdPの認可エンドポイントのURLへページ遷移する
 
@@ -181,8 +181,8 @@
   - `TokenHash`: `Token` の SHA-256（16進文字列）。DBにはこちらのみ保存する（[ADR-033](../adr/ADR-033-session-token-hashing.md) と同一パターン）
   - 不変条件: `ExpiresAt = CreatedAt + 10分`、`TokenHash` は一意、(`UserID`) は一意（1アカウントにつき1件、詳細仕様「連携待ちの状態は、1つのアカウントにつき1件だけ保持する」）
 - `IdentityProvider` ポート（`usecase/sso/` に定義）（新規） — IdPごとの差分を吸収するためのインターフェース。以下の2メソッドを持つ
-  - `BuildAuthorizationURL(ctx, state, nonce, codeVerifier) (string, error)`: IdPの認可エンドポイントURLを組み立てる。そのIdPを初めて使うときはディスカバリを行うため、`ctx` の期限（2秒）とHTTP通信の上限で打ち切る。`code_challenge`（`S256`）は実装が `codeVerifier` から導出する
-  - `ExchangeCode(ctx, code, codeVerifier, expectedNonce) (IdPClaims, error)`: トークンエンドポイントで `code` を交換し、IDトークンを署名・`iss`・`aud`・`exp`・`nonce` で検証して、`IdPClaims{Subject, Email, EmailVerified, Name}` を返す
+  - `BuildAuthorizationURL(ctx, state, nonce, codeVerifier, opts) (string, error)`: IdPの認可エンドポイントURLを組み立てる。`opts` は本人確認（[SPEC-014](./SPEC-014-account-management.md#post-authssoproviderauthorizations)）で `prompt=login`・`max_age=0` を付けるためのもので、本仕様のログインでは何も付けない。そのIdPを初めて使うときはディスカバリを行うため、`ctx` の期限（2秒）とHTTP通信の上限で打ち切る。`code_challenge`（`S256`）は実装が `codeVerifier` から導出する
+  - `ExchangeCode(ctx, code, codeVerifier, expectedNonce) (IdPClaims, error)`: トークンエンドポイントで `code` を交換し、IDトークンを署名・`iss`・`aud`・`exp`・`nonce` で検証して、`IdPClaims{Subject, Email, EmailVerified, Name, AuthTime}` を返す。`AuthTime` はIDトークンの `auth_time`（ない場合は値なし）で、本人確認（[SPEC-014](./SPEC-014-account-management.md#post-authssoprovidercallback)）だけが使い、本仕様のログインでは使わない
   - ユースケースは、`provider` から `IdentityProvider` の実装を引くレジストリ（`IdentityProviderRegistry.Get(provider) (IdentityProvider, error)`、未登録の `provider` はエラー）を受け取り、取得した実装だけを使う。ポートのメソッドは `provider` を引数に取らない
   - 具体実装は `golang.org/x/oauth2` と `go-oidc` を使った汎用OIDCクライアントとし、IdPごとの設定（issuer・client_id・client_secret・redirect_uri）を環境変数・設定ファイルから読む。この抽象化によりIdPを追加するときにアカウント作成・連携・ログインのユースケースは変更不要になる（Issue #462 の受け入れ条件）
   - プロトコル選定（OIDC + PKCE `S256`）と `IdentityProvider` の抽象化は [ADR-043](../adr/ADR-043-oidc-identity-provider-abstraction.md)
@@ -222,6 +222,7 @@
 
 - `password_hash` を NULL 許容にするマイグレーションでは、既存のCHECK制約・関連する外部キーは変更しない。パスワードを持たないアカウントは、DBでは必ず NULL で表す（空文字は CHECK 制約で拒否する）。Repository は、書き込み時（`Create`・`Update`）にドメインの空のハッシュを NULL に変換して保存し、読み込み時（`Restore`）に NULL を空のハッシュに変換してドメインに渡す。SQL での判定は `password_hash IS NULL`、ドメインでの判定は `HasPassword()` で行う
 - `user_identities`・`sso_authorizations`・`sso_link_requests` の `provider` 列には、DBの CHECK 制約を付けない（[ADR-019](../adr/ADR-019-enum-management.md) の「DBにはENUM制約を持たせず、アプリ側で管理する」に従う。IdPを追加するときにマイグレーションを不要にするため）。書き込む値は `IdentityProviderRegistry` に登録された `provider` だけで、APIはパスの `{provider}` が登録されていなければ 400 を返す
+- `sso_authorizations` には、[SPEC-014](./SPEC-014-account-management.md#db設計) で用途 `purpose`（`login` / `reauth`）とユーザーID `user_id` を追加する。本仕様の認可リクエストは `purpose = 'login'` で、`user_id` を持たない
 - 期限切れの `sso_authorizations`・`sso_link_requests` の削除バッチは本仕様ではスコープ外とし、別Issueで扱う（レコード数は10分で自然に無効化されるため、当面は蓄積量が運用上問題になる規模にならない）
 
 ### API設計
@@ -250,7 +251,7 @@
 
 #### POST /auth/sso/{provider}/authorizations
 
-ログイン・サインアップ画面の「SSOでログイン」ボタンから送る。IdPごとに `provider` を切り替えても呼び出し元ユースケースは変わらない。
+ログイン・サインアップ画面の「SSOでログイン」ボタンから送る。IdPごとに `provider` を切り替えても呼び出し元ユースケースは変わらない。本人確認用の認可リクエスト（`purpose = "reauth"`）の作成は [SPEC-014](./SPEC-014-account-management.md#post-authssoproviderauthorizations) を参照。
 
 ##### リクエスト
 
@@ -278,7 +279,7 @@
 
 #### POST /auth/sso/{provider}/callback
 
-`/sso/callback` 画面から送る。IDトークンを検証し、連携済み・新規登録・連携画面の3分岐のどれかを返す。結果の分岐は HTTP ステータスではなく `status` フィールドで区別する（成功系の3分岐は同じ 200）。
+`/sso/callback` 画面から送る。IDトークンを検証し、連携済み・新規登録・連携画面の3分岐のどれかを返す。結果の分岐は HTTP ステータスではなく `status` フィールドで区別する（成功系の3分岐は同じ 200）。照会した認可リクエストが `purpose = 'reauth'` の場合は、この3分岐を行わず、[SPEC-014](./SPEC-014-account-management.md#post-authssoprovidercallback) の本人確認の分岐で処理する（`status = reauthenticated`。`session_id`・`sso_link` は発行しない）。
 
 ##### リクエスト
 
@@ -427,10 +428,11 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 | メトリクス | 種類 | ラベル | 説明 |
 |---|---|---|---|
-| `sso_callbacks_total` | Counter | `provider`, `result` | `POST /auth/sso/{provider}/callback` の結果ごとの件数。`result` ∈ `logged_in` / `registered` / `link_required` / `error_validation`（`details` を返さない 400。`provider` が許可リストにない、ボディを解釈できない、`code`・`state` が空）/ `error_state_invalid` / `error_email_unverified` / `error_email_conflict` / `error_idp` / `error_internal`。返したすべての応答をいずれか1つに数える |
-| `sso_callback_duration_seconds` | Histogram | `provider` | `POST /auth/sso/{provider}/callback` の処理時間（非機能要件の3秒以内の確認用） |
+| `sso_callbacks_total` | Counter | `provider`, `result` | `POST /auth/sso/{provider}/callback` の結果ごとの件数。照会した認可リクエストが `purpose = 'reauth'` の応答は数えない（[SPEC-014](./SPEC-014-account-management.md) の `reauthentications_total` に数える）。`result` ∈ `logged_in` / `registered` / `link_required` / `error_validation`（`details` を返さない 400。`provider` が許可リストにない、ボディを解釈できない、`code`・`state` が空）/ `error_state_invalid` / `error_email_unverified` / `error_email_conflict` / `error_idp` / `error_internal`。返したすべての応答（照会した認可リクエストが `purpose = 'reauth'` のものを除く）をいずれか1つに数える |
+| `sso_callback_duration_seconds` | Histogram | `provider` | `POST /auth/sso/{provider}/callback` の処理時間（非機能要件の3秒以内の確認用）。`purpose = 'reauth'` の応答は含めない |
 | `sso_link_completions_total` | Counter | `provider`, `result` | `POST /auth/sso/links/current` の結果ごとの件数。`result` ∈ `linked` / `password_mismatch`（ロック中でない不一致、照合中にパスワードが再設定された場合を含む）/ `locked` / `expired`（410）/ `conflict`（409）/ `error_validation`（400）/ `error_internal`（500）。返したすべての応答をいずれか1つに数える |
 
+- `provider` ラベルには、`IdentityProviderRegistry` に登録された値だけを入れる（パスの値などをそのままラベルにすると、任意の文字列でラベルの種類が際限なく増えるため）。`sso_callbacks_total`・`sso_callback_duration_seconds` では、パスの `{provider}` が登録されていなければ `unknown` にする。`sso_link_completions_total` では、連携待ちの状態の IdP を使い、連携待ちの状態を参照する前の応答（`error_validation`）と、見つからなかった応答（`expired`）では `unknown` にする
 成功指標（PRDの99%以上）は `sso_callbacks_total{result=~"logged_in|registered|link_required"} / sso_callbacks_total` で算出する。IdPでキャンセル・エラーになった戻りはサーバーに送らないため、`sso_callbacks_total` の全件が「IdPでの認証に成功して戻ったリクエスト」に当たる。
 
 #### API呼び出しシーケンス
@@ -449,6 +451,7 @@ sequenceDiagram
 
     User->>UI: 「SSOでログイン」をクリック
     UI->>UI: ボタンを無効化し「IdPへ移動しています…」を表示
+    UI->>UI: sessionStorage から本人確認の用途と操作の種類を削除（SPEC-014）
     UI->>API: POST /auth/sso/mock/authorizations
     API->>UC: Execute(provider)
     UC->>UC: IdentityProviderRegistry.Get(provider)
@@ -488,7 +491,7 @@ sequenceDiagram
         API->>UC: Execute(provider, code, state, cookieState)
         UC->>UC: cookieState と state の一致確認、sha256(state) を算出
         UC->>DB: BEGIN
-        UC->>DB: SELECT provider, code_verifier, nonce, expires_at FROM sso_authorizations<br/>WHERE state_hash=? FOR UPDATE（期限切れはアプリで expires_at <= NOW として判定する）
+        UC->>DB: SELECT provider, code_verifier, nonce, expires_at, purpose, user_id, created_at FROM sso_authorizations<br/>WHERE state_hash=? FOR UPDATE（期限切れはアプリで expires_at <= NOW として判定する）
         alt cookie不一致・Cookieなし
             UC->>DB: ROLLBACK
             API-->>UI: 400 VALIDATION_ERROR / SSO_STATE_INVALID（Set-Cookie なし）
@@ -497,7 +500,9 @@ sequenceDiagram
             UC->>DB: ROLLBACK
             API-->>UI: 400 VALIDATION_ERROR / SSO_STATE_INVALID + sso_state 失効
             UI->>User: 「SSOでのログインの有効期限が切れました…」
-        else 存在する
+        else 存在し、purpose = 'reauth'
+            Note over UC,DB: 以降はこの3分岐を行わず、SPEC-014 の本人確認の分岐で処理する（status = reauthenticated）
+        else 存在し、purpose = 'login'
             UC->>DB: DELETE FROM sso_authorizations WHERE state_hash=?
             UC->>DB: COMMIT
             UC->>UC: IdentityProviderRegistry.Get(provider)
