@@ -187,6 +187,17 @@ git rev-parse HEAD  # コミットSHAを確認
 
 ### ステップ 6: Push
 
+push する前に、ベースブランチと衝突していないか確認する。
+
+```bash
+gh pr view <PR番号> --json mergeable --jq .mergeable
+```
+
+`UNKNOWN` はGitHubが判定中なので、もう一度実行する。`CONFLICTING` の場合は、`git fetch origin <baseRefName>` の後に `git merge origin/<baseRefName>` で取り込み、衝突を解消する。取り込んだ後は、次の2つを確認してから push する。
+
+- 取り込んだ変更（`git diff HEAD^1 HEAD --stat`）に、このPRで追加した定数・ヘルパー・エラー・スキーマと同じ役割のものがないか。あれば、このPRの側を削除して取り込んだ側を使う
+- テスト・lintが通るか
+
 ```bash
 git push
 ```
@@ -275,6 +286,7 @@ gh repo view --json nameWithOwner --jq '.nameWithOwner'
 - [ ] push前に修正差分を次のレビュワーとして確認したか
 - [ ] 画面の挙動に関わる修正をブラウザで確認したか
 - [ ] 1タスク1コミットになっているか
+- [ ] push前にベースブランチとの衝突を確認し、取り込んだ場合は同じ役割の実装が重複していないか確認したか
 - [ ] pushが完了しているか
 - [ ] 返信の直前にスクリプトを再実行し、作業中に追加されたコメントがないか確認したか
 - [ ] 全コメントに返信したか（対応しなかったものも含む）
