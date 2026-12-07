@@ -98,7 +98,9 @@ describe('eventsKeys.search', () => {
 
   it('parseList は search のキーを list のキーとして扱わない', () => {
     expect(
-      eventsKeys.parseList(eventsKeys.search('定例', '2026-12-06T15:00:00.000Z')),
+      eventsKeys.parseList(
+        eventsKeys.search('定例', '2026-12-06T15:00:00.000Z'),
+      ),
     ).toBeUndefined()
   })
 })
