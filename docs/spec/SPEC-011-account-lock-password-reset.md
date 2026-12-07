@@ -1,7 +1,7 @@
 # アカウントロック・パスワードリセット 仕様書
 
 - 作成日: 2026-11-28
-- 更新日: 2026-11-30（SPEC-012 によるログイン失敗の表示の変更、パスワードを持たないアカウントの扱い、失敗回数を0に戻す条件へのSSOでの連携成功を追記）
+- 更新日: 2026-12-06（[SPEC-014](./SPEC-014-account-management.md) により、パスワードの再設定で未使用のメールアドレス変更の確認リンクを無効にすることを追記）、2026-11-30（SPEC-012 によるログイン失敗の表示の変更、パスワードを持たないアカウントの扱い、失敗回数を0に戻す条件へのSSOでの連携成功を追記）
 - ステータス: PDM合意済
 
 ## PRD参照
@@ -60,9 +60,10 @@
 4. 新しいパスワードでパスワードハッシュを更新する（パスワードを持たないアカウントでは、パスワードを設定する。[SPEC-012](./SPEC-012-sso-login.md)）
 5. 失敗回数を0に戻し、ロックを解除する
 6. そのアカウントのログインセッションをすべて削除する
-7. 使った再設定リンクを無効にする
-8. 4〜7は1つのトランザクションで行う
-9. 「パスワードを再設定しました」を表示し、ログイン画面へ遷移する。自動ではログインしない
+7. そのアカウントの未使用のメールアドレス変更の確認リンク（[SPEC-014](./SPEC-014-account-management.md)）を無効にする
+8. 使った再設定リンクを無効にする
+9. 4〜8は1つのトランザクションで行う
+10. 「パスワードを再設定しました」を表示し、ログイン画面へ遷移する。自動ではログインしない
 
 ### 制約条件
 
@@ -191,7 +192,7 @@
 
 #### POST /auth/password-reset
 
-再設定画面から送信する。再設定リンクの検証・パスワード更新・ロック解除・全セッション削除・使用トークンの削除を同一トランザクションで行う（[ADR-024](../adr/ADR-024-transaction-management.md)）。
+再設定画面から送信する。再設定リンクの検証・パスワード更新・ロック解除・全セッション削除・使用トークンの削除・未使用のメールアドレス変更の確認リンクの削除（[SPEC-014](./SPEC-014-account-management.md)）を同一トランザクションで行う（[ADR-024](../adr/ADR-024-transaction-management.md)）。
 
 ##### リクエスト
 
@@ -361,6 +362,7 @@ sequenceDiagram
         else 有効
             UC->>DB: UPDATE users SET password_hash=newHash,<br/>failed_login_count=0, locked_until=NULL WHERE id=user_id
             UC->>DB: DELETE FROM sessions WHERE user_id=?（全端末のセッションを削除）
+            UC->>DB: DELETE FROM email_change_requests WHERE user_id=?（未使用のメールアドレス変更の確認リンクを無効化。SPEC-014）
             UC->>DB: DELETE FROM password_reset_tokens WHERE id=?（使用済みトークンを削除）
             UC->>DB: COMMIT
             API-->>UI: 204 No Content

@@ -23,6 +23,10 @@
 - ユーザー作成時には Password 値オブジェクトを介してのみパスワードを受け付ける
 - SSOでのアカウント登録だけは、パスワードを持たないアカウントを作成できる（[SPEC-012](../spec/SPEC-012-sso-login.md)）。それ以外の作成経路では Password 値オブジェクトを必須にする
 - パスワードを持たないアカウントでのパスワード照合は、常に不一致とする
+- パスワードを持つアカウントは、現在のパスワードと一致する本人確認のうえ新しいパスワードに変更できる（[SPEC-014](../spec/SPEC-014-account-management.md)）。変更後は `HasPassword()` が引き続き `true` になる
+- パスワードを持たないアカウントは、セッションの本人確認済みのうえパスワードを設定できる（[SPEC-014](../spec/SPEC-014-account-management.md)）。設定後は `HasPassword()` が `true` になり、以降はメールアドレス + パスワードでもログインできる
+- 登録メールアドレスは、本人確認済みと確認メールのリンクを開く2段階のうえ、新しいメールアドレスに変更できる（[SPEC-014](../spec/SPEC-014-account-management.md)）。新しいメールアドレスは `Email` 値オブジェクトで検証した値で、現在のアドレスと大文字・小文字を区別せずに比較して一致しないこと
+- ユーザーは本人確認済みのうえで退会（物理削除）できる。アカウントに属するデータは外部キーの `ON DELETE CASCADE` で同時に削除される（[SPEC-014](../spec/SPEC-014-account-management.md)）
 
 ### アカウントロック
 
@@ -56,10 +60,13 @@
 
 - [PRD-001: ユーザー認証](../prd/PRD-001-auth.md)
 - [PRD-011: アカウントロック・パスワードリセット](../prd/PRD-011-account-lock-password-reset.md)
+- [PRD-013: アカウント管理](../prd/PRD-013-account-management.md)
 - [SPEC-001: ユーザー認証仕様](../spec/SPEC-001-auth.md)
 - [SPEC-011: アカウントロック・パスワードリセット 仕様書](../spec/SPEC-011-account-lock-password-reset.md)
 - [SPEC-012: SSOログイン 仕様書](../spec/SPEC-012-sso-login.md)
+- [SPEC-014: アカウント管理 仕様書](../spec/SPEC-014-account-management.md)
 - [UserIdentity ドメイン](./useridentity.md)
+- [EmailChangeRequest ドメイン](./emailchangerequest.md)
 - [ADR-001: クリーンアーキテクチャ採用](../adr/ADR-001-clean-architecture.md)
 - [ADR-024: トランザクション管理層](../adr/ADR-024-transaction-management.md)
 - [Session ドメイン](./session.md)
