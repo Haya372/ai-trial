@@ -1,7 +1,7 @@
 # SSOログイン 仕様書
 
 - 作成日: 2026-11-30
-- 更新日: 2026-11-30
+- 更新日: 2026-12-07（計測の `provider` ラベルに入る値を明記）
 - ステータス: 承認済
 
 ## PRD参照
@@ -430,6 +430,11 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | `sso_callbacks_total` | Counter | `provider`, `result` | `POST /auth/sso/{provider}/callback` の結果ごとの件数。`result` ∈ `logged_in` / `registered` / `link_required` / `error_validation`（`details` を返さない 400。`provider` が許可リストにない、ボディを解釈できない、`code`・`state` が空）/ `error_state_invalid` / `error_email_unverified` / `error_email_conflict` / `error_idp` / `error_internal`。返したすべての応答をいずれか1つに数える |
 | `sso_callback_duration_seconds` | Histogram | `provider` | `POST /auth/sso/{provider}/callback` の処理時間（非機能要件の3秒以内の確認用） |
 | `sso_link_completions_total` | Counter | `provider`, `result` | `POST /auth/sso/links/current` の結果ごとの件数。`result` ∈ `linked` / `password_mismatch`（ロック中でない不一致、照合中にパスワードが再設定された場合を含む）/ `locked` / `expired`（410）/ `conflict`（409）/ `error_validation`（400）/ `error_internal`（500）。返したすべての応答をいずれか1つに数える |
+
+`provider` ラベルには `IdentityProviderRegistry` に登録された値だけを入れる（任意の文字列でリクエストを送るたびに時系列が増え、ラベルの種類が際限なく増えるのを防ぐため）。
+
+- `sso_callbacks_total`・`sso_callback_duration_seconds`: パスの `{provider}` が登録されていればその値、登録されていなければ `unknown` を入れる
+- `sso_link_completions_total`: 連携待ち（`sso_link_requests`）の `provider` を入れる。連携待ちを特定できない応答（Cookie `sso_link` がない、ボディを解釈できない、連携待ちが見つからない）では `unknown` を入れる
 
 成功指標（PRDの99%以上）は `sso_callbacks_total{result=~"logged_in|registered|link_required"} / sso_callbacks_total` で算出する。IdPでキャンセル・エラーになった戻りはサーバーに送らないため、`sso_callbacks_total` の全件が「IdPでの認証に成功して戻ったリクエスト」に当たる。
 
