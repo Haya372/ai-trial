@@ -674,14 +674,14 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
   3. セッションのユーザーの `password_hash` を読み、`IS NOT NULL` なら 409 `CONFLICT` + `PASSWORD_SET`（IdPで再認証している間にパスワードが設定された）
   4. `IdentityProvider.ExchangeCode` でIDトークンを取得・検証（SPEC-012 の2秒上限・`nonce` 照合はそのまま）
   5. IDトークンの `(provider, sub)` が、`user_identities(user_id = <セッションのユーザー>, provider = <path の provider>)` の `subject` と一致するかを確認する。一致しなければ 400 `VALIDATION_ERROR` + `REAUTH_IDENTITY_MISMATCH`（「連携しているものとは別のIdPアカウントでIdPにログインした」）
-  6. 一致すれば、BEGIN → `users` 行を `SELECT ... FOR UPDATE` でロックし、`password_hash IS NULL` をもう一度確かめる。`IS NOT NULL` なら（4の `ExchangeCode` の間にパスワードの再設定などでパスワードが設定された）ROLLBACK して 409 `CONFLICT` + `PASSWORD_SET`。`IS NULL` なら現在のセッションの `reauthenticated_at = NOW()` を更新して COMMIT し、200 `{status: "reauthenticated"}` を返す（3の確認だけでは、4の間に設定されたパスワードを見落とすため）
+  6. 一致すれば、BEGIN → `users` 行を `SELECT ... FOR UPDATE` でロックする。行がなければ（4の `ExchangeCode` の間に別の端末で退会し、セッションも CASCADE で削除された）ROLLBACK して 401 `UNAUTHORIZED`（1と同じ扱い）。行があれば `password_hash IS NULL` をもう一度確かめる。`IS NOT NULL` なら（4の `ExchangeCode` の間にパスワードの再設定などでパスワードが設定された）ROLLBACK して 409 `CONFLICT` + `PASSWORD_SET`。`IS NULL` なら現在のセッションの `reauthenticated_at = NOW()` を更新して COMMIT し、200 `{status: "reauthenticated"}` を返す（3の確認だけでは、4の間に設定されたパスワードを見落とすため）
 - `purpose = "reauth"` の callback では、ロック中でもアカウントロックに触れない（本人確認はIdP再認証で、パスワード推測ではないため。SPEC-012 の連携済みログインと同じ扱い）
 - `purpose = "reauth"` の callback は、`email_verified` と IDトークンの `email` の形式を確認しない（連携済みのIdPアカウントと照合するため。SPEC-012 の連携済みログインと同じ扱い）
 
 | HTTPステータス | code | details[].code | 発生条件（本仕様で追加分） |
 |---|---|---|---|
 | 400 | VALIDATION_ERROR | SSO_STATE_INVALID | `purpose = 'reauth'` の認可リクエストで、Cookie `session_id` のセッションのユーザーIDが `sso_authorizations.user_id` と一致しない |
-| 401 | UNAUTHORIZED | - | `purpose = 'reauth'` の認可リクエストで、Cookie `session_id` のセッションが解決できない（未送信・無効・削除済み） |
+| 401 | UNAUTHORIZED | - | `purpose = 'reauth'` の認可リクエストで、Cookie `session_id` のセッションが解決できない（未送信・無効・削除済み）、または users 行のロック時に行がない（再認証中に退会した） |
 | 400 | VALIDATION_ERROR | REAUTH_IDENTITY_MISMATCH | `purpose = 'reauth'` で、IDトークンの `(provider, sub)` がセッションのユーザーに連携しているIdPアカウントと一致しない |
 | 409 | CONFLICT | PASSWORD_SET | `purpose = 'reauth'` で、セッションのユーザーが `password_hash IS NOT NULL`（IdPで再認証している間にパスワードが設定された）。画面はアカウント設定画面に「パスワードが設定されているため、パスワードで本人確認してください。」を表示する |
 
@@ -832,7 +832,11 @@ sequenceDiagram
                 UC->>DB: SELECT subject FROM user_identities WHERE user_id=? AND provider=?
                 alt subject と IDトークンの sub が一致
                     UC->>DB: BEGIN; SELECT password_hash FROM users WHERE id=? FOR UPDATE
-                    alt password_hash IS NOT NULL（ExchangeCode の間にパスワードが設定された）
+                    alt users 行がない（ExchangeCode の間に別の端末で退会した）
+                        UC->>DB: ROLLBACK
+                        CbAPI-->>Callback: 401 UNAUTHORIZED + sso_state 失効
+                        Callback->>User: ログイン画面へ遷移
+                    else password_hash IS NOT NULL（ExchangeCode の間にパスワードが設定された）
                         UC->>DB: ROLLBACK
                         CbAPI-->>Callback: 409 PASSWORD_SET + sso_state 失効
                         Callback->>UI: /settings/account へ遷移し「パスワードが設定されているため、パスワードで本人確認してください。」を表示
