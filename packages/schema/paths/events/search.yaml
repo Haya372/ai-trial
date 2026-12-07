@@ -12,7 +12,8 @@ get:
       description: >-
         Keyword matched case-insensitively as a substring of the title or of a
         tag name. Leading and trailing whitespace is trimmed, then it must be
-        1 to 100 Unicode code points. "%", "_" and "\" match literally.
+        1 to 100 Unicode code points. It must be valid UTF-8 without NUL
+        characters. "%", "_" and "\" match literally.
     - name: todayStartAt
       in: query
       required: true

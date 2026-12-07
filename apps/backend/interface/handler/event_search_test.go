@@ -286,6 +286,48 @@ func TestEventSearchHandler_SearchEvents_KeywordRequired(t *testing.T) {
 	}
 }
 
+// PostgreSQL rejects these bytes in a text parameter, so they must stop here
+// as a 400 instead of surfacing as a 500 from the query.
+func TestEventSearchHandler_SearchEvents_KeywordInvalidBytes(t *testing.T) {
+	cases := []struct {
+		name string
+		q    string
+	}{
+		{name: "invalid UTF-8", q: "a\xffb"},
+		{name: "NUL", q: "a\x00b"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			called := false
+			stub := &stubSearchEventsExec{
+				fn: func(context.Context, uuid.UUID, eventuc.SearchEventsInput) (eventuc.SearchResult, error) {
+					called = true
+					return eventuc.SearchResult{}, nil
+				},
+			}
+			h := handler.NewEventSearchHandler(stub, testLogger)
+
+			w := httptest.NewRecorder()
+			h.SearchEvents(w, searchEventsRequestAsUser(t, uuid.New(), new(c.q), new(testSearchTodayStartAt)))
+
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d", w.Code)
+			}
+			if called {
+				t.Error("usecase must not be called")
+			}
+			body := decodeSearchError(t, w)
+			if body.Code != codeValidationError {
+				t.Errorf("code mismatch: got %q", body.Code)
+			}
+			if len(body.Details) != 1 || body.Details[0].Field != testSearchFieldQ ||
+				body.Details[0].Code != "INVALID_FORMAT" {
+				t.Errorf("details mismatch: got %+v", body.Details)
+			}
+		})
+	}
+}
+
 func TestEventSearchHandler_SearchEvents_InvalidTodayStartAt(t *testing.T) {
 	cases := []struct {
 		name  string

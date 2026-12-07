@@ -85,6 +85,12 @@ func parseSearchEventsQuery(r *http.Request) (eventuc.SearchEventsInput, []respo
 
 	in.Keyword = strings.TrimSpace(query.Get("q"))
 	switch n := utf8.RuneCountInString(in.Keyword); {
+	// PostgreSQL rejects invalid UTF-8 and NUL in a text parameter, which
+	// would otherwise surface as a 500 from the query.
+	case !utf8.ValidString(in.Keyword) || strings.ContainsRune(in.Keyword, 0):
+		details = append(details, response.ErrorDetail{
+			Field: "q", Code: detailCodeInvalidFormat, Message: "q must be valid UTF-8 without NUL characters",
+		})
 	case n == 0:
 		details = append(details, response.ErrorDetail{Field: "q", Code: "REQUIRED", Message: "q is required"})
 	case n > searchKeywordMaxLength:
@@ -100,7 +106,7 @@ func parseSearchEventsQuery(r *http.Request) (eventuc.SearchEventsInput, []respo
 		})
 	} else if t, err := parseUTCDateTime(todayStartAt); err != nil {
 		details = append(details, response.ErrorDetail{
-			Field: "todayStartAt", Code: "INVALID_FORMAT", Message: "Datetime must be RFC 3339 in UTC ending with Z",
+			Field: "todayStartAt", Code: detailCodeInvalidFormat, Message: "Datetime must be RFC 3339 in UTC ending with Z",
 		})
 	} else {
 		in.TodayStartAt = t
