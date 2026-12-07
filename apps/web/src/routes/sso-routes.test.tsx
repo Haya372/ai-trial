@@ -4,14 +4,25 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { completeSSOAuthorization } from '../api/generated'
+import {
+  cancelSSOLink,
+  completeSSOAuthorization,
+  completeSSOLink,
+  getCurrentSSOLink,
+} from '../api/generated'
 import { routeTree } from '../routeTree.gen'
 
 vi.mock('../api/generated', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/generated')>()
-  return { ...actual, completeSSOAuthorization: vi.fn() }
+  return {
+    ...actual,
+    completeSSOAuthorization: vi.fn(),
+    getCurrentSSOLink: vi.fn(),
+    completeSSOLink: vi.fn(),
+    cancelSSOLink: vi.fn(),
+  }
 })
 
 function renderAt(url: string) {
@@ -80,5 +91,52 @@ describe('SSO routes', () => {
       expect(window.location.pathname).toBe('/login')
     })
     expect(window.history.length).toBe(lengthBefore)
+  })
+
+  describe('連携画面', () => {
+    beforeEach(() => {
+      vi.mocked(getCurrentSSOLink).mockResolvedValue({
+        status: 200,
+        data: { email: 'a@example.com' },
+        headers: new Headers(),
+      })
+    })
+
+    it('連携に成功したらカレンダーへ遷移し、連携画面を履歴に残さない', async () => {
+      vi.mocked(completeSSOLink).mockResolvedValueOnce({
+        status: 200,
+        data: {
+          id: '00000000-0000-4000-8000-000000000001',
+          email: 'a@example.com',
+          displayName: 'Alice',
+        },
+        headers: new Headers(),
+      })
+      window.history.replaceState(null, '', '/login')
+      window.history.pushState(null, '', '/sso/link')
+      const lengthBefore = window.history.length
+      renderAt('/sso/link')
+      fireEvent.change(await screen.findByLabelText('パスワード'), {
+        target: { value: 'Password1!' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: '連携してログイン' }))
+      await waitFor(() => {
+        expect(window.location.pathname).toBe('/')
+      })
+      expect(window.history.length).toBe(lengthBefore)
+    })
+
+    it('キャンセルしたらログイン画面へ遷移する', async () => {
+      vi.mocked(cancelSSOLink).mockResolvedValueOnce({
+        status: 204,
+        data: undefined,
+        headers: new Headers(),
+      } as never)
+      renderAt('/sso/link')
+      fireEvent.click(await screen.findByRole('button', { name: 'キャンセル' }))
+      await waitFor(() => {
+        expect(window.location.pathname).toBe('/login')
+      })
+    })
   })
 })
