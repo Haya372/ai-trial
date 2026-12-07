@@ -19,6 +19,8 @@ export const eventsKeys = {
     const [, , startAt, endAt, tagId] = queryKey
     return { startAt, endAt, tagId }
   },
+  search: (q: string, todayStartAt: string) =>
+    [...eventsKeys.all, 'search', q, todayStartAt] as const,
 }
 
 export const sharesKeys = {
