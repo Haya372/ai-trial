@@ -134,6 +134,7 @@ func providers(ctx context.Context) []any {
 		newRequestPasswordResetExecutor,
 		newResetPasswordExecutor,
 		newListEventsExecutor,
+		newSearchEventsExecutor,
 		newCreateEventExecutor,
 		newUpdateEventExecutor,
 		newDeleteEventExecutor,
@@ -151,6 +152,7 @@ func providers(ctx context.Context) []any {
 		handler.NewAuthHandler,
 		handler.NewPasswordResetHandler,
 		handler.NewEventHandler,
+		handler.NewEventSearchHandler,
 		handler.NewEventShareHandler,
 		handler.NewShareHandler,
 		handler.NewEventSubscriptionHandler,
@@ -288,6 +290,10 @@ func newResetPasswordExecutor(
 
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
 	return eventuc.NewListEventsQuery(s)
+}
+
+func newSearchEventsExecutor(s eventuc.QueryService) handler.SearchEventsExecutor {
+	return eventuc.NewSearchEventsQuery(s)
 }
 
 func newCreateEventExecutor(
@@ -458,6 +464,7 @@ func newRouter(
 	auth *handler.AuthHandler,
 	pwReset *handler.PasswordResetHandler,
 	ev *handler.EventHandler,
+	evSearch *handler.EventSearchHandler,
 	es *handler.EventShareHandler,
 	share *handler.ShareHandler,
 	sub *handler.EventSubscriptionHandler,
@@ -493,6 +500,7 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events/search", evSearch.SearchEvents)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Put("/events/{id}", ev.UpdateEvent)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/events/{id}", ev.DeleteEvent)

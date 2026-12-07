@@ -10,6 +10,8 @@ import (
 	"github.com/Haya372/ai-trial/backend/interface/handler/response"
 )
 
+const detailCodeInvalidFormat = "INVALID_FORMAT"
+
 var errNotUTCDateTime = errors.New("datetime must be RFC 3339 in UTC ending with Z")
 
 // parseUTCDateTime accepts only RFC 3339 strings ending with "Z" so that the API
@@ -45,7 +47,7 @@ func requireUTCDateTimes(fields ...bodyDateTime) error {
 			// client at it instead of rejecting the whole body.
 			return &domain.ValidationError{Details: []domain.ValidationDetail{{
 				Field:   f.field,
-				Code:    "INVALID_FORMAT",
+				Code:    detailCodeInvalidFormat,
 				Message: "Datetime must be RFC 3339 in UTC ending with Z",
 			}}}
 		}

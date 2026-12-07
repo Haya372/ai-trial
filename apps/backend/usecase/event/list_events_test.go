@@ -13,6 +13,7 @@ import (
 type stubQueryService struct {
 	fn         func(context.Context, eventuc.ListFilter) ([]eventuc.EventReadModel, error)
 	findByIDFn func(context.Context, uuid.UUID) (eventuc.EventReadModel, error)
+	searchFn   func(context.Context, eventuc.SearchFilter) (eventuc.SearchResult, error)
 }
 
 func (s *stubQueryService) List(ctx context.Context, filter eventuc.ListFilter) ([]eventuc.EventReadModel, error) {
@@ -22,8 +23,11 @@ func (s *stubQueryService) List(ctx context.Context, filter eventuc.ListFilter) 
 	return s.fn(ctx, filter)
 }
 
-func (s *stubQueryService) Search(context.Context, eventuc.SearchFilter) (eventuc.SearchResult, error) {
-	return eventuc.SearchResult{}, nil
+func (s *stubQueryService) Search(ctx context.Context, filter eventuc.SearchFilter) (eventuc.SearchResult, error) {
+	if s.searchFn == nil {
+		return eventuc.SearchResult{}, nil
+	}
+	return s.searchFn(ctx, filter)
 }
 
 func (s *stubQueryService) FindByID(ctx context.Context, id uuid.UUID) (eventuc.EventReadModel, error) {
