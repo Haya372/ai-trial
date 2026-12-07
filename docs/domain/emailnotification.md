@@ -79,6 +79,8 @@
 |---|---|
 | `ErrEmailTemplateNotRegistered` | 指定した `EmailKind` に対応する `EmailTemplate` が登録されていない |
 | `ErrInvalidTemplateParams` | `TemplateParams` のキーが `EmailTemplate` の定義と一致しない |
+| `ErrExplicitRecipientNotAllowed` | `AllowsExplicitRecipient = false` の `EmailKind` を `NewToAddress` に渡した |
+| `ErrExplicitRecipientRequired` | `AllowsExplicitRecipient = true` の `EmailKind` を `New` に渡した |
 
 ## 関連ドキュメント
 
