@@ -1,7 +1,7 @@
 # アカウント管理 仕様書
 
 - 作成日: 2026-12-06
-- 更新日: 2026-12-06
+- 更新日: 2026-12-07
 - ステータス: 承認済
 
 ## PRD参照
@@ -37,7 +37,7 @@
 3. 「確認」をクリックするとパスワードを照合する。一致すれば、そのセッションを本人確認済みにし（有効期限は成功から10分）、失敗回数を0に戻し、「本人確認」ダイアログを閉じて元の操作のダイアログを開く
 4. 一致しない場合は、SPEC-011 の「ログイン失敗とアカウントロック」と同じく失敗回数を加算し（5回でロック・ロック通知メールの送信を要求する）、パスワード入力欄の下に「パスワードが正しくありません」を表示する。入力したパスワードは消す
 5. パスワードを持たないユーザーには、見出し「本人確認」、本文「続けるには、連携しているIdPで再度ログインしてください。」、「IdPで本人確認」ボタン、「キャンセル」ボタンを表示する
-6. 「IdPで本人確認」をクリックすると、ボタンを無効にして「IdPへ移動しています…」を表示し、本人確認用の認可リクエストの作成を要求する。作成に成功したら、画面は、IdPから戻る画面が本人確認だと判別できるよう用途 `reauth` を、元の操作の種類とは別のキーでブラウザの `sessionStorage` に保存し、あわせて元の操作の種類も保存してから、IdPの認可エンドポイントのURLへページ遷移する（作成に失敗した場合は保存しないため、用途が残らない）。IdPにはログインのやり直しを求める（`prompt=login`）
+6. 「IdPで本人確認」をクリックすると、ボタンを無効にして「IdPへ移動しています…」を表示し、本人確認用の認可リクエストの作成を要求する。作成に成功したら、画面は、IdPから戻る画面が本人確認だと判別できるよう用途 `reauth` を、元の操作の種類とは別のキーでブラウザの `sessionStorage` に保存し、あわせて元の操作の種類も保存してから、IdPの認可エンドポイントのURLへページ遷移する（作成に失敗した場合は保存しないため、用途が残らない）。IdPにはログインのやり直しを求める（`prompt=login`・`max_age=0`）。IdPから戻ったときは、IDトークンの認証時刻（`auth_time`）で、本人確認を始めた後にIdPでログインし直したことを確かめる
 7. IdPは認証後、SPEC-012 と同じ `/sso/callback` にリダイレクトする。`/sso/callback` 画面は、表示時に `sessionStorage` の用途を読み出して削除する。用途が `reauth` なら、`error` の有無にかかわらず、遷移先とメッセージをこの節とエッジケースの本人確認の振る舞いにする（ログイン画面ではなくアカウント設定画面へ遷移する）。用途がなければ SPEC-012 の振る舞いにする。ただし、サーバーが `status` を返した場合は用途よりサーバーの値を優先する。`status = "reauthenticated"` なら9に進み（アカウント設定画面へ遷移する）、`logged_in`・`registered`・`link_required` なら SPEC-012 の振る舞いにする。クエリの読み取り・送信は SPEC-012 の「IdPからの戻り（共通）」の1〜3と同じく行う
    - SPEC-012 のSSOでのログイン開始（「SSOでログイン」など、ログイン用の認可リクエストの作成を要求する処理）は、作成を要求する前に必ず `sessionStorage` の用途と操作の種類を削除する（IdPの画面からブラウザの戻るで帰った場合や、タブの複製で引き継がれた場合に残った用途で、ログインの戻りを本人確認として扱わないため）。この削除は、ログイン用の認可リクエストの作成を要求する処理を1つにまとめ、その処理の中で行う
 8. サーバーは、IDトークンのIdPアカウントが、認可リクエストを作成したセッションのユーザーに連携しているIdPアカウントと一致すれば、そのセッションを本人確認済みにする（有効期限は成功から10分）
@@ -101,6 +101,7 @@
 - 本人確認の有効期限はサーバーで判定する。画面での判定（基本フロー「本人確認」の1）は表示の切り替えだけに使い、操作のAPIはサーバーで有効期限を確認する
 - パスワードを持つユーザーの本人確認はパスワードの再入力だけで行う。IdPアカウントが連携済みでも、IdPでの再認証では本人確認しない（PRDの要件）。パスワードを持つユーザーからの本人確認用の認可リクエストの作成は受け付けず、IdPから戻った時点でパスワードを持つユーザーになっていた場合も本人確認済みにしない（失敗回数・ロックの制限を受けない経路で本人確認させないため）
 - パスワードを持たないユーザーの本人確認は、IDトークンのIdPとIdPアカウントID（`sub`）の組が、そのユーザーに連携しているIdPアカウントと一致する場合だけ成功とする。IdPとのやり取り・IDトークンの検証・認可リクエストの有効期限・2秒のタイムアウトは SPEC-012 のSSOログインと同じにする
+- IdPでの本人確認は、IDトークンの `auth_time`（IdPでユーザーが認証した時刻）が、本人確認用の認可リクエストを作成した時刻の1分前以降の場合だけ成功とする。`auth_time` がない場合も成功にしない（OIDC の `prompt=login`・`max_age` はIdPへの要求にすぎず、IdPがログイン済みのセッションで認証を省略すると、資格情報を入力しないまま本人確認が成立してしまうため。1分の幅は、本サービスとIdPの時計のずれを許容するため）
 - 本人確認用の認可リクエストは、作成したセッションのユーザーに結び付け、IdPから戻った送信を同じユーザーのセッションで送った場合だけ受け付ける（別のアカウントのセッションで本人確認済みにさせないため）
 - パスワードを持たないアカウントは、IdPアカウントが必ず1件連携している（パスワードを持たないアカウントはSSOでだけ作成でき、連携の解除はパスワードを持つアカウントでだけ受け付けるため）
 
@@ -180,6 +181,7 @@
 - 本人確認済みのセッションとは別の端末で操作した → その端末のセッションは本人確認済みではないため、本人確認を求める
 - パスワードを持たないユーザーがIdPで認証をキャンセルした（`error=access_denied`）→ アカウント設定画面へ遷移し、メッセージは出さない。`sessionStorage` に保存した操作の種類は削除する
 - パスワードを持たないユーザーが、連携しているものとは別のIdPアカウントでIdPにログインした → 本人確認済みにせず、アカウント設定画面へ遷移して、見出しの下に「ログイン中のアカウントに連携しているIdPアカウントで本人確認してください。」を表示する
+- IdPがログインのやり直しを求めず、ログイン済みのセッションで認証を省略して戻った（`auth_time` が認可リクエストの作成の1分前より古い、または `auth_time` がない）→ 本人確認済みにせず、アカウント設定画面へ遷移して、見出しの下に「IdPでログインし直したことを確認できませんでした。もう一度お試しください。」を表示する
 - 本人確認用の認可リクエストを作成した後、IdPから戻る前に同じブラウザで別のアカウントにログインし直した → 本人確認済みにせず、アカウント設定画面に「本人確認の有効期限が切れました。もう一度本人確認をしてください。」を表示する
 - 本人確認用の認可リクエストを作成した後、IdPから戻る前にログアウトした・セッションが削除された → APIが401を返し、ログイン画面へ遷移する（メッセージは出さない）
 - 用途 `reauth` を保存したのとは別のタブでIdPから戻った（`sessionStorage` に用途がない）→ SPEC-012 の振る舞いでサーバーに送る。サーバーが本人確認として成功を返した場合はアカウント設定画面へ遷移する。エラーの場合は SPEC-012 と同じくログイン画面にエラーごとのメッセージを表示する（`sessionStorage` はタブごとのため、用途を判別できない）
@@ -324,6 +326,7 @@
 | IdPでの本人確認を、パスワードを持つユーザーが始めた、またはIdPで再認証している間にパスワードが設定された | 409 | `CONFLICT` | `PASSWORD_SET` | 認可リクエストの作成時は、アカウント情報を取得し直し、「本人確認」ダイアログをパスワード入力の表示に切り替える。callback 時は、アカウント設定画面の見出しの下に「パスワードが設定されているため、パスワードで本人確認してください。」を表示し、アカウント情報を取得し直す |
 | パスワードの設定を、パスワードを持つアカウントで呼んだ（別タブで設定済み） | 409 | `CONFLICT` | `PASSWORD_ALREADY_SET` | ダイアログを閉じてトースト「パスワードはすでに設定されています。」を表示し、アカウント情報を取得し直す（エッジケース） |
 | IdPでの本人確認で、IDトークンの `(provider, sub)` がセッションのユーザーに連携しているIdPアカウントと一致しない | 400 | `VALIDATION_ERROR` | `REAUTH_IDENTITY_MISMATCH` | アカウント設定画面に「ログイン中のアカウントに連携しているIdPアカウントで本人確認してください。」を表示する |
+| IdPでの本人確認で、IDトークンの `auth_time` がない、または本人確認用の認可リクエストの作成の1分前より古い（IdPでログインし直していない） | 400 | `VALIDATION_ERROR` | `REAUTH_STALE` | アカウント設定画面に「IdPでログインし直したことを確認できませんでした。もう一度お試しください。」を表示する |
 | IdPでの本人確認で、本人確認用の認可リクエストを作成したセッションのユーザーと、callbackを送ったセッションのユーザーが一致しない | 400 | `VALIDATION_ERROR` | `SSO_STATE_INVALID` | アカウント設定画面に「本人確認の有効期限が切れました。もう一度本人確認をしてください。」を表示する（期限切れと区別しない。詳細仕様「本人確認用の認可リクエストを作成した後、IdPから戻る前に同じブラウザで別のアカウントにログインし直した」） |
 
 - 403 `REAUTH_REQUIRED` は本仕様固有のトップレベルコード。本人確認が必要な操作のAPIが、画面の判定では有効期限内に見えてもサーバー側で切れていた場合に返す（詳細仕様「本人確認の有効期限はサーバーで判定する」）
@@ -654,7 +657,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 - リクエスト body に `purpose` を追加する。省略・`"login"` は従来の SSO ログイン・登録・連携用（SPEC-012）とし、`"reauth"` は本仕様の本人確認用とする
 - `purpose = "reauth"` のときは Cookie `session_id` を必須にする（通常 `/auth/sso/{provider}/authorizations` は未認証で呼べるが、本人確認用に限り認証を要求する）。`RequireAuth` がセッションを解決できなければ 401 `UNAUTHORIZED`
-- `purpose = "reauth"` のとき、SSO認可リクエストURLに `prompt=login` を追加する（SPEC-012 の既定の `BuildAuthorizationURL` を、呼び出し時のオプションで `prompt=login` を付けられるようにする）。ユーザーに必ずIdPでログインし直させる
+- `purpose = "reauth"` のとき、SSO認可リクエストURLに `prompt=login` と `max_age=0` を追加する（SPEC-012 の既定の `BuildAuthorizationURL` を、呼び出し時のオプションでこれらを付けられるようにする）。ユーザーにIdPでログインし直させ、OIDC で `max_age` を指定したときに必須になる `auth_time` をIDトークンに含めさせる。IdPがこれに従ったかは callback で `auth_time` を確かめる
 - `purpose = "reauth"` のときの認可リクエストは `sso_authorizations` に `purpose = 'reauth'`、`user_id = <セッションのユーザーID>` で保存する。他の列（`code_verifier`・`nonce`・`expires_at`）はSPEC-012 と同じ
 - レート制限（直近10分間で30回、IPアドレス単位）は `purpose` を区別せず共通に適用する（ADR-045）
 
@@ -672,9 +675,10 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
   1. 認可リクエスト削除後、Cookie `session_id` のセッションを解決する。未解決なら 401 `UNAUTHORIZED`（詳細仕様「IdPから戻る前にログアウトした・セッションが削除された」。SPAは SPEC-001 と同じくログイン画面へ遷移する）
   2. 認可リクエストの `user_id` と、現在のセッションのユーザーIDが一致するかを確認する。一致しなければ 400 `VALIDATION_ERROR` + `SSO_STATE_INVALID`（「別のアカウントにログインし直した」）
   3. セッションのユーザーの `password_hash` を読み、`IS NOT NULL` なら 409 `CONFLICT` + `PASSWORD_SET`（IdPで再認証している間にパスワードが設定された）
-  4. `IdentityProvider.ExchangeCode` でIDトークンを取得・検証（SPEC-012 の2秒上限・`nonce` 照合はそのまま）
+  4. `IdentityProvider.ExchangeCode` でIDトークンを取得・検証（SPEC-012 の2秒上限・`nonce` 照合はそのまま）。`IdPClaims` に、IDトークンの `auth_time`（ない場合は値なし）を追加して返す
   5. IDトークンの `(provider, sub)` が、`user_identities(user_id = <セッションのユーザー>, provider = <path の provider>)` の `subject` と一致するかを確認する。一致しなければ 400 `VALIDATION_ERROR` + `REAUTH_IDENTITY_MISMATCH`（「連携しているものとは別のIdPアカウントでIdPにログインした」）
-  6. 一致すれば、BEGIN → `users` 行を `SELECT ... FOR UPDATE` でロックする。行がなければ（4の `ExchangeCode` の間に別の端末で退会し、セッションも CASCADE で削除された）ROLLBACK して 401 `UNAUTHORIZED`（1と同じ扱い）。行があれば `password_hash IS NULL` をもう一度確かめる。`IS NOT NULL` なら（4の `ExchangeCode` の間にパスワードの再設定などでパスワードが設定された）ROLLBACK して 409 `CONFLICT` + `PASSWORD_SET`。`IS NULL` なら現在のセッションの `reauthenticated_at = NOW()` を更新して COMMIT し、200 `{status: "reauthenticated"}` を返す（3の確認だけでは、4の間に設定されたパスワードを見落とすため）
+  6. IDトークンの `auth_time` が、認可リクエストの `created_at` の1分前以降かを確認する。`auth_time` がない、または古ければ 400 `VALIDATION_ERROR` + `REAUTH_STALE`（「IdPがログインのやり直しを求めず、ログイン済みのセッションで認証を省略して戻った」）
+  7. 新しければ、BEGIN → `users` 行を `SELECT ... FOR UPDATE` でロックする。行がなければ（4の `ExchangeCode` の間に別の端末で退会し、セッションも CASCADE で削除された）ROLLBACK して 401 `UNAUTHORIZED`（1と同じ扱い）。行があれば `password_hash IS NULL` をもう一度確かめる。`IS NOT NULL` なら（4の `ExchangeCode` の間にパスワードの再設定などでパスワードが設定された）ROLLBACK して 409 `CONFLICT` + `PASSWORD_SET`。`IS NULL` なら現在のセッションの `reauthenticated_at = NOW()` を更新して COMMIT し、200 `{status: "reauthenticated"}` を返す（3の確認だけでは、4の間に設定されたパスワードを見落とすため）
 - `purpose = "reauth"` の callback では、ロック中でもアカウントロックに触れない（本人確認はIdP再認証で、パスワード推測ではないため。SPEC-012 の連携済みログインと同じ扱い）
 - `purpose = "reauth"` の callback は、`email_verified` と IDトークンの `email` の形式を確認しない（連携済みのIdPアカウントと照合するため。SPEC-012 の連携済みログインと同じ扱い）
 
@@ -683,6 +687,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | 400 | VALIDATION_ERROR | SSO_STATE_INVALID | `purpose = 'reauth'` の認可リクエストで、Cookie `session_id` のセッションのユーザーIDが `sso_authorizations.user_id` と一致しない |
 | 401 | UNAUTHORIZED | - | `purpose = 'reauth'` の認可リクエストで、Cookie `session_id` のセッションが解決できない（未送信・無効・削除済み）、または users 行のロック時に行がない（再認証中に退会した） |
 | 400 | VALIDATION_ERROR | REAUTH_IDENTITY_MISMATCH | `purpose = 'reauth'` で、IDトークンの `(provider, sub)` がセッションのユーザーに連携しているIdPアカウントと一致しない |
+| 400 | VALIDATION_ERROR | REAUTH_STALE | `purpose = 'reauth'` で、IDトークンの `auth_time` がない、または認可リクエストの `created_at` の1分前より古い |
 | 409 | CONFLICT | PASSWORD_SET | `purpose = 'reauth'` で、セッションのユーザーが `password_hash IS NOT NULL`（IdPで再認証している間にパスワードが設定された）。画面はアカウント設定画面に「パスワードが設定されているため、パスワードで本人確認してください。」を表示する |
 
 レスポンスの `status` に `reauthenticated` を追加する。`Set-Cookie` は本人確認では `session_id`・`sso_link` のどちらも付けない（セッションは既存のまま維持する）。`sso_state` の失効は SPEC-012 と同じく、state が Cookie と一致した送信への応答では付ける。
@@ -701,7 +706,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 | メトリクス | 種類 | ラベル | 説明 |
 |---|---|---|---|
-| `reauthentications_total` | Counter | `method`, `result` | `POST /auth/me/reauthentications`（`method = "password"`）と `POST /auth/sso/{provider}/callback` の `purpose = reauth` 分岐（`method = "sso"`、`provider` 別は別のラベルにしない。SPEC-012 の `sso_callbacks_total` が `provider` を持つため）の結果ごとの件数。`result` ∈ `success` / `password_mismatch`（照合中に再設定された場合を含む）/ `locked` / `identity_mismatch`（SSOのみ）/ `state_invalid`（SSOのみ）/ `unauthorized`（401、SSOのみ）/ `password_set`（409、SSOのみ）/ `password_not_set`（409、パスワードのみ）/ `error_validation`（`details` を返さない 400）/ `error_idp`（502、SSOのみ。IdPとの通信・IDトークンの検証の失敗）/ `error_internal`（500） |
+| `reauthentications_total` | Counter | `method`, `result` | `POST /auth/me/reauthentications`（`method = "password"`）と `POST /auth/sso/{provider}/callback` の `purpose = reauth` 分岐（`method = "sso"`、`provider` 別は別のラベルにしない。SPEC-012 の `sso_callbacks_total` が `provider` を持つため）の結果ごとの件数。`result` ∈ `success` / `password_mismatch`（照合中に再設定された場合を含む）/ `locked` / `identity_mismatch`（SSOのみ）/ `stale_auth`（`REAUTH_STALE`、SSOのみ）/ `state_invalid`（SSOのみ）/ `unauthorized`（401、SSOのみ）/ `password_set`（409、SSOのみ）/ `password_not_set`（409、パスワードのみ）/ `error_validation`（`details` を返さない 400）/ `error_idp`（502、SSOのみ。IdPとの通信・IDトークンの検証の失敗）/ `error_internal`（500） |
 | `password_changes_total` | Counter | `result` | `POST /auth/me/password` の結果ごとの件数。`result` ∈ `changed` / `password_mismatch`（照合中に再設定された場合を含む）/ `locked` / `password_not_set`（409）/ `error_validation` / `error_internal` |
 | `password_setups_total` | Counter | `result` | `POST /auth/me/password-setup` の結果ごとの件数。`result` ∈ `set` / `already_set`（409）/ `reauth_required`（403）/ `error_validation` / `error_internal` |
 | `email_change_requests_total` | Counter | `result` | `POST /auth/me/email-change-requests` の結果ごとの件数。`result` ∈ `sent`（確認メールの送信要求を出した）/ `silent_taken`（変更先が別アカウントで登録済みのため何もしなかった。レート制限には数える）/ `same_as_current` / `rate_limited`（429）/ `reauth_required`（403）/ `error_validation`（400）/ `error_internal`（500） |
@@ -797,7 +802,7 @@ sequenceDiagram
     UI->>AuthzAPI: POST /auth/sso/{provider}/authorizations {purpose: "reauth"}（Cookie: session_id）
     Note over AuthzAPI: セッションのユーザーが password_hash IS NOT NULL なら 409 PASSWORD_SET を返し、保存しない
     AuthzAPI->>DB: INSERT sso_authorizations (purpose='reauth', user_id=<セッションのユーザー>, state_hash, provider, code_verifier, nonce, expires_at=NOW+10min)
-    AuthzAPI-->>UI: 200 {authorizationUrl}（prompt=login を付けたURL）+ Set-Cookie: sso_state
+    AuthzAPI-->>UI: 200 {authorizationUrl}（prompt=login・max_age=0 を付けたURL）+ Set-Cookie: sso_state
     UI->>UI: 用途 reauth と元の操作の種類を sessionStorage に保存（作成に成功した後だけ）
     UI->>IdP: location.assign(authorizationUrl)
     IdP->>Callback: GET /sso/callback?code=…&state=…
@@ -830,7 +835,10 @@ sequenceDiagram
                 Callback->>UI: /settings/account へ遷移し「本人確認に失敗しました…」を表示
             else 検証成功
                 UC->>DB: SELECT subject FROM user_identities WHERE user_id=? AND provider=?
-                alt subject と IDトークンの sub が一致
+                alt subject と IDトークンの sub が一致し、auth_time がない、または created_at の1分前より古い
+                    CbAPI-->>Callback: 400 REAUTH_STALE + sso_state 失効
+                    Callback->>UI: /settings/account へ遷移し「IdPでログインし直したことを確認できませんでした。もう一度お試しください。」を表示
+                else subject と IDトークンの sub が一致し、auth_time が新しい
                     UC->>DB: BEGIN; SELECT password_hash FROM users WHERE id=? FOR UPDATE
                     alt users 行がない（ExchangeCode の間に別の端末で退会した）
                         UC->>DB: ROLLBACK

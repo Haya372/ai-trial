@@ -1,7 +1,7 @@
 # SSOログイン 仕様書
 
 - 作成日: 2026-11-30
-- 更新日: 2026-12-06（[SPEC-014](./SPEC-014-account-management.md) により、本人確認用（`purpose = reauth`）の認可リクエストと、callback の本人確認の分岐を追加。計測の `provider` ラベルに入る値を明記）
+- 更新日: 2026-12-07（[SPEC-014](./SPEC-014-account-management.md) により、本人確認用（`purpose = reauth`）の認可リクエストと、callback の本人確認の分岐、`IdentityProvider` ポートの `auth_time` と認可URLのオプションを追加。計測の `provider` ラベルに入る値を明記）
 - ステータス: 承認済
 
 ## PRD参照
@@ -181,8 +181,8 @@
   - `TokenHash`: `Token` の SHA-256（16進文字列）。DBにはこちらのみ保存する（[ADR-033](../adr/ADR-033-session-token-hashing.md) と同一パターン）
   - 不変条件: `ExpiresAt = CreatedAt + 10分`、`TokenHash` は一意、(`UserID`) は一意（1アカウントにつき1件、詳細仕様「連携待ちの状態は、1つのアカウントにつき1件だけ保持する」）
 - `IdentityProvider` ポート（`usecase/sso/` に定義）（新規） — IdPごとの差分を吸収するためのインターフェース。以下の2メソッドを持つ
-  - `BuildAuthorizationURL(ctx, state, nonce, codeVerifier) (string, error)`: IdPの認可エンドポイントURLを組み立てる。そのIdPを初めて使うときはディスカバリを行うため、`ctx` の期限（2秒）とHTTP通信の上限で打ち切る。`code_challenge`（`S256`）は実装が `codeVerifier` から導出する
-  - `ExchangeCode(ctx, code, codeVerifier, expectedNonce) (IdPClaims, error)`: トークンエンドポイントで `code` を交換し、IDトークンを署名・`iss`・`aud`・`exp`・`nonce` で検証して、`IdPClaims{Subject, Email, EmailVerified, Name}` を返す
+  - `BuildAuthorizationURL(ctx, state, nonce, codeVerifier, opts) (string, error)`: IdPの認可エンドポイントURLを組み立てる。`opts` は本人確認（[SPEC-014](./SPEC-014-account-management.md#post-authssoproviderauthorizations)）で `prompt=login`・`max_age=0` を付けるためのもので、本仕様のログインでは何も付けない。そのIdPを初めて使うときはディスカバリを行うため、`ctx` の期限（2秒）とHTTP通信の上限で打ち切る。`code_challenge`（`S256`）は実装が `codeVerifier` から導出する
+  - `ExchangeCode(ctx, code, codeVerifier, expectedNonce) (IdPClaims, error)`: トークンエンドポイントで `code` を交換し、IDトークンを署名・`iss`・`aud`・`exp`・`nonce` で検証して、`IdPClaims{Subject, Email, EmailVerified, Name, AuthTime}` を返す。`AuthTime` はIDトークンの `auth_time`（ない場合は値なし）で、本人確認（[SPEC-014](./SPEC-014-account-management.md#post-authssoprovidercallback)）だけが使い、本仕様のログインでは使わない
   - ユースケースは、`provider` から `IdentityProvider` の実装を引くレジストリ（`IdentityProviderRegistry.Get(provider) (IdentityProvider, error)`、未登録の `provider` はエラー）を受け取り、取得した実装だけを使う。ポートのメソッドは `provider` を引数に取らない
   - 具体実装は `golang.org/x/oauth2` と `go-oidc` を使った汎用OIDCクライアントとし、IdPごとの設定（issuer・client_id・client_secret・redirect_uri）を環境変数・設定ファイルから読む。この抽象化によりIdPを追加するときにアカウント作成・連携・ログインのユースケースは変更不要になる（Issue #462 の受け入れ条件）
   - プロトコル選定（OIDC + PKCE `S256`）と `IdentityProvider` の抽象化は [ADR-043](../adr/ADR-043-oidc-identity-provider-abstraction.md)
@@ -491,7 +491,7 @@ sequenceDiagram
         API->>UC: Execute(provider, code, state, cookieState)
         UC->>UC: cookieState と state の一致確認、sha256(state) を算出
         UC->>DB: BEGIN
-        UC->>DB: SELECT provider, code_verifier, nonce, expires_at FROM sso_authorizations<br/>WHERE state_hash=? FOR UPDATE（期限切れはアプリで expires_at <= NOW として判定する）
+        UC->>DB: SELECT provider, code_verifier, nonce, expires_at, purpose, user_id, created_at FROM sso_authorizations<br/>WHERE state_hash=? FOR UPDATE（期限切れはアプリで expires_at <= NOW として判定する）
         alt cookie不一致・Cookieなし
             UC->>DB: ROLLBACK
             API-->>UI: 400 VALIDATION_ERROR / SSO_STATE_INVALID（Set-Cookie なし）
