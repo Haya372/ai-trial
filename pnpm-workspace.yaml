@@ -19,8 +19,13 @@ allowBuilds:
 auditLevel: moderate
 # サプライチェーン攻撃対策: 公開から7日（分単位）未満のバージョンは解決しない
 minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  # GHSA-3924-r96c-gp9w の修正版。公開から7日未満だが脆弱性修正を優先する。2026-12-08以降は削除してよい
+  - minimatch@11.0.10
 overrides:
-  # GHSA-g3hv-75wg-m249: 依存元（ts-morph・typedoc・glob）が ^10 を要求したままのため強制する
-  minimatch@10: 11.0.7
-  # GHSA-3g3m-2fjr-6pw4: 依存元（@joshwooding/vite-plugin-react-docgen-typescript）が ^13 を要求したままのため強制する
-  glob@13: 14.0.4
+  # GHSA-g3hv-75wg-m249・GHSA-cf2h-pxjq-68xw・GHSA-hqmv-qgp3-jx75・GHSA-c859-jr93-m5j4・GHSA-3924-r96c-gp9w:
+  # 依存元（ts-morph・typedoc・glob）が修正前のバージョンを解決するため強制する
+  minimatch@>=10 <11.0.10: 11.0.10
+  # GHSA-3g3m-2fjr-6pw4・GHSA-qxr8-q827-836c・GHSA-c6wh-w8c3-cv3g:
+  # 依存元（@joshwooding/vite-plugin-react-docgen-typescript）が修正前のバージョンを解決するため強制する
+  glob@>=13 <14.0.6: 14.0.6
