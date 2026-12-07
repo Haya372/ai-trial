@@ -29,3 +29,7 @@ export const sharesKeys = {
 export const tagsKeys = {
   all: ['tags'] as const,
 }
+
+export const ssoKeys = {
+  currentLink: ['sso', 'links', 'current'] as const,
+}

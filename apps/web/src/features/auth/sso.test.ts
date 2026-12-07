@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { completeSSOAuthorizationResponse } from '../../api/generated'
-import { readSSOCallbackParams, toSSOCallbackOutcome } from './sso'
+import type {
+  completeSSOAuthorizationResponse,
+  completeSSOLinkResponse,
+} from '../../api/generated'
+import {
+  readSSOCallbackParams,
+  toSSOCallbackOutcome,
+  toSSOLinkSubmitOutcome,
+} from './sso'
 
 function response(status: number, data: unknown) {
   return {
@@ -114,6 +121,61 @@ describe('toSSOCallbackOutcome', () => {
     expect(toSSOCallbackOutcome(response(status, data))).toEqual({
       kind: 'login',
       ssoError: 'failed',
+    })
+  })
+})
+
+function linkResponse(status: number, data: unknown) {
+  return { status, data, headers: new Headers() } as completeSSOLinkResponse
+}
+
+describe('toSSOLinkSubmitOutcome', () => {
+  const user = {
+    id: '00000000-0000-4000-8000-000000000001',
+    email: 'a@example.com',
+    displayName: 'Alice',
+  }
+
+  it('maps 200 to linked with the user', () => {
+    expect(toSSOLinkSubmitOutcome(linkResponse(200, user))).toEqual({
+      kind: 'linked',
+      user,
+    })
+  })
+
+  it('maps 401 to passwordMismatch', () => {
+    expect(
+      toSSOLinkSubmitOutcome(
+        linkResponse(401, { code: 'UNAUTHORIZED', message: 'x' }),
+      ),
+    ).toEqual({ kind: 'passwordMismatch' })
+  })
+
+  it('maps 410 to expired', () => {
+    expect(
+      toSSOLinkSubmitOutcome(linkResponse(410, { code: 'GONE', message: 'x' })),
+    ).toEqual({ kind: 'expired' })
+  })
+
+  it('maps 409 SSO_EMAIL_ANOTHER_METHOD to emailAnotherMethod', () => {
+    expect(
+      toSSOLinkSubmitOutcome(
+        linkResponse(409, {
+          code: 'CONFLICT',
+          message: 'x',
+          details: [{ code: 'SSO_EMAIL_ANOTHER_METHOD' }],
+        }),
+      ),
+    ).toEqual({ kind: 'emailAnotherMethod' })
+  })
+
+  it.each([
+    [409, { code: 'CONFLICT', message: 'x' }],
+    [400, { code: 'VALIDATION_ERROR', message: 'x' }],
+    [500, { code: 'INTERNAL_ERROR', message: 'x' }],
+  ])('maps %i without a known reason to failed', (status, data) => {
+    expect(toSSOLinkSubmitOutcome(linkResponse(status, data))).toEqual({
+      kind: 'failed',
     })
   })
 })

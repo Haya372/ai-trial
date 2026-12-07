@@ -1,6 +1,18 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import SSOLinkPage from '../../features/auth/pages/SSOLinkPage'
 
-// The account link page itself is built in #548.
 export const Route = createFileRoute('/sso/link')({
-  component: () => null,
+  component: SSOLinkRoute,
 })
+
+function SSOLinkRoute() {
+  const navigate = useNavigate()
+  // Replace so that going back does not return to a link that is already
+  // completed or cancelled.
+  return (
+    <SSOLinkPage
+      onLinked={() => void navigate({ to: '/', replace: true })}
+      onCancelled={() => void navigate({ to: '/login', replace: true })}
+    />
+  )
+}

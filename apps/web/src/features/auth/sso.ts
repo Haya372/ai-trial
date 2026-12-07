@@ -1,7 +1,9 @@
 import {
   type completeSSOAuthorizationResponse,
+  type completeSSOLinkResponse,
   SSOCallbackResponseStatus,
   SSOConflictErrorResponseDetailsItemCode,
+  type UserResponse,
   ValidationErrorDetailCode,
 } from '../../api/generated'
 
@@ -93,3 +95,32 @@ export type SSOCallbackDestination =
   | { to: 'calendar' }
   | { to: 'link' }
   | { to: 'login'; ssoError?: SSOErrorKind }
+
+export type SSOLinkSubmitOutcome =
+  | { kind: 'linked'; user: UserResponse }
+  | { kind: 'passwordMismatch' }
+  | { kind: 'expired' }
+  | { kind: 'emailAnotherMethod' }
+  | { kind: 'failed' }
+
+export function toSSOLinkSubmitOutcome(
+  res: completeSSOLinkResponse,
+): SSOLinkSubmitOutcome {
+  switch (res.status) {
+    case 200:
+      return { kind: 'linked', user: res.data }
+    case 401:
+      return { kind: 'passwordMismatch' }
+    case 410:
+      return { kind: 'expired' }
+    case 409:
+      return hasDetailCode(
+        res.data,
+        SSOConflictErrorResponseDetailsItemCode.SSO_EMAIL_ANOTHER_METHOD,
+      )
+        ? { kind: 'emailAnotherMethod' }
+        : { kind: 'failed' }
+    default:
+      return { kind: 'failed' }
+  }
+}

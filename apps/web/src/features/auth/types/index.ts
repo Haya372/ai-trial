@@ -54,6 +54,12 @@ export function createPasswordResetSchema(t: TFunction<'auth'>) {
   })
 }
 
+export function createSSOLinkSchema(t: TFunction<'auth'>) {
+  return z.object({
+    password: z.string().min(1, t('validation.passwordRequired')),
+  })
+}
+
 export type LoginFormValues = z.infer<ReturnType<typeof createLoginSchema>>
 export type SignupFormValues = z.infer<ReturnType<typeof createSignupSchema>>
 export type PasswordResetRequestFormValues = z.infer<
@@ -62,3 +68,4 @@ export type PasswordResetRequestFormValues = z.infer<
 export type PasswordResetFormValues = z.infer<
   ReturnType<typeof createPasswordResetSchema>
 >
+export type SSOLinkFormValues = z.infer<ReturnType<typeof createSSOLinkSchema>>
