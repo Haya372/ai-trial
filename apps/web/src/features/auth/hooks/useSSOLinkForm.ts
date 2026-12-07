@@ -10,12 +10,19 @@ import { toSSOLinkSubmitOutcome } from '../sso'
 import { createSSOLinkSchema, type SSOLinkFormValues } from '../types'
 
 export type SSOLinkEnded = 'expired' | 'emailAnotherMethod'
+export type SSOLinkServerError = 'passwordMismatch' | 'network'
 
 export function useSSOLinkForm(onLinked: () => void) {
   const { t } = useTranslation('auth')
   const setUser = useAuthStore((s) => s.setUser)
   const queryClient = useQueryClient()
   const [ended, setEnded] = useState<SSOLinkEnded | null>(null)
+  // Kept outside react-hook-form's errors: useRevalidateOnLanguageChange
+  // re-runs the zod schema on errored fields, which would replace these
+  // server results with the schema's result for the current input.
+  const [serverError, setServerError] = useState<SSOLinkServerError | null>(
+    null,
+  )
   const schema = useMemo(() => createSSOLinkSchema(t), [t])
   const form = useForm<SSOLinkFormValues>({
     resolver: zodResolver(schema),
@@ -26,6 +33,7 @@ export function useSSOLinkForm(onLinked: () => void) {
   useRevalidateOnLanguageChange(form)
 
   const onSubmit = async (data: SSOLinkFormValues) => {
+    setServerError(null)
     let outcome: ReturnType<typeof toSSOLinkSubmitOutcome>
     try {
       outcome = toSSOLinkSubmitOutcome(
@@ -43,19 +51,19 @@ export function useSSOLinkForm(onLinked: () => void) {
         return
       case 'passwordMismatch':
         form.setValue('password', '')
-        form.setError('password', {
-          message: t('sso.link.errors.passwordMismatch'),
-        })
+        setServerError('passwordMismatch')
         return
       case 'expired':
       case 'emailAnotherMethod':
         setEnded(outcome.kind)
         return
       case 'failed':
-        form.setError('password', { message: t('sso.link.errors.network') })
+        setServerError('network')
         return
     }
   }
 
-  return { form, onSubmit, ended }
+  const clearServerError = () => setServerError(null)
+
+  return { form, onSubmit, ended, serverError, clearServerError }
 }

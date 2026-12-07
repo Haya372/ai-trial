@@ -49,7 +49,8 @@ function SSOLinkForm({
   onCancelled,
 }: SSOLinkPageProps & { email: string }) {
   const { t } = useTranslation('auth')
-  const { form, onSubmit, ended } = useSSOLinkForm(onLinked)
+  const { form, onSubmit, ended, serverError, clearServerError } =
+    useSSOLinkForm(onLinked)
   const { cancel, isCancelling } = useSSOLinkCancel(onCancelled)
 
   switch (ended) {
@@ -69,20 +70,33 @@ function SSOLinkForm({
         <FormField
           control={form.control}
           name="password"
-          render={({ field, fieldState }) => (
-            <FormItem>
-              <FormLabel>{t('fields.password')}</FormLabel>
-              <Input
-                id={field.name}
-                type="password"
-                autoComplete="current-password"
-                state={fieldState.error ? 'error' : 'default'}
-                aria-invalid={!!fieldState.error}
-                {...field}
-              />
-              <FormMessage />
-            </FormItem>
-          )}
+          render={({ field, fieldState }) => {
+            const hasError = !!fieldState.error || serverError !== null
+            return (
+              <FormItem>
+                <FormLabel>{t('fields.password')}</FormLabel>
+                <Input
+                  id={field.name}
+                  type="password"
+                  autoComplete="current-password"
+                  state={hasError ? 'error' : 'default'}
+                  aria-invalid={hasError}
+                  {...field}
+                  onChange={(e) => {
+                    clearServerError()
+                    field.onChange(e)
+                  }}
+                />
+                {serverError && !fieldState.error ? (
+                  <span className="text-destructive text-sm block min-h-5">
+                    {t(`sso.link.errors.${serverError}`)}
+                  </span>
+                ) : (
+                  <FormMessage />
+                )}
+              </FormItem>
+            )
+          }}
         />
         <Button
           type="submit"

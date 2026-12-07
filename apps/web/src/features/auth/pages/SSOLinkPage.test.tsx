@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import i18n from 'i18next'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   cancelSSOLink,
@@ -198,6 +199,63 @@ describe('SSOLinkPage', () => {
       expect(await screen.findByText(MISMATCH_MESSAGE)).toBeInTheDocument()
       expect(passwordInput().value).toBe('')
       expect(onLinked).not.toHaveBeenCalled()
+    })
+
+    it('不一致のエラーは、言語を切り替えても切り替え後の言語で表示し続ける', async () => {
+      await renderReadyPage()
+      vi.mocked(completeSSOLink).mockResolvedValueOnce(
+        response(401, { code: 'UNAUTHORIZED', message: 'x' }),
+      )
+      submit('wrong')
+      await screen.findByText(MISMATCH_MESSAGE)
+      await act(async () => {
+        await i18n.changeLanguage('en')
+      })
+      expect(
+        await screen.findByText('The password is incorrect'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText('Password is required')).not.toBeInTheDocument()
+    })
+
+    it('通信失敗のエラーは、言語を切り替えても切り替え後の言語で表示し続ける', async () => {
+      await renderReadyPage()
+      vi.mocked(completeSSOLink).mockRejectedValueOnce(new TypeError('x'))
+      submit('Password1!')
+      await screen.findByText(NETWORK_MESSAGE)
+      await act(async () => {
+        await i18n.changeLanguage('en')
+      })
+      expect(
+        await screen.findByText('Communication failed. Please try again.'),
+      ).toBeInTheDocument()
+    })
+
+    it('サーバーのエラーは、パスワードを入力し直すと消える', async () => {
+      await renderReadyPage()
+      vi.mocked(completeSSOLink).mockResolvedValueOnce(
+        response(401, { code: 'UNAUTHORIZED', message: 'x' }),
+      )
+      submit('wrong')
+      await screen.findByText(MISMATCH_MESSAGE)
+      fireEvent.change(passwordInput(), { target: { value: 'a' } })
+      await waitFor(() =>
+        expect(screen.queryByText(MISMATCH_MESSAGE)).not.toBeInTheDocument(),
+      )
+    })
+
+    it('不一致の後に空のまま送信したら、空のエラーを表示する', async () => {
+      await renderReadyPage()
+      vi.mocked(completeSSOLink).mockResolvedValueOnce(
+        response(401, { code: 'UNAUTHORIZED', message: 'x' }),
+      )
+      submit('wrong')
+      await screen.findByText(MISMATCH_MESSAGE)
+      fireEvent.click(screen.getByRole('button', { name: '連携してログイン' }))
+      expect(
+        await screen.findByText('パスワードを入力してください'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(MISMATCH_MESSAGE)).not.toBeInTheDocument()
+      expect(completeSSOLink).toHaveBeenCalledTimes(1)
     })
 
     it('期限切れ（410）なら、期限切れの表示とログイン画面へ戻るリンクを表示する', async () => {
