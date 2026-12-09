@@ -11,7 +11,15 @@ vi.mock('@repo/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@repo/ui')>()
   return {
     ...actual,
-    MonthCalendar: vi.fn(() => <div data-testid="month-calendar" />),
+    MonthCalendar: vi.fn(({ events, onEventClick }) => (
+      <div data-testid="month-calendar">
+        {events.map((e: { id: string; title: string }) => (
+          <button key={e.id} onClick={() => onEventClick(e)}>
+            カレンダー:{e.title}
+          </button>
+        ))}
+      </div>
+    )),
     WeekCalendar: vi.fn(() => <div data-testid="week-calendar" />),
   }
 })
@@ -44,19 +52,50 @@ vi.mock('../../tag/components/TagManagementButton', () => ({
 }))
 
 vi.mock('../../timeline/components/TodayTimelinePanel', () => ({
-  default: vi.fn(() => <div data-testid="today-timeline-panel" />),
+  default: vi.fn(({ onEventClick }) => (
+    <div data-testid="today-timeline-panel">
+      <button
+        onClick={() =>
+          onEventClick({
+            id: 'timeline-event',
+            title: 'タイムラインの予定',
+            description: null,
+            startAt: new Date(2026, 11, 7, 18, 0).toISOString(),
+            endAt: new Date(2026, 11, 7, 19, 0).toISOString(),
+            location: null,
+            url: null,
+            isSubscribed: false,
+            subscriptionId: null,
+            tags: [],
+            recurringSeries: null,
+          })
+        }
+      >
+        タイムライン:タイムラインの予定
+      </button>
+    </div>
+  )),
 }))
 
 vi.mock('../components/EventDetailModal', () => ({
-  default: vi.fn(({ open, event }) =>
+  default: vi.fn(({ open, event, onShowDay }) =>
     open && event ? (
-      <div data-testid="event-detail-modal">event:{event.id}</div>
+      <div data-testid="event-detail-modal">
+        event:{event.id}
+        {onShowDay && (
+          <button onClick={() => onShowDay(event)}>この日を表示</button>
+        )}
+      </div>
     ) : null,
   ),
 }))
 
+import { MonthCalendar, WeekCalendar } from '@repo/ui'
 import { searchEvents } from '../../../api/generated'
+import { useEventsQuery } from '../../../hooks/useEventsQuery'
 import { eventsKeys } from '../../../lib/queryKeys'
+import { useCalendarStore } from '../../../stores/calendarStore'
+import { CALENDAR_VIEW } from '../constants'
 import CalendarPage from './CalendarPage'
 
 const now = new Date(2026, 11, 7, 15, 30)
@@ -110,6 +149,10 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(now)
   vi.mocked(searchEvents).mockReset()
+  vi.mocked(useEventsQuery).mockClear()
+  vi.mocked(MonthCalendar).mockClear()
+  vi.mocked(WeekCalendar).mockClear()
+  useCalendarStore.setState({ view: CALENDAR_VIEW.MONTH, currentDate: now })
 })
 
 afterEach(() => {
@@ -222,5 +265,146 @@ describe('CalendarPage 予定検索', () => {
       await screen.findByText('「定例」に一致する予定はありません'),
     ).toBeInTheDocument()
     expect(searchEvents).toHaveBeenCalledTimes(2)
+  })
+
+  describe('この日を表示', () => {
+    // 2026-12-07 15:30 を表示中に、翌月の予定を検索結果から開く
+    const target = makeEvent({
+      id: 'target',
+      title: '年明けの定例',
+      startAt: new Date(2027, 0, 13, 23, 30).toISOString(),
+      endAt: new Date(2027, 0, 14, 0, 30).toISOString(),
+    })
+
+    async function openFromSearch() {
+      vi.mocked(searchEvents).mockResolvedValue(ok([target]))
+      search('定例')
+      fireEvent.click(
+        await screen.findByRole('button', { name: /年明けの定例/ }),
+      )
+    }
+
+    function lastWeekCalendarDate(): Date {
+      const calls = vi.mocked(WeekCalendar).mock.calls
+      return calls[calls.length - 1][0].currentDate
+    }
+
+    it('検索結果から開いた詳細モーダルに「この日を表示」を表示する', async () => {
+      renderPage()
+      await openFromSearch()
+
+      expect(
+        screen.getByRole('button', { name: 'この日を表示' }),
+      ).toBeInTheDocument()
+    })
+
+    it('今日のタイムラインから開いた詳細モーダルには「この日を表示」を表示しない', () => {
+      renderPage()
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'タイムライン:タイムラインの予定' }),
+      )
+
+      expect(screen.getByTestId('event-detail-modal')).toHaveTextContent(
+        'event:timeline-event',
+      )
+      expect(
+        screen.queryByRole('button', { name: 'この日を表示' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('カレンダーから開いた詳細モーダルには「この日を表示」を表示しない', () => {
+      vi.mocked(useEventsQuery).mockReturnValue({
+        data: { events: [makeEvent({ id: 'cal', title: 'カレンダーの予定' })] },
+        isPending: false,
+        isError: false,
+      } as never)
+      renderPage()
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'カレンダー:カレンダーの予定' }),
+      )
+
+      expect(screen.getByTestId('event-detail-modal')).toHaveTextContent(
+        'event:cal',
+      )
+      expect(
+        screen.queryByRole('button', { name: 'この日を表示' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('検索結果から開いたあとカレンダーから開き直すと「この日を表示」を表示しない', async () => {
+      vi.mocked(useEventsQuery).mockReturnValue({
+        data: { events: [makeEvent({ id: 'cal', title: 'カレンダーの予定' })] },
+        isPending: false,
+        isError: false,
+      } as never)
+      renderPage()
+      await openFromSearch()
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'カレンダー:カレンダーの予定' }),
+      )
+
+      expect(screen.getByTestId('event-detail-modal')).toHaveTextContent(
+        'event:cal',
+      )
+      expect(
+        screen.queryByRole('button', { name: 'この日を表示' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('月ビュー表示中にクリックすると、モーダルを閉じて週ビューで予定の開始日を含む週を表示し、検索結果パネルは残す', async () => {
+      renderPage()
+      await openFromSearch()
+
+      fireEvent.click(screen.getByRole('button', { name: 'この日を表示' }))
+
+      expect(screen.queryByTestId('event-detail-modal')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('month-calendar')).not.toBeInTheDocument()
+      expect(screen.getByTestId('week-calendar')).toBeInTheDocument()
+      expect(lastWeekCalendarDate()).toEqual(new Date(target.startAt))
+      expect(useEventsQuery).toHaveBeenLastCalledWith(
+        new Date(2027, 0, 10),
+        new Date(2027, 0, 17),
+        null,
+      )
+      expect(
+        screen.getByRole('heading', { name: '「定例」の検索結果（1件）' }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: /年明けの定例/ }),
+      ).toBeInTheDocument()
+    })
+
+    it('週ビュー表示中にクリックすると、予定の開始日を含む週に移動する', async () => {
+      useCalendarStore.setState({ view: CALENDAR_VIEW.WEEK, currentDate: now })
+      renderPage()
+      await openFromSearch()
+
+      fireEvent.click(screen.getByRole('button', { name: 'この日を表示' }))
+
+      expect(screen.getByTestId('week-calendar')).toBeInTheDocument()
+      expect(lastWeekCalendarDate()).toEqual(new Date(target.startAt))
+    })
+
+    it('タグで絞り込み中にクリックすると、絞り込みを解除して予定を取得する', async () => {
+      renderPage()
+      fireEvent.click(screen.getByRole('button', { name: 'タグ1で絞り込む' }))
+      expect(useEventsQuery).toHaveBeenLastCalledWith(
+        expect.any(Date),
+        expect.any(Date),
+        'tag-1',
+      )
+      await openFromSearch()
+
+      fireEvent.click(screen.getByRole('button', { name: 'この日を表示' }))
+
+      expect(useEventsQuery).toHaveBeenLastCalledWith(
+        new Date(2027, 0, 10),
+        new Date(2027, 0, 17),
+        null,
+      )
+    })
   })
 })

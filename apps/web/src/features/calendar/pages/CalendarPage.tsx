@@ -38,6 +38,7 @@ export default function CalendarPage() {
 
   const [selectedEvent, setSelectedEvent] = useState<EventResponse | null>(null)
   const [detailModalOpen, setDetailModalOpen] = useState(false)
+  const [detailFromSearch, setDetailFromSearch] = useState(false)
   const [search, setSearch] = useState<EventSearch | null>(null)
   const queryClient = useQueryClient()
   const [formModalOpen, setFormModalOpen] = useState(false)
@@ -82,9 +83,19 @@ export default function CalendarPage() {
   }))
   const calendarLabels = { recurring: t('page.recurringIconLabel') }
 
-  function openEventDetail(event: EventResponse | null) {
+  function openEventDetail(event: EventResponse | null, fromSearch = false) {
     setSelectedEvent(event)
+    setDetailFromSearch(fromSearch)
     setDetailModalOpen(true)
+  }
+
+  function handleShowDay(event: EventResponse) {
+    setDetailModalOpen(false)
+    // The user wants to see the chosen event alongside its neighbours, so
+    // events outside the tag filter must be shown too (SPEC-013).
+    setFilterTagId(null)
+    setView(CALENDAR_VIEW.WEEK)
+    setCurrentDate(new Date(event.startAt))
   }
 
   function handleSearch(q: string) {
@@ -232,7 +243,7 @@ export default function CalendarPage() {
               q={search.q}
               todayStartAt={search.todayStartAt}
               onClose={() => setSearch(null)}
-              onEventClick={openEventDetail}
+              onEventClick={(event) => openEventDetail(event, true)}
             />
           ) : (
             <TodayTimelinePanel onEventClick={openEventDetail} />
@@ -246,6 +257,7 @@ export default function CalendarPage() {
         onClose={() => setDetailModalOpen(false)}
         onEdit={handleEditClick}
         onShare={handleShareClick}
+        onShowDay={detailFromSearch ? handleShowDay : undefined}
       />
 
       <EventFormModal
