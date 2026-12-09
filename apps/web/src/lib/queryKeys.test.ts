@@ -86,6 +86,25 @@ describe('eventsKeys.parseList', () => {
   })
 })
 
+describe('eventsKeys.search', () => {
+  it('all の末尾に "search" と q・todayStartAt を連結したキーを返す', () => {
+    expect(eventsKeys.search('定例', '2026-12-06T15:00:00.000Z')).toEqual([
+      'events',
+      'search',
+      '定例',
+      '2026-12-06T15:00:00.000Z',
+    ])
+  })
+
+  it('parseList は search のキーを list のキーとして扱わない', () => {
+    expect(
+      eventsKeys.parseList(
+        eventsKeys.search('定例', '2026-12-06T15:00:00.000Z'),
+      ),
+    ).toBeUndefined()
+  })
+})
+
 describe('sharesKeys', () => {
   it('all は ["shares"] を返す', () => {
     expect(sharesKeys.all).toEqual(['shares'])

@@ -1,9 +1,11 @@
 import type { CalendarEvent } from '@repo/ui'
 import { Button, Loading, MonthCalendar, WeekCalendar } from '@repo/ui'
+import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { EventResponse } from '../../../api/generated'
 import { useEventsQuery } from '../../../hooks/useEventsQuery'
+import { eventsKeys } from '../../../lib/queryKeys'
 import { useCalendarStore } from '../../../stores/calendarStore'
 import LogoutButton from '../../auth/components/LogoutButton'
 import EventFormModal from '../../event/components/EventFormModal'
@@ -11,16 +13,21 @@ import QuickRegistrationPanel from '../../event/components/QuickRegistrationPane
 import ShareLinkDialog from '../../event/components/ShareLinkDialog'
 import { isRecurringEvent } from '../../event/recurrence'
 import type { EventFormMode } from '../../event/types'
+import EventSearchBox from '../../search/components/EventSearchBox'
+import EventSearchPanel from '../../search/components/EventSearchPanel'
 import TagFilterButton from '../../tag/components/TagFilterButton'
 import TagManagementButton from '../../tag/components/TagManagementButton'
 import { useTagsQuery } from '../../tag/hooks/useTagsQuery'
 import TodayTimelinePanel from '../../timeline/components/TodayTimelinePanel'
+import { getDayRange } from '../../timeline/dayRange'
 import CalendarNavigation from '../components/CalendarNavigation'
 import CalendarViewTabs from '../components/CalendarViewTabs'
 import EventDetailModal from '../components/EventDetailModal'
 import { CALENDAR_VIEW } from '../constants'
 import { navigateDate } from '../navigateDate'
 import { getViewDateRange } from '../viewDateRange'
+
+type EventSearch = { q: string; todayStartAt: string }
 
 export default function CalendarPage() {
   const { t } = useTranslation('calendar')
@@ -31,6 +38,8 @@ export default function CalendarPage() {
 
   const [selectedEvent, setSelectedEvent] = useState<EventResponse | null>(null)
   const [detailModalOpen, setDetailModalOpen] = useState(false)
+  const [search, setSearch] = useState<EventSearch | null>(null)
+  const queryClient = useQueryClient()
   const [formModalOpen, setFormModalOpen] = useState(false)
   const [shareModalOpen, setShareModalOpen] = useState(false)
   const [formMode, setFormMode] = useState<EventFormMode>('create')
@@ -76,6 +85,17 @@ export default function CalendarPage() {
   function openEventDetail(event: EventResponse | null) {
     setSelectedEvent(event)
     setDetailModalOpen(true)
+  }
+
+  function handleSearch(q: string) {
+    const todayStartAt = getDayRange(new Date()).startAt.toISOString()
+    // Searching again with the same keyword on the same day must show fresh
+    // results (SPEC-013), so the cached ones are dropped rather than reused.
+    void queryClient.resetQueries({
+      queryKey: eventsKeys.search(q, todayStartAt),
+      exact: true,
+    })
+    setSearch({ q, todayStartAt })
   }
 
   function handleEventClick(event: CalendarEvent) {
@@ -146,6 +166,7 @@ export default function CalendarPage() {
           onToday={handleToday}
         />
         <div className="flex items-center gap-2">
+          <EventSearchBox onSearch={handleSearch} />
           <Button variant="primary" onClick={handleCreateClick}>
             {t('page.createButton')}
           </Button>
@@ -206,7 +227,16 @@ export default function CalendarPage() {
         </div>
 
         <aside className="w-72 shrink-0 overflow-y-auto">
-          <TodayTimelinePanel onEventClick={openEventDetail} />
+          {search ? (
+            <EventSearchPanel
+              q={search.q}
+              todayStartAt={search.todayStartAt}
+              onClose={() => setSearch(null)}
+              onEventClick={openEventDetail}
+            />
+          ) : (
+            <TodayTimelinePanel onEventClick={openEventDetail} />
+          )}
         </aside>
       </div>
 
