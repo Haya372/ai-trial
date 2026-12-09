@@ -131,6 +131,8 @@ func TestIsReauthenticated(t *testing.T) {
 		{"one nanosecond before ten minutes", reauthTestNow.Add(10*time.Minute - time.Nanosecond), true},
 		{"exactly ten minutes", reauthTestNow.Add(10 * time.Minute), false},
 		{"after ten minutes", reauthTestNow.Add(10*time.Minute + time.Second), false},
+		{"one nanosecond before the window ends", reauthTestNow.Add(session.ReauthenticationWindow - time.Nanosecond), true},
+		{"exactly when the window ends", reauthTestNow.Add(session.ReauthenticationWindow), false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
