@@ -1,7 +1,7 @@
 #!/bin/bash
 # ADR・仕様書・PRDの番号（ADR-NNN・SPEC-NNN・PRD-NNN）が重複していないか検査する。
-# 並行するPRが同じ番号を使うと、マージ後に重複する。CIはPRとベースブランチのマージ結果で実行するため、
-# 先にマージされたPRと番号が衝突したPRを検出できる。
+# 並行するPRが同じ番号を使うと、マージ後に重複する。PRのCIはベースブランチとのマージ結果で実行するため、
+# CIの実行時点でマージ済みのPRとの衝突を検出できる。それより後に衝突したPRは、mainへのpush時に検出する。
 # Usage: bash scripts/check-doc-numbers.sh [リポジトリのルート（省略時はカレントディレクトリ）]
 set -euo pipefail
 

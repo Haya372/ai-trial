@@ -12,6 +12,14 @@ on:
       - scripts/check-doc-numbers.sh
       - scripts/check-doc-numbers.test.sh
       - .github/workflows/markdown-lint.yml
+  # 番号の重複は、CIが再実行されないままマージされたPRどうしでも起きるため、mainへのマージ後にも検査する
+  push:
+    branches:
+      - main
+    paths:
+      - docs/adr/**
+      - docs/spec/**
+      - docs/prd/**
 
 permissions:
   contents: read
@@ -22,6 +30,7 @@ concurrency:
 
 jobs:
   markdownlint:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -37,6 +46,7 @@ jobs:
         run: mise exec -- markdownlint-cli2 "**/*.md"
 
   adr-immutable:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -58,7 +68,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      # pull_request ではベースブランチとのマージ結果をチェックアウトするため、先にマージされたPRとの番号の衝突も検出できる
+      # pull_request ではベースブランチとのマージ結果をチェックアウトするため、CIの実行時点でマージ済みのPRとの衝突を検出できる
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
