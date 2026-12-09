@@ -194,7 +194,13 @@ git fetch origin <baseRefName>
 git merge-base --is-ancestor origin/<baseRefName> HEAD
 ```
 
-終了コードが0なら取り込み済みなので、そのまま push する。0以外なら、次の方法で取り込み、衝突があれば解消する。
+終了コードが0なら取り込み済みなので、そのまま push する。0以外なら、取り込む前に、取り込む変更を一覧にする（取り込んだ後に実行すると、マージ基点がベースブランチの先端になり、何も出力されない）。
+
+```bash
+git diff $(git merge-base HEAD origin/<baseRefName>) origin/<baseRefName> --stat
+```
+
+その後、次の方法で取り込み、衝突があれば解消する。
 
 | PR | 取り込み方 |
 |---|---|
@@ -203,7 +209,7 @@ git merge-base --is-ancestor origin/<baseRefName> HEAD
 
 取り込んだ後は、衝突がなかった場合も、次の2つを確認してから push する。
 
-- 取り込んだ変更（取り込む前に `git diff $(git merge-base HEAD origin/<baseRefName>) origin/<baseRefName> --stat` で出したもの）に、このPRで追加した定数・ヘルパー・エラー・スキーマと同じ役割のものがないか。あれば、このPRの側を削除して取り込んだ側を使う
+- 取り込む前に一覧にした変更に、このPRで追加した定数・ヘルパー・エラー・スキーマと同じ役割のものがないか。あれば、このPRの側を削除して取り込んだ側を使う
 - テスト・lintが通るか
 
 ```bash
