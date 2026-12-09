@@ -12,6 +12,12 @@ const (
 	ParamResetURL        = "resetUrl"
 )
 
+// Parameter key constants for the default templates (SPEC-014).
+const (
+	ParamConfirmationURL = "confirmationUrl"
+	ParamChangedAt       = "changedAt"
+)
+
 // The template texts live in separate files so that the Japanese copy stays
 // out of Go source (gosmopolitan). Subject files must not end with a newline:
 // NewEmailTemplate rejects subjects containing line breaks (ADR-041). Body
@@ -26,6 +32,14 @@ var (
 	passwordResetSubject string
 	//go:embed templates/password_reset_body.txt
 	passwordResetBody string
+	//go:embed templates/email_change_confirmation_subject.txt
+	emailChangeConfirmationSubject string
+	//go:embed templates/email_change_confirmation_body.txt
+	emailChangeConfirmationBody string
+	//go:embed templates/email_change_notification_subject.txt
+	emailChangeNotificationSubject string
+	//go:embed templates/email_change_notification_body.txt
+	emailChangeNotificationBody string
 )
 
 // NewDefaultTemplateRegistry builds the TemplateRegistry that ships with the
@@ -50,8 +64,28 @@ func NewDefaultTemplateRegistry() (TemplateRegistry, error) {
 		return TemplateRegistry{}, fmt.Errorf("build password_reset template: %w", err)
 	}
 
+	emailChangeConfirmationTmpl, err := NewEmailTemplate(
+		emailChangeConfirmationSubject,
+		emailChangeConfirmationBody,
+		[]string{ParamConfirmationURL},
+	)
+	if err != nil {
+		return TemplateRegistry{}, fmt.Errorf("build email_change_confirmation template: %w", err)
+	}
+
+	emailChangeNotificationTmpl, err := NewEmailTemplate(
+		emailChangeNotificationSubject,
+		emailChangeNotificationBody,
+		[]string{ParamChangedAt},
+	)
+	if err != nil {
+		return TemplateRegistry{}, fmt.Errorf("build email_change_notification template: %w", err)
+	}
+
 	return NewTemplateRegistry(map[EmailKind]EmailTemplate{
-		EmailKindAccountLocked: accountLockedTmpl,
-		EmailKindPasswordReset: passwordResetTmpl,
+		EmailKindAccountLocked:           accountLockedTmpl,
+		EmailKindPasswordReset:           passwordResetTmpl,
+		EmailKindEmailChangeConfirmation: emailChangeConfirmationTmpl,
+		EmailKindEmailChangeNotification: emailChangeNotificationTmpl,
 	}), nil
 }
