@@ -1,8 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { EventResponse } from '../../api/generated'
-import { pad } from '../../lib/dateFormat'
-
-const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
+import { formatTime, WEEKDAY_KEYS } from '../../lib/dateFormat'
 
 export function splitByToday(
   events: EventResponse[],
@@ -28,10 +26,6 @@ function formatDate(t: TFunction<'calendar'>, date: Date): string {
     day: date.getDate(),
     weekday: t(`search.weekday.${WEEKDAY_KEYS[date.getDay()]}`),
   })
-}
-
-function formatTime(date: Date): string {
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 function isSameLocalDay(a: Date, b: Date): boolean {

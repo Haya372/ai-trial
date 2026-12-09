@@ -19,7 +19,7 @@ import type { TFunction } from 'i18next'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { EventResponse } from '../../../api/generated'
-import { pad } from '../../../lib/dateFormat'
+import { formatTime } from '../../../lib/dateFormat'
 import { useEventDelete } from '../../event/hooks/useEventDelete'
 import {
   formatRecurrenceSummary,
@@ -35,12 +35,6 @@ interface EventDetailModalProps {
   onClose: () => void
   onEdit: (event: EventResponse) => void
   onShare: (event: EventResponse) => void
-}
-
-function formatTime(date: Date): string {
-  const h = pad(date.getHours())
-  const m = pad(date.getMinutes())
-  return `${h}:${m}`
 }
 
 function formatDateTime(t: TFunction<'calendar'>, iso: string): string {

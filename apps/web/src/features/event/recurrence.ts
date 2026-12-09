@@ -9,7 +9,7 @@ import type {
   RecurringSeriesResponse,
   UpdateEventRequestScope,
 } from '../../api/generated'
-import { pad } from '../../lib/dateFormat'
+import { pad, WEEKDAY_KEYS } from '../../lib/dateFormat'
 
 export interface ZonedDateParts {
   year: number
@@ -17,8 +17,6 @@ export interface ZonedDateParts {
   day: number // 1-31
   weekday: number // 0 (Sun) - 6 (Sat)
 }
-
-const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
 
 export function isRecurringEvent<
   T extends Pick<EventResponse, 'recurringSeries' | 'isSubscribed'>,
