@@ -1,6 +1,6 @@
 import type { ParseKeys, TFunction } from 'i18next'
 import { mapErrorToMessage } from '../../lib/errorMessage'
-import { pad } from '../../lib/dateFormat'
+import { formatTime } from '../../lib/dateFormat'
 
 export type ShareDetailError =
   | { kind: 'notFound' }
@@ -68,6 +68,6 @@ export function formatShareDateTime(
   const year = d.getFullYear()
   const month = d.getMonth() + 1
   const day = d.getDate()
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const time = formatTime(d)
   return t('fields.dateTimeFormat', { year, month, day, time })
 }
