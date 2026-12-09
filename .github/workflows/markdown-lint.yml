@@ -20,6 +20,8 @@ on:
       - docs/adr/**
       - docs/spec/**
       - docs/prd/**
+      - scripts/check-doc-numbers.sh
+      - scripts/check-doc-numbers.test.sh
 
 permissions:
   contents: read
