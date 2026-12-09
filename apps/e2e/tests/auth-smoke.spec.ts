@@ -18,7 +18,7 @@ test('サインアップ後、同じ認証情報でログインし、ログア�
   await page.goto('/login')
   await page.getByLabel('メールアドレス').fill(email)
   await page.getByLabel('パスワード').fill(password)
-  await page.getByRole('button', { name: 'ログイン' }).click()
+  await page.getByRole('button', { name: 'ログイン', exact: true }).click()
   await expect(page).toHaveURL('/')
 
   await page.getByRole('button', { name: 'ログアウト' }).click()
