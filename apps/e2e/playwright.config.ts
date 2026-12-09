@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 import { TIMEZONE_ID } from './support/clock'
 import { MOCK_IDP_PORT } from './support/sso'
@@ -6,6 +8,12 @@ const webPort = 4173
 const backendPort = 8080
 const mockIdpPort = MOCK_IDP_PORT
 const isCI = !!process.env.CI
+const backendBinary = join(
+  tmpdir(),
+  process.platform === 'win32'
+    ? 'ai-trial-e2e-server.exe'
+    : 'ai-trial-e2e-server',
+)
 
 export default defineConfig({
   testDir: './tests',
@@ -23,7 +31,10 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
     {
-      command: 'go run ./cmd/server',
+      // go が mise の shim 経由で動くと（CI では make migrate-up の mise exec が go もインストールする）、
+      // shim が .env.example の値で環境変数を上書きし、下の env がサーバーに届かない。
+      // shim を通るのはビルドだけにして、サーバーはビルドしたバイナリを直接起動する
+      command: `go build -o "${backendBinary}" ./cmd/server && "${backendBinary}"`,
       cwd: '../backend',
       url: `http://localhost:${backendPort}/health`,
       env: {
@@ -32,7 +43,7 @@ export default defineConfig({
         // .env.example の値はローカル開発用（vite dev の5173）のため、E2E の vite preview に合わせる
         SSO_MOCK_REDIRECT_URI: `http://localhost:${webPort}/sso/callback`,
       },
-      // go run はコールドキャッシュ時にコンパイルを含むため、既定の60秒では足りない場合がある
+      // go build はコールドキャッシュ時に依存のコンパイルを含むため、既定の60秒では足りない場合がある
       timeout: 180_000,
       reuseExistingServer: !isCI,
     },
