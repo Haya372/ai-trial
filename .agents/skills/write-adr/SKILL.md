@@ -29,7 +29,7 @@ description: ADR（Architecture Decision Record）を作成・更新するとき
   git ls-tree --name-only origin/main docs/adr/
 
   # オープン中のPRで追加予定のADR
-  gh pr list --state open --json number,files --jq '.[] | .number as $n | .files[].path | select(startswith("docs/adr/ADR-")) | "\($n) \(.)"'
+  gh pr list --state open --limit 200 --json number,files --jq '.[] | .number as $n | .files[].path | select(startswith("docs/adr/ADR-")) | "\($n) \(.)"'
   ```
 
 - ファイル名: `docs/adr/ADR-XXX-[英小文字ケバブケースのタイトル].md`（例: `ADR-033-session-token-hashing.md`）

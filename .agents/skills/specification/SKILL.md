@@ -36,7 +36,7 @@ mainの最新から `docs/issue-<親Issue番号>-spec-<機能名>` ブランチ�
   git ls-tree --name-only origin/main docs/spec/
 
   # オープン中のPRで追加予定の仕様書
-  gh pr list --state open --json number,files --jq '.[] | .number as $n | .files[].path | select(startswith("docs/spec/SPEC-")) | "\($n) \(.)"'
+  gh pr list --state open --limit 200 --json number,files --jq '.[] | .number as $n | .files[].path | select(startswith("docs/spec/SPEC-")) | "\($n) \(.)"'
   ```
 
 - ステータスは `承認済` にする（PRのマージをPDMの承認とみなす。ADR-042）
