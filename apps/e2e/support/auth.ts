@@ -14,6 +14,7 @@ export async function submitLogin(
   )
   await page.getByLabel('メールアドレス').fill(email)
   await page.getByLabel('パスワード').fill(password)
-  await page.getByRole('button', { name: 'ログイン' }).click()
+  // 「SSOでログイン」ボタンにも部分一致しないよう、完全一致で探す
+  await page.getByRole('button', { name: 'ログイン', exact: true }).click()
   return response
 }
