@@ -149,7 +149,13 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(now)
   vi.mocked(searchEvents).mockReset()
-  vi.mocked(useEventsQuery).mockClear()
+  vi.mocked(useEventsQuery)
+    .mockReset()
+    .mockReturnValue({
+      data: { events: [] },
+      isPending: false,
+      isError: false,
+    } as never)
   vi.mocked(MonthCalendar).mockClear()
   vi.mocked(WeekCalendar).mockClear()
   useCalendarStore.setState({ view: CALENDAR_VIEW.MONTH, currentDate: now })
