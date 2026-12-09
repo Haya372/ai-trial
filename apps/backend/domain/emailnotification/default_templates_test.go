@@ -280,7 +280,9 @@ func TestNewDefaultTemplateRegistry_emailChangeExpiryMatchesDomainConstant(t *te
 	if err != nil {
 		t.Fatalf("Render error = %v", err)
 	}
-	want := fmt.Sprintf("%d時間", int(emailchangerequest.ExpiryDuration.Hours()))
+	// The surrounding words are part of the match so that, say, 4 hours is
+	// not found inside "24時間".
+	want := fmt.Sprintf("有効期限は%d時間です", int(emailchangerequest.ExpiryDuration.Hours()))
 	if !strings.Contains(got.Body, want) {
 		t.Errorf("Body does not mention %q:\n%s", want, got.Body)
 	}
