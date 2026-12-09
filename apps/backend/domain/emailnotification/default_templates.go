@@ -12,6 +12,12 @@ const (
 	ParamResetURL        = "resetUrl"
 )
 
+// Parameter key constants for the default templates (SPEC-014).
+const (
+	ParamConfirmationURL = "confirmationUrl"
+	ParamChangedAt       = "changedAt"
+)
+
 // The template texts live in separate files so that the Japanese copy stays
 // out of Go source (gosmopolitan). Subject files must not end with a newline:
 // NewEmailTemplate rejects subjects containing line breaks (ADR-041). Body

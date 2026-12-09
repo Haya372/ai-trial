@@ -14,6 +14,12 @@ const (
 	EmailKindPasswordReset EmailKind = "password_reset"
 )
 
+// Email kind constants defined per SPEC-014.
+const (
+	EmailKindEmailChangeConfirmation EmailKind = "email_change_confirmation"
+	EmailKindEmailChangeNotification EmailKind = "email_change_notification"
+)
+
 var errEmptyEmailKind = errors.New("email kind must not be empty")
 
 func NewEmailKind(s string) (EmailKind, error) {
@@ -21,4 +27,12 @@ func NewEmailKind(s string) (EmailKind, error) {
 		return "", errEmptyEmailKind
 	}
 	return EmailKind(s), nil
+}
+
+// AllowsExplicitRecipient reports whether the kind must be sent with
+// NewToAddress instead of New. Only a kind that has to reach an address
+// other than the registered one (SPEC-014: the confirmation for a new
+// address) returns true, so emails go to registered addresses by default.
+func (k EmailKind) AllowsExplicitRecipient() bool {
+	return k == EmailKindEmailChangeConfirmation
 }
