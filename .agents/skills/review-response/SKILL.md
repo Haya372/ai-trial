@@ -187,6 +187,31 @@ git rev-parse HEAD  # コミットSHAを確認
 
 ### ステップ 6: Push
 
+push する前に、ベースブランチの更新を取り込む。ステップ4のコミットはまだ push していないため、GitHub の `mergeable` ではなくローカルで判定する。
+
+```bash
+git fetch origin <baseRefName>
+git merge-base --is-ancestor origin/<baseRefName> HEAD
+```
+
+終了コードが0なら取り込み済みなので、そのまま push する。0以外なら、取り込む前に、取り込む変更を一覧にする（取り込んだ後に実行すると、マージ基点がベースブランチの先端になり、何も出力されない）。
+
+```bash
+git diff $(git merge-base HEAD origin/<baseRefName>) origin/<baseRefName> --stat
+```
+
+その後、次の方法で取り込み、衝突があれば解消する。
+
+| PR | 取り込み方 |
+|---|---|
+| `stack-pr` スキルで作成したスタックPR | `stack-pr` スキルの「ステップ 5: レビュー後の修正」の `gh stack rebase`。push も同じ節の `gh stack submit` で行う |
+| それ以外 | `git merge origin/<baseRefName>` |
+
+取り込んだ後は、衝突がなかった場合も、次の2つを確認してから push する。
+
+- 取り込む前に一覧にした変更に、このPRで追加した定数・ヘルパー・エラー・スキーマと同じ役割のものがないか。あれば、このPRの側を削除して取り込んだ側を使う
+- テスト・lintが通るか
+
 ```bash
 git push
 ```
@@ -275,6 +300,7 @@ gh repo view --json nameWithOwner --jq '.nameWithOwner'
 - [ ] push前に修正差分を次のレビュワーとして確認したか
 - [ ] 画面の挙動に関わる修正をブラウザで確認したか
 - [ ] 1タスク1コミットになっているか
+- [ ] push前にベースブランチの更新をローカルで確認し、取り込んだ場合は衝突の有無にかかわらず同じ役割の実装が重複していないか確認したか
 - [ ] pushが完了しているか
 - [ ] 返信の直前にスクリプトを再実行し、作業中に追加されたコメントがないか確認したか
 - [ ] 全コメントに返信したか（対応しなかったものも含む）

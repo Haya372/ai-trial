@@ -31,5 +31,7 @@ jobs:
           install_args: shellcheck
       - name: Test lint-shell.sh
         run: mise exec -- bash scripts/lint-shell.test.sh
+      - name: Test Claude Code hooks
+        run: bash .claude/hooks/require-japanese-response.test.sh
       - name: Run shellcheck
         run: mise exec -- bash scripts/lint-shell.sh

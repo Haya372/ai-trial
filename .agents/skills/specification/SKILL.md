@@ -28,7 +28,17 @@ cat docs/prd/PRD-XXX-[機能名].md
 
 mainの最新から `docs/issue-<親Issue番号>-spec-<機能名>` ブランチを作成し、`docs/spec/template.md` をコピーして `docs/spec/SPEC-XXX-[機能名].md` を作成する。
 
-- SPEC番号は既存ファイルの連番とする
+- SPEC番号: 以下の2つで確認した仕様書のうち最大の番号 + 1 を3桁ゼロ埋めで使う。作業ブランチの `docs/spec/` は、ブランチを切った後に追加された仕様書を含まないため使わない
+
+  ```bash
+  # mainにマージ済みの仕様書
+  git fetch origin main
+  git ls-tree --name-only origin/main docs/spec/
+
+  # オープン中のPRで追加予定の仕様書
+  gh pr list --state open --limit 200 --json number,files --jq '.[] | .number as $n | .files[].path | select(startswith("docs/spec/SPEC-")) | "\($n) \(.)"'
+  ```
+
 - ステータスは `承認済` にする（PRのマージをPDMの承認とみなす。ADR-042）
 - PRD参照・親Issue番号を必ず記入する
 - 基本フロー・制約条件・エッジケースを埋める
