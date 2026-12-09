@@ -30,8 +30,9 @@ var (
 	ErrNotClaimed       = errors.New("email notification has not been claimed")
 	ErrNoRecipient      = errors.New("email notification has no recipient user")
 	ErrInvalidRecipient = errors.New("email notification recipient address is invalid")
-	// The kind decides whether New or NewToAddress applies, so passing the
-	// wrong one is a caller bug too.
+	// ErrExplicitRecipientRequired and ErrExplicitRecipientNotAllowed mean
+	// the caller picked the wrong one of New and NewToAddress for the kind,
+	// which is a bug too.
 	ErrExplicitRecipientRequired   = errors.New("email kind requires an explicit recipient; use NewToAddress")
 	ErrExplicitRecipientNotAllowed = errors.New("email kind does not allow an explicit recipient; use New")
 

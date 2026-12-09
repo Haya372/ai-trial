@@ -161,11 +161,15 @@ func TestRestore_rejectsBrokenRowsAsInternalError(t *testing.T) {
 		name   string
 		modify func(p *emailchangerequest.RestoreParams)
 	}{
-		{name: "expires_at equals created_at", modify: func(p *emailchangerequest.RestoreParams) { p.ExpiresAt = p.CreatedAt }},
+		{name: "expires_at equals created_at", modify: func(p *emailchangerequest.RestoreParams) {
+			p.ExpiresAt = p.CreatedAt
+		}},
 		{name: "expires_at before created_at", modify: func(p *emailchangerequest.RestoreParams) {
 			p.ExpiresAt = p.CreatedAt.Add(-time.Minute)
 		}},
-		{name: "invalid new email", modify: func(p *emailchangerequest.RestoreParams) { p.NewEmail = user.Email(badAddress) }},
+		{name: "invalid new email", modify: func(p *emailchangerequest.RestoreParams) {
+			p.NewEmail = user.Email(badAddress)
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

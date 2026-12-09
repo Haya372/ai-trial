@@ -157,7 +157,8 @@ func TestNewToAddress_rejectsInvalidRequests(t *testing.T) {
 			}
 			// Like ErrInvalidRecipient, a code shared with client-input
 			// errors would make handlers answer a caller bug with 400.
-			if _, ok := errors.AsType[*domain.DomainError](err); ok && !errors.Is(err, emailnotification.ErrInvalidTemplateParams) {
+			_, isDomainErr := errors.AsType[*domain.DomainError](err)
+			if isDomainErr && !errors.Is(err, emailnotification.ErrInvalidTemplateParams) {
 				t.Errorf("error %v wraps a DomainError", err)
 			}
 		})
