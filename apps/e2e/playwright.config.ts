@@ -1,9 +1,10 @@
 import { defineConfig, devices } from '@playwright/test'
 import { TIMEZONE_ID } from './support/clock'
+import { MOCK_IDP_PORT } from './support/sso'
 
 const webPort = 4173
 const backendPort = 8080
-const mockIdpPort = 9400
+const mockIdpPort = MOCK_IDP_PORT
 const isCI = !!process.env.CI
 
 export default defineConfig({
@@ -28,6 +29,8 @@ export default defineConfig({
       env: {
         PORT: String(backendPort),
         WEB_APP_ORIGIN: `http://localhost:${webPort}`,
+        // .env.example の値はローカル開発用（vite dev の5173）のため、E2E の vite preview に合わせる
+        SSO_MOCK_REDIRECT_URI: `http://localhost:${webPort}/sso/callback`,
       },
       // go run はコールドキャッシュ時にコンパイルを含むため、既定の60秒では足りない場合がある
       timeout: 180_000,
