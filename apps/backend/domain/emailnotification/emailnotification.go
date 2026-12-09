@@ -26,9 +26,11 @@ var retryDelays = [MaxAttempts - 1]time.Duration{10 * time.Second, 20 * time.Sec
 // case passes New a User loaded from user.Repository, which has a
 // validated address (a missing user fails at the load).
 var (
-	ErrNotPending       = errors.New("email notification is not pending")
-	ErrNotClaimed       = errors.New("email notification has not been claimed")
-	ErrNoRecipient      = errors.New("email notification has no recipient user")
+	ErrNotPending = errors.New("email notification is not pending")
+	ErrNotClaimed = errors.New("email notification has not been claimed")
+	// ErrNoRecipient is also returned by NewToAddress, where the User owns
+	// the notification but is not where it is sent.
+	ErrNoRecipient      = errors.New("email notification has no user")
 	ErrInvalidRecipient = errors.New("email notification recipient address is invalid")
 	// ErrExplicitRecipientRequired and ErrExplicitRecipientNotAllowed mean
 	// the caller picked the wrong one of New and NewToAddress for the kind,
@@ -94,7 +96,9 @@ type notificationEntity struct {
 // case's transaction is the send request (outbox, ADR-038). Pass a User
 // loaded from user.Repository, never one built with user.New: the types do
 // not stop a caller from building a User with any address, so this rule is
-// what keeps emails going only to registered addresses (SPEC-010).
+// what keeps emails sent through New going only to registered addresses
+// (SPEC-010). A kind whose AllowsExplicitRecipient is true is rejected here
+// and must use NewToAddress instead (SPEC-014).
 func New(
 	id uuid.UUID, recipient user.User, kind EmailKind, params TemplateParams,
 	templates TemplateRegistry, now time.Time,
