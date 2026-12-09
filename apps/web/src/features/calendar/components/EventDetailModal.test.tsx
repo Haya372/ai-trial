@@ -226,6 +226,29 @@ describe('EventDetailModal', () => {
     })
   })
 
+  describe('この日を表示', () => {
+    it('onShowDay を渡さないとき「この日を表示」を表示しない', () => {
+      renderModal()
+      expect(
+        screen.queryByRole('button', { name: 'この日を表示' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('onShowDay を渡すと「この日を表示」を表示し、押下で onShowDay をイベント付きで呼ぶ', () => {
+      const onShowDay = vi.fn()
+      renderModal({ onShowDay })
+      fireEvent.click(screen.getByRole('button', { name: 'この日を表示' }))
+      expect(onShowDay).toHaveBeenCalledWith(mockEvent)
+    })
+
+    it('共有リンクから追加した予定でも onShowDay を渡すと「この日を表示」を表示し、押下で onShowDay を呼ぶ', () => {
+      const onShowDay = vi.fn()
+      renderModal({ event: mockSubscribedEvent, onShowDay })
+      fireEvent.click(screen.getByRole('button', { name: 'この日を表示' }))
+      expect(onShowDay).toHaveBeenCalledWith(mockSubscribedEvent)
+    })
+  })
+
   describe('購読中の予定（isSubscribed）', () => {
     it('isSubscribedがtrueのとき「閲覧専用」を表示する', () => {
       renderModal({ event: mockSubscribedEvent })

@@ -35,6 +35,7 @@ interface EventDetailModalProps {
   onClose: () => void
   onEdit: (event: EventResponse) => void
   onShare: (event: EventResponse) => void
+  onShowDay?: (event: EventResponse) => void
 }
 
 function formatDateTime(t: TFunction<'calendar'>, iso: string): string {
@@ -52,6 +53,7 @@ export default function EventDetailModal({
   onClose,
   onEdit,
   onShare,
+  onShowDay,
 }: EventDetailModalProps) {
   const { t } = useTranslation('calendar')
   const { t: tEvent } = useTranslation('event')
@@ -80,6 +82,12 @@ export default function EventDetailModal({
   const isBusy = event.isSubscribed ? isRemoving : isDeleting
   const confirmAction = event.isSubscribed ? handleRemove : handleDelete
   const isRecurring = isRecurringEvent(event)
+
+  const showDayButton = onShowDay && (
+    <Button variant="secondary" onClick={() => onShowDay(event)}>
+      {t('eventDetail.showDay')}
+    </Button>
+  )
 
   const openDeleteDialog = () => {
     if (isRecurring) {
@@ -171,6 +179,7 @@ export default function EventDetailModal({
               >
                 {t('eventDetail.removeFromCalendar')}
               </Button>
+              {showDayButton}
             </DialogFooter>
           ) : (
             <DialogFooter>
@@ -183,6 +192,7 @@ export default function EventDetailModal({
               <Button variant="secondary" onClick={() => onShare(event)}>
                 {t('eventDetail.share')}
               </Button>
+              {showDayButton}
             </DialogFooter>
           )}
         </DialogContent>
