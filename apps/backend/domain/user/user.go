@@ -46,6 +46,15 @@ type User interface {
 	// ResetPassword also unlocks the account, so a locked-out user can log in
 	// with the new password at once.
 	ResetPassword(password Password) User
+	// ChangePassword also unlocks the account like ResetPassword (SPEC-014).
+	ChangePassword(password Password) (User, error)
+	// SetPassword keeps the failure count and lock: an account without a
+	// password is never locked, so both are still their initial values
+	// (SPEC-014).
+	SetPassword(password Password) (User, error)
+	// ChangeEmail leaves rejecting the current or a taken address to the
+	// caller, which needs the repository to check it (SPEC-014).
+	ChangeEmail(email Email) User
 }
 
 type userEntity struct {
@@ -131,6 +140,28 @@ func (u *userEntity) ClearLoginFailures() User { return u.cleared() }
 func (u *userEntity) ResetPassword(password Password) User {
 	c := u.cleared()
 	c.passwordHash = password.Hash()
+	return c
+}
+
+func (u *userEntity) ChangePassword(password Password) (User, error) {
+	if !u.HasPassword() {
+		return nil, fmt.Errorf("%w", ErrPasswordNotSet)
+	}
+	return u.ResetPassword(password), nil
+}
+
+func (u *userEntity) SetPassword(password Password) (User, error) {
+	if u.HasPassword() {
+		return nil, fmt.Errorf("%w", ErrPasswordAlreadySet)
+	}
+	c := u.clone()
+	c.passwordHash = password.Hash()
+	return c, nil
+}
+
+func (u *userEntity) ChangeEmail(email Email) User {
+	c := u.clone()
+	c.email = email
 	return c
 }
 

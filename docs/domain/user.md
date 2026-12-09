@@ -36,6 +36,7 @@
 - 以下のいずれかで `failed_login_count` を 0 に、`locked_until` を NULL に戻す
   - ログインに成功した（ロック中でなく、パスワードが一致した）とき
   - パスワードを再設定したとき
+  - パスワードを変更したとき（[SPEC-014](../spec/SPEC-014-account-management.md)）
   - SSOでの既存アカウントへの連携に成功した（ロック中でなく、本人確認のパスワードが一致した）とき（[SPEC-012](../spec/SPEC-012-sso-login.md)）
 - 加算・ロック・ロック通知メールの送信要求は同一トランザクション（[ADR-024](../adr/ADR-024-transaction-management.md)）で行い、users 行を `SELECT ... FOR UPDATE` でロックしてから値を読み直して判定することで、同じアカウントへの同時のログインを直列化する。送信要求は [SPEC-010](../spec/SPEC-010-email-notification.md) のアウトボックスに参加する
 - 未登録のメールアドレスに対する失敗は数えない（登録済みの User に対してだけ加算する）
@@ -55,6 +56,8 @@
 | `ErrInvalidEmail` | メールアドレスのフォーマットが不正 |
 | `ErrPasswordTooShort` | パスワードが 8 文字未満 |
 | `ErrPasswordTooLong` | パスワードが 128 文字を超えている |
+| `ErrPasswordNotSet` | パスワードを持たないアカウントのパスワードを変更しようとした |
+| `ErrPasswordAlreadySet` | パスワードを持つアカウントにパスワードを設定しようとした |
 
 ## 関連ドキュメント
 

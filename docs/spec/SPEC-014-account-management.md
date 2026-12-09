@@ -252,9 +252,9 @@
 ### ドメインモデル
 
 - [User ドメイン](../domain/user.md) — 既存の `User` 集約を変更する。本仕様で以下の操作を追加する。ロック・失敗回数・パスワードの不変条件は既存のルールに従う
-  - `ChangePassword(newPassword, now)`: `HasPassword()` が `true` のユーザーだけ呼び出せる。パスワードハッシュを新しい `Password` の値に更新し、`failed_login_count = 0`・`locked_until = NULL` に戻す
-  - `SetPassword(newPassword, now)`: `HasPassword()` が `false` のユーザーだけ呼び出せる。パスワードハッシュを新しい `Password` の値に設定する。`failed_login_count`・`locked_until` は変えない（パスワードを持たないアカウントはロックされないため、どちらも初期値のまま）
-  - `ChangeEmail(newEmail, now)`: `Email` 値オブジェクトを新しい値に差し替える。現在のアドレスと大文字・小文字を区別せずに等しいアドレス、別アカウントで登録済みのアドレスは呼び出し元ユースケースで事前に拒否する
+  - `ChangePassword(newPassword)`: `HasPassword()` が `true` のユーザーだけ呼び出せる。パスワードハッシュを新しい `Password` の値に更新し、`failed_login_count = 0`・`locked_until = NULL` に戻す
+  - `SetPassword(newPassword)`: `HasPassword()` が `false` のユーザーだけ呼び出せる。パスワードハッシュを新しい `Password` の値に設定する。`failed_login_count`・`locked_until` は変えない（パスワードを持たないアカウントはロックされないため、どちらも初期値のまま）
+  - `ChangeEmail(newEmail)`: `Email` 値オブジェクトを新しい値に差し替える。現在のアドレスと大文字・小文字を区別せずに等しいアドレス、別アカウントで登録済みのアドレスは呼び出し元ユースケースで事前に拒否する
 - [Session ドメイン](../domain/session.md) — 既存の `Session` 集約に本人確認時刻 `reauthenticated_at` を追加する（詳細は `docs/domain/session.md` の「本人確認」節）
   - `MarkReauthenticated(now)`: `reauthenticated_at` を `now` にする
   - `IsReauthenticated(now)`: `reauthenticated_at IS NOT NULL AND reauthenticated_at + 10分 > now` を返す
