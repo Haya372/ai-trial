@@ -19,7 +19,7 @@ export default function EventSearchPanel({
   onEventClick,
 }: EventSearchPanelProps) {
   const { t } = useTranslation('calendar')
-  const { data, isPending, isError } = useEventSearchQuery(q, todayStartAt)
+  const { data, isPending } = useEventSearchQuery(q, todayStartAt)
 
   function title(): string {
     if (!data) return t('search.titleWithoutCount', { q })
@@ -29,7 +29,9 @@ export default function EventSearchPanel({
 
   function body() {
     if (isPending) return <Loading label={t('search.loading')} />
-    if (isError) {
+    // A failed refetch keeps the previous data, and those results stay
+    // visible rather than being replaced by the error.
+    if (!data) {
       return <p className="text-sm text-destructive">{t('search.error')}</p>
     }
     if (data.events.length === 0) {
