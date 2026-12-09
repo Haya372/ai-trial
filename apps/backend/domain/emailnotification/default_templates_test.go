@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Haya372/ai-trial/backend/domain/emailchangerequest"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -16,6 +17,9 @@ const (
 	// The fragment key follows SPEC-011's reset link format; the value is a dummy.
 	//nolint:gosec // G101: dummy reset link for a test, not a credential
 	testPasswordResetURL = "https://app.example.com/password-reset#token=abc&x=1"
+	// The fragment key follows SPEC-014's confirmation link format; the value is a dummy.
+	testEmailChangeURL = "https://app.example.com/email-change#token=abc&x=1"
+	testChangedAt      = "2026-12-09 19:00 JST"
 )
 
 func TestNewDefaultTemplateRegistry_returnsWithoutError(t *testing.T) {
@@ -164,5 +168,120 @@ func TestNewDefaultTemplateRegistry_durationsMatchDomainConstants(t *testing.T) 
 				t.Errorf("Body does not mention %q:\n%s", want, got.Body)
 			}
 		})
+	}
+}
+
+func TestNewDefaultTemplateRegistry_emailChangeKeys(t *testing.T) {
+	registry, err := emailnotification.NewDefaultTemplateRegistry()
+	if err != nil {
+		t.Fatalf("NewDefaultTemplateRegistry error = %v", err)
+	}
+	tests := []struct {
+		kind emailnotification.EmailKind
+		key  string
+	}{
+		{emailnotification.EmailKindEmailChangeConfirmation, "confirmationUrl"},
+		{emailnotification.EmailKindEmailChangeNotification, "changedAt"},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.kind), func(t *testing.T) {
+			tmpl, err := registry.Template(tt.kind)
+			if err != nil {
+				t.Fatalf("Template(%q) error = %v", tt.kind, err)
+			}
+			if got := tmpl.Keys(); len(got) != 1 || got[0] != tt.key {
+				t.Errorf("Keys() = %q, want [%q]", got, tt.key)
+			}
+		})
+	}
+}
+
+//nolint:gosmopolitan // pins the shipped Japanese copy independently of the template files
+func TestNewDefaultTemplateRegistry_emailChangeConfirmationRender(t *testing.T) {
+	registry, err := emailnotification.NewDefaultTemplateRegistry()
+	if err != nil {
+		t.Fatalf("NewDefaultTemplateRegistry error = %v", err)
+	}
+	tmpl, err := registry.Template(emailnotification.EmailKindEmailChangeConfirmation)
+	if err != nil {
+		t.Fatalf("Template(EmailKindEmailChangeConfirmation) error = %v", err)
+	}
+
+	got, err := tmpl.Render(emailnotification.NewTemplateParams(map[string]string{
+		emailnotification.ParamConfirmationURL: testEmailChangeURL,
+	}))
+	if err != nil {
+		t.Fatalf("Render error = %v", err)
+	}
+
+	wantSubject := "メールアドレス変更の確認"
+	if got.Subject != wantSubject {
+		t.Errorf("Subject = %q, want %q", got.Subject, wantSubject)
+	}
+
+	wantBody := "メールアドレスの変更を受け付けました。\n" +
+		"以下のリンクを開き、「変更を確定する」を押して変更を完了してください。\n" +
+		testEmailChangeURL + "\n\n" +
+		"このリンクの有効期限は24時間です。期限を過ぎた場合は、アカウント設定からもう一度申請してください。\n\n" +
+		"変更を申請した覚えがない場合は、このメールを無視してください。メールアドレスは変更されません。\n"
+	// The URL contains "&", so an exact match also shows it is not escaped.
+	if got.Body != wantBody {
+		t.Errorf("Body =\n%q\nwant\n%q", got.Body, wantBody)
+	}
+}
+
+//nolint:gosmopolitan // pins the shipped Japanese copy independently of the template files
+func TestNewDefaultTemplateRegistry_emailChangeNotificationRender(t *testing.T) {
+	registry, err := emailnotification.NewDefaultTemplateRegistry()
+	if err != nil {
+		t.Fatalf("NewDefaultTemplateRegistry error = %v", err)
+	}
+	tmpl, err := registry.Template(emailnotification.EmailKindEmailChangeNotification)
+	if err != nil {
+		t.Fatalf("Template(EmailKindEmailChangeNotification) error = %v", err)
+	}
+
+	got, err := tmpl.Render(emailnotification.NewTemplateParams(map[string]string{
+		emailnotification.ParamChangedAt: testChangedAt,
+	}))
+	if err != nil {
+		t.Fatalf("Render error = %v", err)
+	}
+
+	wantSubject := "メールアドレスが変更されました"
+	if got.Subject != wantSubject {
+		t.Errorf("Subject = %q, want %q", got.Subject, wantSubject)
+	}
+
+	wantBody := "お使いのアカウントの登録メールアドレスが変更されました。\n" +
+		"変更日時: " + testChangedAt + "\n\n" +
+		"ご自身で変更した覚えがない場合、第三者にアカウントを使われている可能性があります。\n"
+	if got.Body != wantBody {
+		t.Errorf("Body =\n%q\nwant\n%q", got.Body, wantBody)
+	}
+}
+
+// The copy states the expiry in hours, so it must change whenever the
+// domain constant does.
+//
+//nolint:gosmopolitan // the hour unit is part of the shipped Japanese copy
+func TestNewDefaultTemplateRegistry_emailChangeExpiryMatchesDomainConstant(t *testing.T) {
+	registry, err := emailnotification.NewDefaultTemplateRegistry()
+	if err != nil {
+		t.Fatalf("NewDefaultTemplateRegistry error = %v", err)
+	}
+	tmpl, err := registry.Template(emailnotification.EmailKindEmailChangeConfirmation)
+	if err != nil {
+		t.Fatalf("Template error = %v", err)
+	}
+	got, err := tmpl.Render(emailnotification.NewTemplateParams(map[string]string{
+		emailnotification.ParamConfirmationURL: testEmailChangeURL,
+	}))
+	if err != nil {
+		t.Fatalf("Render error = %v", err)
+	}
+	want := fmt.Sprintf("%d時間", int(emailchangerequest.ExpiryDuration.Hours()))
+	if !strings.Contains(got.Body, want) {
+		t.Errorf("Body does not mention %q:\n%s", want, got.Body)
 	}
 }
