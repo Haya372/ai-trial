@@ -51,3 +51,92 @@ func TestExpiresAt_isThirtyDaysAfterIssue(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+var reauthTestNow = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+
+func TestNewSession_isNotReauthenticated(t *testing.T) {
+	s := session.New(uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
+
+	if s.ReauthenticatedAt() != nil {
+		t.Errorf("ReauthenticatedAt() = %v, want nil", s.ReauthenticatedAt())
+	}
+	if s.IsReauthenticated(reauthTestNow) {
+		t.Error("IsReauthenticated() = true, want false for a session never reauthenticated")
+	}
+}
+
+func TestRestore_returnsStoredValues(t *testing.T) {
+	id := uuid.New()
+	userID := uuid.New()
+	expiresAt := session.ExpiresAt(reauthTestNow)
+	reauthenticatedAt := reauthTestNow.Add(-time.Minute)
+
+	s := session.Restore(session.RestoreParams{
+		ID:                id,
+		UserID:            userID,
+		ExpiresAt:         expiresAt,
+		ReauthenticatedAt: &reauthenticatedAt,
+	})
+
+	if s.ID() != id || s.UserID() != userID || !s.ExpiresAt().Equal(expiresAt) {
+		t.Errorf("got id=%v userID=%v expiresAt=%v", s.ID(), s.UserID(), s.ExpiresAt())
+	}
+	if got := s.ReauthenticatedAt(); got == nil || !got.Equal(reauthenticatedAt) {
+		t.Errorf("ReauthenticatedAt() = %v, want %v", got, reauthenticatedAt)
+	}
+}
+
+func TestRestore_copiesReauthenticatedAt(t *testing.T) {
+	reauthenticatedAt := reauthTestNow
+	s := session.Restore(session.RestoreParams{
+		ID: uuid.New(), UserID: uuid.New(), ExpiresAt: session.ExpiresAt(reauthTestNow),
+		ReauthenticatedAt: &reauthenticatedAt,
+	})
+
+	reauthenticatedAt = reauthTestNow.Add(-time.Hour)
+	*s.ReauthenticatedAt() = reauthTestNow.Add(-time.Hour)
+
+	if got := s.ReauthenticatedAt(); !got.Equal(reauthTestNow) {
+		t.Errorf("ReauthenticatedAt() = %v, want %v", got, reauthTestNow)
+	}
+}
+
+func TestMarkReauthenticated_setsTimeAndLeavesReceiverUnchanged(t *testing.T) {
+	s := session.New(uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
+
+	marked := s.MarkReauthenticated(reauthTestNow)
+
+	if got := marked.ReauthenticatedAt(); got == nil || !got.Equal(reauthTestNow) {
+		t.Errorf("ReauthenticatedAt() = %v, want %v", got, reauthTestNow)
+	}
+	if marked.ID() != s.ID() || marked.UserID() != s.UserID() || !marked.ExpiresAt().Equal(s.ExpiresAt()) {
+		t.Errorf("other fields changed: id=%v userID=%v expiresAt=%v",
+			marked.ID(), marked.UserID(), marked.ExpiresAt())
+	}
+	if s.ReauthenticatedAt() != nil {
+		t.Errorf("receiver changed: ReauthenticatedAt() = %v", s.ReauthenticatedAt())
+	}
+}
+
+func TestIsReauthenticated(t *testing.T) {
+	s := session.New(uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow)).
+		MarkReauthenticated(reauthTestNow)
+
+	cases := []struct {
+		name string
+		now  time.Time
+		want bool
+	}{
+		{"just reauthenticated", reauthTestNow, true},
+		{"one nanosecond before ten minutes", reauthTestNow.Add(10*time.Minute - time.Nanosecond), true},
+		{"exactly ten minutes", reauthTestNow.Add(10 * time.Minute), false},
+		{"after ten minutes", reauthTestNow.Add(10*time.Minute + time.Second), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := s.IsReauthenticated(tc.now); got != tc.want {
+				t.Errorf("IsReauthenticated(%v) = %v, want %v", tc.now, got, tc.want)
+			}
+		})
+	}
+}
