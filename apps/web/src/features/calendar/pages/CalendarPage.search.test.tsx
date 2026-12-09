@@ -190,7 +190,9 @@ describe('CalendarPage 予定検索', () => {
   it('同じキーワードで再検索すると、キャッシュを出さずに検索し直す', async () => {
     vi.mocked(searchEvents)
       .mockResolvedValueOnce(ok([makeEvent({ id: 'old', title: '古い定例' })]))
-      .mockResolvedValueOnce(ok([makeEvent({ id: 'new', title: '新しい定例' })]))
+      .mockResolvedValueOnce(
+        ok([makeEvent({ id: 'new', title: '新しい定例' })]),
+      )
     renderPage()
     search('定例')
     await screen.findByRole('button', { name: /古い定例/ })
