@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -13,6 +14,8 @@ import (
 )
 
 const ssoAuthorizationsTable = "sso_authorizations"
+
+var errUnsupportedPurpose = errors.New("sso authorization purpose cannot be stored")
 
 type ssoAuthorizationRepository struct {
 	baseRepository
@@ -37,6 +40,11 @@ func ssoAuthorizationFromRow(row query.SsoAuthorization) (ssoauthorization.SSOAu
 }
 
 func (r *ssoAuthorizationRepository) Create(ctx context.Context, a ssoauthorization.SSOAuthorization) error {
+	// Until #607 adds the purpose column, any other purpose would be read back
+	// as a login request.
+	if a.Purpose() != ssoauthorization.PurposeLogin {
+		return fmt.Errorf("create sso authorization: %w: %q", errUnsupportedPurpose, a.Purpose())
+	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", ssoAuthorizationsTable)
 	err := r.querier(spanCtx).InsertSSOAuthorization(spanCtx, query.InsertSSOAuthorizationParams{
 		StateHash:    a.StateHash().String(),
