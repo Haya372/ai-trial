@@ -28,8 +28,11 @@ func ssoAuthorizationFromRow(row query.SsoAuthorization) (ssoauthorization.SSOAu
 		Provider:     row.Provider,
 		CodeVerifier: row.CodeVerifier,
 		Nonce:        row.Nonce,
-		ExpiresAt:    row.ExpiresAt.Time,
-		CreatedAt:    row.CreatedAt.Time,
+		// The table has no purpose column until #607, so every row is a
+		// login request.
+		Purpose:   ssoauthorization.PurposeLogin,
+		ExpiresAt: row.ExpiresAt.Time,
+		CreatedAt: row.CreatedAt.Time,
 	})
 }
 

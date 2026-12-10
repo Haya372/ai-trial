@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Haya372/ai-trial/backend/domain/securetoken"
 )
 
@@ -32,6 +34,10 @@ type SSOAuthorization interface {
 	// Nonce is stored as plaintext because it is compared with the ID token's
 	// nonce claim. Do not log it.
 	Nonce() string
+	Purpose() Purpose
+	// UserID returns the user whose session created the request, or false
+	// unless Purpose is PurposeReauth.
+	UserID() (uuid.UUID, bool)
 	ExpiresAt() time.Time
 	CreatedAt() time.Time
 	// IsExpired reports whether now is at or after ExpiresAt.
@@ -47,15 +53,34 @@ type ssoAuthorizationEntity struct {
 	provider     string
 	codeVerifier string
 	nonce        string
+	purpose      Purpose
+	userID       *uuid.UUID
 	expiresAt    time.Time
 	createdAt    time.Time
 }
 
-// Issue creates a request for provider that expires ExpiryDuration after now,
-// generating its state and nonce. The caller generates codeVerifier with the
+// Issue creates a login request for provider that expires ExpiryDuration after
+// now, generating its state and nonce. The caller generates codeVerifier with the
 // OAuth library (ADR-043), so this package does not depend on it. The
 // plaintext State is returned separately because it is never stored.
 func Issue(provider, codeVerifier string, now time.Time) (SSOAuthorization, State, error) {
+	return issue(provider, codeVerifier, PurposeLogin, nil, now)
+}
+
+// IssueForReauth is Issue for confirming the identity of userID, the user of
+// the session that starts the request (SPEC-014).
+func IssueForReauth(
+	provider, codeVerifier string, userID uuid.UUID, now time.Time,
+) (SSOAuthorization, State, error) {
+	if userID == uuid.Nil {
+		return nil, State{}, fmt.Errorf("%w: nil user_id", errInvalidInput)
+	}
+	return issue(provider, codeVerifier, PurposeReauth, &userID, now)
+}
+
+func issue(
+	provider, codeVerifier string, purpose Purpose, userID *uuid.UUID, now time.Time,
+) (SSOAuthorization, State, error) {
 	if provider == "" {
 		return nil, State{}, fmt.Errorf("%w: empty provider", errInvalidInput)
 	}
@@ -76,6 +101,8 @@ func Issue(provider, codeVerifier string, now time.Time) (SSOAuthorization, Stat
 		provider:     provider,
 		codeVerifier: codeVerifier,
 		nonce:        nonce,
+		purpose:      purpose,
+		userID:       userID,
 		expiresAt:    now.Add(ExpiryDuration),
 		createdAt:    now,
 	}, state, nil
@@ -86,6 +113,8 @@ type RestoreParams struct {
 	Provider     string
 	CodeVerifier string
 	Nonce        string
+	Purpose      Purpose
+	UserID       *uuid.UUID
 	ExpiresAt    time.Time
 	CreatedAt    time.Time
 }
@@ -96,11 +125,25 @@ func Restore(p RestoreParams) (SSOAuthorization, error) {
 	if !p.ExpiresAt.After(p.CreatedAt) {
 		return nil, fmt.Errorf("%w: expires_at not after created_at", errBrokenInvariant)
 	}
+	switch p.Purpose {
+	case PurposeLogin:
+		if p.UserID != nil {
+			return nil, fmt.Errorf("%w: login request with user_id", errBrokenInvariant)
+		}
+	case PurposeReauth:
+		if p.UserID == nil || *p.UserID == uuid.Nil {
+			return nil, fmt.Errorf("%w: reauth request without user_id", errBrokenInvariant)
+		}
+	default:
+		return nil, fmt.Errorf("%w: unknown purpose %q", errBrokenInvariant, p.Purpose)
+	}
 	return &ssoAuthorizationEntity{
 		stateHash:    p.StateHash,
 		provider:     p.Provider,
 		codeVerifier: p.CodeVerifier,
 		nonce:        p.Nonce,
+		purpose:      p.Purpose,
+		userID:       p.UserID,
 		expiresAt:    p.ExpiresAt,
 		createdAt:    p.CreatedAt,
 	}, nil
@@ -110,8 +153,16 @@ func (a *ssoAuthorizationEntity) StateHash() StateHash { return a.stateHash }
 func (a *ssoAuthorizationEntity) Provider() string     { return a.provider }
 func (a *ssoAuthorizationEntity) CodeVerifier() string { return a.codeVerifier }
 func (a *ssoAuthorizationEntity) Nonce() string        { return a.nonce }
+func (a *ssoAuthorizationEntity) Purpose() Purpose     { return a.purpose }
 func (a *ssoAuthorizationEntity) ExpiresAt() time.Time { return a.expiresAt }
 func (a *ssoAuthorizationEntity) CreatedAt() time.Time { return a.createdAt }
+
+func (a *ssoAuthorizationEntity) UserID() (uuid.UUID, bool) {
+	if a.userID == nil {
+		return uuid.Nil, false
+	}
+	return *a.userID, true
+}
 
 func (a *ssoAuthorizationEntity) IsExpired(now time.Time) bool {
 	return !now.Before(a.expiresAt)
