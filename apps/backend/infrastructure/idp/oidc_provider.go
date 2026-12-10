@@ -63,8 +63,9 @@ func NewOIDCProvider(cfg Config, client *http.Client) *OIDCProvider {
 	return &OIDCProvider{cfg: cfg, client: client, sem: make(chan struct{}, 1)}
 }
 
+// BuildAuthorizationURL does not apply the options yet (#607).
 func (p *OIDCProvider) BuildAuthorizationURL(
-	ctx context.Context, state ssoauthorization.State, nonce, codeVerifier string,
+	ctx context.Context, state ssoauthorization.State, nonce, codeVerifier string, _ sso.AuthorizationURLOptions,
 ) (string, error) {
 	d, err := p.discover(ctx)
 	if err != nil {

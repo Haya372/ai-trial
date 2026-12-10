@@ -38,7 +38,7 @@ type stubRouteIdP struct {
 }
 
 func (s stubRouteIdP) BuildAuthorizationURL(
-	context.Context, ssoauthorization.State, string, string,
+	context.Context, ssoauthorization.State, string, string, ssouc.AuthorizationURLOptions,
 ) (string, error) {
 	if s.err != nil {
 		return "", s.err
