@@ -142,3 +142,28 @@ func TestRestore_keepsPurposeAndUserIDConsistent(t *testing.T) {
 		})
 	}
 }
+
+func TestRestore_callerChangesUserIDLater_keepsTheRestoredUserID(t *testing.T) {
+	now := time.Now()
+	want := uuid.New()
+	userID := want
+	a, err := ssoauthorization.Restore(ssoauthorization.RestoreParams{
+		StateHash:    ssoauthorization.NewStateHash("hash"),
+		Provider:     testProvider,
+		CodeVerifier: validVerifier,
+		Nonce:        "stored-nonce",
+		Purpose:      ssoauthorization.PurposeReauth,
+		UserID:       &userID,
+		ExpiresAt:    now.Add(time.Minute),
+		CreatedAt:    now,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	userID = uuid.New()
+
+	if got, ok := a.UserID(); !ok || got != want {
+		t.Errorf("UserID() = (%v, %v), want (%v, true)", got, ok, want)
+	}
+}
