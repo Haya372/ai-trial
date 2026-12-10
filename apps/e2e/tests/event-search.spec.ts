@@ -118,6 +118,7 @@ test.describe('予定検索', () => {
     signIn,
   }) => {
     const tag = await user.api.createTag({ name: '商談', color: 'blue' })
+    const otherTag = await user.api.createTag({ name: '社内', color: 'green' })
     await user.api.createEvent({
       title: 'アクメ社 訪問',
       ...eventTimeOn(NEXT_DAY_OFFSET),
@@ -126,6 +127,7 @@ test.describe('予定検索', () => {
     await user.api.createEvent({
       title: 'チームの定例',
       ...eventTimeOn(NEXT_DAY_OFFSET),
+      tagIds: [otherTag.id],
     })
 
     await signIn(user)
