@@ -63,7 +63,7 @@ func TestIssueForReauth_createsReauthRequestForUser(t *testing.T) {
 	if !got.CreatedAt().Equal(now) {
 		t.Errorf("CreatedAt() = %v, want %v", got.CreatedAt(), now)
 	}
-	if want := now.Add(10 * time.Minute); !got.ExpiresAt().Equal(want) {
+	if want := now.Add(ssoauthorization.ExpiryDuration); !got.ExpiresAt().Equal(want) {
 		t.Errorf("ExpiresAt() = %v, want %v", got.ExpiresAt(), want)
 	}
 }
