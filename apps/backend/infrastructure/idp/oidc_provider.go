@@ -27,6 +27,8 @@ var (
 	errNoIDToken     = errors.New("oidc token response has no id_token")
 	errVerifyIDToken = errors.New("oidc id token verification failed")
 	errNonceMismatch = errors.New("oidc id token nonce does not match")
+
+	errFreshLoginUnsupported = errors.New("oidc fresh login is not supported")
 )
 
 // Config is what tells one OIDC IdP from another (ADR-043 decision 6).
@@ -63,10 +65,13 @@ func NewOIDCProvider(cfg Config, client *http.Client) *OIDCProvider {
 	return &OIDCProvider{cfg: cfg, client: client, sem: make(chan struct{}, 1)}
 }
 
-// BuildAuthorizationURL does not apply the options yet (#607).
+// BuildAuthorizationURL rejects RequireFreshLogin until #607 implements it.
 func (p *OIDCProvider) BuildAuthorizationURL(
-	ctx context.Context, state ssoauthorization.State, nonce, codeVerifier string, _ sso.AuthorizationURLOptions,
+	ctx context.Context, state ssoauthorization.State, nonce, codeVerifier string, opts sso.AuthorizationURLOptions,
 ) (string, error) {
+	if opts.RequireFreshLogin {
+		return "", errFreshLoginUnsupported
+	}
 	d, err := p.discover(ctx)
 	if err != nil {
 		return "", err

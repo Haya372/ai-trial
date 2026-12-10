@@ -589,3 +589,30 @@ func TestOIDCProvider_recoversFromStalledJWKSFetch(t *testing.T) {
 		t.Errorf("ExchangeCode error = %v after JWKS recovered", err)
 	}
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestOIDCProvider_BuildAuthorizationURL_requireFreshLogin_returnsError(t *testing.T) {
+	const issuer = "https://idp.example"
+	// Discovery succeeds, so only the option can make the call fail.
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		rec := httptest.NewRecorder()
+		rec.Header().Set("Content-Type", "application/json")
+		err := json.NewEncoder(rec).Encode(map[string]string{
+			"issuer":                 issuer,
+			"authorization_endpoint": issuer + "/authorize",
+			"token_endpoint":         issuer + "/token",
+			"jwks_uri":               issuer + "/jwks",
+		})
+		return rec.Result(), err
+	})}
+	provider := idp.NewOIDCProvider(idp.Config{Issuer: issuer, ClientID: testClientID}, client)
+
+	got, err := provider.BuildAuthorizationURL(t.Context(), ssoauthorization.NewState("test-state"),
+		testNonce, testVerifier, sso.AuthorizationURLOptions{RequireFreshLogin: true})
+	if err == nil {
+		t.Errorf("BuildAuthorizationURL = %q, want an error while the option is not supported", got)
+	}
+}
