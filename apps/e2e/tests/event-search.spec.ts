@@ -190,16 +190,18 @@ test.describe('予定検索', () => {
     ])
   })
 
-  test('検索結果から詳細を開いて「この日を表示」を押すと、その日を含む週ビューが表示される', async ({
+  test('検索結果から詳細を開いて「この日を表示」を押すと、タグの絞り込みが解除され、その日を含む週ビューが表示される', async ({
     page,
     user,
     signIn,
   }) => {
     const dayOffset = 30
     const start: FixedDayTime = { dayOffset, hour: 14 }
+    const tag = await user.api.createTag({ name: '重要', color: 'red' })
     await user.api.createEvent({
       title: 'アクメ社 商談',
       ...eventTimeOn(dayOffset),
+      tagIds: [tag.id],
     })
     await user.api.createEvent({
       title: '商談前の打ち合わせ',
@@ -210,6 +212,17 @@ test.describe('予定検索', () => {
     await signIn(user)
     const calendar = page.getByRole('table')
     await expect(page.getByText('2030年6月', { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: '絞り込み', exact: true }).click()
+    await page
+      .locator('[data-slot="popover-content"]')
+      .getByRole('button', { name: '重要', exact: true })
+      .click()
+    const activeFilter = page.getByRole('button', {
+      name: '絞り込み: 重要',
+      exact: true,
+    })
+    await expect(activeFilter).toBeVisible()
 
     const panel = await searchEvents(page, 'アクメ社')
     await panel.getByRole('button', { name: 'アクメ社 商談' }).click()
@@ -225,7 +238,8 @@ test.describe('予定検索', () => {
       page.getByText('2030年7月7日〜13日', { exact: true }),
     ).toBeVisible()
     await expect(calendar.getByText('アクメ社 商談')).toBeVisible()
-    // 前後の予定を確認できるよう、キーワードに合わない同じ日の予定も表示される
+    // 前後の予定を確認できるよう、絞り込んでいたタグが付いていない予定も表示される
+    await expect(activeFilter).toBeHidden()
     await expect(calendar.getByText('商談前の打ち合わせ')).toBeVisible()
     // 続けて別の結果を選べるよう、検索結果は開いたまま残る
     await expectResultCount(panel, 'アクメ社', 1)
