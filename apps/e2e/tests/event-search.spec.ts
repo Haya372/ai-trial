@@ -258,11 +258,11 @@ test.describe('予定検索', () => {
     await signIn(user)
     const panel = await searchEvents(page, '振り返り')
 
+    await expectResultCount(panel, '振り返り', 0)
     await expect(
       panel.getByText('「振り返り」に一致する予定はありません', {
         exact: true,
       }),
     ).toBeVisible()
-    await expect(panel.getByRole('listitem')).toHaveCount(0)
   })
 })
