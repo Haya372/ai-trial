@@ -19,7 +19,7 @@ export default function AccountSettingsPage({
   onUnauthorized,
 }: AccountSettingsPageProps) {
   const { t } = useTranslation('account')
-  const { data, error, isPending, isFetching, refetch } = useAccountQuery()
+  const { data, error, isPending, refetch } = useAccountQuery()
   const isUnauthorized = error instanceof AccountUnauthorizedError
 
   useEffect(() => {
@@ -51,11 +51,7 @@ export default function AccountSettingsPage({
           <Alert variant="destructive">
             <AlertDescription>{t('page.fetchError')}</AlertDescription>
           </Alert>
-          <Button
-            variant="outline"
-            loading={isFetching}
-            onClick={() => void refetch()}
-          >
+          <Button variant="outline" onClick={() => void refetch()}>
             {t('page.reload')}
           </Button>
         </div>
