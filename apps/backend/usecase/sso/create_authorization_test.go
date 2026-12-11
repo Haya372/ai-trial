@@ -48,7 +48,7 @@ func newAuthzDeps(t *testing.T) authzDeps {
 	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{testProvider: idp})
 	logs := &bytes.Buffer{}
 	cmd := sso.NewCreateAuthorizationCommand(
-		registry, repo, limiter, testutil.FixedClock{Time: authzNow}, slog.New(slog.NewJSONHandler(logs, nil)),
+		registry, repo, &testutil.MarkingTxManager{}, limiter, testutil.FixedClock{Time: authzNow}, slog.New(slog.NewJSONHandler(logs, nil)),
 	)
 	return authzDeps{idp: idp, repo: repo, limiter: limiter, logs: logs, cmd: cmd}
 }
@@ -82,7 +82,7 @@ func TestCreateAuthorizationCommand_Execute_Success_SavesAndRecords(t *testing.T
 			return authzURL, nil
 		})
 	var saved ssoauthorization.SSOAuthorization
-	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).
+	d.repo.EXPECT().Create(testutil.InTx{}, gomock.Any()).
 		DoAndReturn(func(_ context.Context, a ssoauthorization.SSOAuthorization) error {
 			saved = a
 			return nil

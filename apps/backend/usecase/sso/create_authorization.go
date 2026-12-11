@@ -33,6 +33,7 @@ type CreateAuthorizationOutput struct {
 type CreateAuthorizationCommand struct {
 	registry *IdentityProviderRegistry
 	repo     ssoauthorization.Repository
+	tx       usecase.TransactionManager
 	limiter  ratelimit.Limiter
 	clock    usecase.Clock
 	logger   *slog.Logger
@@ -41,11 +42,14 @@ type CreateAuthorizationCommand struct {
 func NewCreateAuthorizationCommand(
 	registry *IdentityProviderRegistry,
 	repo ssoauthorization.Repository,
+	tx usecase.TransactionManager,
 	limiter ratelimit.Limiter,
 	clock usecase.Clock,
 	logger *slog.Logger,
 ) *CreateAuthorizationCommand {
-	return &CreateAuthorizationCommand{registry: registry, repo: repo, limiter: limiter, clock: clock, logger: logger}
+	return &CreateAuthorizationCommand{
+		registry: registry, repo: repo, tx: tx, limiter: limiter, clock: clock, logger: logger,
+	}
 }
 
 // Execute builds the authorization URL before saving, so a failing IdP leaves
@@ -89,7 +93,9 @@ func (c *CreateAuthorizationCommand) Execute(
 	// database from holding the connection after the client has gone.
 	saveCtx, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), persistTimeout)
 	defer cancelSave()
-	if err := c.repo.Create(saveCtx, authz); err != nil {
+	if err := c.tx.RunInTx(saveCtx, func(ctx context.Context) error {
+		return c.repo.Create(ctx, authz)
+	}); err != nil {
 		return CreateAuthorizationOutput{}, fmt.Errorf("save sso authorization: %w", err)
 	}
 

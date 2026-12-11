@@ -13,6 +13,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/eventsubscription"
 	subscriptionmock "github.com/Haya372/ai-trial/backend/domain/eventsubscription/generated"
 	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
+	"github.com/Haya372/ai-trial/backend/usecase/testutil"
 )
 
 var testLogger = slog.New(slog.DiscardHandler)
@@ -24,7 +25,7 @@ func TestDeleteSubscriptionCommand_Execute_notFound_propagatesNotFoundError(t *t
 
 	repo.EXPECT().FindByID(gomock.Any(), subID).Return(nil, eventsubscription.ErrEventSubscriptionNotFound)
 
-	c := eventsubscriptionuc.NewDeleteSubscriptionCommand(repo, testLogger)
+	c := eventsubscriptionuc.NewDeleteSubscriptionCommand(repo, &testutil.MarkingTxManager{}, testLogger)
 	err := c.Execute(context.Background(), uuid.New(), subID)
 
 	if !errors.Is(err, eventsubscription.ErrEventSubscriptionNotFound) {
@@ -39,7 +40,7 @@ func TestDeleteSubscriptionCommand_Execute_findByIDError_propagates(t *testing.T
 
 	repo.EXPECT().FindByID(gomock.Any(), subID).Return(nil, errDBFailure)
 
-	c := eventsubscriptionuc.NewDeleteSubscriptionCommand(repo, testLogger)
+	c := eventsubscriptionuc.NewDeleteSubscriptionCommand(repo, &testutil.MarkingTxManager{}, testLogger)
 	err := c.Execute(context.Background(), uuid.New(), subID)
 
 	if !errors.Is(err, errDBFailure) {
@@ -57,7 +58,7 @@ func TestDeleteSubscriptionCommand_Execute_notOwner_returnsForbiddenError(t *tes
 
 	repo.EXPECT().FindByID(gomock.Any(), subID).Return(sub, nil)
 
-	c := eventsubscriptionuc.NewDeleteSubscriptionCommand(repo, testLogger)
+	c := eventsubscriptionuc.NewDeleteSubscriptionCommand(repo, &testutil.MarkingTxManager{}, testLogger)
 	err := c.Execute(context.Background(), requesterID, subID)
 
 	if !errors.Is(err, eventsubscription.ErrNotSubscriptionOwner) {
@@ -73,9 +74,9 @@ func TestDeleteSubscriptionCommand_Execute_owner_deletesAndReturnsNoError(t *tes
 	sub := eventsubscription.New(subID, uuid.New(), userID, time.Now())
 
 	repo.EXPECT().FindByID(gomock.Any(), subID).Return(sub, nil)
-	repo.EXPECT().Delete(gomock.Any(), subID).Return(nil)
+	repo.EXPECT().Delete(testutil.InTx{}, subID).Return(nil)
 
-	c := eventsubscriptionuc.NewDeleteSubscriptionCommand(repo, testLogger)
+	c := eventsubscriptionuc.NewDeleteSubscriptionCommand(repo, &testutil.MarkingTxManager{}, testLogger)
 	err := c.Execute(context.Background(), userID, subID)
 
 	if err != nil {
@@ -93,7 +94,7 @@ func TestDeleteSubscriptionCommand_Execute_deleteError_propagates(t *testing.T) 
 	repo.EXPECT().FindByID(gomock.Any(), subID).Return(sub, nil)
 	repo.EXPECT().Delete(gomock.Any(), subID).Return(errDBFailure)
 
-	c := eventsubscriptionuc.NewDeleteSubscriptionCommand(repo, testLogger)
+	c := eventsubscriptionuc.NewDeleteSubscriptionCommand(repo, &testutil.MarkingTxManager{}, testLogger)
 	err := c.Execute(context.Background(), userID, subID)
 
 	if !errors.Is(err, errDBFailure) {

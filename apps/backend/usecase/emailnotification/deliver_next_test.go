@@ -223,7 +223,7 @@ func TestDeliverNextEmailCommand_Execute_FailedWhenTemplateRenderFails(t *testin
 
 	repo.EXPECT().FindDueForUpdate(gomock.Any(), baseTime).Return(n, nil)
 	repo.EXPECT().SaveClaim(gomock.Any(), gomock.Any()).Return(nil)
-	repo.EXPECT().RecordResult(gomock.Any(), gomock.Any()).DoAndReturn(
+	repo.EXPECT().RecordResult(testutil.InTx{}, gomock.Any()).DoAndReturn(
 		func(_ context.Context, result en.EmailNotification) (bool, error) {
 			if result.Status() != en.StatusFailed {
 				t.Errorf("expected failed, got %v", result.Status())
@@ -242,7 +242,7 @@ func TestDeliverNextEmailCommand_Execute_FailedWhenTemplateRenderFails(t *testin
 	cmd := enuc.NewDeliverNextEmailCommand(enuc.DeliverNextEmailCommandParams{
 		Repo:        repo,
 		Transport:   &fakeTransport{result: en.SendAccepted()},
-		Tx:          &testutil.StubTxManager{},
+		Tx:          &testutil.MarkingTxManager{},
 		Clock:       testutil.FixedClock{Time: baseTime},
 		Registry:    emptyRegistry,
 		Sender:      newSender(t),
@@ -266,7 +266,7 @@ func TestDeliverNextEmailCommand_Execute_SentSuccessfully(t *testing.T) {
 
 	repo.EXPECT().FindDueForUpdate(gomock.Any(), baseTime).Return(n, nil)
 	repo.EXPECT().SaveClaim(gomock.Any(), gomock.Any()).Return(nil)
-	repo.EXPECT().RecordResult(gomock.Any(), gomock.Any()).DoAndReturn(
+	repo.EXPECT().RecordResult(testutil.InTx{}, gomock.Any()).DoAndReturn(
 		func(_ context.Context, result en.EmailNotification) (bool, error) {
 			if result.Status() != en.StatusSent {
 				t.Errorf("expected sent, got %v", result.Status())
@@ -278,7 +278,7 @@ func TestDeliverNextEmailCommand_Execute_SentSuccessfully(t *testing.T) {
 	cmd := enuc.NewDeliverNextEmailCommand(enuc.DeliverNextEmailCommandParams{
 		Repo:        repo,
 		Transport:   &fakeTransport{result: en.SendAccepted()},
-		Tx:          &testutil.StubTxManager{},
+		Tx:          &testutil.MarkingTxManager{},
 		Clock:       testutil.FixedClock{Time: baseTime},
 		Registry:    newRegistry(t, kind),
 		Sender:      newSender(t),
