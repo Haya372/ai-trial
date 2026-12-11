@@ -19,13 +19,11 @@ type LoginInput struct {
 }
 
 type LoginCommand struct {
-	userRepo         user.Repository
-	sessionRepo      session.Repository
-	notificationRepo emailnotification.Repository
-	tx               usecase.TransactionManager
-	clock            usecase.Clock
-	templates        emailnotification.TemplateRegistry
-	origin           WebAppOrigin
+	userRepo    user.Repository
+	sessionRepo session.Repository
+	tx          usecase.TransactionManager
+	clock       usecase.Clock
+	failures    loginFailureRecorder
 }
 
 func NewLoginCommand(
@@ -38,7 +36,8 @@ func NewLoginCommand(
 	origin WebAppOrigin,
 ) *LoginCommand {
 	return &LoginCommand{
-		userRepo: ur, sessionRepo: sr, notificationRepo: nr, tx: tx, clock: clock, templates: templates, origin: origin,
+		userRepo: ur, sessionRepo: sr, tx: tx, clock: clock,
+		failures: loginFailureRecorder{userRepo: ur, notificationRepo: nr, templates: templates, origin: origin},
 	}
 }
 
@@ -118,7 +117,7 @@ func (c *LoginCommand) judge(ctx context.Context, compared user.User, matchErr e
 	}
 
 	if matchErr != nil {
-		return nil, c.recordFailure(ctx, compared, current)
+		return nil, c.failures.record(ctx, current, now)
 	}
 	return c.succeed(ctx, current, now)
 }
@@ -139,17 +138,4 @@ func (c *LoginCommand) succeed(ctx context.Context, current user.User, now time.
 		return nil, fmt.Errorf("create session: %w", err)
 	}
 	return &AuthOutput{User: current, SessionToken: token}, nil
-}
-
-func (c *LoginCommand) recordFailure(ctx context.Context, recipient, current user.User) error {
-	now := c.clock.Now()
-	next, locked := current.RecordLoginFailure(now)
-	if err := c.userRepo.Update(ctx, next); err != nil {
-		return fmt.Errorf("record login failure: %w", err)
-	}
-	if !locked {
-		return nil
-	}
-	return requestEmail(ctx, c.notificationRepo, c.templates, recipient, emailnotification.EmailKindAccountLocked,
-		map[string]string{emailnotification.ParamResetRequestURL: c.origin.ResetRequestURL()}, now)
 }
