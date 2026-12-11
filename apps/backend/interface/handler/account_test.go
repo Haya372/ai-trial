@@ -175,3 +175,27 @@ func TestAccountHandler_GetAccount_errors(t *testing.T) {
 		})
 	}
 }
+
+func TestAccountHandler_GetAccount_errors_logUserID(t *testing.T) {
+	for _, execErr := range []error{user.ErrUserNotFound, errInternal} {
+		t.Run(execErr.Error(), func(t *testing.T) {
+			sess := newAccountTestSession()
+			exec := &stubGetAccountExec{fn: func(context.Context, session.Session) (accountuc.GetAccountOutput, error) {
+				return accountuc.GetAccountOutput{}, execErr
+			}}
+			logger, logs := newBufferLogger()
+			ctx := context.WithValue(t.Context(), ctxkey.Session, sess)
+
+			handler.NewAccountHandler(exec, logger).GetAccount(
+				httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, testAccountPath, nil))
+
+			var entry map[string]any
+			if err := json.Unmarshal(logs.Bytes(), &entry); err != nil {
+				t.Fatalf("decode log %q: %v", logs.String(), err)
+			}
+			if entry["user_id"] != sess.UserID().String() {
+				t.Errorf("user_id = %v, want %v; log: %s", entry["user_id"], sess.UserID(), logs.String())
+			}
+		})
+	}
+}

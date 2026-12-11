@@ -42,19 +42,21 @@ func (h *AccountHandler) GetAccount(w http.ResponseWriter, r *http.Request) {
 	out, err := h.getAccount.Execute(r.Context(), sess)
 	if errors.Is(err, user.ErrUserNotFound) {
 		// The user was deleted after RequireAuth resolved the session.
-		h.logger.Warn("user not found for GET /auth/me/account", "path", route.Pattern(r))
+		h.logger.Warn("user not found for GET /auth/me/account",
+			"user_id", sess.UserID(), "path", route.Pattern(r))
 		response.WriteError(w, http.StatusUnauthorized, errCodeUnauthorized, "Authentication required")
 		return
 	}
 	if err != nil {
-		h.logger.Error("failed to get account", "error", err, "path", route.Pattern(r))
+		h.logger.Error("failed to get account", "error", err, "user_id", sess.UserID(), "path", route.Pattern(r))
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
 		return
 	}
 
 	respBody, err := json.Marshal(toAccountResponse(out))
 	if err != nil {
-		h.logger.Error("failed to marshal account response", "error", err)
+		h.logger.Error("failed to marshal account response",
+			"error", err, "user_id", sess.UserID(), "path", route.Pattern(r))
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
 		return
 	}
