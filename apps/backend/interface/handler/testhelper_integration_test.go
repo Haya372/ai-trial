@@ -134,6 +134,10 @@ func buildRouteTestRouter() *chi.Mux {
 		testLogger,
 	)
 
+	reauth := handler.NewReauthenticationHandler(
+		newRouteTestReauthenticatePasswordCommand(userRepo, sessRepo, txMgr), testMeterProvider, testLogger,
+	)
+
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
@@ -144,6 +148,7 @@ func buildRouteTestRouter() *chi.Mux {
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Get("/auth/me", auth.GetMe)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(reauthPath, reauth.ReauthenticateWithPassword)
 	return r
 }
 
@@ -167,6 +172,16 @@ func newRouteTestLoginCommand(
 	templates, origin := newRouteTestEmailDeps()
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
 	return authuc.NewLoginCommand(userRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin)
+}
+
+func newRouteTestReauthenticatePasswordCommand(
+	userRepo user.Repository, sessRepo session.Repository, txMgr usecase.TransactionManager,
+) *authuc.ReauthenticatePasswordCommand {
+	templates, origin := newRouteTestEmailDeps()
+	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
+	return authuc.NewReauthenticatePasswordCommand(
+		userRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
+	)
 }
 
 func newRouteTestRequestPasswordResetCommand(
@@ -776,4 +791,37 @@ func authorizationCount(t *testing.T) int {
 		t.Fatalf("count authorizations: %v", err)
 	}
 	return n
+}
+
+const lockTestWrongPassword = "WrongPass1!"
+
+func lockEmails(t *testing.T, email string) []string {
+	t.Helper()
+	rows, err := routeTestPool.Query(context.Background(), `
+		SELECT n.template_params->>'resetRequestUrl'
+		FROM email_notifications n JOIN users u ON u.id = n.user_id
+		WHERE u.email = $1 AND n.kind = 'account_locked'`, email)
+	if err != nil {
+		t.Fatalf("query lock emails: %v", err)
+	}
+	defer rows.Close()
+	var urls []string
+	for rows.Next() {
+		var url string
+		if err := rows.Scan(&url); err != nil {
+			t.Fatalf("scan lock email: %v", err)
+		}
+		urls = append(urls, url)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read lock emails: %v", err)
+	}
+	return urls
+}
+
+func execRouteTestSQL(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := routeTestPool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("exec %q: %v", sql, err)
+	}
 }
