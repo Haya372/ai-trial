@@ -69,7 +69,7 @@ func TestSSOAuthorizationsPurposeMigration_ExistingRowsBecomeLoginAndDownDropsRe
 		t.Fatalf("insert rows: %v", err)
 	}
 
-	if err := mg.Migrate(ssoTablesMigrationVersion); err != nil {
+	if err := mg.Migrate(ssoAuthorizationsPurposeMigrationVersion - 1); err != nil {
 		t.Fatalf("migrate down: %v", err)
 	}
 
