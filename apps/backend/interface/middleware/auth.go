@@ -12,36 +12,37 @@ import (
 	"github.com/Haya372/ai-trial/backend/interface/route"
 )
 
-// resolveSessionUser looks up the user for the session cookie on r. It returns
-// (nil, nil) when there is no session or the session is expired/invalid/missing
-// its user. It returns a non-nil error only for an unexpected repository failure.
+// resolveSessionUser looks up the session and its user for the session cookie
+// on r. The user is nil when there is no session or the session is
+// expired/invalid/missing its user. It returns a non-nil error only for an
+// unexpected repository failure.
 func resolveSessionUser(
 	ctx context.Context,
 	r *http.Request,
 	sessionRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
-) (user.User, error) {
+) (session.Session, user.User, error) {
 	cookie, err := r.Cookie("session_id")
 	if err != nil {
 		logger.Warn("session cookie not found", "path", route.Pattern(r))
-		return nil, nil //nolint:nilerr // no cookie means anonymous, not a failure
+		return nil, nil, nil //nolint:nilerr // no cookie means anonymous, not a failure
 	}
 	if cookie.Value == "" {
 		logger.Warn("empty session cookie", "path", route.Pattern(r))
-		return nil, nil
+		return nil, nil, nil
 	}
 	sess, err := sessionRepo.FindActiveByTokenHash(ctx, session.NewToken(cookie.Value).Hash())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if sess == nil {
 		logger.Warn("session not found or expired", "path", route.Pattern(r))
-		return nil, nil
+		return nil, nil, nil
 	}
 	u, err := userRepo.FindByID(ctx, sess.UserID())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if u == nil {
 		logger.Error("data inconsistency: user not found for active session",
@@ -49,7 +50,7 @@ func resolveSessionUser(
 			"path", route.Pattern(r),
 		)
 	}
-	return u, nil
+	return sess, u, nil
 }
 
 func RequireAuth(
@@ -59,7 +60,7 @@ func RequireAuth(
 ) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			u, err := resolveSessionUser(r.Context(), r, sessionRepo, userRepo, logger)
+			sess, u, err := resolveSessionUser(r.Context(), r, sessionRepo, userRepo, logger)
 			if err != nil {
 				logger.Error("failed to resolve session user", "error", err, "path", route.Pattern(r))
 				response.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
@@ -70,6 +71,7 @@ func RequireAuth(
 				return
 			}
 			ctx := context.WithValue(r.Context(), ctxkey.User, u)
+			ctx = context.WithValue(ctx, ctxkey.Session, sess)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -82,7 +84,7 @@ func OptionalAuth(
 ) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			u, err := resolveSessionUser(r.Context(), r, sessionRepo, userRepo, logger)
+			_, u, err := resolveSessionUser(r.Context(), r, sessionRepo, userRepo, logger)
 			if err != nil {
 				logger.Error("failed to resolve session user in optional auth", "error", err, "path", route.Pattern(r))
 			}

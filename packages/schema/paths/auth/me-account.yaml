@@ -1,0 +1,24 @@
+get:
+  operationId: getAccount
+  summary: Get the account settings of the current user
+  tags:
+    - auth
+  responses:
+    "200":
+      description: Account of the current user
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/AccountResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"

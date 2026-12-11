@@ -97,6 +97,22 @@ func TestRequireAuth_validSession_setsUserInContext_and_calls_next(t *testing.T)
 	assertValidSessionSetsUser(t, middleware.RequireAuth)
 }
 
+func TestRequireAuth_validSession_setsSessionInContext(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	token, userID, sessRepo, userRepo := setupValidSessionMocks(t, ctrl)
+
+	var got session.Session
+	h := middleware.RequireAuth(sessRepo, userRepo, testLogger)(
+		http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			got, _ = r.Context().Value(ctxkey.Session).(session.Session)
+		}))
+	h.ServeHTTP(httptest.NewRecorder(), requestWithCookie(t, token.String()))
+
+	if got == nil || got.UserID() != userID {
+		t.Errorf("expected the session of user %v in context, got %v", userID, got)
+	}
+}
+
 func TestRequireAuth_noSessionCookie_returns401(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockSessRepo := sessionmock.NewMockRepository(ctrl)

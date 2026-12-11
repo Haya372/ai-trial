@@ -142,3 +142,29 @@ func TestIsReauthenticated(t *testing.T) {
 		})
 	}
 }
+
+func TestReauthenticatedUntil(t *testing.T) {
+	notReauthenticated := session.New(uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
+	reauthenticated := notReauthenticated.MarkReauthenticated(reauthTestNow)
+	end := reauthTestNow.Add(session.ReauthenticationWindow)
+
+	cases := []struct {
+		name string
+		s    session.Session
+		now  time.Time
+		want *time.Time
+	}{
+		{"not reauthenticated", notReauthenticated, reauthTestNow, nil},
+		{"just reauthenticated", reauthenticated, reauthTestNow, &end},
+		{"one nanosecond before the window ends", reauthenticated, end.Add(-time.Nanosecond), &end},
+		{"exactly when the window ends", reauthenticated, end, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.s.ReauthenticatedUntil(tc.now)
+			if (got == nil) != (tc.want == nil) || (got != nil && !got.Equal(*tc.want)) {
+				t.Errorf("ReauthenticatedUntil(%v) = %v, want %v", tc.now, got, tc.want)
+			}
+		})
+	}
+}
