@@ -4,8 +4,11 @@ package repository_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/golang-migrate/migrate/v4"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -244,5 +247,177 @@ func TestSessionRepository_DeleteByUserID_keepsOtherUsersSessions(t *testing.T) 
 	}
 	if found == nil {
 		t.Error("expected the other user's session to remain")
+	}
+}
+
+func createTestSession(t *testing.T, repo session.Repository, u user.User, token session.Token) session.Session {
+	t.Helper()
+	s, err := repo.Create(context.Background(), u.ID(), token.Hash(), time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	return s
+}
+
+func findTestSession(t *testing.T, repo session.Repository, token session.Token) session.Session {
+	t.Helper()
+	s, err := repo.FindActiveByTokenHash(context.Background(), token.Hash())
+	if err != nil {
+		t.Fatalf("find session: %v", err)
+	}
+	return s
+}
+
+func TestSessionRepository_NewSession_IsNotReauthenticated(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+	token := session.NewToken("not-reauthenticated")
+	created := createTestSession(t, repo, createSessionTestUser(t, "not-reauth@example.com"), token)
+
+	if at := created.ReauthenticatedAt(); at != nil {
+		t.Errorf("created: got reauthenticated at %v, want nil", *at)
+	}
+	found := findTestSession(t, repo, token)
+	if found == nil {
+		t.Fatal("expected session, got nil")
+	}
+	if at := found.ReauthenticatedAt(); at != nil {
+		t.Errorf("found: got reauthenticated at %v, want nil", *at)
+	}
+}
+
+func TestSessionRepository_Update_PersistsReauthenticatedAtOfThatSessionOnly(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createSessionTestUser(t, "reauth@example.com")
+	token, otherToken := session.NewToken("reauth"), session.NewToken("reauth-other")
+	s := createTestSession(t, repo, u, token)
+	createTestSession(t, repo, u, otherToken)
+	first := time.Now().Truncate(time.Microsecond)
+
+	for _, at := range []time.Time{first, first.Add(time.Minute)} {
+		if err := repo.Update(context.Background(), s.MarkReauthenticated(at)); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		found := findTestSession(t, repo, token)
+		if found == nil {
+			t.Fatal("expected session, got nil")
+		}
+		if got := found.ReauthenticatedAt(); got == nil || !got.Equal(at) {
+			t.Errorf("got reauthenticated at %v, want %v", got, at)
+		}
+	}
+
+	other := findTestSession(t, repo, otherToken)
+	if other == nil {
+		t.Fatal("expected the other session, got nil")
+	}
+	if got := other.ReauthenticatedAt(); got != nil {
+		t.Errorf("other session: got reauthenticated at %v, want nil", *got)
+	}
+}
+
+func TestSessionRepository_Update_DeletedSession_ReturnsErrSessionNotFound(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+	token := session.NewToken("update-deleted")
+	s := createTestSession(t, repo, createSessionTestUser(t, "update-deleted@example.com"), token)
+	if err := repo.DeleteByTokenHash(context.Background(), token.Hash()); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+
+	err := repo.Update(context.Background(), s.MarkReauthenticated(time.Now()))
+	if !errors.Is(err, session.ErrSessionNotFound) {
+		t.Errorf("expected ErrSessionNotFound, got %v", err)
+	}
+}
+
+func TestSessionRepository_DeleteOthersByUserID_KeepsGivenSessionAndOtherUsersSessions(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createSessionTestUser(t, "del-others@example.com")
+	otherUser := createSessionTestUser(t, "del-others-other@example.com")
+	keep, otherUsers := session.NewToken("keep"), session.NewToken("other-users")
+	removed := []session.Token{session.NewToken("removed-1"), session.NewToken("removed-2")}
+	current := createTestSession(t, repo, u, keep)
+	createTestSession(t, repo, otherUser, otherUsers)
+	for _, tk := range removed {
+		createTestSession(t, repo, u, tk)
+	}
+
+	if err := repo.DeleteOthersByUserID(context.Background(), u.ID(), current.ID()); err != nil {
+		t.Fatalf("delete others: %v", err)
+	}
+
+	for _, tk := range removed {
+		if findTestSession(t, repo, tk) != nil {
+			t.Errorf("expected session %s to be deleted", tk.String())
+		}
+	}
+	for _, tk := range []session.Token{keep, otherUsers} {
+		if findTestSession(t, repo, tk) == nil {
+			t.Errorf("expected session %s to remain", tk.String())
+		}
+	}
+}
+
+func TestSessionRepository_DeleteOthersByUserID_NoOtherSessions_Succeeds(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createSessionTestUser(t, "only-session@example.com")
+	token := session.NewToken("only-session")
+	current := createTestSession(t, repo, u, token)
+
+	if err := repo.DeleteOthersByUserID(context.Background(), u.ID(), current.ID()); err != nil {
+		t.Fatalf("delete others: %v", err)
+	}
+	if findTestSession(t, repo, token) == nil {
+		t.Error("expected the given session to remain")
+	}
+}
+
+const sessionsReauthenticatedAtMigrationVersion = 17
+
+func reauthenticatedAtColumnExists(t *testing.T) bool {
+	t.Helper()
+	var exists bool
+	err := testPool.QueryRow(context.Background(),
+		`SELECT EXISTS (SELECT 1 FROM information_schema.columns
+		 WHERE table_name = 'sessions' AND column_name = 'reauthenticated_at')`).Scan(&exists)
+	if err != nil {
+		t.Fatalf("select column: %v", err)
+	}
+	return exists
+}
+
+func TestSessionsReauthenticatedAtMigration_DownDropsColumn(t *testing.T) {
+	setupTest(t)
+	if !reauthenticatedAtColumnExists(t) {
+		t.Fatal("expected sessions.reauthenticated_at before down")
+	}
+	mg, err := migrate.New("file://../../db/migrations", testMigrateDSN)
+	if err != nil {
+		t.Fatalf("create migrate: %v", err)
+	}
+	t.Cleanup(func() {
+		upErr := mg.Up()
+		srcErr, dbErr := mg.Close()
+		if upErr != nil && !errors.Is(upErr, migrate.ErrNoChange) {
+			t.Fatalf("migrate up: %v", upErr)
+		}
+		if srcErr != nil || dbErr != nil {
+			t.Errorf("close migrate: source %v, database %v", srcErr, dbErr)
+		}
+		if !reauthenticatedAtColumnExists(t) {
+			t.Error("expected migrate up to recreate sessions.reauthenticated_at")
+		}
+	})
+
+	if err := mg.Migrate(sessionsReauthenticatedAtMigrationVersion - 1); err != nil {
+		t.Fatalf("migrate down: %v", err)
+	}
+
+	if reauthenticatedAtColumnExists(t) {
+		t.Error("expected sessions.reauthenticated_at to be dropped after down")
 	}
 }

@@ -68,8 +68,13 @@ func TestCreateAuthorizationCommand_Execute_Success_SavesAndRecords(t *testing.T
 
 	var gotState ssoauthorization.State
 	var gotNonce, gotVerifier string
-	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(ctx context.Context, s ssoauthorization.State, nonce, cv string) (string, error) {
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(
+			ctx context.Context, s ssoauthorization.State, nonce, cv string, opts sso.AuthorizationURLOptions,
+		) (string, error) {
+			if opts.RequireFreshLogin {
+				t.Error("a login request must not require a fresh login")
+			}
 			if _, ok := ctx.Deadline(); !ok {
 				t.Error("BuildAuthorizationURL ctx has no deadline")
 			}
@@ -100,6 +105,9 @@ func TestCreateAuthorizationCommand_Execute_Success_SavesAndRecords(t *testing.T
 	if saved.StateHash() != out.State.Hash() {
 		t.Error("saved StateHash is not the hash of the returned state")
 	}
+	if saved.Purpose() != ssoauthorization.PurposeLogin {
+		t.Errorf("Purpose = %q, want login", saved.Purpose())
+	}
 	if saved.Provider() != testProvider {
 		t.Errorf("Provider = %q, want mock", saved.Provider())
 	}
@@ -115,7 +123,8 @@ func TestCreateAuthorizationCommand_Execute_IPv6_UsesSlash64Key(t *testing.T) {
 	d := newAuthzDeps(t)
 	d.limiter.EXPECT().Check(gomock.Any(), sso.AuthorizationPolicy, "2001:db8:1:2::/64", authzNow).
 		Return(ratelimit.Decision{Allowed: true}, nil)
-	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(authzURL, nil)
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(authzURL, nil)
 	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 	d.limiter.EXPECT().Record(gomock.Any(), sso.AuthorizationPolicy, "2001:db8:1:2::/64", authzNow).Return(nil)
 
@@ -166,7 +175,7 @@ func TestCreateAuthorizationCommand_Execute_CheckFails_ReturnsError(t *testing.T
 func TestCreateAuthorizationCommand_Execute_IdPFails_ReturnsFailedWithoutSaving(t *testing.T) {
 	d := newAuthzDeps(t)
 	d.allowCheck()
-	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		Return("", errAuthzIdP)
 
 	_, err := d.cmd.Execute(context.Background(), authzInput())
@@ -178,7 +187,8 @@ func TestCreateAuthorizationCommand_Execute_IdPFails_ReturnsFailedWithoutSaving(
 func TestCreateAuthorizationCommand_Execute_CreateFails_ReturnsErrorWithoutRecording(t *testing.T) {
 	d := newAuthzDeps(t)
 	d.allowCheck()
-	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(authzURL, nil)
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(authzURL, nil)
 	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(errAuthzDB)
 
 	_, err := d.cmd.Execute(context.Background(), authzInput())
@@ -190,7 +200,8 @@ func TestCreateAuthorizationCommand_Execute_CreateFails_ReturnsErrorWithoutRecor
 func TestCreateAuthorizationCommand_Execute_RecordFails_StillSucceeds(t *testing.T) {
 	d := newAuthzDeps(t)
 	d.allowCheck()
-	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(authzURL, nil)
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(authzURL, nil)
 	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 	d.limiter.EXPECT().Record(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(errAuthzRedis)
@@ -209,7 +220,8 @@ func TestCreateAuthorizationCommand_Execute_RecordFails_StillSucceeds(t *testing
 func TestCreateAuthorizationCommand_Execute_ClientGoneAfterSave_StillRecords(t *testing.T) {
 	d := newAuthzDeps(t)
 	d.allowCheck()
-	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(authzURL, nil)
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(authzURL, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(context.Context, ssoauthorization.SSOAuthorization) error {
@@ -232,7 +244,7 @@ func TestCreateAuthorizationCommand_Execute_ClientGoneAfterSave_StillRecords(t *
 func TestCreateAuthorizationCommand_Execute_IdPFails_LogsError(t *testing.T) {
 	d := newAuthzDeps(t)
 	d.allowCheck()
-	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		Return("", errAuthzIdP)
 
 	if _, err := d.cmd.Execute(context.Background(), authzInput()); !errors.Is(err, sso.ErrIdentityProviderFailed) {
@@ -254,8 +266,10 @@ func TestCreateAuthorizationCommand_Execute_ClientGoneBeforeSave_SavesAndRecords
 	d := newAuthzDeps(t)
 	d.allowCheck()
 	ctx, cancel := context.WithCancel(context.Background())
-	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(context.Context, ssoauthorization.State, string, string) (string, error) {
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(
+			context.Context, ssoauthorization.State, string, string, sso.AuthorizationURLOptions,
+		) (string, error) {
 			cancel()
 			return authzURL, nil
 		})
@@ -278,7 +292,8 @@ func TestCreateAuthorizationCommand_Execute_ClientGoneBeforeSave_SavesAndRecords
 func TestCreateAuthorizationCommand_Execute_SlowSave_RecordGetsItsOwnBudget(t *testing.T) {
 	d := newAuthzDeps(t)
 	d.allowCheck()
-	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(authzURL, nil)
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(authzURL, nil)
 	var saveDeadline time.Time
 	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(ctx context.Context, _ ssoauthorization.SSOAuthorization) error {

@@ -37,7 +37,9 @@ type stubIdP struct {
 	err    error
 }
 
-func (s *stubIdP) BuildAuthorizationURL(_ context.Context, _ ssoauthorization.State, _, _ string) (string, error) {
+func (s *stubIdP) BuildAuthorizationURL(
+	context.Context, ssoauthorization.State, string, string, ssouc.AuthorizationURLOptions,
+) (string, error) {
 	return "https://stub.example/authorize", nil
 }
 

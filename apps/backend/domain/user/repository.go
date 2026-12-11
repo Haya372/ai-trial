@@ -25,10 +25,14 @@ type Repository interface {
 	// the same account serialize and judge the lock on fresh values. It must
 	// be called inside a transaction (ADR-024).
 	FindByIDForUpdate(ctx context.Context, id uuid.UUID) (User, error)
-	// Update saves u's failed login count, lock time and password hash, or
-	// returns ErrUserNotFound if the row is gone. Call it in the same
-	// transaction as FindByIDForUpdate (ADR-024).
+	// Update saves u's email, failed login count, lock time and password
+	// hash. It returns ErrUserNotFound if the row is gone and ErrEmailTaken
+	// on a UNIQUE(email) violation. Call it in the same transaction as
+	// FindByIDForUpdate (ADR-024).
 	Update(ctx context.Context, u User) error
+	// Delete physically deletes the user along with everything the account
+	// owns, or returns ErrUserNotFound if the row is gone (SPEC-014).
+	Delete(ctx context.Context, id uuid.UUID) error
 	// LockEmailIgnoringCase acquires a transaction-level advisory lock keyed
 	// on the lower-cased email, serializing concurrent SSO registrations for
 	// the same address. The lock is released when the transaction commits or
