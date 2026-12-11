@@ -1,0 +1,46 @@
+post:
+  operationId: reauthenticateWithPassword
+  summary: Confirm the user's identity with their password
+  description: >-
+    Marks the current session as reauthenticated. A wrong password counts
+    toward the account lock like a failed login.
+  tags:
+    - auth
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../components/schemas/ReauthenticateWithPasswordRequest.yaml"
+  responses:
+    "204":
+      description: The current session is reauthenticated
+    "400":
+      description: >-
+        The body is malformed or the password is empty (no details), or
+        (details code PASSWORD_MISMATCH) the password is wrong or the account
+        is locked, which are indistinguishable by design.
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+              - $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "409":
+      description: The account has no password
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/PasswordNotSetErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"

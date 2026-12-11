@@ -28,6 +28,7 @@ properties:
       - SSO_STATE_INVALID
       - SSO_EMAIL_UNVERIFIED
       - SSO_EMAIL_ANOTHER_METHOD
+      - PASSWORD_MISMATCH
     example: "INVALID_FORMAT"
   message:
     type: string

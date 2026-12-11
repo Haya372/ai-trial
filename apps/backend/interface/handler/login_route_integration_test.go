@@ -90,34 +90,7 @@ func TestRoute_Login_errorCases(t *testing.T) {
 	}
 }
 
-const (
-	lockTestWrongPassword = "WrongPass1!"
-	lockTestAttempts      = 5
-)
-
-func lockEmails(t *testing.T, email string) []string {
-	t.Helper()
-	rows, err := routeTestPool.Query(context.Background(), `
-		SELECT n.template_params->>'resetRequestUrl'
-		FROM email_notifications n JOIN users u ON u.id = n.user_id
-		WHERE u.email = $1 AND n.kind = 'account_locked'`, email)
-	if err != nil {
-		t.Fatalf("query lock emails: %v", err)
-	}
-	defer rows.Close()
-	var urls []string
-	for rows.Next() {
-		var url string
-		if err := rows.Scan(&url); err != nil {
-			t.Fatalf("scan lock email: %v", err)
-		}
-		urls = append(urls, url)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("read lock emails: %v", err)
-	}
-	return urls
-}
+const lockTestAttempts = 5
 
 func TestRoute_Login_fifthFailure_locksAccountAndRejectsCorrectPassword(t *testing.T) {
 	setupRouteTest(t)
