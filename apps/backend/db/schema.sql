@@ -12,7 +12,8 @@ CREATE TABLE sessions (
     user_id    UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    token_hash TEXT        NOT NULL UNIQUE
+    token_hash TEXT        NOT NULL UNIQUE,
+    reauthenticated_at TIMESTAMPTZ
 );
 
 CREATE TABLE events (
