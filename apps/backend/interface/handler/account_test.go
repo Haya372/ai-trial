@@ -118,6 +118,32 @@ func TestAccountHandler_GetAccount_noIdentities_notReauthenticated_returnsEmptyA
 	}`)
 }
 
+// The IdP's email is stored as long as user.NewEmail accepts it, which is
+// looser than net/mail.
+func TestAccountHandler_GetAccount_storedEmailRejectedByNetMail_returnsItAsIs(t *testing.T) {
+	const raw = "a..b@example.com"
+	email, err := user.NewEmail(raw)
+	if err != nil {
+		t.Fatalf("user.NewEmail(%q): %v", raw, err)
+	}
+	rec := getAccount(t, newAccountTestSession(), accountuc.GetAccountOutput{
+		Account: accountuc.AccountReadModel{Email: string(email)},
+	}, nil)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Email string `json:"email"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if body.Email != raw {
+		t.Errorf("email = %q, want %q", body.Email, raw)
+	}
+}
+
 func TestAccountHandler_GetAccount_errors(t *testing.T) {
 	cases := []struct {
 		name       string

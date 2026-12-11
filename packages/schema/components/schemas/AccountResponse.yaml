@@ -12,6 +12,9 @@ properties:
   email:
     type: string
     format: email
+    # The default Go type re-validates with net/mail when marshaled, which
+    # fails for some stored addresses that user.NewEmail accepts.
+    x-go-type: string
   displayName:
     type: string
   hasPassword:

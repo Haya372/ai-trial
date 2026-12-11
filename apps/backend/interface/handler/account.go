@@ -7,8 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 
-	openapi_types "github.com/oapi-codegen/runtime/types"
-
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	api "github.com/Haya372/ai-trial/backend/interface/api/generated"
@@ -67,7 +65,7 @@ func (h *AccountHandler) GetAccount(w http.ResponseWriter, r *http.Request) {
 func toAccountResponse(out accountuc.GetAccountOutput) api.AccountResponse {
 	resp := api.AccountResponse{
 		Id:          out.Account.ID,
-		Email:       openapi_types.Email(out.Account.Email),
+		Email:       out.Account.Email,
 		DisplayName: out.Account.DisplayName,
 		HasPassword: out.Account.HasPassword,
 		Identities:  make([]api.AccountIdentityResponse, len(out.Account.Identities)),
