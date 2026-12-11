@@ -20,9 +20,9 @@ import (
 
 const routerTestToken = "router-test-token"
 
-// newRouter is built with nil handlers: the /metrics route is the only one
-// exercised, so no database or use case is needed.
-func newMetricsTestRouter(t *testing.T, token string) http.Handler {
+// newRouter is built with nil handlers: only routes that respond without
+// calling one are exercised, so no database or use case is needed.
+func newNilHandlerTestRouter(t *testing.T, token string) http.Handler {
 	t.Helper()
 	t.Setenv("METRICS_BEARER_TOKEN", token)
 	reader := sdkmetric.NewManualReader()
@@ -53,7 +53,7 @@ func TestNewRouter_metricsRequiresBearerToken(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := newMetricsTestRouter(t, tt.token)
+			r := newNilHandlerTestRouter(t, tt.token)
 
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil)
 			if tt.authHeader != "" {
@@ -134,5 +134,19 @@ func TestNewRouter_ssoAuthorizationRouteIsPublic(t *testing.T) {
 
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+}
+
+// RequireAuth rejects a request without a cookie before it reaches the nil
+// handler and repositories.
+func TestNewRouter_reauthenticationRouteRequiresAuth(t *testing.T) {
+	r := newNilHandlerTestRouter(t, routerTestToken)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/auth/me/reauthentications", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
 	}
 }
