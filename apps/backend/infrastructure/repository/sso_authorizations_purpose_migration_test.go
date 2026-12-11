@@ -118,7 +118,7 @@ func execStep(sql string, withUserID bool) txStep {
 }
 
 // downDuringTx runs before in a transaction, rolls the purpose migration back
-// once it waits for a lock on waitTable, then runs after and commits. It
+// once it waits for a lock on waitTable, then runs after, if any, and commits. It
 // returns the error of the rollback.
 func downDuringTx(t *testing.T, before txStep, waitTable string, after txStep) error {
 	t.Helper()
@@ -155,6 +155,9 @@ func downDuringTx(t *testing.T, before txStep, waitTable string, after txStep) e
 		}
 	})
 	waitForBlockedLock(t, waitTable)
+	if after == nil {
+		after = func(context.Context, pgx.Tx, uuid.UUID) error { return nil }
+	}
 	if err := after(ctx, tx, userID); err != nil {
 		t.Errorf("while the rollback waits: %v", err)
 	}
@@ -167,7 +170,7 @@ func downDuringTx(t *testing.T, before txStep, waitTable string, after txStep) e
 func TestSSOAuthorizationsPurposeMigration_DownDropsReauthRowCommittedWhileItWaits(t *testing.T) {
 	setupTest(t)
 
-	err := downDuringTx(t, execStep(insertReauthRowSQL, true), "sso_authorizations", execStep("SELECT 1", false))
+	err := downDuringTx(t, execStep(insertReauthRowSQL, true), "sso_authorizations", nil)
 	if err != nil {
 		t.Fatalf("migrate down: %v", err)
 	}
@@ -184,6 +187,18 @@ func TestSSOAuthorizationsPurposeMigration_DownDoesNotDeadlockWithUserDeletion(t
 
 	err := downDuringTx(t, execStep("LOCK TABLE users IN ROW EXCLUSIVE MODE", false), "users",
 		execStep("DELETE FROM users WHERE id = $1", true))
+	if err != nil {
+		t.Errorf("migrate down: %v", err)
+	}
+}
+
+// Signing in locks the user's row and then updates it in one transaction
+// (usecase/auth/login.go).
+func TestSSOAuthorizationsPurposeMigration_DownDoesNotDeadlockWithSignIn(t *testing.T) {
+	setupTest(t)
+
+	err := downDuringTx(t, execStep("SELECT id FROM users WHERE id = $1 FOR UPDATE", true), "users",
+		execStep("UPDATE users SET display_name = display_name WHERE id = $1", true))
 	if err != nil {
 		t.Errorf("migrate down: %v", err)
 	}
