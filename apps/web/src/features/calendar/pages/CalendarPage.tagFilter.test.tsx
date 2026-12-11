@@ -40,6 +40,17 @@ vi.mock('../../timeline/components/TodayTimelinePanel', () => ({
   default: vi.fn(() => null),
 }))
 
+// ルーターを用意せずに描画するため、Link はリンク先だけを持つ a 要素に置き換える
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>()
+  return {
+    ...actual,
+    Link: ({ to, children }: { to: string; children: ReactNode }) => (
+      <a href={to}>{children}</a>
+    ),
+  }
+})
+
 import CalendarPage from './CalendarPage'
 
 function createWrapper() {

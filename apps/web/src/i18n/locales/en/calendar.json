@@ -39,6 +39,7 @@
     "deleteScopeAll": "Delete all events"
   },
   "page": {
+    "accountSettingsLink": "Account settings",
     "createButton": "Create",
     "loading": "Loading...",
     "loadError": "Failed to load events",
