@@ -40,8 +40,7 @@ const account: AccountResponse = {
   identities: [
     {
       provider: 'mock',
-      // テスト環境のTZは固定されていないため、ローカル時刻から組み立てる
-      linkedAt: new Date(2026, 11, 1, 0, 30).toISOString(),
+      linkedAt: '2026-11-30T15:30:00Z',
     },
   ],
 }
@@ -74,6 +73,7 @@ function section(name: string) {
 
 afterEach(() => {
   useAuthStore.setState({ user: null })
+  vi.unstubAllEnvs()
 })
 
 describe('AccountSettingsPage', () => {
@@ -134,6 +134,8 @@ describe('AccountSettingsPage', () => {
   })
 
   it('IdP連携がある場合は表示名とブラウザのタイムゾーンでの連携日と「連携を解除」ボタンを表示する', async () => {
+    // UTCとは日付がずれるTZにしないと、UTCで表示する誤った実装でも通ってしまう
+    vi.stubEnv('TZ', 'Asia/Tokyo')
     await renderLoadedPage(account)
 
     const identity = section('IdP連携')
