@@ -16,8 +16,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/user"
 )
 
-const reauthTestWrongPassword = "WrongPass1!"
-
 type reauthRouteResult struct {
 	code int
 	body string
@@ -50,13 +48,6 @@ func execRouteTestSQL(t *testing.T, sql string, args ...any) {
 	if _, err := routeTestPool.Exec(context.Background(), sql, args...); err != nil {
 		t.Fatalf("exec %q: %v", sql, err)
 	}
-}
-
-func accountLockedEmailCount(t *testing.T, email string) int {
-	t.Helper()
-	return len(queryStrings(t, `
-		SELECT n.id::text FROM email_notifications n JOIN users u ON u.id = n.user_id
-		WHERE u.email = $1 AND n.kind = 'account_locked'`, email))
 }
 
 func TestRoute_ReauthenticateWithPassword_withoutSession_returns401(t *testing.T) {
@@ -122,7 +113,7 @@ func TestRoute_ReauthenticateWithPassword_fifthFailure_locksAndRejectsCorrectPas
 		if n := userLockState(t, email).failedCount; n != i {
 			t.Fatalf("failed_login_count before attempt %d = %d, want %d", i+1, n, i)
 		}
-		if got := postReauthRoute(t, router, cookie, reauthTestWrongPassword); got != mismatch {
+		if got := postReauthRoute(t, router, cookie, lockTestWrongPassword); got != mismatch {
 			t.Fatalf("attempt %d = %+v, want %+v", i+1, got, mismatch)
 		}
 	}
@@ -140,8 +131,8 @@ func TestRoute_ReauthenticateWithPassword_fifthFailure_locksAndRejectsCorrectPas
 	if after := userLockState(t, email); !after.lockedUntil.Equal(*locked.lockedUntil) || after.failedCount != 0 {
 		t.Errorf("lock state = %+v, want %+v unchanged", after, locked)
 	}
-	if n := accountLockedEmailCount(t, email); n != 1 {
-		t.Errorf("account_locked emails = %d, want 1", n)
+	if urls := lockEmails(t, email); len(urls) != 1 || urls[0] != routeTestWebAppOrigin+"/password-reset/request" {
+		t.Errorf("account_locked emails = %v, want one with the reset request URL", urls)
 	}
 }
 
