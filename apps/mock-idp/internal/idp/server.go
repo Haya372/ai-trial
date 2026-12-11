@@ -55,6 +55,7 @@ type authCode struct {
 	email         string
 	name          string
 	emailVerified bool
+	authTime      time.Time
 	expiresAt     time.Time
 }
 
@@ -93,7 +94,7 @@ func (s *server) discovery(w http.ResponseWriter, _ *http.Request) {
 		"token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post"},
 		"code_challenge_methods_supported":      []string{"S256"},
 		"claims_supported": []string{
-			"iss", "sub", "aud", "exp", "iat", "nonce", claimEmail, "email_verified", "name",
+			"iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", claimEmail, "email_verified", "name",
 		},
 	})
 }
@@ -110,6 +111,8 @@ type authorizePage struct {
 	MissingEmail  bool
 }
 
+// showAuthorize always asks for a login, so every request already behaves as
+// prompt=login and max_age=0 require.
 func (s *server) showAuthorize(w http.ResponseWriter, r *http.Request) {
 	params := r.URL.Query()
 	if !s.validateAuthorize(w, r, params) {
@@ -150,6 +153,7 @@ func (s *server) submitAuthorize(w http.ResponseWriter, r *http.Request) {
 	}
 
 	code := rand.Text()
+	now := s.now()
 
 	s.mu.Lock()
 	s.codes[code] = authCode{
@@ -159,7 +163,8 @@ func (s *server) submitAuthorize(w http.ResponseWriter, r *http.Request) {
 		email:         email,
 		name:          form.Get("name"),
 		emailVerified: form.Get("email_verified") != "",
-		expiresAt:     s.now().Add(CodeTTL),
+		authTime:      now,
+		expiresAt:     now.Add(CodeTTL),
 	}
 	s.mu.Unlock()
 
@@ -250,6 +255,7 @@ func (s *server) idTokenClaims(code authCode) map[string]any {
 		"aud":            s.cfg.ClientID,
 		"iat":            now.Unix(),
 		"exp":            now.Add(IDTokenTTL).Unix(),
+		"auth_time":      code.authTime.Unix(),
 		claimEmail:       code.email,
 		"email_verified": code.emailVerified,
 	}

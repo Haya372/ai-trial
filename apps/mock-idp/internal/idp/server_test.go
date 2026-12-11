@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -199,6 +200,7 @@ func TestDiscovery_ReturnsEndpointsUnderIssuer(t *testing.T) {
 		JWKSURI               string   `json:"jwks_uri"`
 		SigningAlgs           []string `json:"id_token_signing_alg_values_supported"`
 		ChallengeMethods      []string `json:"code_challenge_methods_supported"`
+		Claims                []string `json:"claims_supported"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
 		t.Fatalf("unmarshal: %v", err)
@@ -213,6 +215,10 @@ func TestDiscovery_ReturnsEndpointsUnderIssuer(t *testing.T) {
 
 	if strings.Join(doc.SigningAlgs, ",") != "RS256" || strings.Join(doc.ChallengeMethods, ",") != "S256" {
 		t.Errorf("algs = %v, challenge methods = %v, want [RS256] and [S256]", doc.SigningAlgs, doc.ChallengeMethods)
+	}
+
+	if !slices.Contains(doc.Claims, "auth_time") {
+		t.Errorf("claims_supported = %v, want auth_time", doc.Claims)
 	}
 }
 
@@ -384,6 +390,27 @@ func TestToken_ValidCodeAndVerifier_ReturnsIDTokenWithEnteredClaims(t *testing.T
 		if claims[k] != v {
 			t.Errorf("claim %s = %v, want %v", k, claims[k], v)
 		}
+	}
+}
+
+func TestToken_FreshLoginRequested_ReturnsAuthTimeOfLogin(t *testing.T) {
+	s := newTestServer(t)
+	loginAt := s.clock.now
+	params := authorizeParams()
+	params.Set("prompt", "login")
+	params.Set("max_age", "0")
+
+	rec := s.do(getRequest("/authorize?" + params.Encode()))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `name="email"`) {
+		t.Fatalf("status = %d, want 200 with the login form; body: %s", rec.Code, rec.Body)
+	}
+
+	code := s.login(t, loginForm("alice@example.com", "Alice", true))
+	s.clock.now = loginAt.Add(idp.CodeTTL - time.Second)
+
+	claims := idTokenClaims(t, decodeToken(t, s.do(tokenRequest(tokenForm(code, testVerifier)))).IDToken)
+	if want := float64(loginAt.Unix()); claims["auth_time"] != want {
+		t.Errorf("auth_time = %v, want the login time %v", claims["auth_time"], want)
 	}
 }
 
