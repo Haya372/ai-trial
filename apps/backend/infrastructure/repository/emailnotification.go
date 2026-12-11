@@ -14,7 +14,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	en "github.com/Haya372/ai-trial/backend/domain/emailnotification"
-	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	query "github.com/Haya372/ai-trial/backend/infrastructure/db/generated"
 )
 
@@ -42,12 +41,16 @@ func NewEmailNotificationRepository(
 }
 
 func (r *emailNotificationRepository) Create(ctx context.Context, n en.EmailNotification) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("create email notification: %w", err)
+	}
 	params, err := encodeTemplateParams(n.TemplateParams())
 	if err != nil {
 		return fmt.Errorf("create email notification: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", emailNotificationsTable)
-	err = r.querier(spanCtx).InsertEmailNotification(spanCtx, query.InsertEmailNotificationParams{
+	err = q.InsertEmailNotification(spanCtx, query.InsertEmailNotificationParams{
 		ID:             toPgUUID(n.ID()),
 		UserID:         toPgUUID(n.UserID()),
 		RecipientEmail: n.Recipient().String(),
@@ -69,11 +72,12 @@ func (r *emailNotificationRepository) Create(ctx context.Context, n en.EmailNoti
 func (r *emailNotificationRepository) FindDueForUpdate(
 	ctx context.Context, now time.Time,
 ) (en.EmailNotification, error) {
-	if _, ok := db.GetTx(ctx); !ok {
-		return nil, fmt.Errorf("find due email notification: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find due email notification: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", emailNotificationsTable)
-	row, err := r.querier(spanCtx).FindDueEmailNotificationForUpdate(spanCtx, pgtype.Timestamptz{Time: now, Valid: true})
+	row, err := q.FindDueEmailNotificationForUpdate(spanCtx, pgtype.Timestamptz{Time: now, Valid: true})
 	endDBSpanNotFound(span, err)
 	if notFound, wasNoRows, err := checkNotFound(err, nil); notFound {
 		if !wasNoRows {
@@ -98,15 +102,16 @@ func (r *emailNotificationRepository) FindDueForUpdate(
 }
 
 func (r *emailNotificationRepository) SaveClaim(ctx context.Context, n en.EmailNotification) error {
-	if _, ok := db.GetTx(ctx); !ok {
-		return fmt.Errorf("save email notification claim: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("save email notification claim: %w", err)
 	}
 	params, err := encodeTemplateParams(n.TemplateParams())
 	if err != nil {
 		return fmt.Errorf("save email notification claim: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", emailNotificationsTable)
-	updated, err := r.querier(spanCtx).UpdateEmailNotificationClaim(spanCtx, query.UpdateEmailNotificationClaimParams{
+	updated, err := q.UpdateEmailNotificationClaim(spanCtx, query.UpdateEmailNotificationClaimParams{
 		ID:              toPgUUID(n.ID()),
 		Status:          string(n.Status()),
 		AttemptCount:    int16(n.AttemptCount()), //nolint:gosec // bounded by MaxAttempts
@@ -126,12 +131,16 @@ func (r *emailNotificationRepository) SaveClaim(ctx context.Context, n en.EmailN
 }
 
 func (r *emailNotificationRepository) RecordResult(ctx context.Context, n en.EmailNotification) (bool, error) {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return false, fmt.Errorf("record email notification result: %w", err)
+	}
 	params, err := encodeTemplateParams(n.TemplateParams())
 	if err != nil {
 		return false, fmt.Errorf("record email notification result: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", emailNotificationsTable)
-	updated, err := r.querier(spanCtx).UpdateEmailNotificationResult(spanCtx, query.UpdateEmailNotificationResultParams{
+	updated, err := q.UpdateEmailNotificationResult(spanCtx, query.UpdateEmailNotificationResultParams{
 		ID:              toPgUUID(n.ID()),
 		AttemptCount:    int16(n.AttemptCount()), //nolint:gosec // bounded by MaxAttempts
 		Status:          string(n.Status()),
@@ -149,11 +158,12 @@ func (r *emailNotificationRepository) RecordResult(ctx context.Context, n en.Ema
 }
 
 func (r *emailNotificationRepository) MarkInvalidRecord(ctx context.Context, id uuid.UUID) error {
-	if _, ok := db.GetTx(ctx); !ok {
-		return fmt.Errorf("mark email notification invalid_record: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("mark email notification invalid_record: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", emailNotificationsTable)
-	updated, err := r.querier(spanCtx).MarkEmailNotificationInvalidRecord(spanCtx, toPgUUID(id))
+	updated, err := q.MarkEmailNotificationInvalidRecord(spanCtx, toPgUUID(id))
 	endDBSpan(span, err)
 	if err != nil {
 		r.logger.Error("mark email notification invalid_record query failed", "notification_id", id, "error", err)

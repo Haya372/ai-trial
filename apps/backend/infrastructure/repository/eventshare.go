@@ -37,8 +37,12 @@ func NewEventShareRepository(pool *pgxpool.Pool, tp trace.TracerProvider) events
 }
 
 func (r *eventShareRepository) Create(ctx context.Context, s eventshare.EventShare) (eventshare.EventShare, error) {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("insert event share: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", eventSharesTable)
-	row, err := r.querier(spanCtx).InsertEventShare(spanCtx, query.InsertEventShareParams{
+	row, err := q.InsertEventShare(spanCtx, query.InsertEventShareParams{
 		ID:        toPgUUID(s.ID()),
 		EventID:   toPgUUID(s.EventID()),
 		TokenHash: s.TokenHash().String(),

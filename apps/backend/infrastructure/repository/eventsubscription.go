@@ -33,8 +33,12 @@ func NewEventSubscriptionRepository(pool *pgxpool.Pool, tp trace.TracerProvider)
 func (r *eventSubscriptionRepository) Create(
 	ctx context.Context, s eventsubscription.EventSubscription,
 ) (eventsubscription.EventSubscription, error) {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("insert event subscription: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", eventSubscriptionsTable)
-	row, err := r.querier(spanCtx).InsertEventSubscription(spanCtx, query.InsertEventSubscriptionParams{
+	row, err := q.InsertEventSubscription(spanCtx, query.InsertEventSubscriptionParams{
 		ID:      toPgUUID(s.ID()),
 		EventID: toPgUUID(s.EventID()),
 		UserID:  toPgUUID(s.UserID()),
@@ -104,8 +108,12 @@ func (r *eventSubscriptionRepository) ListByUserID(
 }
 
 func (r *eventSubscriptionRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete event subscription: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", eventSubscriptionsTable)
-	err := r.querier(spanCtx).DeleteEventSubscription(spanCtx, toPgUUID(id))
+	err = q.DeleteEventSubscription(spanCtx, toPgUUID(id))
 	endDBSpan(span, err)
 	if err != nil {
 		return fmt.Errorf("delete event subscription: %w", err)

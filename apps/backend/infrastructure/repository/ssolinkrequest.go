@@ -11,7 +11,6 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
-	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	query "github.com/Haya372/ai-trial/backend/infrastructure/db/generated"
 )
 
@@ -48,13 +47,17 @@ func ssoLinkRequestFromRow(row query.SsoLinkRequest) (ssolinkrequest.SSOLinkRequ
 }
 
 func (r *ssoLinkRequestRepository) ReplaceForUser(ctx context.Context, req ssolinkrequest.SSOLinkRequest) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("replace sso link request: %w", err)
+	}
 	// An upsert rather than DELETE + INSERT: replacing an existing row leaves
 	// user_id unchanged, so the foreign key is not rechecked and no lock on the
 	// users row is taken while the request row is held. The link confirmation
 	// locks users first and the request row second (SPEC-012), so the
 	// DELETE + INSERT order would deadlock against it.
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", ssoLinkRequestsTable)
-	err := r.querier(spanCtx).UpsertSSOLinkRequestForUser(spanCtx, query.UpsertSSOLinkRequestForUserParams{
+	err = q.UpsertSSOLinkRequestForUser(spanCtx, query.UpsertSSOLinkRequestForUserParams{
 		TokenHash: req.TokenHash().String(),
 		UserID:    toPgUUID(req.UserID()),
 		Provider:  req.Provider(),
@@ -88,13 +91,12 @@ func (r *ssoLinkRequestRepository) FindByTokenHash(
 func (r *ssoLinkRequestRepository) FindByTokenHashForUpdate(
 	ctx context.Context, tokenHash ssolinkrequest.TokenHash,
 ) (ssolinkrequest.SSOLinkRequest, error) {
-	// Without a transaction the row lock would be released as soon as the
-	// statement finished, letting concurrent link confirmations both proceed.
-	if _, ok := db.GetTx(ctx); !ok {
-		return nil, fmt.Errorf("find sso link request for update: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find sso link request for update: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", ssoLinkRequestsTable)
-	row, err := r.querier(spanCtx).FindSSOLinkRequestByTokenHashForUpdate(spanCtx, tokenHash.String())
+	row, err := q.FindSSOLinkRequestByTokenHashForUpdate(spanCtx, tokenHash.String())
 	endDBSpanNotFound(span, err)
 	if notFound, wasNoRows, mappedErr := checkNotFound(err, ssolinkrequest.ErrSSOLinkRequestNotFound); notFound {
 		if wasNoRows {
@@ -106,8 +108,12 @@ func (r *ssoLinkRequestRepository) FindByTokenHashForUpdate(
 }
 
 func (r *ssoLinkRequestRepository) DeleteByTokenHash(ctx context.Context, tokenHash ssolinkrequest.TokenHash) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete sso link request: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", ssoLinkRequestsTable)
-	err := r.querier(spanCtx).DeleteSSOLinkRequestByTokenHash(spanCtx, tokenHash.String())
+	err = q.DeleteSSOLinkRequestByTokenHash(spanCtx, tokenHash.String())
 	endDBSpan(span, err)
 	if err != nil {
 		return fmt.Errorf("delete sso link request: %w", err)

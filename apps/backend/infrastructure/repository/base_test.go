@@ -228,3 +228,16 @@ func TestUniqueViolationConstraint(t *testing.T) {
 		})
 	}
 }
+
+func TestTxQuerier_rejectsContextWithoutTransaction(t *testing.T) {
+	r := &baseRepository{}
+
+	q, err := r.txQuerier(context.Background())
+
+	if !errors.Is(err, errNoTransaction) {
+		t.Errorf("expected errNoTransaction, got %v", err)
+	}
+	if q != nil {
+		t.Errorf("expected no querier, got %v", q)
+	}
+}

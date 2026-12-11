@@ -53,11 +53,30 @@ type baseRepository struct {
 	tracer trace.Tracer
 }
 
+// errNoTransaction is returned when a query that writes or takes a
+// transaction-scoped lock is run without a transaction in ctx (ADR-047).
+var errNoTransaction = errors.New("must be called inside a transaction")
+
+// querier is for read-only queries: it falls back to the pool when ctx
+// carries no transaction.
 func (r *baseRepository) querier(ctx context.Context) *query.Queries {
 	if tx, ok := db.GetTx(ctx); ok {
 		return query.New(tx)
 	}
 	return query.New(r.pool)
+}
+
+// txQuerier is for queries that write or take a transaction-scoped lock. It
+// never falls back to the pool: a write there would commit on its own, and a
+// lock would be released as soon as the statement ends (ADR-047).
+// tx_query_check_test.go enforces that such queries are called only on its
+// result.
+func (r *baseRepository) txQuerier(ctx context.Context) (*query.Queries, error) {
+	tx, ok := db.GetTx(ctx)
+	if !ok {
+		return nil, errNoTransaction
+	}
+	return query.New(tx), nil
 }
 
 // startDBSpan starts a "db.query" span per the observability guidelines'
