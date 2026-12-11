@@ -118,7 +118,7 @@ func TestSSOAuthorizationsPurposeMigration_DownDropsReauthRowCommittedWhileItWai
 
 	down := make(chan error, 1)
 	go func() { down <- mg.Steps(-1) }()
-	waitForBlockedLock(t, "sso_authorizations")
+	waitForBlockedTableLock(t)
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
@@ -131,14 +131,49 @@ func TestSSOAuthorizationsPurposeMigration_DownDropsReauthRowCommittedWhileItWai
 	}
 }
 
-func waitForBlockedLock(t *testing.T, table string) {
+// Deleting a user locks users and then, through the cascade,
+// sso_authorizations.
+func TestSSOAuthorizationsPurposeMigration_DownDoesNotDeadlockWithUserDeletion(t *testing.T) {
+	setupTest(t)
+	ctx := context.Background()
+	userID := createTestUser(t).ID()
+	mg := newRestoredMigrate(t)
+	if err := mg.Migrate(ssoAuthorizationsPurposeMigrationVersion); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		t.Fatalf("migrate to the purpose migration: %v", err)
+	}
+
+	tx, err := testPool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(ctx) }) //nolint:errcheck // fails only after the commit below
+	// The lock that DELETE takes before it cascades.
+	if _, err := tx.Exec(ctx, "LOCK TABLE users IN ROW EXCLUSIVE MODE"); err != nil {
+		t.Fatalf("lock users: %v", err)
+	}
+
+	down := make(chan error, 1)
+	go func() { down <- mg.Steps(-1) }()
+	waitForBlockedTableLock(t)
+	if _, err := tx.Exec(ctx, "DELETE FROM users WHERE id = $1", userID); err != nil {
+		t.Errorf("delete user: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Errorf("commit: %v", err)
+	}
+	if err := <-down; err != nil {
+		t.Errorf("migrate down: %v", err)
+	}
+}
+
+func waitForBlockedTableLock(t *testing.T) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		var blocked bool
 		if err := testPool.QueryRow(context.Background(),
-			"SELECT EXISTS (SELECT 1 FROM pg_locks WHERE relation = $1::text::regclass AND NOT granted)",
-			table).Scan(&blocked); err != nil {
+			"SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'relation' AND NOT granted)",
+		).Scan(&blocked); err != nil {
 			t.Fatalf("query locks: %v", err)
 		}
 		if blocked {
@@ -146,5 +181,5 @@ func waitForBlockedLock(t *testing.T, table string) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("nothing waited for a lock on %s", table)
+	t.Fatal("nothing waited for a table lock")
 }
