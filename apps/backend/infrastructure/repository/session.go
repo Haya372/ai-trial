@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -49,7 +50,29 @@ func (r *sessionRepository) FindActiveByTokenHash(
 	if notFound, _, err := checkNotFound(err, nil); notFound {
 		return nil, err
 	}
-	return session.New(uuid.UUID(row.ID.Bytes), uuid.UUID(row.UserID.Bytes), row.ExpiresAt.Time), nil
+	return session.Restore(session.RestoreParams{
+		ID:                uuid.UUID(row.ID.Bytes),
+		UserID:            uuid.UUID(row.UserID.Bytes),
+		ExpiresAt:         row.ExpiresAt.Time,
+		ReauthenticatedAt: fromPgTimestamptz(row.ReauthenticatedAt),
+	}), nil
+}
+
+func (r *sessionRepository) Update(ctx context.Context, s session.Session) error {
+	reauthenticatedAt := s.ReauthenticatedAt()
+	spanCtx, span := r.startDBSpan(ctx, "UPDATE", sessionsTable)
+	rows, err := r.querier(spanCtx).UpdateSession(spanCtx, query.UpdateSessionParams{
+		ID:                toPgUUID(s.ID()),
+		ReauthenticatedAt: toPgTimestamptz(derefTime(reauthenticatedAt), reauthenticatedAt != nil),
+	})
+	endDBSpan(span, err)
+	if err != nil {
+		return fmt.Errorf("update session: %w", err)
+	}
+	if rows == 0 {
+		return session.ErrSessionNotFound
+	}
+	return nil
 }
 
 func (r *sessionRepository) DeleteByTokenHash(ctx context.Context, tokenHash session.TokenHash) error {
@@ -64,4 +87,17 @@ func (r *sessionRepository) DeleteByUserID(ctx context.Context, userID uuid.UUID
 	err := r.querier(spanCtx).DeleteSessionsByUserID(spanCtx, toPgUUID(userID))
 	endDBSpan(span, err)
 	return err
+}
+
+func (r *sessionRepository) DeleteOthersByUserID(ctx context.Context, userID, keepID uuid.UUID) error {
+	spanCtx, span := r.startDBSpan(ctx, "DELETE", sessionsTable)
+	err := r.querier(spanCtx).DeleteOtherSessionsByUserID(spanCtx, query.DeleteOtherSessionsByUserIDParams{
+		UserID: toPgUUID(userID),
+		KeepID: toPgUUID(keepID),
+	})
+	endDBSpan(span, err)
+	if err != nil {
+		return fmt.Errorf("delete other sessions: %w", err)
+	}
+	return nil
 }
