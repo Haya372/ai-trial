@@ -180,18 +180,6 @@ func TestSSOAuthorizationsPurposeMigration_DownDropsReauthRowCommittedWhileItWai
 	}
 }
 
-// Deleting a user locks users and then, through the cascade,
-// sso_authorizations.
-func TestSSOAuthorizationsPurposeMigration_DownDoesNotDeadlockWithUserDeletion(t *testing.T) {
-	setupTest(t)
-
-	err := downDuringTx(t, execStep("LOCK TABLE users IN ROW EXCLUSIVE MODE", false), "users",
-		execStep("DELETE FROM users WHERE id = $1", true))
-	if err != nil {
-		t.Errorf("migrate down: %v", err)
-	}
-}
-
 // Signing in locks the user's row and then updates it in one transaction
 // (usecase/auth/login.go).
 func TestSSOAuthorizationsPurposeMigration_DownDoesNotDeadlockWithSignIn(t *testing.T) {

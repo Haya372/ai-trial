@@ -1,10 +1,8 @@
--- Deleting a user locks users and then, through the cascade,
--- sso_authorizations, the order in which dropping user_id locks them. Locking
--- users first stops deletions without blocking reads or the foreign key check
--- of an INSERT that already holds sso_authorizations.
-LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE;
 -- Without this lock, a row inserted between the DELETE and the ALTER TABLE
--- would survive.
+-- would survive. DROP COLUMN user_id still locks users after it, in the
+-- reverse order of deleting a user, so do not roll back while users are being
+-- deleted. Locking users first instead deadlocks with signing in or with
+-- inserting a reauth request, depending on the lock mode.
 LOCK TABLE sso_authorizations IN ACCESS EXCLUSIVE MODE;
 
 -- Without the purpose column, the remaining rows are all used as login requests.
