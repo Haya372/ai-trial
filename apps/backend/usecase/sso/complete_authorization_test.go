@@ -244,6 +244,31 @@ func TestCompleteAuthorization_AuthorizationProviderMismatch_KeepsRowAndReturnsE
 	}
 }
 
+// A reauth request must not sign the user in. The mocks fail the test if the
+// request is deleted or the code is exchanged.
+func TestCompleteAuthorization_ReauthRequest_KeepsRowAndReturnsNotFound(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	reauth, _, err := ssoauthorization.IssueForReauth(cbProvider, strings.Repeat("a", 43), cbUserID, cbNow)
+	if err != nil {
+		t.Fatalf("issue authorization: %v", err)
+	}
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(reauth, nil)
+
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		useridentitymock.NewMockRepository(ctrl),
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo,
+		ssomock.NewMockIdentityProvider(ctrl),
+	)
+	_, err = cmd.Execute(context.Background(), defaultInput())
+	if !errors.Is(err, ssoauthorization.ErrSSOAuthorizationNotFound) {
+		t.Errorf("expected ErrSSOAuthorizationNotFound, got %v", err)
+	}
+}
+
 // --- ExchangeCode failures ---
 
 func TestCompleteAuthorization_ExchangeCodeFails_ReturnsIdPFailed(t *testing.T) {
