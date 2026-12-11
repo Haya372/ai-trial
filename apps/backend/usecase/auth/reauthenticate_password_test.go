@@ -19,6 +19,7 @@ import (
 
 type reauthFixture struct {
 	*loginFixture
+
 	reauth *authuc.ReauthenticatePasswordCommand
 	user   user.User
 	sess   session.Session

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
@@ -20,11 +21,13 @@ type ReauthenticatePasswordInput struct {
 }
 
 type ReauthenticatePasswordCommand struct {
-	userRepo    user.Repository
-	sessionRepo session.Repository
-	tx          usecase.TransactionManager
-	clock       usecase.Clock
-	failures    loginFailureRecorder
+	userRepo         user.Repository
+	sessionRepo      session.Repository
+	notificationRepo emailnotification.Repository
+	tx               usecase.TransactionManager
+	clock            usecase.Clock
+	templates        emailnotification.TemplateRegistry
+	origin           WebAppOrigin
 }
 
 func NewReauthenticatePasswordCommand(
@@ -37,8 +40,7 @@ func NewReauthenticatePasswordCommand(
 	origin WebAppOrigin,
 ) *ReauthenticatePasswordCommand {
 	return &ReauthenticatePasswordCommand{
-		userRepo: ur, sessionRepo: sr, tx: tx, clock: clock,
-		failures: loginFailureRecorder{userRepo: ur, notificationRepo: nr, templates: templates, origin: origin},
+		userRepo: ur, sessionRepo: sr, notificationRepo: nr, tx: tx, clock: clock, templates: templates, origin: origin,
 	}
 }
 
@@ -69,10 +71,11 @@ func (c *ReauthenticatePasswordCommand) Execute(ctx context.Context, in Reauthen
 }
 
 // judge decides on the row it locks, so concurrent attempts on the same
-// account serialize.
+// account serialize. It returns the rejection first, then any failure that
+// must roll back.
 func (c *ReauthenticatePasswordCommand) judge(
 	ctx context.Context, in ReauthenticatePasswordInput, matchErr error,
-) (rejection, err error) {
+) (error, error) {
 	current, err := c.userRepo.FindByIDForUpdate(ctx, in.User.ID())
 	if err != nil {
 		return nil, fmt.Errorf("lock user: %w", err)
@@ -88,19 +91,37 @@ func (c *ReauthenticatePasswordCommand) judge(
 	}
 
 	if matchErr != nil {
-		if err := c.failures.record(ctx, current, now); err != nil {
+		if err := c.recordFailure(ctx, current, now); err != nil {
 			return nil, err
 		}
 		return fmt.Errorf("compare password: %w", matchErr), nil
 	}
 
+	return nil, c.succeed(ctx, current, in.Session, now)
+}
+
+func (c *ReauthenticatePasswordCommand) succeed(
+	ctx context.Context, current user.User, sess session.Session, now time.Time,
+) error {
 	if current.FailedLoginCount() != 0 || current.LockedUntil() != nil {
 		if err := c.userRepo.Update(ctx, current.ClearLoginFailures()); err != nil {
-			return nil, fmt.Errorf("clear login failures: %w", err)
+			return fmt.Errorf("clear login failures: %w", err)
 		}
 	}
-	if err := c.sessionRepo.Update(ctx, in.Session.MarkReauthenticated(now)); err != nil {
-		return nil, fmt.Errorf("mark session reauthenticated: %w", err)
+	if err := c.sessionRepo.Update(ctx, sess.MarkReauthenticated(now)); err != nil {
+		return fmt.Errorf("mark session reauthenticated: %w", err)
 	}
-	return nil, nil
+	return nil
+}
+
+func (c *ReauthenticatePasswordCommand) recordFailure(ctx context.Context, current user.User, now time.Time) error {
+	next, locked := current.RecordLoginFailure(now)
+	if err := c.userRepo.Update(ctx, next); err != nil {
+		return fmt.Errorf("record login failure: %w", err)
+	}
+	if !locked {
+		return nil
+	}
+	return requestEmail(ctx, c.notificationRepo, c.templates, current, emailnotification.EmailKindAccountLocked,
+		map[string]string{emailnotification.ParamResetRequestURL: c.origin.ResetRequestURL()}, now)
 }
