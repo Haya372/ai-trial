@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
@@ -273,6 +275,44 @@ func TestRoute_CompleteSSOAuthorization_stateReuse_returns400(t *testing.T) {
 	deps.router.ServeHTTP(rec2, ssoCallbackReq(t, "code", state.String(), state.String()))
 	if rec2.Code != http.StatusBadRequest {
 		t.Errorf("second callback expected 400, got %d: %s", rec2.Code, rec2.Body.String())
+	}
+}
+
+// --- reauth request → SSO_STATE_INVALID ---
+
+func TestRoute_CompleteSSOAuthorization_reauthRequest_returns400WithoutLogin(t *testing.T) {
+	setupSSORouteTest(t)
+	signupAndGetCookie(t, buildRouteTestRouter(), testAliceEmail)
+	var userID uuid.UUID
+	if err := routeTestPool.QueryRow(context.Background(),
+		"SELECT id FROM users WHERE email = $1", testAliceEmail).Scan(&userID); err != nil {
+		t.Fatalf("query user id: %v", err)
+	}
+	const idpEmail = "reauth-new@example.com"
+	deps := buildSSOCallbackTestRouter()
+	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-reauth", Email: idpEmail, EmailVerified: true})
+	auth, state, err := ssoauthorization.IssueForReauth(callbackProvider, codeVerifier, userID, time.Now())
+	if err != nil {
+		t.Fatalf("issue reauth authorization: %v", err)
+	}
+	if err := deps.authRepo.Create(context.Background(), auth); err != nil {
+		t.Fatalf("store reauth authorization: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	deps.router.ServeHTTP(rec, ssoCallbackReq(t, "code", state.String(), state.String()))
+
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "SSO_STATE_INVALID") {
+		t.Errorf("response = %d %s, want 400 with SSO_STATE_INVALID", rec.Code, rec.Body.String())
+	}
+	assertSSOStateCookieClearedInResponse(t, rec)
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == testSessionCookieName {
+			t.Error("session cookie must not be set")
+		}
+	}
+	if n := userCountByEmail(t, idpEmail); n != 0 {
+		t.Errorf("users registered with the IdP email = %d, want 0", n)
 	}
 }
 

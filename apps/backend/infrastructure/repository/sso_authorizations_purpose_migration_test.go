@@ -1,0 +1,86 @@
+//go:build integration
+
+package repository_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/golang-migrate/migrate/v4"
+
+	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
+)
+
+func ssoAuthorizationPurposes(t *testing.T) map[string]string {
+	t.Helper()
+	rows, err := testPool.Query(context.Background(), "SELECT state_hash, purpose FROM sso_authorizations")
+	if err != nil {
+		t.Fatalf("query purposes: %v", err)
+	}
+	defer rows.Close()
+	purposes := map[string]string{}
+	for rows.Next() {
+		var hash, purpose string
+		if err := rows.Scan(&hash, &purpose); err != nil {
+			t.Fatalf("scan purpose: %v", err)
+		}
+		purposes[hash] = purpose
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read purposes: %v", err)
+	}
+	return purposes
+}
+
+func TestSSOAuthorizationsPurposeMigration_ExistingRowsBecomeLoginAndDownDropsReauthRows(t *testing.T) {
+	setupTest(t)
+	ctx := context.Background()
+	mg, err := migrate.New("file://../../db/migrations", testMigrateDSN)
+	if err != nil {
+		t.Fatalf("create migrate: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := mg.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+			t.Errorf("migrate up: %v", err)
+		}
+		if srcErr, dbErr := mg.Close(); srcErr != nil || dbErr != nil {
+			t.Errorf("close migrate: source %v, database %v", srcErr, dbErr)
+		}
+	})
+
+	if _, err := testPool.Exec(ctx,
+		`INSERT INTO sso_authorizations (state_hash, provider, code_verifier, nonce, purpose, user_id, expires_at)
+		 VALUES ('login-hash', 'mock', 'v', 'n', 'login', NULL, NOW() + INTERVAL '10 minutes'),
+		        ('reauth-hash', 'mock', 'v', 'n', 'reauth', $1, NOW() + INTERVAL '10 minutes')`,
+		createTestUser(t).ID()); err != nil {
+		t.Fatalf("insert rows: %v", err)
+	}
+
+	if err := mg.Migrate(ssoTablesMigrationVersion); err != nil {
+		t.Fatalf("migrate down: %v", err)
+	}
+
+	var columns []string
+	if err := testPool.QueryRow(ctx,
+		`SELECT array_agg(column_name::text) FROM information_schema.columns
+		 WHERE table_schema = 'public' AND table_name = 'sso_authorizations'`).Scan(&columns); err != nil {
+		t.Fatalf("query columns: %v", err)
+	}
+	for _, column := range []string{"purpose", "user_id"} {
+		if slices.Contains(columns, column) {
+			t.Errorf("column %s exists after down", column)
+		}
+	}
+
+	if err := mg.Up(); err != nil {
+		t.Fatalf("migrate up: %v", err)
+	}
+
+	// Had down kept the reauth row, it would be usable as a login request.
+	got := ssoAuthorizationPurposes(t)
+	if len(got) != 1 || got["login-hash"] != string(ssoauthorization.PurposeLogin) {
+		t.Errorf("purposes after down and up = %v, want only login-hash as login", got)
+	}
+}
