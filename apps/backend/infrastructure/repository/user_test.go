@@ -472,23 +472,29 @@ func TestUserRepository_Delete_UnknownUser_ReturnsErrUserNotFound(t *testing.T) 
 	}
 }
 
-// Deleting an account relies on every table owned by a user cascading, so a
-// new table that forgets ON DELETE CASCADE must fail here (SPEC-014).
-func TestUsersTable_ForeignKeysToUsers_AllCascadeOnDelete(t *testing.T) {
+// Deleting an account relies on every table reachable from users cascading,
+// so a new table that forgets ON DELETE CASCADE must fail here (SPEC-014).
+func TestUsersTable_ForeignKeysReachableFromUsers_AllCascadeOnDelete(t *testing.T) {
 	rows, err := testPool.Query(context.Background(),
-		`SELECT conrelid::regclass::text, conname, confdeltype::text FROM pg_constraint
-		 WHERE contype = 'f' AND confrelid = 'users'::regclass`)
+		`WITH RECURSIVE reachable(rel) AS (
+		     SELECT 'users'::regclass::oid
+		     UNION
+		     SELECT c.conrelid FROM pg_constraint c JOIN reachable r ON c.confrelid = r.rel
+		     WHERE c.contype = 'f'
+		 )
+		 SELECT conrelid::regclass::text, conname::text, confdeltype::text FROM pg_constraint
+		 WHERE contype = 'f' AND confrelid IN (SELECT rel FROM reachable)`)
 	if err != nil {
 		t.Fatalf("select foreign keys: %v", err)
 	}
 	defer rows.Close()
-	count := 0
+	tables := map[string]bool{}
 	for rows.Next() {
 		var table, name, deleteAction string
 		if err := rows.Scan(&table, &name, &deleteAction); err != nil {
 			t.Fatalf("scan: %v", err)
 		}
-		count++
+		tables[table] = true
 		if deleteAction != "c" {
 			t.Errorf("%s.%s: got delete action %q, want cascade", table, name, deleteAction)
 		}
@@ -496,7 +502,11 @@ func TestUsersTable_ForeignKeysToUsers_AllCascadeOnDelete(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatalf("iterate foreign keys: %v", err)
 	}
-	if count == 0 {
-		t.Error("expected foreign keys to users")
+	// One table that references users directly and one that only does so
+	// through events, so that a broken query cannot pass by finding nothing.
+	for _, table := range []string{"sessions", "event_shares"} {
+		if !tables[table] {
+			t.Errorf("expected the foreign keys of %s to be checked", table)
+		}
 	}
 }
