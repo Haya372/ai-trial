@@ -245,8 +245,9 @@ describe('AccountSettingsPage', () => {
       .mockResolvedValueOnce(response(500))
       .mockResolvedValueOnce(response(200, account))
     renderPage()
+    expect(await screen.findByRole('alert')).toHaveTextContent(FETCH_ERROR)
 
-    fireEvent.click(await screen.findByRole('button', { name: '再読み込み' }))
+    fireEvent.click(screen.getByRole('button', { name: '再読み込み' }))
 
     expect(
       await screen.findByRole('region', { name: 'メールアドレス' }),
