@@ -9,7 +9,9 @@ export const Route = createFileRoute('/_authenticated/settings/account')({
 function AccountSettingsRoute() {
   const navigate = useNavigate()
   const handleUnauthorized = useCallback(() => {
-    void navigate({ to: '/login' })
+    // Replace so that going back does not return to this page, which the
+    // auth guard would send straight back to the login page.
+    void navigate({ to: '/login', replace: true })
   }, [navigate])
   return <AccountSettingsPage onUnauthorized={handleUnauthorized} />
 }

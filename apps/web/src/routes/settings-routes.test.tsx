@@ -67,13 +67,14 @@ describe('/settings/account', () => {
     expect(getAccount).not.toHaveBeenCalled()
   })
 
-  it('取得で401を返したらログイン画面へ遷移する', async () => {
+  it('取得で401を返したら、アカウント設定画面を履歴に残さずログイン画面へ遷移する', async () => {
     useAuthStore.setState({ user })
     vi.mocked(getAccount).mockResolvedValueOnce({
       status: 401,
       data: { code: 'UNAUTHORIZED', message: 'unauthorized' },
       headers: new Headers(),
     } as never)
+    const historyLength = window.history.length
 
     renderAt('/settings/account')
 
@@ -81,5 +82,7 @@ describe('/settings/account', () => {
       expect(window.location.pathname).toBe('/login')
     })
     expect(useAuthStore.getState().user).toBeNull()
+    // 戻るで /settings/account に戻ると、認証ガードでまたログイン画面へ送られる
+    expect(window.history.length).toBe(historyLength)
   })
 })
