@@ -21,6 +21,8 @@ type Session interface {
 	// IsReauthenticated treats exactly ReauthenticationWindow after the
 	// reauthentication as expired (SPEC-014).
 	IsReauthenticated(now time.Time) bool
+	// ReauthenticatedUntil is nil unless IsReauthenticated(now).
+	ReauthenticatedUntil(now time.Time) *time.Time
 }
 
 type sessionEntity struct {
@@ -65,6 +67,14 @@ func (s *sessionEntity) MarkReauthenticated(now time.Time) Session {
 
 func (s *sessionEntity) IsReauthenticated(now time.Time) bool {
 	return s.reauthenticatedAt != nil && s.reauthenticatedAt.Add(ReauthenticationWindow).After(now)
+}
+
+func (s *sessionEntity) ReauthenticatedUntil(now time.Time) *time.Time {
+	if !s.IsReauthenticated(now) {
+		return nil
+	}
+	until := s.reauthenticatedAt.Add(ReauthenticationWindow)
+	return &until
 }
 
 const lifetime = 30 * 24 * time.Hour
