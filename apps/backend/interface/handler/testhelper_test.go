@@ -70,3 +70,21 @@ func assertShareTokenNotLogged(t *testing.T, logs *bytes.Buffer) {
 		t.Fatalf("share token leaked into logs:\n%s", logs.String())
 	}
 }
+
+// Case names, metric results and log values shared by the account handler
+// tests, which goconst requires as constants.
+const (
+	caseWrongPassword       = "wrong password"
+	caseAccountLocked       = "account locked"
+	caseUserDeleted         = "user deleted"
+	caseSessionDeleted      = "session deleted"
+	caseUnmappedDomainError = "unmapped domain error"
+	caseUnexpectedFailure   = "unexpected failure"
+	resultErrorValidation   = "error_validation"
+	resultErrorInternal     = "error_internal"
+	reasonUserNotFound      = "USER_NOT_FOUND"
+	reasonSessionNotFound   = "SESSION_NOT_FOUND"
+	levelWarn               = "WARN"
+	levelError              = "ERROR"
+	fieldNewPassword        = "newPassword"
+)

@@ -106,7 +106,7 @@ func TestChangePasswordCommand_Execute_CorrectPassword_ClearsLoginFailures(t *te
 		name  string
 		state userState
 	}{
-		{"failures counted", userState{failedCount: 4}},
+		{caseFailuresCounted, userState{failedCount: 4}},
 		{"lock expired", userState{lockedUntil: new(fixedNow.Add(-time.Minute))}},
 	}
 	for _, tt := range tests {
@@ -284,10 +284,10 @@ func TestChangePasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 		expect   func(f *changePasswordFixture)
 		want     error
 	}{
-		{"user deleted before the row lock", testPassword, userState{}, func(f *changePasswordFixture) {
+		{caseUserDeletedBeforeLock, testPassword, userState{}, func(f *changePasswordFixture) {
 			f.expectLocked(nil, user.ErrUserNotFound)
 		}, user.ErrUserNotFound},
-		{"row lock fails", testPassword, userState{}, func(f *changePasswordFixture) {
+		{caseRowLockFails, testPassword, userState{}, func(f *changePasswordFixture) {
 			f.expectLocked(nil, errDBFailure)
 		}, errDBFailure},
 		{"updating the user fails", testPassword, userState{}, func(f *changePasswordFixture) {

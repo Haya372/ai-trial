@@ -27,8 +27,11 @@ const (
 
 	errCodeReauthRequired = "REAUTH_REQUIRED"
 
-	msgPasswordAlreadySet = "Account already has a password" //nolint:gosec // an error message, not a credential
+	msgPasswordAlreadySet = "Account already has a password"
 	msgReauthRequired     = "Reauthentication required"
+
+	opPasswordChange = "password change"
+	opPasswordSetup  = "password setup"
 )
 
 // ChangePasswordExecutor is satisfied by authuc.ChangePasswordCommand.
@@ -71,17 +74,9 @@ func NewPasswordHandler(
 // ChangePassword handles POST /auth/me/password. It does not count a 401,
 // like one RequireAuth answers before the handler runs.
 func (h *PasswordHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
-	u, sess, ok := sessionFromContext(r)
-	if !ok {
-		h.logger.Warn("unauthorized password change", "path", route.Pattern(r))
-		writeReauthUnauthorized(w)
-		return
-	}
-
 	var body api.ChangePasswordJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		h.countChange(r.Context(), "error_validation")
-		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
+	u, sess, ok := readSessionRequest(w, r, h.logger, opPasswordChange, &body, h.countChange)
+	if !ok {
 		return
 	}
 
@@ -93,6 +88,26 @@ func (h *PasswordHandler) ChangePassword(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	h.countChange(r.Context(), "changed")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// SetupPassword handles POST /auth/me/password-setup. It does not count a
+// 401, like one RequireAuth answers before the handler runs.
+func (h *PasswordHandler) SetupPassword(w http.ResponseWriter, r *http.Request) {
+	var body api.SetupPasswordJSONRequestBody
+	u, sess, ok := readSessionRequest(w, r, h.logger, opPasswordSetup, &body, h.countSetup)
+	if !ok {
+		return
+	}
+
+	err := h.setup.Execute(r.Context(), authuc.SetupPasswordInput{
+		User: u, Session: sess, NewPassword: body.NewPassword,
+	})
+	if err != nil {
+		h.writeSetupError(w, r, u, err)
+		return
+	}
+	h.countSetup(r.Context(), "set")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -117,12 +132,8 @@ func (h *PasswordHandler) writeChangeError(w http.ResponseWriter, r *http.Reques
 		response.WriteErrorWithDetails(w, http.StatusConflict, errCodeConflict, msgNoPasswordSet,
 			[]response.ErrorDetail{{Code: user.CodePasswordNotSet, Message: msgNoPasswordSet}})
 
-	// The user withdrew or logged out after RequireAuth resolved the session.
-	case errors.Is(err, user.ErrUserNotFound):
-		h.writeSignedOut(w, r, u, "unauthorized password change", user.CodeUserNotFound)
-
-	case errors.Is(err, session.ErrSessionNotFound):
-		h.writeSignedOut(w, r, u, "unauthorized password change", session.CodeSessionNotFound)
+	case errors.Is(err, user.ErrUserNotFound), errors.Is(err, session.ErrSessionNotFound):
+		h.writeSignedOut(w, r, u, opPasswordChange, err)
 
 	default:
 		h.countChange(r.Context(), "error_internal")
@@ -142,34 +153,6 @@ func (h *PasswordHandler) writeCurrentPasswordMismatch(
 	}})
 }
 
-// SetupPassword handles POST /auth/me/password-setup. It does not count a
-// 401, like one RequireAuth answers before the handler runs.
-func (h *PasswordHandler) SetupPassword(w http.ResponseWriter, r *http.Request) {
-	u, sess, ok := sessionFromContext(r)
-	if !ok {
-		h.logger.Warn("unauthorized password setup", "path", route.Pattern(r))
-		writeReauthUnauthorized(w)
-		return
-	}
-
-	var body api.SetupPasswordJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		h.countSetup(r.Context(), "error_validation")
-		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
-		return
-	}
-
-	err := h.setup.Execute(r.Context(), authuc.SetupPasswordInput{
-		User: u, Session: sess, NewPassword: body.NewPassword,
-	})
-	if err != nil {
-		h.writeSetupError(w, r, u, err)
-		return
-	}
-	h.countSetup(r.Context(), "set")
-	w.WriteHeader(http.StatusNoContent)
-}
-
 func (h *PasswordHandler) writeSetupError(w http.ResponseWriter, r *http.Request, u user.User, err error) {
 	var ve *domain.ValidationError
 
@@ -187,12 +170,8 @@ func (h *PasswordHandler) writeSetupError(w http.ResponseWriter, r *http.Request
 		response.WriteErrorWithDetails(w, http.StatusConflict, errCodeConflict, msgPasswordAlreadySet,
 			[]response.ErrorDetail{{Code: user.CodePasswordAlreadySet, Message: msgPasswordAlreadySet}})
 
-	// The user withdrew or logged out after RequireAuth resolved the session.
-	case errors.Is(err, user.ErrUserNotFound):
-		h.writeSignedOut(w, r, u, "unauthorized password setup", user.CodeUserNotFound)
-
-	case errors.Is(err, session.ErrSessionNotFound):
-		h.writeSignedOut(w, r, u, "unauthorized password setup", session.CodeSessionNotFound)
+	case errors.Is(err, user.ErrUserNotFound), errors.Is(err, session.ErrSessionNotFound):
+		h.writeSignedOut(w, r, u, opPasswordSetup, err)
 
 	default:
 		h.countSetup(r.Context(), "error_internal")
@@ -201,23 +180,16 @@ func (h *PasswordHandler) writeSetupError(w http.ResponseWriter, r *http.Request
 	}
 }
 
-func (h *PasswordHandler) writeSignedOut(
-	w http.ResponseWriter, r *http.Request, u user.User, msg, reason string,
-) {
-	h.logger.Warn(msg, "user_id", u.ID(), "reason", reason, "path", route.Pattern(r))
+// writeSignedOut answers a user who withdrew or logged out after RequireAuth
+// resolved the session. err wraps user.ErrUserNotFound or
+// session.ErrSessionNotFound.
+func (h *PasswordHandler) writeSignedOut(w http.ResponseWriter, r *http.Request, u user.User, op string, err error) {
+	reason := session.CodeSessionNotFound
+	if errors.Is(err, user.ErrUserNotFound) {
+		reason = user.CodeUserNotFound
+	}
+	h.logger.Warn("unauthorized "+op, "user_id", u.ID(), "reason", reason, "path", route.Pattern(r))
 	writeReauthUnauthorized(w)
-}
-
-// writeReauthRequired is shared by every operation that needs a recent
-// reauthentication (SPEC-014).
-func writeReauthRequired(w http.ResponseWriter) {
-	response.WriteError(w, http.StatusForbidden, errCodeReauthRequired, msgReauthRequired)
-}
-
-func sessionFromContext(r *http.Request) (user.User, session.Session, bool) {
-	u, okUser := r.Context().Value(ctxkey.User).(user.User)
-	sess, okSession := r.Context().Value(ctxkey.Session).(session.Session)
-	return u, sess, okUser && okSession
 }
 
 func (h *PasswordHandler) countChange(ctx context.Context, result string) {
@@ -226,4 +198,33 @@ func (h *PasswordHandler) countChange(ctx context.Context, result string) {
 
 func (h *PasswordHandler) countSetup(ctx context.Context, result string) {
 	h.setupCounter.Add(ctx, 1, metric.WithAttributes(attribute.String(labelResult, result)))
+}
+
+// readSessionRequest reads the session RequireAuth resolved and decodes the
+// body into body. It answers the request itself and returns false when either
+// is missing, counting only the undecodable body, like a 401 that RequireAuth
+// answers before the handler runs is not counted.
+func readSessionRequest(
+	w http.ResponseWriter, r *http.Request, logger *slog.Logger, op string, body any,
+	count func(context.Context, string),
+) (user.User, session.Session, bool) {
+	u, okUser := r.Context().Value(ctxkey.User).(user.User)
+	sess, okSession := r.Context().Value(ctxkey.Session).(session.Session)
+	if !okUser || !okSession {
+		logger.Warn("unauthorized "+op, "path", route.Pattern(r))
+		writeReauthUnauthorized(w)
+		return nil, nil, false
+	}
+	if err := json.NewDecoder(r.Body).Decode(body); err != nil {
+		count(r.Context(), "error_validation")
+		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
+		return nil, nil, false
+	}
+	return u, sess, true
+}
+
+// writeReauthRequired is shared by every operation that needs a recent
+// reauthentication (SPEC-014).
+func writeReauthRequired(w http.ResponseWriter) {
+	response.WriteError(w, http.StatusForbidden, errCodeReauthRequired, msgReauthRequired)
 }

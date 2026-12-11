@@ -8,3 +8,11 @@ const (
 )
 
 var errDBFailure = errors.New("db error")
+
+// Case names shared by the command tests, which goconst requires as
+// constants.
+const (
+	caseFailuresCounted       = "failures counted"
+	caseUserDeletedBeforeLock = "user deleted before the row lock"
+	caseRowLockFails          = "row lock fails"
+)

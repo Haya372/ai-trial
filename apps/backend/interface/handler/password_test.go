@@ -25,16 +25,16 @@ import (
 )
 
 const (
-	changePasswordPath = "/auth/me/password"
-	setupPasswordPath  = "/auth/me/password-setup"
+	changePasswordPath = "/auth/me/password"       //nolint:gosec // a route path, not a credential
+	setupPasswordPath  = "/auth/me/password-setup" //nolint:gosec // a route path, not a credential
 
 	testNewPassword    = "NewSecure2@"
 	changePasswordBody = `{"currentPassword": "SecurePass1!", "newPassword": "NewSecure2@"}`
 	setupPasswordBody  = `{"newPassword": "NewSecure2@"}`
 
-	passwordUnauthorizedBody = `{"code":"UNAUTHORIZED","message":"Authentication required"}`
-	passwordInternalBody     = `{"code":"INTERNAL_ERROR","message":"Internal server error"}`
-	newPasswordTooShortBody  = `{"code":"VALIDATION_ERROR","message":"Validation failed","details":[` +
+	accountUnauthorizedBody = `{"code":"UNAUTHORIZED","message":"Authentication required"}`
+	accountInternalBody     = `{"code":"INTERNAL_ERROR","message":"Internal server error"}`
+	newPasswordTooShortBody = `{"code":"VALIDATION_ERROR","message":"Validation failed","details":[` +
 		`{"field":"newPassword","code":"TOO_SHORT","message":"Password must be at least 8 characters"}]}`
 )
 
@@ -172,21 +172,21 @@ func TestPasswordHandler_ChangePassword_errors(t *testing.T) {
 		wantResult string
 	}{
 		{"empty current password", &domain.ValidationError{}, http.StatusBadRequest,
-			`{"code":"VALIDATION_ERROR","message":"Validation failed"}`, "error_validation"},
+			`{"code":"VALIDATION_ERROR","message":"Validation failed"}`, resultErrorValidation},
 		{"invalid new password", &domain.ValidationError{Details: []domain.ValidationDetail{{
-			Field: "newPassword", Code: user.CodePasswordTooShort, Message: "Password must be at least 8 characters",
-		}}}, http.StatusBadRequest, newPasswordTooShortBody, "error_validation"},
-		{"wrong password", fmt.Errorf("compare: %w", user.ErrPasswordMismatch), http.StatusBadRequest,
+			Field: fieldNewPassword, Code: user.CodePasswordTooShort, Message: "Password must be at least 8 characters",
+		}}}, http.StatusBadRequest, newPasswordTooShortBody, resultErrorValidation},
+		{caseWrongPassword, fmt.Errorf("compare: %w", user.ErrPasswordMismatch), http.StatusBadRequest,
 			mismatchBody, "password_mismatch"},
-		{"account locked", authuc.ErrAccountLocked, http.StatusBadRequest, mismatchBody, "locked"},
+		{caseAccountLocked, authuc.ErrAccountLocked, http.StatusBadRequest, mismatchBody, "locked"},
 		{"no password", fmt.Errorf("change: %w", user.ErrPasswordNotSet), http.StatusConflict,
 			`{"code":"CONFLICT","message":"Account has no password","details":[` +
 				`{"field":"","code":"PASSWORD_NOT_SET","message":"Account has no password"}]}`, "password_not_set"},
-		{"user deleted", user.ErrUserNotFound, http.StatusUnauthorized, passwordUnauthorizedBody, ""},
-		{"session deleted", session.ErrSessionNotFound, http.StatusUnauthorized, passwordUnauthorizedBody, ""},
-		{"unmapped domain error", user.ErrPasswordAlreadySet, http.StatusInternalServerError,
-			passwordInternalBody, "error_internal"},
-		{"unexpected failure", errUnexpected, http.StatusInternalServerError, passwordInternalBody, "error_internal"},
+		{caseUserDeleted, user.ErrUserNotFound, http.StatusUnauthorized, accountUnauthorizedBody, ""},
+		{caseSessionDeleted, session.ErrSessionNotFound, http.StatusUnauthorized, accountUnauthorizedBody, ""},
+		{caseUnmappedDomainError, user.ErrPasswordAlreadySet, http.StatusInternalServerError,
+			accountInternalBody, resultErrorInternal},
+		{caseUnexpectedFailure, errUnexpected, http.StatusInternalServerError, accountInternalBody, resultErrorInternal},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -228,19 +228,19 @@ func TestPasswordHandler_SetupPassword_errors(t *testing.T) {
 		wantResult string
 	}{
 		{"invalid new password", &domain.ValidationError{Details: []domain.ValidationDetail{{
-			Field: "newPassword", Code: user.CodePasswordTooShort, Message: "Password must be at least 8 characters",
-		}}}, http.StatusBadRequest, newPasswordTooShortBody, "error_validation"},
+			Field: fieldNewPassword, Code: user.CodePasswordTooShort, Message: "Password must be at least 8 characters",
+		}}}, http.StatusBadRequest, newPasswordTooShortBody, resultErrorValidation},
 		{"reauthentication expired", fmt.Errorf("check: %w", authuc.ErrReauthRequired), http.StatusForbidden,
 			`{"code":"REAUTH_REQUIRED","message":"Reauthentication required"}`, "reauth_required"},
 		{"password already set", fmt.Errorf("set: %w", user.ErrPasswordAlreadySet), http.StatusConflict,
 			`{"code":"CONFLICT","message":"Account already has a password","details":[` +
 				`{"field":"","code":"PASSWORD_ALREADY_SET","message":"Account already has a password"}]}`,
 			"already_set"},
-		{"user deleted", user.ErrUserNotFound, http.StatusUnauthorized, passwordUnauthorizedBody, ""},
-		{"session deleted", session.ErrSessionNotFound, http.StatusUnauthorized, passwordUnauthorizedBody, ""},
-		{"unmapped domain error", user.ErrPasswordNotSet, http.StatusInternalServerError,
-			passwordInternalBody, "error_internal"},
-		{"unexpected failure", errUnexpected, http.StatusInternalServerError, passwordInternalBody, "error_internal"},
+		{caseUserDeleted, user.ErrUserNotFound, http.StatusUnauthorized, accountUnauthorizedBody, ""},
+		{caseSessionDeleted, session.ErrSessionNotFound, http.StatusUnauthorized, accountUnauthorizedBody, ""},
+		{caseUnmappedDomainError, user.ErrPasswordNotSet, http.StatusInternalServerError,
+			accountInternalBody, resultErrorInternal},
+		{caseUnexpectedFailure, errUnexpected, http.StatusInternalServerError, accountInternalBody, resultErrorInternal},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -267,7 +267,7 @@ func TestPasswordHandler_invalidJSON_returns400WithoutExecute(t *testing.T) {
 		if pt.change.calls != 0 {
 			t.Errorf("Execute() called %d times, want 0", pt.change.calls)
 		}
-		assertPasswordCounted(t, pt.reader, "password_changes_total", "error_validation")
+		assertPasswordCounted(t, pt.reader, "password_changes_total", resultErrorValidation)
 	})
 	t.Run("setup", func(t *testing.T) {
 		pt := postSetupPassword(t, "not json", nil)
@@ -278,7 +278,7 @@ func TestPasswordHandler_invalidJSON_returns400WithoutExecute(t *testing.T) {
 		if pt.setup.calls != 0 {
 			t.Errorf("Execute() called %d times, want 0", pt.setup.calls)
 		}
-		assertPasswordCounted(t, pt.reader, "password_setups_total", "error_validation")
+		assertPasswordCounted(t, pt.reader, "password_setups_total", resultErrorValidation)
 	})
 }
 
@@ -325,11 +325,11 @@ func TestPasswordHandler_ChangePassword_failure_logsUserWithoutCredentials(t *te
 		wantMsg    string
 		wantReason any
 	}{
-		{"wrong password", user.ErrPasswordMismatch, "WARN", failed, "PASSWORD_MISMATCH"},
-		{"account locked", authuc.ErrAccountLocked, "WARN", failed, "ACCOUNT_LOCKED"},
-		{"user deleted", user.ErrUserNotFound, "WARN", unauthorized, "USER_NOT_FOUND"},
-		{"session deleted", session.ErrSessionNotFound, "WARN", unauthorized, "SESSION_NOT_FOUND"},
-		{"unexpected failure", errInternal, "ERROR", "failed to change password", nil},
+		{caseWrongPassword, user.ErrPasswordMismatch, levelWarn, failed, "PASSWORD_MISMATCH"},
+		{caseAccountLocked, authuc.ErrAccountLocked, levelWarn, failed, "ACCOUNT_LOCKED"},
+		{caseUserDeleted, user.ErrUserNotFound, levelWarn, unauthorized, reasonUserNotFound},
+		{caseSessionDeleted, session.ErrSessionNotFound, levelWarn, unauthorized, reasonSessionNotFound},
+		{caseUnexpectedFailure, errInternal, levelError, "failed to change password", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -350,9 +350,9 @@ func TestPasswordHandler_SetupPassword_failure_logsUserWithoutCredentials(t *tes
 		wantMsg    string
 		wantReason any
 	}{
-		{"user deleted", user.ErrUserNotFound, "WARN", unauthorized, "USER_NOT_FOUND"},
-		{"session deleted", session.ErrSessionNotFound, "WARN", unauthorized, "SESSION_NOT_FOUND"},
-		{"unexpected failure", errInternal, "ERROR", "failed to set up password", nil},
+		{caseUserDeleted, user.ErrUserNotFound, levelWarn, unauthorized, reasonUserNotFound},
+		{caseSessionDeleted, session.ErrSessionNotFound, levelWarn, unauthorized, reasonSessionNotFound},
+		{caseUnexpectedFailure, errInternal, levelError, "failed to set up password", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

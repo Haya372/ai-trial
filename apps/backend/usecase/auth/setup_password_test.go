@@ -174,10 +174,10 @@ func TestSetupPasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 		expect func(f *setupPasswordFixture)
 		want   error
 	}{
-		{"user deleted before the row lock", func(f *setupPasswordFixture) {
+		{caseUserDeletedBeforeLock, func(f *setupPasswordFixture) {
 			f.expectLocked(nil, user.ErrUserNotFound)
 		}, user.ErrUserNotFound},
-		{"row lock fails", func(f *setupPasswordFixture) {
+		{caseRowLockFails, func(f *setupPasswordFixture) {
 			f.expectLocked(nil, errDBFailure)
 		}, errDBFailure},
 		{"updating the user fails", func(f *setupPasswordFixture) {

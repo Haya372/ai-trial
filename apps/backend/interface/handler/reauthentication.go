@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -55,17 +54,9 @@ func NewReauthenticationHandler(
 // ReauthenticateWithPassword handles POST /auth/me/reauthentications. It does
 // not count a 401, like one RequireAuth answers before the handler runs.
 func (h *ReauthenticationHandler) ReauthenticateWithPassword(w http.ResponseWriter, r *http.Request) {
-	u, sess, ok := sessionFromContext(r)
-	if !ok {
-		h.logger.Warn("unauthorized reauthentication", "path", route.Pattern(r))
-		writeReauthUnauthorized(w)
-		return
-	}
-
 	var body api.ReauthenticateWithPasswordJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		h.count(r.Context(), "error_validation")
-		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
+	u, sess, ok := readSessionRequest(w, r, h.logger, "reauthentication", &body, h.count)
+	if !ok {
 		return
 	}
 
