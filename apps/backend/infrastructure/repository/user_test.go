@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Haya372/ai-trial/backend/domain"
-	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
@@ -428,38 +427,90 @@ func TestUserRepository_Update_SetPassword_PersistsPasswordHash(t *testing.T) {
 	}
 }
 
+// seedOwnedData stores one row of everything an account can own and returns
+// the account's event.
+func seedOwnedData(t *testing.T, u user.User) uuid.UUID {
+	t.Helper()
+	now := time.Now()
+	eventID := insertEvent(t, u.ID(), "Owned event", now, now.Add(time.Hour))
+	seriesID := insertSeries(t, u.ID())
+	insertEventTag(t, eventID, createTestTag(t, u.ID(), "Owned tag").ID(), 0)
+	key := u.ID().String()
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{"UPDATE events SET series_id = $2 WHERE id = $1", []any{eventID, seriesID}},
+		{"INSERT INTO recurring_series_exceptions (series_id, excluded_date) VALUES ($1, CURRENT_DATE)", []any{seriesID}},
+		{`INSERT INTO event_shares (event_id, token_hash, expires_at)
+		  VALUES ($1, $2, NOW() + INTERVAL '1 hour')`, []any{eventID, key}},
+		{`INSERT INTO sessions (user_id, token_hash, expires_at)
+		  VALUES ($1, $2, NOW() + INTERVAL '1 hour')`, []any{u.ID(), key}},
+		{`INSERT INTO email_notifications (user_id, recipient_email, kind, status, next_attempt_at)
+		  VALUES ($1, $2, 'account_locked', 'pending', NOW())`, []any{u.ID(), string(u.Email())}},
+		{`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+		  VALUES ($1, $2, NOW() + INTERVAL '1 hour')`, []any{u.ID(), key}},
+		{"INSERT INTO user_identities (user_id, provider, subject) VALUES ($1, 'mock', $2)", []any{u.ID(), key}},
+		{`INSERT INTO sso_link_requests (token_hash, user_id, provider, subject, email, expires_at)
+		  VALUES ($2, $1, 'mock', $2, $3, NOW() + INTERVAL '1 hour')`, []any{u.ID(), key, string(u.Email())}},
+	} {
+		if _, err := testPool.Exec(context.Background(), stmt.sql, stmt.args...); err != nil {
+			t.Fatalf("seed owned data %q: %v", stmt.sql, err)
+		}
+	}
+	return eventID
+}
+
 func TestUserRepository_Delete_RemovesUserAndOwnedDataOnly(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
-	sessRepo := repository.NewSessionRepository(testPool, testTracerProvider)
 	u := createLockTestUser(t, repo)
 	other := createLockTestUser(t, repo)
-	token, otherToken := session.NewToken("deleted-user"), session.NewToken("remaining-user")
-	createTestSession(t, sessRepo, u, token)
-	createTestSession(t, sessRepo, other, otherToken)
+	eventID, otherEventID := seedOwnedData(t, u), seedOwnedData(t, other)
+	insertSubscription(t, eventID, other.ID())
+	insertSubscription(t, otherEventID, u.ID())
+
+	// Children are counted through a whole-table count because a row orphaned
+	// by the delete could no longer be joined to its owner.
+	counts := []struct {
+		sql  string
+		want int
+	}{
+		{"SELECT COUNT(*) FROM users", 1},
+		{"SELECT COUNT(*) FROM sessions", 1},
+		{"SELECT COUNT(*) FROM events", 1},
+		{"SELECT COUNT(*) FROM event_shares", 1},
+		{"SELECT COUNT(*) FROM tags", 1},
+		{"SELECT COUNT(*) FROM event_tags", 1},
+		{"SELECT COUNT(*) FROM recurring_event_series", 1},
+		{"SELECT COUNT(*) FROM recurring_series_exceptions", 1},
+		{"SELECT COUNT(*) FROM email_notifications", 1},
+		{"SELECT COUNT(*) FROM password_reset_tokens", 1},
+		{"SELECT COUNT(*) FROM user_identities", 1},
+		{"SELECT COUNT(*) FROM sso_link_requests", 1},
+		// Both directions go: u's subscription, and the one to u's event.
+		{"SELECT COUNT(*) FROM event_subscriptions", 0},
+	}
+	for _, c := range counts {
+		if got := countRows(t, c.sql); got != 2 {
+			t.Fatalf("%s before delete: got %d rows, want 2", c.sql, got)
+		}
+	}
 
 	if err := repo.Delete(context.Background(), u.ID()); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 
+	for _, c := range counts {
+		if got := countRows(t, c.sql); got != c.want {
+			t.Errorf("%s after delete: got %d rows, want %d", c.sql, got, c.want)
+		}
+	}
 	if _, err := repo.FindByID(context.Background(), u.ID()); !errors.Is(err, user.ErrUserNotFound) {
 		t.Errorf("expected ErrUserNotFound, got %v", err)
 	}
-	// Counted directly because the session lookup joins users and would hide
-	// an orphaned row.
-	var sessions int
-	if err := testPool.QueryRow(context.Background(),
-		"SELECT COUNT(*) FROM sessions WHERE user_id = $1", u.ID()).Scan(&sessions); err != nil {
-		t.Fatalf("count sessions: %v", err)
-	}
-	if sessions != 0 {
-		t.Errorf("deleted user's sessions: got %d, want 0", sessions)
-	}
-	if _, err := repo.FindByID(context.Background(), other.ID()); err != nil {
-		t.Errorf("find other user: %v", err)
-	}
-	if findTestSession(t, sessRepo, otherToken) == nil {
-		t.Error("expected the other user's session to remain")
+	if got := countRows(t, "SELECT COUNT(*) FROM events WHERE id = $1", otherEventID); got != 1 {
+		t.Errorf("other user's event: got %d rows, want 1", got)
 	}
 }
 
