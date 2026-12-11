@@ -139,6 +139,8 @@ func providers(ctx context.Context) []any {
 		newRequestPasswordResetExecutor,
 		newResetPasswordExecutor,
 		newReauthenticatePasswordExecutor,
+		newChangePasswordExecutor,
+		newSetupPasswordExecutor,
 		newListEventsExecutor,
 		newSearchEventsExecutor,
 		newCreateEventExecutor,
@@ -168,6 +170,7 @@ func providers(ctx context.Context) []any {
 		handler.NewSSOAuthorizationHandler,
 		handler.NewSSOCallbackHandler,
 		handler.NewReauthenticationHandler,
+		handler.NewPasswordHandler,
 		newRouter,
 	}
 }
@@ -311,6 +314,29 @@ func newReauthenticatePasswordExecutor(
 	origin authuc.WebAppOrigin,
 ) handler.ReauthenticatePasswordExecutor {
 	return authuc.NewReauthenticatePasswordCommand(ur, sr, nr, tx, clock, templates, origin)
+}
+
+func newChangePasswordExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	cr emailchangerequest.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+) handler.ChangePasswordExecutor {
+	return authuc.NewChangePasswordCommand(ur, sr, cr, nr, tx, clock, templates, origin)
+}
+
+func newSetupPasswordExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	cr emailchangerequest.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.SetupPasswordExecutor {
+	return authuc.NewSetupPasswordCommand(ur, sr, cr, tx, clock)
 }
 
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
@@ -499,6 +525,7 @@ func newRouter(
 	ssoAuthz *handler.SSOAuthorizationHandler,
 	ssoCallback *handler.SSOCallbackHandler,
 	reauth *handler.ReauthenticationHandler,
+	password *handler.PasswordHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -529,6 +556,8 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me/account", account.GetAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Post("/auth/me/reauthentications", reauth.ReauthenticateWithPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password", password.ChangePassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password-setup", password.SetupPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events/search", evSearch.SearchEvents)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)
