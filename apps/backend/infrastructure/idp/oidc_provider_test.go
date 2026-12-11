@@ -25,6 +25,8 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase/sso"
 )
 
+var loginURL = sso.AuthorizationURLOptions{}
+
 const (
 	testClientID     = "ai-trial"
 	testClientSecret = "test-secret"
@@ -266,7 +268,7 @@ func TestOIDCProvider_BuildAuthorizationURL(t *testing.T) {
 	p := newTestIdP(t)
 	state := ssoauthorization.NewState("test-state")
 
-	raw, err := p.newProvider().BuildAuthorizationURL(t.Context(), state, testNonce, testVerifier)
+	raw, err := p.newProvider().BuildAuthorizationURL(t.Context(), state, testNonce, testVerifier, loginURL)
 	if err != nil {
 		t.Fatalf("BuildAuthorizationURL error = %v", err)
 	}
@@ -306,7 +308,7 @@ func TestOIDCProvider_discoversOnceAndSharesTheResult(t *testing.T) {
 	state := ssoauthorization.NewState("test-state")
 
 	for range 2 {
-		if _, err := provider.BuildAuthorizationURL(t.Context(), state, testNonce, testVerifier); err != nil {
+		if _, err := provider.BuildAuthorizationURL(t.Context(), state, testNonce, testVerifier, loginURL); err != nil {
 			t.Fatalf("BuildAuthorizationURL error = %v", err)
 		}
 		if _, err := provider.ExchangeCode(t.Context(), testCode, testVerifier, testNonce); err != nil {
@@ -325,7 +327,7 @@ func TestOIDCProvider_retriesDiscoveryAfterFailure(t *testing.T) {
 	provider := p.newProvider()
 	state := ssoauthorization.NewState("test-state")
 
-	if _, err := provider.BuildAuthorizationURL(t.Context(), state, testNonce, testVerifier); err == nil {
+	if _, err := provider.BuildAuthorizationURL(t.Context(), state, testNonce, testVerifier, loginURL); err == nil {
 		t.Fatal("BuildAuthorizationURL error = nil while discovery fails")
 	}
 	if _, err := provider.ExchangeCode(t.Context(), testCode, testVerifier, testNonce); err == nil {
@@ -334,7 +336,7 @@ func TestOIDCProvider_retriesDiscoveryAfterFailure(t *testing.T) {
 
 	p.set(func(p *testIdP) { p.discoveryStatus = 0 })
 
-	if _, err := provider.BuildAuthorizationURL(t.Context(), state, testNonce, testVerifier); err != nil {
+	if _, err := provider.BuildAuthorizationURL(t.Context(), state, testNonce, testVerifier, loginURL); err != nil {
 		t.Errorf("BuildAuthorizationURL error = %v after the IdP recovered", err)
 	}
 	if discovery, _ := p.counts(); discovery != 3 {
@@ -468,7 +470,7 @@ func TestOIDCProvider_timesOutStalledRequests(t *testing.T) {
 			func(t *testing.T, provider *idp.OIDCProvider) error {
 				t.Helper()
 				_, err := provider.BuildAuthorizationURL(
-					t.Context(), ssoauthorization.NewState("s"), testNonce, testVerifier)
+					t.Context(), ssoauthorization.NewState("s"), testNonce, testVerifier, loginURL)
 				return err
 			},
 		},
@@ -516,7 +518,8 @@ func TestOIDCProvider_waitingForDiscoveryHonorsTheContext(t *testing.T) {
 	go func() {
 		defer close(first)
 		// No deadline, so it holds the lock until the client timeout.
-		if _, err := provider.BuildAuthorizationURL(context.Background(), state, testNonce, testVerifier); err == nil {
+		_, err := provider.BuildAuthorizationURL(context.Background(), state, testNonce, testVerifier, loginURL)
+		if err == nil {
 			t.Error("first BuildAuthorizationURL error = nil while discovery stalls")
 		}
 	}()
@@ -532,7 +535,7 @@ func TestOIDCProvider_waitingForDiscoveryHonorsTheContext(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), deadline)
 	defer cancel()
 	start := time.Now()
-	_, err := provider.BuildAuthorizationURL(ctx, state, testNonce, testVerifier)
+	_, err := provider.BuildAuthorizationURL(ctx, state, testNonce, testVerifier, loginURL)
 	elapsed := time.Since(start)
 
 	if !errors.Is(err, context.DeadlineExceeded) {
@@ -584,5 +587,32 @@ func TestOIDCProvider_recoversFromStalledJWKSFetch(t *testing.T) {
 
 	if _, err := provider.ExchangeCode(t.Context(), testCode, testVerifier, testNonce); err != nil {
 		t.Errorf("ExchangeCode error = %v after JWKS recovered", err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestOIDCProvider_BuildAuthorizationURL_requireFreshLogin_returnsError(t *testing.T) {
+	const issuer = "https://idp.example"
+	// Discovery succeeds, so only the option can make the call fail.
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		rec := httptest.NewRecorder()
+		rec.Header().Set("Content-Type", "application/json")
+		err := json.NewEncoder(rec).Encode(map[string]string{
+			"issuer":                 issuer,
+			"authorization_endpoint": issuer + "/authorize",
+			"token_endpoint":         issuer + "/token",
+			"jwks_uri":               issuer + "/jwks",
+		})
+		return rec.Result(), err
+	})}
+	provider := idp.NewOIDCProvider(idp.Config{Issuer: issuer, ClientID: testClientID}, client)
+
+	got, err := provider.BuildAuthorizationURL(t.Context(), ssoauthorization.NewState("test-state"),
+		testNonce, testVerifier, sso.AuthorizationURLOptions{RequireFreshLogin: true})
+	if err == nil {
+		t.Errorf("BuildAuthorizationURL = %q, want an error while the option is not supported", got)
 	}
 }

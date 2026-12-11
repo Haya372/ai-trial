@@ -75,7 +75,7 @@ func (c *CreateAuthorizationCommand) Execute(
 
 	idpCtx, cancel := context.WithTimeout(ctx, idpTimeout)
 	defer cancel()
-	url, err := idp.BuildAuthorizationURL(idpCtx, state, authz.Nonce(), authz.CodeVerifier())
+	url, err := idp.BuildAuthorizationURL(idpCtx, state, authz.Nonce(), authz.CodeVerifier(), AuthorizationURLOptions{})
 	if err != nil {
 		// The handler maps this to 502 without logging it, so the IdP failure
 		// is recorded here (observability-guidelines: external API failures).

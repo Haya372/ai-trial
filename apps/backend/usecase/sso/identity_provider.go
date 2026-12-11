@@ -32,6 +32,18 @@ type IdPClaims struct {
 	Email         string
 	EmailVerified bool
 	Name          string
+	// AuthTime is when the user authenticated at the IdP (the auth_time
+	// claim), or nil when the ID token does not have it.
+	AuthTime *time.Time
+}
+
+// AuthorizationURLOptions changes what the authorization URL asks of the IdP.
+// The zero value is the URL for signing in (SPEC-012).
+type AuthorizationURLOptions struct {
+	// RequireFreshLogin adds prompt=login and max_age=0, asking the IdP to
+	// authenticate the user again (SPEC-014). The IdP may not comply, so
+	// callers must check IdPClaims.AuthTime.
+	RequireFreshLogin bool
 }
 
 // IdentityProvider hides the differences between IdPs so that the use cases
@@ -41,7 +53,9 @@ type IdPClaims struct {
 type IdentityProvider interface {
 	// BuildAuthorizationURL returns the IdP's authorization endpoint URL for
 	// the request. It derives the S256 code_challenge from codeVerifier.
-	BuildAuthorizationURL(ctx context.Context, state ssoauthorization.State, nonce, codeVerifier string) (string, error)
+	BuildAuthorizationURL(
+		ctx context.Context, state ssoauthorization.State, nonce, codeVerifier string, opts AuthorizationURLOptions,
+	) (string, error)
 	// ExchangeCode exchanges code at the token endpoint and returns the claims
 	// of the ID token only after verifying its signature, iss, aud, exp and
 	// that its nonce equals expectedNonce.

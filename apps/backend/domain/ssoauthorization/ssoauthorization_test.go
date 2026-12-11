@@ -106,6 +106,7 @@ func restore(t *testing.T, provider string, createdAt time.Time) ssoauthorizatio
 		Provider:     provider,
 		CodeVerifier: validVerifier,
 		Nonce:        "nonce",
+		Purpose:      ssoauthorization.PurposeLogin,
 		ExpiresAt:    createdAt.Add(10 * time.Minute),
 		CreatedAt:    createdAt,
 	})
@@ -176,6 +177,7 @@ func TestRestore_rejectsExpiresAtNotAfterCreatedAt(t *testing.T) {
 		Provider:     testProvider,
 		CodeVerifier: validVerifier,
 		Nonce:        "secret-nonce",
+		Purpose:      ssoauthorization.PurposeLogin,
 		ExpiresAt:    createdAt,
 		CreatedAt:    createdAt,
 	})
