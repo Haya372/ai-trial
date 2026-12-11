@@ -648,3 +648,22 @@ func TestOIDCProvider_ExchangeCode_withoutAuthTime_returnsNilAuthTime(t *testing
 		t.Errorf("AuthTime = %v, want nil", got.AuthTime)
 	}
 }
+
+// Signing in does not use auth_time, so an unusable one must not fail it
+// (SPEC-012).
+func TestOIDCProvider_ExchangeCode_unusableAuthTime_returnsNilAuthTime(t *testing.T) {
+	for _, value := range []any{"1765447200", nil, true, map[string]any{}, json.RawMessage("1e400")} {
+		p := newTestIdP(t)
+		p.set(func(p *testIdP) { p.claims["auth_time"] = value })
+
+		got, err := p.newProvider().ExchangeCode(t.Context(), testCode, testVerifier, testNonce)
+		if err != nil {
+			t.Errorf("auth_time %#v: ExchangeCode error = %v", value, err)
+			continue
+		}
+		want := sso.IdPClaims{Subject: testSubject, Email: testEmail, EmailVerified: true, Name: testName}
+		if got != want {
+			t.Errorf("auth_time %#v: ExchangeCode() = %+v, want %+v", value, got, want)
+		}
+	}
+}

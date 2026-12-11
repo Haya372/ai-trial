@@ -5,6 +5,7 @@ package idp
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -108,24 +109,31 @@ func (p *OIDCProvider) ExchangeCode(
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"`
 		Name          string `json:"name"`
-		// A JSON number may have a fraction, which int64 fails to decode.
-		AuthTime *float64 `json:"auth_time"`
+		// Raw, so that an unusable value does not fail signing in, which
+		// does not need it (SPEC-012).
+		AuthTime json.RawMessage `json:"auth_time"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		return sso.IdPClaims{}, fmt.Errorf("%w: decode claims: %w", errVerifyIDToken, err)
-	}
-	var authTime *time.Time
-	if claims.AuthTime != nil {
-		t := time.Unix(int64(*claims.AuthTime), 0)
-		authTime = &t
 	}
 	return sso.IdPClaims{
 		Subject:       idToken.Subject,
 		Email:         claims.Email,
 		EmailVerified: claims.EmailVerified,
 		Name:          claims.Name,
-		AuthTime:      authTime,
+		AuthTime:      parseAuthTime(claims.AuthTime),
 	}, nil
+}
+
+// parseAuthTime returns nil unless raw is a JSON number.
+func parseAuthTime(raw json.RawMessage) *time.Time {
+	// A JSON number may have a fraction, which int64 fails to decode.
+	var seconds *float64
+	if err := json.Unmarshal(raw, &seconds); err != nil || seconds == nil {
+		return nil
+	}
+	t := time.Unix(int64(*seconds), 0)
+	return &t
 }
 
 // discover keeps only a successful result, so a failure is retried on the
