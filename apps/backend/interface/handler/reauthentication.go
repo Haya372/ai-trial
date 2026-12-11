@@ -15,7 +15,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	api "github.com/Haya372/ai-trial/backend/interface/api/generated"
-	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/handler/response"
 	"github.com/Haya372/ai-trial/backend/interface/route"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
@@ -56,9 +55,8 @@ func NewReauthenticationHandler(
 // ReauthenticateWithPassword handles POST /auth/me/reauthentications. It does
 // not count a 401, like one RequireAuth answers before the handler runs.
 func (h *ReauthenticationHandler) ReauthenticateWithPassword(w http.ResponseWriter, r *http.Request) {
-	u, okUser := r.Context().Value(ctxkey.User).(user.User)
-	sess, okSession := r.Context().Value(ctxkey.Session).(session.Session)
-	if !okUser || !okSession {
+	u, sess, ok := sessionFromContext(r)
+	if !ok {
 		h.logger.Warn("unauthorized reauthentication", "path", route.Pattern(r))
 		writeReauthUnauthorized(w)
 		return
