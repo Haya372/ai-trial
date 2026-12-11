@@ -138,8 +138,9 @@ func (r *userRepository) LockEmailIgnoringCase(ctx context.Context, email user.E
 func (r *userRepository) Update(ctx context.Context, u user.User) error {
 	lockedUntil := u.LockedUntil()
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", usersTable)
-	rows, err := r.querier(spanCtx).UpdateUserAccountLock(spanCtx, query.UpdateUserAccountLockParams{
+	rows, err := r.querier(spanCtx).UpdateUser(spanCtx, query.UpdateUserParams{
 		ID:           toPgUUID(u.ID()),
+		Email:        string(u.Email()),
 		PasswordHash: toPgPasswordHash(u.PasswordHash()),
 		//nolint:gosec // the domain keeps the count within 0..4
 		FailedLoginCount: int32(u.FailedLoginCount()),
@@ -147,9 +148,25 @@ func (r *userRepository) Update(ctx context.Context, u user.User) error {
 	})
 	endDBSpan(span, err)
 	if err != nil {
+		if isUniqueViolation(err) {
+			return user.ErrEmailTaken
+		}
 		return fmt.Errorf("update user: %w", err)
 	}
 	// The user may have been deleted after the caller read it.
+	if rows == 0 {
+		return user.ErrUserNotFound
+	}
+	return nil
+}
+
+func (r *userRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	spanCtx, span := r.startDBSpan(ctx, "DELETE", usersTable)
+	rows, err := r.querier(spanCtx).DeleteUser(spanCtx, toPgUUID(id))
+	endDBSpan(span, err)
+	if err != nil {
+		return fmt.Errorf("delete user: %w", err)
+	}
 	if rows == 0 {
 		return user.ErrUserNotFound
 	}

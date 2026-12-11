@@ -9,6 +9,7 @@ SELECT
     s.user_id,
     s.expires_at,
     s.created_at,
+    s.reauthenticated_at,
     u.email,
     u.display_name
 FROM sessions s
@@ -24,3 +25,9 @@ DELETE FROM sessions WHERE expires_at <= NOW();
 
 -- name: DeleteSessionsByUserID :exec
 DELETE FROM sessions WHERE user_id = $1;
+
+-- name: UpdateSession :execrows
+UPDATE sessions SET reauthenticated_at = $2 WHERE id = $1;
+
+-- name: DeleteOtherSessionsByUserID :exec
+DELETE FROM sessions WHERE user_id = @user_id AND id <> @keep_id;
