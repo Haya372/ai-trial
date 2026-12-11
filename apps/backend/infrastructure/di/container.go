@@ -122,6 +122,7 @@ func providers(ctx context.Context) []any {
 		repository.NewSSOAuthorizationRepository,
 		repository.NewUserIdentityRepository,
 		repository.NewSSOLinkRequestRepository,
+		repository.NewEmailChangeRequestRepository,
 		emailnotification.NewDefaultTemplateRegistry,
 		ownedevent.NewFinder,
 		occurrencetarget.NewLocker,
