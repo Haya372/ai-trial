@@ -1,0 +1,33 @@
+{
+  "page": {
+    "title": "アカウント設定",
+    "backToCalendar": "カレンダーへ戻る",
+    "loading": "読み込み中",
+    "fetchError": "アカウント情報を取得できませんでした。",
+    "reload": "再読み込み"
+  },
+  "email": {
+    "title": "メールアドレス",
+    "changeButton": "変更"
+  },
+  "password": {
+    "title": "パスワード",
+    "changeButton": "パスワードを変更",
+    "notSet": "パスワードが設定されていません。設定すると、メールアドレスとパスワードでもログインできます。",
+    "setupButton": "パスワードを設定"
+  },
+  "identity": {
+    "title": "IdP連携",
+    "providers": {
+      "mock": "mock IdP"
+    },
+    "linkedAt": "{{year}}年{{month}}月{{day}}日に連携",
+    "unlinkButton": "連携を解除",
+    "none": "連携しているIdPアカウントはありません。"
+  },
+  "withdrawal": {
+    "title": "退会",
+    "description": "退会すると、予定・タグ・共有リンクがすべて削除されます。",
+    "button": "退会する"
+  }
+}

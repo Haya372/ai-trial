@@ -11,7 +11,16 @@ void i18next
     fallbackLng: 'ja',
     supportedLngs: ['ja', 'en'],
     defaultNS: 'common',
-    ns: ['common', 'auth', 'calendar', 'event', 'eventshare', 'share', 'tag'],
+    ns: [
+      'common',
+      'auth',
+      'calendar',
+      'event',
+      'eventshare',
+      'share',
+      'tag',
+      'account',
+    ],
     interpolation: {
       escapeValue: false,
     },

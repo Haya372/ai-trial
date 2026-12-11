@@ -35,3 +35,7 @@ export const tagsKeys = {
 export const ssoKeys = {
   currentLink: ['sso', 'links', 'current'] as const,
 }
+
+export const accountKeys = {
+  detail: ['account'] as const,
+}
