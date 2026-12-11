@@ -49,16 +49,19 @@ function response(status: number, data?: unknown) {
   return { status, data, headers: new Headers() } as never
 }
 
-function renderPage() {
+function renderPage(queryClient = new QueryClient()) {
   const onUnauthorized = vi.fn()
-  render(<AccountSettingsPage onUnauthorized={onUnauthorized} />, {
-    wrapper: ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={new QueryClient()}>
-        {children}
-      </QueryClientProvider>
-    ),
-  })
-  return { onUnauthorized }
+  const { unmount } = render(
+    <AccountSettingsPage onUnauthorized={onUnauthorized} />,
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      ),
+    },
+  )
+  return { onUnauthorized, unmount }
 }
 
 async function renderLoadedPage(data: AccountResponse) {
@@ -254,6 +257,24 @@ describe('AccountSettingsPage', () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(getAccount).toHaveBeenCalledTimes(2)
+  })
+
+  it('開き直したときの取得に失敗したら、前回取得したセクションを表示せずエラーを表示する', async () => {
+    const queryClient = new QueryClient()
+    vi.mocked(getAccount)
+      .mockResolvedValueOnce(response(200, account))
+      .mockResolvedValueOnce(response(500))
+    const first = renderPage(queryClient)
+    await screen.findByRole('region', { name: 'メールアドレス' })
+    first.unmount()
+    // 画面を離れてから開き直すまでの間に、キャッシュの破棄（タイマー）が走る
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    renderPage(queryClient)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(FETCH_ERROR)
+    expect(screen.queryByText('alice@example.com')).not.toBeInTheDocument()
+    expect(screen.queryAllByRole('region')).toHaveLength(0)
   })
 
   it('401を返したらストアのユーザーを破棄し、onUnauthorized を呼ぶ', async () => {

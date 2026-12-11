@@ -26,5 +26,9 @@ export function useAccountQuery() {
     // button (SPEC-014); retries would also keep the loading state and delay
     // the redirect on 401.
     retry: false,
+    // Reopening the page must fetch again instead of showing the previous
+    // result, which would hide a failed fetch (SPEC-014) or show the account
+    // of a user who was logged in before in the same tab.
+    gcTime: 0,
   })
 }
