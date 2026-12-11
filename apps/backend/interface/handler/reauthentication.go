@@ -59,7 +59,8 @@ func (h *ReauthenticationHandler) ReauthenticateWithPassword(w http.ResponseWrit
 	u, okUser := r.Context().Value(ctxkey.User).(user.User)
 	sess, okSession := r.Context().Value(ctxkey.Session).(session.Session)
 	if !okUser || !okSession {
-		h.writeUnauthorized(w, r)
+		h.logger.Warn("unauthorized reauthentication", "path", route.Pattern(r))
+		writeReauthUnauthorized(w)
 		return
 	}
 
@@ -74,14 +75,16 @@ func (h *ReauthenticationHandler) ReauthenticateWithPassword(w http.ResponseWrit
 		User: u, Session: sess, Password: body.Password,
 	})
 	if err != nil {
-		h.writePasswordError(w, r, err)
+		h.writePasswordError(w, r, u, err)
 		return
 	}
 	h.count(r.Context(), "success")
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *ReauthenticationHandler) writePasswordError(w http.ResponseWriter, r *http.Request, err error) {
+func (h *ReauthenticationHandler) writePasswordError(
+	w http.ResponseWriter, r *http.Request, u user.User, err error,
+) {
 	var ve *domain.ValidationError
 
 	switch {
@@ -91,11 +94,11 @@ func (h *ReauthenticationHandler) writePasswordError(w http.ResponseWriter, r *h
 
 	case errors.Is(err, user.ErrPasswordMismatch):
 		h.count(r.Context(), "password_mismatch")
-		h.writePasswordMismatch(w, r)
+		h.writePasswordMismatch(w, r, u, user.CodePasswordMismatch)
 
 	case errors.Is(err, authuc.ErrReauthenticationLocked):
 		h.count(r.Context(), "locked")
-		h.writePasswordMismatch(w, r)
+		h.writePasswordMismatch(w, r, u, authuc.CodeReauthenticationLocked)
 
 	case errors.Is(err, user.ErrPasswordNotSet):
 		h.count(r.Context(), "password_not_set")
@@ -103,27 +106,39 @@ func (h *ReauthenticationHandler) writePasswordError(w http.ResponseWriter, r *h
 			[]response.ErrorDetail{{Code: user.CodePasswordNotSet, Message: msgNoPasswordSet}})
 
 	// The user withdrew or logged out after RequireAuth resolved the session.
-	case errors.Is(err, user.ErrUserNotFound), errors.Is(err, session.ErrSessionNotFound):
-		h.writeUnauthorized(w, r)
+	case errors.Is(err, user.ErrUserNotFound):
+		h.writeSignedOut(w, r, u, user.CodeUserNotFound)
+
+	case errors.Is(err, session.ErrSessionNotFound):
+		h.writeSignedOut(w, r, u, session.CodeSessionNotFound)
 
 	default:
 		h.count(r.Context(), "error_internal")
-		h.logger.Error("failed to reauthenticate with password", "error", err, "path", route.Pattern(r))
+		h.logger.Error("failed to reauthenticate with password",
+			"error", err, "user_id", u.ID(), "path", route.Pattern(r))
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
 	}
 }
 
 // writePasswordMismatch also answers a locked account, so that the response
 // does not reveal the lock (SPEC-014).
-func (h *ReauthenticationHandler) writePasswordMismatch(w http.ResponseWriter, r *http.Request) {
-	h.logger.Warn("reauthentication failed", "path", route.Pattern(r))
+func (h *ReauthenticationHandler) writePasswordMismatch(
+	w http.ResponseWriter, r *http.Request, u user.User, reason string,
+) {
+	h.logger.Warn("reauthentication failed", "user_id", u.ID(), "reason", reason, "path", route.Pattern(r))
 	response.WriteValidationError(w, []response.ErrorDetail{{
 		Field: "password", Code: user.CodePasswordMismatch, Message: msgPasswordIncorrect,
 	}})
 }
 
-func (h *ReauthenticationHandler) writeUnauthorized(w http.ResponseWriter, r *http.Request) {
-	h.logger.Warn("unauthorized reauthentication", "path", route.Pattern(r))
+func (h *ReauthenticationHandler) writeSignedOut(
+	w http.ResponseWriter, r *http.Request, u user.User, reason string,
+) {
+	h.logger.Warn("unauthorized reauthentication", "user_id", u.ID(), "reason", reason, "path", route.Pattern(r))
+	writeReauthUnauthorized(w)
+}
+
+func writeReauthUnauthorized(w http.ResponseWriter) {
 	response.WriteError(w, http.StatusUnauthorized, errCodeUnauthorized, "Authentication required")
 }
 

@@ -2,6 +2,7 @@ package handler_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -184,21 +185,54 @@ func TestReauthenticationHandler_ReauthenticateWithPassword_notAuthenticated_ret
 	assertReauthCounted(t, reader, "")
 }
 
-func TestReauthenticationHandler_ReauthenticateWithPassword_internalError_doesNotLogPassword(t *testing.T) {
-	_, mp := newSSOLinkTestMeter(t)
-	logger, logs := newBufferLogger()
-	u := user.NewWithoutPassword(uuid.New(), user.Email(testAliceEmail), "Alice")
-	ctx := context.WithValue(t.Context(), ctxkey.User, u)
-	ctx = context.WithValue(ctx, ctxkey.Session, session.New(uuid.New(), u.ID(), time.Now().Add(time.Hour)))
-
-	handler.NewReauthenticationHandler(&stubReauthenticatePasswordExec{err: errInternal}, mp, logger).
-		ReauthenticateWithPassword(httptest.NewRecorder(),
-			httptest.NewRequestWithContext(ctx, http.MethodPost, reauthPath, strings.NewReader(reauthBody)))
-
-	if !strings.Contains(logs.String(), errInternal.Error()) {
-		t.Errorf("logs = %q, want the error", logs.String())
+func TestReauthenticationHandler_ReauthenticateWithPassword_failure_logsUserWithoutCredentials(t *testing.T) {
+	const (
+		levelWarn    = "WARN"
+		failed       = "reauthentication failed"
+		unauthorized = "unauthorized reauthentication"
+	)
+	tests := []struct {
+		name       string
+		err        error
+		wantLevel  string
+		wantMsg    string
+		wantReason any
+	}{
+		{"wrong password", user.ErrPasswordMismatch, levelWarn, failed, "PASSWORD_MISMATCH"},
+		{"account locked", authuc.ErrReauthenticationLocked, levelWarn, failed, "REAUTHENTICATION_LOCKED"},
+		{"user deleted", user.ErrUserNotFound, levelWarn, unauthorized, "USER_NOT_FOUND"},
+		{"session deleted", session.ErrSessionNotFound, levelWarn, unauthorized, "SESSION_NOT_FOUND"},
+		{"unexpected error", errInternal, "ERROR", "failed to reauthenticate with password", nil},
 	}
-	if strings.Contains(logs.String(), testPassword) {
-		t.Errorf("password leaked into logs: %s", logs.String())
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, mp := newSSOLinkTestMeter(t)
+			logger, logs := newBufferLogger()
+			u := user.NewWithoutPassword(uuid.New(), user.Email(testAliceEmail), "Alice")
+			ctx := context.WithValue(t.Context(), ctxkey.User, u)
+			ctx = context.WithValue(ctx, ctxkey.Session, session.New(uuid.New(), u.ID(), time.Now().Add(time.Hour)))
+
+			handler.NewReauthenticationHandler(&stubReauthenticatePasswordExec{err: tt.err}, mp, logger).
+				ReauthenticateWithPassword(httptest.NewRecorder(),
+					httptest.NewRequestWithContext(ctx, http.MethodPost, reauthPath, strings.NewReader(reauthBody)))
+
+			var got map[string]any
+			if err := json.Unmarshal(logs.Bytes(), &got); err != nil {
+				t.Fatalf("logs = %q, want one JSON record: %v", logs.String(), err)
+			}
+			want := map[string]any{
+				"level": tt.wantLevel, "msg": tt.wantMsg, "user_id": u.ID().String(), "reason": tt.wantReason,
+			}
+			for k, v := range want {
+				if got[k] != v {
+					t.Errorf("%s = %v, want %v", k, got[k], v)
+				}
+			}
+			for _, secret := range []string{testPassword, testAliceEmail} {
+				if strings.Contains(logs.String(), secret) {
+					t.Errorf("%q leaked into logs: %s", secret, logs.String())
+				}
+			}
+		})
 	}
 }
