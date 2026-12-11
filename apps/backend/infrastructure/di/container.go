@@ -43,6 +43,7 @@ import (
 	mw "github.com/Haya372/ai-trial/backend/interface/middleware"
 	"github.com/Haya372/ai-trial/backend/interface/worker"
 	"github.com/Haya372/ai-trial/backend/usecase"
+	accountuc "github.com/Haya372/ai-trial/backend/usecase/account"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 	eventshareuc "github.com/Haya372/ai-trial/backend/usecase/eventshare"
@@ -109,6 +110,7 @@ func providers(ctx context.Context) []any {
 		newEmailSenderWorker,
 		repository.NewUserRepository,
 		repository.NewSessionRepository,
+		repository.NewAccountQueryRepository,
 		repository.NewEventQueryRepository,
 		repository.NewEventRepository,
 		repository.NewTagQueryRepository,
@@ -131,6 +133,7 @@ func providers(ctx context.Context) []any {
 		newSignupExecutor,
 		newLoginExecutor,
 		newLogoutExecutor,
+		newGetAccountExecutor,
 		newRequestPasswordResetExecutor,
 		newResetPasswordExecutor,
 		newListEventsExecutor,
@@ -150,6 +153,7 @@ func providers(ctx context.Context) []any {
 		newCompleteAuthorizationExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
+		handler.NewAccountHandler,
 		handler.NewPasswordResetHandler,
 		handler.NewEventHandler,
 		handler.NewEventSearchHandler,
@@ -264,6 +268,10 @@ func newLoginExecutor(
 
 func newLogoutExecutor(sr session.Repository) handler.LogoutExecutor {
 	return authuc.NewLogoutCommand(sr)
+}
+
+func newGetAccountExecutor(s accountuc.QueryService, clock usecase.Clock) handler.GetAccountExecutor {
+	return accountuc.NewGetAccountQuery(s, clock)
 }
 
 func newRequestPasswordResetExecutor(
@@ -462,6 +470,7 @@ type trustedProxies []netip.Prefix
 func newRouter(
 	health *handler.HealthHandler,
 	auth *handler.AuthHandler,
+	account *handler.AccountHandler,
 	pwReset *handler.PasswordResetHandler,
 	ev *handler.EventHandler,
 	evSearch *handler.EventSearchHandler,
@@ -499,6 +508,7 @@ func newRouter(
 	r.Post("/auth/sso/{provider}/callback", ssoCallback.Callback)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me/account", account.GetAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events/search", evSearch.SearchEvents)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)
