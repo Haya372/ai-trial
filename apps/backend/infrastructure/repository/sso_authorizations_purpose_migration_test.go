@@ -5,11 +5,14 @@ package repository_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 )
@@ -96,8 +99,28 @@ func TestSSOAuthorizationsPurposeMigration_ExistingRowsBecomeLoginAndDownDropsRe
 	}
 }
 
-func TestSSOAuthorizationsPurposeMigration_DownDropsReauthRowCommittedWhileItWaits(t *testing.T) {
-	setupTest(t)
+const insertReauthRowSQL = `INSERT INTO sso_authorizations
+	(state_hash, provider, code_verifier, nonce, purpose, user_id, expires_at)
+	VALUES ('reauth-hash', 'mock', 'v', 'n', 'reauth', $1, NOW() + INTERVAL '10 minutes')`
+
+type txStep func(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error
+
+func execStep(sql string, withUserID bool) txStep {
+	return func(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+		args := []any{}
+		if withUserID {
+			args = append(args, userID)
+		}
+		_, err := tx.Exec(ctx, sql, args...)
+		return err
+	}
+}
+
+// downDuringTx runs before in a transaction, rolls the purpose migration back
+// once it waits for a lock on waitTable, then runs after and commits. It
+// returns the error of the rollback.
+func downDuringTx(t *testing.T, before txStep, waitTable string, after txStep) error {
+	t.Helper()
 	ctx := context.Background()
 	userID := createTestUser(t).ID()
 	mg := newRestoredMigrate(t)
@@ -110,19 +133,27 @@ func TestSSOAuthorizationsPurposeMigration_DownDropsReauthRowCommittedWhileItWai
 		t.Fatalf("begin: %v", err)
 	}
 	t.Cleanup(func() { _ = tx.Rollback(ctx) }) //nolint:errcheck // fails only after the commit below
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO sso_authorizations (state_hash, provider, code_verifier, nonce, purpose, user_id, expires_at)
-		 VALUES ('reauth-hash', 'mock', 'v', 'n', 'reauth', $1, NOW() + INTERVAL '10 minutes')`, userID); err != nil {
-		t.Fatalf("insert reauth row: %v", err)
+	if err := before(ctx, tx, userID); err != nil {
+		t.Fatalf("before the rollback: %v", err)
 	}
 
 	down := make(chan error, 1)
 	go func() { down <- mg.Steps(-1) }()
-	waitForBlockedTableLock(t)
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatalf("commit: %v", err)
+	waitForBlockedLock(t, waitTable)
+	if err := after(ctx, tx, userID); err != nil {
+		t.Errorf("while the rollback waits: %v", err)
 	}
-	if err := <-down; err != nil {
+	if err := tx.Commit(ctx); err != nil {
+		t.Errorf("commit: %v", err)
+	}
+	return <-down
+}
+
+func TestSSOAuthorizationsPurposeMigration_DownDropsReauthRowCommittedWhileItWaits(t *testing.T) {
+	setupTest(t)
+
+	err := downDuringTx(t, execStep(insertReauthRowSQL, true), "sso_authorizations", execStep("SELECT 1", false))
+	if err != nil {
 		t.Fatalf("migrate down: %v", err)
 	}
 
@@ -135,45 +166,46 @@ func TestSSOAuthorizationsPurposeMigration_DownDropsReauthRowCommittedWhileItWai
 // sso_authorizations.
 func TestSSOAuthorizationsPurposeMigration_DownDoesNotDeadlockWithUserDeletion(t *testing.T) {
 	setupTest(t)
-	ctx := context.Background()
-	userID := createTestUser(t).ID()
-	mg := newRestoredMigrate(t)
-	if err := mg.Migrate(ssoAuthorizationsPurposeMigrationVersion); err != nil && !errors.Is(err, migrate.ErrNoChange) {
-		t.Fatalf("migrate to the purpose migration: %v", err)
-	}
 
-	tx, err := testPool.Begin(ctx)
+	err := downDuringTx(t, execStep("LOCK TABLE users IN ROW EXCLUSIVE MODE", false), "users",
+		execStep("DELETE FROM users WHERE id = $1", true))
 	if err != nil {
-		t.Fatalf("begin: %v", err)
-	}
-	t.Cleanup(func() { _ = tx.Rollback(ctx) }) //nolint:errcheck // fails only after the commit below
-	// The lock that DELETE takes before it cascades.
-	if _, err := tx.Exec(ctx, "LOCK TABLE users IN ROW EXCLUSIVE MODE"); err != nil {
-		t.Fatalf("lock users: %v", err)
-	}
-
-	down := make(chan error, 1)
-	go func() { down <- mg.Steps(-1) }()
-	waitForBlockedTableLock(t)
-	if _, err := tx.Exec(ctx, "DELETE FROM users WHERE id = $1", userID); err != nil {
-		t.Errorf("delete user: %v", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Errorf("commit: %v", err)
-	}
-	if err := <-down; err != nil {
 		t.Errorf("migrate down: %v", err)
 	}
 }
 
-func waitForBlockedTableLock(t *testing.T) {
+// Inserting a reauth request locks sso_authorizations and then, through the
+// foreign key check, users.
+func TestSSOAuthorizationsPurposeMigration_DownDoesNotDeadlockWithReauthInsertOrBlockReads(t *testing.T) {
+	setupTest(t)
+
+	err := downDuringTx(t, execStep("LOCK TABLE sso_authorizations IN ROW EXCLUSIVE MODE", false),
+		"sso_authorizations",
+		func(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+			readCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			var n int
+			if err := testPool.QueryRow(readCtx, "SELECT COUNT(*) FROM users").Scan(&n); err != nil {
+				return fmt.Errorf("read users from another connection: %w", err)
+			}
+			return execStep(insertReauthRowSQL, true)(ctx, tx, userID)
+		})
+	if err != nil {
+		t.Errorf("migrate down: %v", err)
+	}
+	if n := countSSOAuthorizationsByStateHash(t, "reauth-hash"); n != 0 {
+		t.Errorf("reauth rows after down = %d, want 0", n)
+	}
+}
+
+func waitForBlockedLock(t *testing.T, table string) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		var blocked bool
 		if err := testPool.QueryRow(context.Background(),
-			"SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'relation' AND NOT granted)",
-		).Scan(&blocked); err != nil {
+			"SELECT EXISTS (SELECT 1 FROM pg_locks WHERE relation = $1::text::regclass AND NOT granted)",
+			table).Scan(&blocked); err != nil {
 			t.Fatalf("query locks: %v", err)
 		}
 		if blocked {
@@ -181,5 +213,5 @@ func waitForBlockedTableLock(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("nothing waited for a table lock")
+	t.Fatalf("nothing waited for a lock on %s", table)
 }
