@@ -116,9 +116,10 @@ func buildRouteTestRouter() *chi.Mux {
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
 	logout := authuc.NewLogoutCommand(sessRepo)
 	requestReset := newRouteTestRequestPasswordResetCommand(userRepo, txMgr)
+	changeRepo := repository.NewEmailChangeRequestRepository(routeTestPool, testTracerProvider)
 	resetPassword := authuc.NewResetPasswordCommand(
-		userRepo, repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider), sessRepo, txMgr,
-		usecase.RealClock{},
+		userRepo, repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider), sessRepo,
+		changeRepo, txMgr, usecase.RealClock{},
 	)
 
 	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
@@ -824,4 +825,25 @@ func execRouteTestSQL(t *testing.T, sql string, args ...any) {
 	if _, err := routeTestPool.Exec(t.Context(), sql, args...); err != nil {
 		t.Fatalf("exec %q: %v", sql, err)
 	}
+}
+
+// insertRouteTestEmailChangeRequest stores an unused, unexpired email change
+// link for the user registered with email.
+func insertRouteTestEmailChangeRequest(t *testing.T, email string) {
+	t.Helper()
+	execRouteTestSQL(t, `
+		INSERT INTO email_change_requests (user_id, token_hash, new_email, expires_at)
+		SELECT id, gen_random_uuid()::text, 'new-' || email, NOW() + INTERVAL '24 hours'
+		FROM users WHERE email = $1`, email)
+}
+
+func emailChangeRequestCount(t *testing.T, email string) int {
+	t.Helper()
+	var n int
+	if err := routeTestPool.QueryRow(context.Background(), `
+		SELECT COUNT(*) FROM email_change_requests r JOIN users u ON u.id = r.user_id
+		WHERE u.email = $1`, email).Scan(&n); err != nil {
+		t.Fatalf("count email change requests: %v", err)
+	}
+	return n
 }

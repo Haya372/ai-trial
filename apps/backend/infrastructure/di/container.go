@@ -19,6 +19,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/dig"
 
+	"github.com/Haya372/ai-trial/backend/domain/emailchangerequest"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/event"
 	"github.com/Haya372/ai-trial/backend/domain/eventshare"
@@ -293,10 +294,11 @@ func newResetPasswordExecutor(
 	ur user.Repository,
 	tr passwordresettoken.Repository,
 	sr session.Repository,
+	cr emailchangerequest.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) handler.ResetPasswordExecutor {
-	return authuc.NewResetPasswordCommand(ur, tr, sr, tx, clock)
+	return authuc.NewResetPasswordCommand(ur, tr, sr, cr, tx, clock)
 }
 
 func newReauthenticatePasswordExecutor(
