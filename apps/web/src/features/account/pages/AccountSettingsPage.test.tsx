@@ -215,6 +215,31 @@ describe('AccountSettingsPage', () => {
     },
   )
 
+  it('取得中は「読み込み中」を表示し、セクションとエラーは表示しない', () => {
+    vi.mocked(getAccount).mockReturnValueOnce(new Promise(() => {}))
+    renderPage()
+
+    expect(screen.getByText('読み込み中')).toBeInTheDocument()
+    expect(screen.queryAllByRole('region')).toHaveLength(0)
+    expect(screen.queryByText(FETCH_ERROR)).not.toBeInTheDocument()
+  })
+
+  it('「再読み込み」で取得し直している間は、エラーと「再読み込み」ボタンの代わりに「読み込み中」を表示する', async () => {
+    vi.mocked(getAccount)
+      .mockResolvedValueOnce(response(500))
+      .mockReturnValueOnce(new Promise(() => {}))
+    renderPage()
+    expect(await screen.findByRole('alert')).toHaveTextContent(FETCH_ERROR)
+
+    fireEvent.click(screen.getByRole('button', { name: '再読み込み' }))
+
+    expect(await screen.findByText('読み込み中')).toBeInTheDocument()
+    expect(screen.queryByText(FETCH_ERROR)).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: '再読み込み' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('「再読み込み」で取得し直し、成功したらセクションを表示する', async () => {
     vi.mocked(getAccount)
       .mockResolvedValueOnce(response(500))
