@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -132,13 +133,27 @@ func downDuringTx(t *testing.T, before txStep, waitTable string, after txStep) e
 	if err != nil {
 		t.Fatalf("begin: %v", err)
 	}
-	t.Cleanup(func() { _ = tx.Rollback(ctx) }) //nolint:errcheck // fails only after the commit below
 	if err := before(ctx, tx, userID); err != nil {
+		_ = tx.Rollback(ctx) //nolint:errcheck // the test has already failed
 		t.Fatalf("before the rollback: %v", err)
 	}
 
 	down := make(chan error, 1)
 	go func() { down <- mg.Steps(-1) }()
+	waitDown := sync.OnceValue(func() error { return <-down })
+	// Registered after newRestoredMigrate, so this runs before its migrate up,
+	// which would otherwise race the rollback still in progress.
+	t.Cleanup(func() {
+		_ = tx.Rollback(ctx) //nolint:errcheck // fails only after the commit below
+		if err := waitDown(); err != nil {
+			// The down file runs as one implicit transaction (LOCK TABLE in it
+			// would fail otherwise), so a failed rollback leaves the schema at
+			// this version, only marked dirty.
+			if err := mg.Force(ssoAuthorizationsPurposeMigrationVersion); err != nil {
+				t.Errorf("force version: %v", err)
+			}
+		}
+	})
 	waitForBlockedLock(t, waitTable)
 	if err := after(ctx, tx, userID); err != nil {
 		t.Errorf("while the rollback waits: %v", err)
@@ -146,7 +161,7 @@ func downDuringTx(t *testing.T, before txStep, waitTable string, after txStep) e
 	if err := tx.Commit(ctx); err != nil {
 		t.Errorf("commit: %v", err)
 	}
-	return <-down
+	return waitDown()
 }
 
 func TestSSOAuthorizationsPurposeMigration_DownDropsReauthRowCommittedWhileItWaits(t *testing.T) {
