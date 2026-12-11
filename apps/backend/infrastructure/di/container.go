@@ -137,6 +137,7 @@ func providers(ctx context.Context) []any {
 		newGetAccountExecutor,
 		newRequestPasswordResetExecutor,
 		newResetPasswordExecutor,
+		newReauthenticatePasswordExecutor,
 		newListEventsExecutor,
 		newSearchEventsExecutor,
 		newCreateEventExecutor,
@@ -165,6 +166,7 @@ func providers(ctx context.Context) []any {
 		handler.NewSSOLinkHandler,
 		handler.NewSSOAuthorizationHandler,
 		handler.NewSSOCallbackHandler,
+		handler.NewReauthenticationHandler,
 		newRouter,
 	}
 }
@@ -295,6 +297,18 @@ func newResetPasswordExecutor(
 	clock usecase.Clock,
 ) handler.ResetPasswordExecutor {
 	return authuc.NewResetPasswordCommand(ur, tr, sr, tx, clock)
+}
+
+func newReauthenticatePasswordExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+) handler.ReauthenticatePasswordExecutor {
+	return authuc.NewReauthenticatePasswordCommand(ur, sr, nr, tx, clock, templates, origin)
 }
 
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
@@ -482,6 +496,7 @@ func newRouter(
 	ssoLink *handler.SSOLinkHandler,
 	ssoAuthz *handler.SSOAuthorizationHandler,
 	ssoCallback *handler.SSOCallbackHandler,
+	reauth *handler.ReauthenticationHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -510,6 +525,8 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me/account", account.GetAccount)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Post("/auth/me/reauthentications", reauth.ReauthenticateWithPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events/search", evSearch.SearchEvents)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)
