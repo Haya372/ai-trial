@@ -169,8 +169,8 @@ func TestReauthenticatePasswordCommand_Execute_Locked_RejectsWithoutChanges(t *t
 			f := newReauthFixture(t, userState{failedCount: 2, lockedUntil: new(fixedNow.Add(time.Second))})
 			f.expectLocked(f.user, nil)
 
-			if err := f.execute(password); !errors.Is(err, authuc.ErrReauthenticationLocked) {
-				t.Errorf("error = %v, want ErrReauthenticationLocked", err)
+			if err := f.execute(password); !errors.Is(err, authuc.ErrAccountLocked) {
+				t.Errorf("error = %v, want ErrAccountLocked", err)
 			}
 			if f.tx.result != nil {
 				t.Errorf("transaction returned %v, want nil", f.tx.result)

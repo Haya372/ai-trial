@@ -133,7 +133,7 @@ func TestReauthenticationHandler_ReauthenticateWithPassword_errors(t *testing.T)
 			`{"code":"VALIDATION_ERROR","message":"Validation failed"}`, "error_validation"},
 		{"wrong password", fmt.Errorf("compare: %w", user.ErrPasswordMismatch), http.StatusBadRequest,
 			mismatchBody, "password_mismatch"},
-		{"account locked", authuc.ErrReauthenticationLocked, http.StatusBadRequest, mismatchBody, "locked"},
+		{"account locked", authuc.ErrAccountLocked, http.StatusBadRequest, mismatchBody, "locked"},
 		{"no password", user.ErrPasswordNotSet, http.StatusConflict,
 			`{"code":"CONFLICT","message":"Account has no password","details":[` +
 				`{"field":"","code":"PASSWORD_NOT_SET","message":"Account has no password"}]}`, "password_not_set"},
@@ -199,7 +199,7 @@ func TestReauthenticationHandler_ReauthenticateWithPassword_failure_logsUserWith
 		wantReason any
 	}{
 		{"wrong password", user.ErrPasswordMismatch, levelWarn, failed, "PASSWORD_MISMATCH"},
-		{"account locked", authuc.ErrReauthenticationLocked, levelWarn, failed, "REAUTHENTICATION_LOCKED"},
+		{"account locked", authuc.ErrAccountLocked, levelWarn, failed, "ACCOUNT_LOCKED"},
 		{"user deleted", user.ErrUserNotFound, levelWarn, unauthorized, "USER_NOT_FOUND"},
 		{"session deleted", session.ErrSessionNotFound, levelWarn, unauthorized, "SESSION_NOT_FOUND"},
 		{"unexpected failure", errInternal, "ERROR", "failed to reauthenticate with password", nil},

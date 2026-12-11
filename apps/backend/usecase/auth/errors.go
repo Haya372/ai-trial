@@ -2,8 +2,8 @@ package auth
 
 import "github.com/Haya372/ai-trial/backend/domain"
 
-const CodeReauthenticationLocked = "REAUTHENTICATION_LOCKED"
+const CodeAccountLocked = "ACCOUNT_LOCKED"
 
-// ErrReauthenticationLocked is separate from user.ErrPasswordMismatch only
+// ErrAccountLocked is separate from user.ErrPasswordMismatch only
 // for the metric: the response must not tell the two apart (SPEC-014).
-var ErrReauthenticationLocked = domain.NewDomainError(CodeReauthenticationLocked, "account is locked")
+var ErrAccountLocked = domain.NewDomainError(CodeAccountLocked, "account is locked")

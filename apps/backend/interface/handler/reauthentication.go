@@ -96,9 +96,9 @@ func (h *ReauthenticationHandler) writePasswordError(
 		h.count(r.Context(), "password_mismatch")
 		h.writePasswordMismatch(w, r, u, user.CodePasswordMismatch)
 
-	case errors.Is(err, authuc.ErrReauthenticationLocked):
+	case errors.Is(err, authuc.ErrAccountLocked):
 		h.count(r.Context(), "locked")
-		h.writePasswordMismatch(w, r, u, authuc.CodeReauthenticationLocked)
+		h.writePasswordMismatch(w, r, u, authuc.CodeAccountLocked)
 
 	case errors.Is(err, user.ErrPasswordNotSet):
 		h.count(r.Context(), "password_not_set")
