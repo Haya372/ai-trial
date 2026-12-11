@@ -17,13 +17,15 @@ post:
       description: The current session is reauthenticated
     "400":
       description: >-
-        The body is malformed or the password is empty, or (details code
-        PASSWORD_MISMATCH) the password is wrong or the account is locked,
-        which are indistinguishable by design.
+        The body is malformed or the password is empty (no details), or
+        (details code PASSWORD_MISMATCH) the password is wrong or the account
+        is locked, which are indistinguishable by design.
       content:
         application/json:
           schema:
-            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+            anyOf:
+              - $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+              - $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
     "401":
       description: Not authenticated
       content:
