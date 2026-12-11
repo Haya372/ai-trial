@@ -1,0 +1,13 @@
+type: object
+required:
+  - provider
+  - linkedAt
+properties:
+  provider:
+    type: string
+    description: IdP identifier
+    example: "mock"
+  linkedAt:
+    type: string
+    format: date-time
+    description: When the IdP account was linked, in UTC (ending with Z).

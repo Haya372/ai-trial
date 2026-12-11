@@ -140,7 +140,7 @@ func TestReauthenticationHandler_ReauthenticateWithPassword_errors(t *testing.T)
 		{"user deleted", user.ErrUserNotFound, http.StatusUnauthorized, unauthorizedBody, ""},
 		{"session deleted", session.ErrSessionNotFound, http.StatusUnauthorized, unauthorizedBody, ""},
 		{"unmapped domain error", user.ErrEmailTaken, http.StatusInternalServerError, internalBody, "error_internal"},
-		{"unexpected error", errUnexpected, http.StatusInternalServerError, internalBody, "error_internal"},
+		{"unexpected failure", errUnexpected, http.StatusInternalServerError, internalBody, "error_internal"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -202,7 +202,7 @@ func TestReauthenticationHandler_ReauthenticateWithPassword_failure_logsUserWith
 		{"account locked", authuc.ErrReauthenticationLocked, levelWarn, failed, "REAUTHENTICATION_LOCKED"},
 		{"user deleted", user.ErrUserNotFound, levelWarn, unauthorized, "USER_NOT_FOUND"},
 		{"session deleted", session.ErrSessionNotFound, levelWarn, unauthorized, "SESSION_NOT_FOUND"},
-		{"unexpected error", errInternal, "ERROR", "failed to reauthenticate with password", nil},
+		{"unexpected failure", errInternal, "ERROR", "failed to reauthenticate with password", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

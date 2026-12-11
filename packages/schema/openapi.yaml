@@ -13,6 +13,8 @@ paths:
     $ref: "./paths/auth/logout.yaml"
   /auth/me:
     $ref: "./paths/auth/me.yaml"
+  /auth/me/account:
+    $ref: "./paths/auth/me-account.yaml"
   /auth/me/reauthentications:
     $ref: "./paths/auth/me-reauthentications.yaml"
   /auth/password-reset:
@@ -59,6 +61,10 @@ components:
       $ref: "./components/schemas/RequestPasswordResetRequest.yaml"
     UserResponse:
       $ref: "./components/schemas/UserResponse.yaml"
+    AccountResponse:
+      $ref: "./components/schemas/AccountResponse.yaml"
+    AccountIdentityResponse:
+      $ref: "./components/schemas/AccountIdentityResponse.yaml"
     ValidationErrorDetail:
       $ref: "./components/schemas/ValidationErrorDetail.yaml"
     ValidationErrorResponse:

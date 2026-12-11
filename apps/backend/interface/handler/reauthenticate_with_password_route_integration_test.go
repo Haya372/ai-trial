@@ -32,7 +32,7 @@ func postReauthRoute(t *testing.T, router *chi.Mux, cookie *http.Cookie, passwor
 	return reauthRouteResult{code: rec.Code, body: strings.TrimSpace(rec.Body.String())}
 }
 
-func reauthenticatedAt(t *testing.T, cookie *http.Cookie) *time.Time {
+func sessionReauthenticatedAt(t *testing.T, cookie *http.Cookie) *time.Time {
 	t.Helper()
 	var at *time.Time
 	if err := routeTestPool.QueryRow(context.Background(),
@@ -41,13 +41,6 @@ func reauthenticatedAt(t *testing.T, cookie *http.Cookie) *time.Time {
 		t.Fatalf("query reauthenticated_at: %v", err)
 	}
 	return at
-}
-
-func execRouteTestSQL(t *testing.T, sql string, args ...any) {
-	t.Helper()
-	if _, err := routeTestPool.Exec(context.Background(), sql, args...); err != nil {
-		t.Fatalf("exec %q: %v", sql, err)
-	}
 }
 
 func TestRoute_ReauthenticateWithPassword_withoutSession_returns401(t *testing.T) {
@@ -82,14 +75,14 @@ func TestRoute_ReauthenticateWithPassword_correctPassword_marksOnlyCurrentSessio
 	if got.code != http.StatusNoContent || got.body != "" {
 		t.Fatalf("response = %+v, want 204 without a body", got)
 	}
-	if at := reauthenticatedAt(t, current); at == nil || time.Since(*at).Abs() > time.Minute {
+	if at := sessionReauthenticatedAt(t, current); at == nil || time.Since(*at).Abs() > time.Minute {
 		t.Errorf("reauthenticated_at = %v, want about now", at)
 	}
 	if n := userLockState(t, email).failedCount; n != 0 {
 		t.Errorf("failed_login_count = %d, want 0", n)
 	}
 	for name, c := range map[string]*http.Cookie{"other device": otherDevice, "other user": other} {
-		if at := reauthenticatedAt(t, c); at != nil {
+		if at := sessionReauthenticatedAt(t, c); at != nil {
 			t.Errorf("%s: reauthenticated_at = %v, want nil", name, at)
 		}
 	}
@@ -125,7 +118,7 @@ func TestRoute_ReauthenticateWithPassword_fifthFailure_locksAndRejectsCorrectPas
 	if got := postReauthRoute(t, router, cookie, testPassword); got != mismatch {
 		t.Errorf("locked response = %+v, want the same as a wrong password %+v", got, mismatch)
 	}
-	if at := reauthenticatedAt(t, cookie); at != nil {
+	if at := sessionReauthenticatedAt(t, cookie); at != nil {
 		t.Errorf("reauthenticated_at = %v, want nil", at)
 	}
 	if after := userLockState(t, email); !after.lockedUntil.Equal(*locked.lockedUntil) || after.failedCount != 0 {
@@ -152,7 +145,7 @@ func TestRoute_ReauthenticateWithPassword_passwordlessAccount_returns409(t *test
 	if got != want {
 		t.Errorf("response = %+v, want %+v", got, want)
 	}
-	if at := reauthenticatedAt(t, cookie); at != nil {
+	if at := sessionReauthenticatedAt(t, cookie); at != nil {
 		t.Errorf("reauthenticated_at = %v, want nil", at)
 	}
 }

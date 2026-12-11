@@ -1,0 +1,33 @@
+type: object
+required:
+  - id
+  - email
+  - displayName
+  - hasPassword
+  - identities
+properties:
+  id:
+    type: string
+    format: uuid
+  email:
+    type: string
+    format: email
+    # The default Go type re-validates with net/mail when marshaled, which
+    # fails for some stored addresses that user.NewEmail accepts.
+    x-go-type: string
+  displayName:
+    type: string
+  hasPassword:
+    type: boolean
+    description: False for an account created by SSO that has not set a password yet.
+  identities:
+    type: array
+    items:
+      $ref: "./AccountIdentityResponse.yaml"
+    description: Linked IdP accounts. Always an empty array when none is linked.
+  reauthenticatedUntil:
+    type: string
+    format: date-time
+    description: >-
+      When the session's reauthentication expires, in UTC (ending with Z).
+      Omitted when the session is not reauthenticated or it has expired.

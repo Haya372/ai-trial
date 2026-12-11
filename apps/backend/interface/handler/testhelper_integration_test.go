@@ -818,3 +818,10 @@ func lockEmails(t *testing.T, email string) []string {
 	}
 	return urls
 }
+
+func execRouteTestSQL(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := routeTestPool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("exec %q: %v", sql, err)
+	}
+}
