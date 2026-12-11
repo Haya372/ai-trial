@@ -7,11 +7,14 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 )
+
+const ssoAuthorizationsPurposeMigrationVersion = 18
 
 func ssoAuthorizationPurposes(t *testing.T) map[string]string {
 	t.Helper()
@@ -34,9 +37,10 @@ func ssoAuthorizationPurposes(t *testing.T) map[string]string {
 	return purposes
 }
 
-func TestSSOAuthorizationsPurposeMigration_ExistingRowsBecomeLoginAndDownDropsReauthRows(t *testing.T) {
-	setupTest(t)
-	ctx := context.Background()
+// newRestoredMigrate returns a migrate that is migrated back up when the test
+// ends.
+func newRestoredMigrate(t *testing.T) *migrate.Migrate {
+	t.Helper()
 	mg, err := migrate.New("file://../../db/migrations", testMigrateDSN)
 	if err != nil {
 		t.Fatalf("create migrate: %v", err)
@@ -49,6 +53,13 @@ func TestSSOAuthorizationsPurposeMigration_ExistingRowsBecomeLoginAndDownDropsRe
 			t.Errorf("close migrate: source %v, database %v", srcErr, dbErr)
 		}
 	})
+	return mg
+}
+
+func TestSSOAuthorizationsPurposeMigration_ExistingRowsBecomeLoginAndDownDropsReauthRows(t *testing.T) {
+	setupTest(t)
+	ctx := context.Background()
+	mg := newRestoredMigrate(t)
 
 	if _, err := testPool.Exec(ctx,
 		`INSERT INTO sso_authorizations (state_hash, provider, code_verifier, nonce, purpose, user_id, expires_at)
@@ -83,4 +94,57 @@ func TestSSOAuthorizationsPurposeMigration_ExistingRowsBecomeLoginAndDownDropsRe
 	if len(got) != 1 || got["login-hash"] != string(ssoauthorization.PurposeLogin) {
 		t.Errorf("purposes after down and up = %v, want only login-hash as login", got)
 	}
+}
+
+func TestSSOAuthorizationsPurposeMigration_DownDropsReauthRowCommittedWhileItWaits(t *testing.T) {
+	setupTest(t)
+	ctx := context.Background()
+	userID := createTestUser(t).ID()
+	mg := newRestoredMigrate(t)
+	if err := mg.Migrate(ssoAuthorizationsPurposeMigrationVersion); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		t.Fatalf("migrate to the purpose migration: %v", err)
+	}
+
+	tx, err := testPool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(ctx) }) //nolint:errcheck // fails only after the commit below
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO sso_authorizations (state_hash, provider, code_verifier, nonce, purpose, user_id, expires_at)
+		 VALUES ('reauth-hash', 'mock', 'v', 'n', 'reauth', $1, NOW() + INTERVAL '10 minutes')`, userID); err != nil {
+		t.Fatalf("insert reauth row: %v", err)
+	}
+
+	down := make(chan error, 1)
+	go func() { down <- mg.Steps(-1) }()
+	waitForBlockedLock(t, "sso_authorizations")
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	if err := <-down; err != nil {
+		t.Fatalf("migrate down: %v", err)
+	}
+
+	if n := countSSOAuthorizationsByStateHash(t, "reauth-hash"); n != 0 {
+		t.Errorf("reauth rows after down = %d, want 0", n)
+	}
+}
+
+func waitForBlockedLock(t *testing.T, table string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		var blocked bool
+		if err := testPool.QueryRow(context.Background(),
+			"SELECT EXISTS (SELECT 1 FROM pg_locks WHERE relation = $1::text::regclass AND NOT granted)",
+			table).Scan(&blocked); err != nil {
+			t.Fatalf("query locks: %v", err)
+		}
+		if blocked {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("nothing waited for a lock on %s", table)
 }
