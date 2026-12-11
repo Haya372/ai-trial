@@ -134,6 +134,10 @@ func buildRouteTestRouter() *chi.Mux {
 		testLogger,
 	)
 
+	reauth := handler.NewReauthenticationHandler(
+		newRouteTestReauthenticatePasswordCommand(userRepo, sessRepo, txMgr), testMeterProvider, testLogger,
+	)
+
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
@@ -144,6 +148,7 @@ func buildRouteTestRouter() *chi.Mux {
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Get("/auth/me", auth.GetMe)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(reauthPath, reauth.ReauthenticateWithPassword)
 	return r
 }
 
@@ -167,6 +172,16 @@ func newRouteTestLoginCommand(
 	templates, origin := newRouteTestEmailDeps()
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
 	return authuc.NewLoginCommand(userRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin)
+}
+
+func newRouteTestReauthenticatePasswordCommand(
+	userRepo user.Repository, sessRepo session.Repository, txMgr usecase.TransactionManager,
+) *authuc.ReauthenticatePasswordCommand {
+	templates, origin := newRouteTestEmailDeps()
+	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
+	return authuc.NewReauthenticatePasswordCommand(
+		userRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
+	)
 }
 
 func newRouteTestRequestPasswordResetCommand(
