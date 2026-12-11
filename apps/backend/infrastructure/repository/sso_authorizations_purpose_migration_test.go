@@ -14,7 +14,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 )
 
-const ssoAuthorizationsPurposeMigrationVersion = 18
+const ssoAuthorizationsPurposeMigrationVersion = 19
 
 func ssoAuthorizationPurposes(t *testing.T) map[string]string {
 	t.Helper()
