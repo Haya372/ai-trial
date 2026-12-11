@@ -22,7 +22,7 @@ import (
 
 const (
 	testNewEmail                        = "new-address@example.com"
-	emailChangeRequestsMigrationVersion = 17
+	emailChangeRequestsMigrationVersion = 18
 )
 
 func createEmailChangeTestUser(t *testing.T) user.User {
