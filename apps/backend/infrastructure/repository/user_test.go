@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Haya372/ai-trial/backend/domain"
+	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
@@ -346,5 +347,156 @@ func TestUserRepository_FindByID_InvalidStoredEmail_ReturnsPlainErrorWithoutEmai
 	// error code that handlers map to a client error.
 	if de, ok := errors.AsType[*domain.DomainError](err); ok {
 		t.Errorf("error must not wrap a domain error, got code %s", de.Code())
+	}
+}
+
+func TestUserRepository_Update_PersistsEmailAndKeepsOtherUsers(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	u := createLockTestUser(t, repo)
+	other := createLockTestUser(t, repo)
+	lockedUntil := lockTime()
+	setLockColumns(t, u.ID(), 3, &lockedUntil)
+	current, err := repo.FindByID(context.Background(), u.ID())
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	newEmail := mustEmail(t, "changed@example.com")
+
+	if err := repo.Update(context.Background(), current.ChangeEmail(newEmail)); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+
+	got, err := repo.FindByID(context.Background(), u.ID())
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	if got.Email() != newEmail {
+		t.Errorf("email: got %s, want %s", got.Email(), newEmail)
+	}
+	if got.PasswordHash() != u.PasswordHash() {
+		t.Error("expected the password hash to be kept")
+	}
+	assertLockState(t, got, 3, &lockedUntil)
+	gotOther, err := repo.FindByID(context.Background(), other.ID())
+	if err != nil {
+		t.Fatalf("find other: %v", err)
+	}
+	if gotOther.Email() != other.Email() {
+		t.Errorf("other user's email: got %s, want %s", gotOther.Email(), other.Email())
+	}
+}
+
+func TestUserRepository_Update_EmailOfAnotherUser_ReturnsErrEmailTaken(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	u := createLockTestUser(t, repo)
+	other := createLockTestUser(t, repo)
+
+	err := repo.Update(context.Background(), u.ChangeEmail(other.Email()))
+	if !errors.Is(err, user.ErrEmailTaken) {
+		t.Errorf("expected ErrEmailTaken, got %v", err)
+	}
+}
+
+func TestUserRepository_Update_SetPassword_PersistsPasswordHash(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	u, err := repo.CreateWithoutPassword(context.Background(), mustEmail(t, "set-password@example.com"), "SSO User")
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	password, err := user.NewPassword("SecurePass1!")
+	if err != nil {
+		t.Fatalf("user.NewPassword: %v", err)
+	}
+	updated, err := u.SetPassword(password)
+	if err != nil {
+		t.Fatalf("set password: %v", err)
+	}
+
+	if err := repo.Update(context.Background(), updated); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+
+	got, err := repo.FindByID(context.Background(), u.ID())
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	if got.PasswordHash() != password.Hash() {
+		t.Error("expected the password hash to be stored")
+	}
+}
+
+func TestUserRepository_Delete_RemovesUserAndOwnedDataOnly(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+	sessRepo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createLockTestUser(t, repo)
+	other := createLockTestUser(t, repo)
+	token, otherToken := session.NewToken("deleted-user"), session.NewToken("remaining-user")
+	createTestSession(t, sessRepo, u, token)
+	createTestSession(t, sessRepo, other, otherToken)
+
+	if err := repo.Delete(context.Background(), u.ID()); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+
+	if _, err := repo.FindByID(context.Background(), u.ID()); !errors.Is(err, user.ErrUserNotFound) {
+		t.Errorf("expected ErrUserNotFound, got %v", err)
+	}
+	// Counted directly because the session lookup joins users and would hide
+	// an orphaned row.
+	var sessions int
+	if err := testPool.QueryRow(context.Background(),
+		"SELECT COUNT(*) FROM sessions WHERE user_id = $1", u.ID()).Scan(&sessions); err != nil {
+		t.Fatalf("count sessions: %v", err)
+	}
+	if sessions != 0 {
+		t.Errorf("deleted user's sessions: got %d, want 0", sessions)
+	}
+	if _, err := repo.FindByID(context.Background(), other.ID()); err != nil {
+		t.Errorf("find other user: %v", err)
+	}
+	if findTestSession(t, sessRepo, otherToken) == nil {
+		t.Error("expected the other user's session to remain")
+	}
+}
+
+func TestUserRepository_Delete_UnknownUser_ReturnsErrUserNotFound(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserRepository(testPool, testTracerProvider)
+
+	if err := repo.Delete(context.Background(), uuid.New()); !errors.Is(err, user.ErrUserNotFound) {
+		t.Errorf("expected ErrUserNotFound, got %v", err)
+	}
+}
+
+// Deleting an account relies on every table owned by a user cascading, so a
+// new table that forgets ON DELETE CASCADE must fail here (SPEC-014).
+func TestUsersTable_ForeignKeysToUsers_AllCascadeOnDelete(t *testing.T) {
+	rows, err := testPool.Query(context.Background(),
+		`SELECT conrelid::regclass::text, conname, confdeltype::text FROM pg_constraint
+		 WHERE contype = 'f' AND confrelid = 'users'::regclass`)
+	if err != nil {
+		t.Fatalf("select foreign keys: %v", err)
+	}
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		var table, name, deleteAction string
+		if err := rows.Scan(&table, &name, &deleteAction); err != nil {
+			t.Fatalf("scan: %v", err)
+		}
+		count++
+		if deleteAction != "c" {
+			t.Errorf("%s.%s: got delete action %q, want cascade", table, name, deleteAction)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate foreign keys: %v", err)
+	}
+	if count == 0 {
+		t.Error("expected foreign keys to users")
 	}
 }
