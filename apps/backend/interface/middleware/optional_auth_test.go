@@ -13,6 +13,7 @@ import (
 	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
+	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/middleware"
 )
 
@@ -127,4 +128,20 @@ func TestOptionalAuth_userNotFound_callsNextWithoutUser(t *testing.T) {
 
 func TestOptionalAuth_validSession_setsUserInContext(t *testing.T) {
 	assertValidSessionSetsUser(t, middleware.OptionalAuth)
+}
+
+func TestOptionalAuth_validSession_setsSessionInContext(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	token, userID, sessRepo, userRepo := setupValidSessionMocks(t, ctrl)
+
+	var got session.Session
+	h := middleware.OptionalAuth(sessRepo, userRepo, testLogger)(
+		http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			got, _ = r.Context().Value(ctxkey.Session).(session.Session)
+		}))
+	h.ServeHTTP(httptest.NewRecorder(), requestWithCookie(t, token.String()))
+
+	if got == nil || got.UserID() != userID {
+		t.Errorf("expected session of user %v in context, got %v", userID, got)
+	}
 }

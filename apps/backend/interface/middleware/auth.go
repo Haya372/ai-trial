@@ -84,12 +84,16 @@ func OptionalAuth(
 ) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, u, err := resolveSessionUser(r.Context(), r, sessionRepo, userRepo, logger)
+			sess, u, err := resolveSessionUser(r.Context(), r, sessionRepo, userRepo, logger)
 			if err != nil {
 				logger.Error("failed to resolve session user in optional auth", "error", err, "path", route.Pattern(r))
 			}
 			if u != nil {
 				ctx := context.WithValue(r.Context(), ctxkey.User, u)
+				// Also set ctxkey.Session so handlers that need the session
+				// (e.g. reauth authorization) can access it without RequireAuth
+				// (SPEC-014).
+				ctx = context.WithValue(ctx, ctxkey.Session, sess)
 				r = r.WithContext(ctx)
 			}
 			next.ServeHTTP(w, r)
