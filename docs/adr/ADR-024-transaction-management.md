@@ -1,6 +1,6 @@
 # ADR-024: トランザクション管理層
 
-- ステータス: 承認済（Repositoryの書き込み時の接続は [ADR-047](./ADR-047-repository-writes-require-transaction.md) で変更）
+- ステータス: 承認済
 
 ## コンテキスト
 
