@@ -69,7 +69,7 @@ func newEmailChangeFixture(t *testing.T) *emailChangeFixture {
 		sess:         sess,
 	}
 	ef.cmd = authuc.NewRequestEmailChangeCommand(
-		f.users, ef.changes, f.notifs, ef.limiter, f.tx, testutil.FixedClock{Time: fixedNow}, registry, origin,
+		f.users, f.sessions, ef.changes, f.notifs, ef.limiter, f.tx, testutil.FixedClock{Time: fixedNow}, registry, origin,
 		slog.New(slog.NewJSONHandler(logs, nil)),
 	)
 	return ef
@@ -86,6 +86,7 @@ func (f *emailChangeFixture) key() string { return f.user.ID().String() }
 func (f *emailChangeFixture) expectLockAndCheck(decision ratelimit.Decision, checkErr error) {
 	gomock.InOrder(
 		f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil),
+		f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(true, nil),
 		f.limiter.EXPECT().Check(gomock.Any(), authuc.EmailChangeRequestPolicy, f.key(), fixedNow).
 			Return(decision, checkErr),
 	)
@@ -357,6 +358,10 @@ func TestRequestEmailChangeCommand_Execute_RepositoryErrors_RollBackWithoutRecor
 		{caseRowLockFails, func(f *emailChangeFixture) {
 			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(nil, errDBFailure)
 		}, errDBFailure},
+		{caseCheckingSessionFails, func(f *emailChangeFixture) {
+			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil)
+			f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(false, errDBFailure)
+		}, errDBFailure},
 		{"registration lookup fails", func(f *emailChangeFixture) {
 			f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
 			f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return(nil, errDBFailure)
@@ -412,5 +417,22 @@ func TestRequestEmailChangeCommand_Execute_OnlyOwnAccountMatches_IssuesLink(t *t
 	}
 	if out.Outcome != authuc.EmailChangeRequestSent {
 		t.Errorf("Outcome = %q, want %q", out.Outcome, authuc.EmailChangeRequestSent)
+	}
+}
+
+// A concurrent password change that committed first deleted this session and
+// the unused links under the lock; issuing a link now would let a signed-out
+// session take the address (SPEC-014). The strict limiter mock fails on Check
+// and Record.
+func TestRequestEmailChangeCommand_Execute_SessionDeletedBeforeLock_ReturnsSessionNotFound(t *testing.T) {
+	f := newEmailChangeFixture(t)
+	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil)
+	f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(false, nil)
+
+	if _, err := f.execute(changeNewEmail); !errors.Is(err, session.ErrSessionNotFound) {
+		t.Errorf("error = %v, want ErrSessionNotFound", err)
+	}
+	if f.tx.result == nil {
+		t.Error("transaction committed, want it rolled back")
 	}
 }

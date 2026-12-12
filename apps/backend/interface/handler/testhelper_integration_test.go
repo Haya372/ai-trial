@@ -151,7 +151,7 @@ func buildRouteTestRouter() *chi.Mux {
 	)
 	emailChange := handler.NewEmailChangeHandler(
 		authuc.NewRequestEmailChangeCommand(
-			userRepo, changeRepo, notifRepo, newMemoryLimiter(), txMgr, usecase.RealClock{}, templates, origin,
+			userRepo, sessRepo, changeRepo, notifRepo, newMemoryLimiter(), txMgr, usecase.RealClock{}, templates, origin,
 			testLogger,
 		),
 		testMeterProvider, testLogger,

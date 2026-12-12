@@ -324,7 +324,7 @@ func TestChangePasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 		{caseRowLockFails, testPassword, userState{}, func(f *changePasswordFixture) {
 			f.expectLocked(nil, errDBFailure)
 		}, errDBFailure},
-		{"checking the session fails", testPassword, userState{}, func(f *changePasswordFixture) {
+		{caseCheckingSessionFails, testPassword, userState{}, func(f *changePasswordFixture) {
 			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil)
 			f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(false, errDBFailure)
 		}, errDBFailure},

@@ -56,6 +56,7 @@ type RequestEmailChangeOutput struct {
 
 type RequestEmailChangeCommand struct {
 	userRepo         user.Repository
+	sessionRepo      session.Repository
 	changeRepo       emailchangerequest.Repository
 	notificationRepo emailnotification.Repository
 	limiter          ratelimit.Limiter
@@ -68,6 +69,7 @@ type RequestEmailChangeCommand struct {
 
 func NewRequestEmailChangeCommand(
 	ur user.Repository,
+	sr session.Repository,
 	cr emailchangerequest.Repository,
 	nr emailnotification.Repository,
 	limiter ratelimit.Limiter,
@@ -78,7 +80,7 @@ func NewRequestEmailChangeCommand(
 	logger *slog.Logger,
 ) *RequestEmailChangeCommand {
 	return &RequestEmailChangeCommand{
-		userRepo: ur, changeRepo: cr, notificationRepo: nr, limiter: limiter, tx: tx, clock: clock,
+		userRepo: ur, sessionRepo: sr, changeRepo: cr, notificationRepo: nr, limiter: limiter, tx: tx, clock: clock,
 		templates: templates, origin: origin, logger: logger,
 	}
 }
@@ -110,7 +112,7 @@ func (c *RequestEmailChangeCommand) Execute(
 	var out RequestEmailChangeOutput
 	err = c.tx.RunInTx(ctx, func(ctx context.Context) error {
 		var txErr error
-		out, txErr = c.request(ctx, in.User.ID(), newEmail, now)
+		out, txErr = c.request(ctx, in.User.ID(), in.Session.ID(), newEmail, now)
 		return txErr
 	})
 	return out, err
@@ -120,11 +122,21 @@ func (c *RequestEmailChangeCommand) Execute(
 // concurrent requests for the same account cannot both pass the last slot
 // (SPEC-014).
 func (c *RequestEmailChangeCommand) request(
-	ctx context.Context, userID uuid.UUID, newEmail user.Email, now time.Time,
+	ctx context.Context, userID, sessionID uuid.UUID, newEmail user.Email, now time.Time,
 ) (RequestEmailChangeOutput, error) {
 	current, err := c.userRepo.FindByIDForUpdate(ctx, userID)
 	if err != nil {
 		return RequestEmailChangeOutput{}, fmt.Errorf("lock user: %w", err)
+	}
+	// A concurrent password change, setup or reset that committed first
+	// deleted this session and the unused links under this lock. Issuing a link now would
+	// let a signed-out session take the address (SPEC-014).
+	exists, err := c.sessionRepo.ExistsByID(ctx, sessionID)
+	if err != nil {
+		return RequestEmailChangeOutput{}, fmt.Errorf("check session: %w", err)
+	}
+	if !exists {
+		return RequestEmailChangeOutput{}, fmt.Errorf("check session %s: %w", sessionID, session.ErrSessionNotFound)
 	}
 
 	key := userID.String()

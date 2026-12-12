@@ -343,6 +343,7 @@ func newSetupPasswordExecutor(
 
 func newRequestEmailChangeExecutor(
 	ur user.Repository,
+	sr session.Repository,
 	cr emailchangerequest.Repository,
 	nr emailnotification.Repository,
 	limiter ratelimit.Limiter,
@@ -352,7 +353,7 @@ func newRequestEmailChangeExecutor(
 	origin authuc.WebAppOrigin,
 	logger *slog.Logger,
 ) handler.RequestEmailChangeExecutor {
-	return authuc.NewRequestEmailChangeCommand(ur, cr, nr, limiter, tx, clock, templates, origin, logger)
+	return authuc.NewRequestEmailChangeCommand(ur, sr, cr, nr, limiter, tx, clock, templates, origin, logger)
 }
 
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
