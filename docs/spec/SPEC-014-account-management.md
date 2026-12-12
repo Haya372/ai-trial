@@ -439,7 +439,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | 400 | VALIDATION_ERROR | INVALID_CHARACTER | `newPassword` に ASCII 印字可能範囲外の文字が含まれる |
 | 400 | VALIDATION_ERROR | INSUFFICIENT_COMPLEXITY | `newPassword` に英大文字・英小文字・数字・記号のいずれかが含まれない |
 | 400 | VALIDATION_ERROR | PASSWORD_MISMATCH | `currentPassword` が不一致、アカウントがロック中、または照合に使った `password_hash` が users 行をロックして読み直した値と異なる。SPEC-011 と同じ判定・失敗回数加算・ロック通知メール送信要求を行う |
-| 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない |
+| 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない、または users 行のロックを待つ間に、別の端末でのパスワードの変更・設定でこのセッションが削除された |
 | 409 | CONFLICT | `PASSWORD_NOT_SET` | 対象アカウントが `password_hash IS NULL`（パスワードを持たないアカウント。画面からは送信されないが、API直叩き・別タブでの設定前からの操作に備える）。この場合は画面を「パスワードを設定」ボタンの表示に切り替えるようSPAに促す |
 | 500 | INTERNAL_ERROR | - | DB障害・bcrypt 生成/比較失敗・レスポンスのマーシャリング失敗など内部エラー |
 
@@ -451,14 +451,15 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 2. `currentPassword` と `password_hash` を bcrypt で1回照合する（形式不正・`password_hash IS NULL` はダミーハッシュと照合）。`password_hash IS NULL` は後の409分岐で検出する
 3. 2で一致した場合だけ、`newHash = bcrypt(newPassword)` をトランザクションの外で生成する（行ロックを持つ時間を短くするため、SPEC-011 と同じ。不一致のときに生成しないのは、誤った現在のパスワードの送信ごとに bcrypt を2回走らせないため）
 4. BEGIN → `users` 行を `SELECT ... FOR UPDATE`
-5. `password_hash IS NULL` なら ROLLBACK して 409 `PASSWORD_NOT_SET`
-6. ロック中、または読み直した `password_hash` が2で照合に使った値と異なる場合は、失敗回数・ロックを変えずに COMMIT して 400 `PASSWORD_MISMATCH`
-7. 2で一致していれば以下を同一トランザクションで実行し COMMIT して 204
+5. 現在のセッションが削除されていれば ROLLBACK して 401 `UNAUTHORIZED`（別の端末でのパスワードの変更・設定が先に完了し、このセッションを削除した。詳細仕様「パスワードの変更・設定を別の端末から同時に送信した」）
+6. `password_hash IS NULL` なら ROLLBACK して 409 `PASSWORD_NOT_SET`
+7. ロック中、または読み直した `password_hash` が2で照合に使った値と異なる場合は、失敗回数・ロックを変えずに COMMIT して 400 `PASSWORD_MISMATCH`
+8. 2で一致していれば以下を同一トランザクションで実行し COMMIT して 204
    - `UPDATE users SET password_hash = newHash, failed_login_count = 0, locked_until = NULL WHERE id = ?`
    - `UPDATE sessions SET reauthenticated_at = NOW() WHERE id = <現セッション>`
    - `DELETE FROM sessions WHERE user_id = ? AND id <> <現セッション>`
    - `DELETE FROM email_change_requests WHERE user_id = ?`（未使用の確認リンクを無効にする）
-8. 2で不一致なら SPEC-011 の `RecordLoginFailure` を呼び、ロック時は `account_locked` の送信要求を同一トランザクションで INSERT → COMMIT して 400 `PASSWORD_MISMATCH`
+9. 2で不一致なら SPEC-011 の `RecordLoginFailure` を呼び、ロック時は `account_locked` の送信要求を同一トランザクションで INSERT → COMMIT して 400 `PASSWORD_MISMATCH`
 
 #### POST /auth/me/password-setup
 
@@ -484,7 +485,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | 400 | VALIDATION_ERROR | TOO_LONG | `newPassword` が 72 バイト超 |
 | 400 | VALIDATION_ERROR | INVALID_CHARACTER | `newPassword` に ASCII 印字可能範囲外の文字が含まれる |
 | 400 | VALIDATION_ERROR | INSUFFICIENT_COMPLEXITY | `newPassword` に英大文字・英小文字・数字・記号のいずれかが含まれない |
-| 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない |
+| 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない、または users 行のロックを待つ間に、別の端末でのパスワードの変更・設定でこのセッションが削除された |
 | 403 | REAUTH_REQUIRED | - | 現在のセッションの `reauthenticated_at` が未設定、または `reauthenticated_at + 10分 <= NOW()`（本人確認が有効期限切れ）。パスワードの検証より前にこの判定を行う（失敗回数は加算しない） |
 | 409 | CONFLICT | `PASSWORD_ALREADY_SET` | 対象アカウントが `password_hash IS NOT NULL`（別タブでパスワードを設定した後の再送信など、エッジケース） |
 | 500 | INTERNAL_ERROR | - | DB障害・bcrypt 生成失敗・レスポンスのマーシャリング失敗など内部エラー |
@@ -493,10 +494,12 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 1. 本人確認の判定（`reauthenticated_at + 10分 > NOW()`）。切れていれば 403 `REAUTH_REQUIRED`
 2. `newPassword` の形式を検証（不正なら 400）
-3. `newHash = bcrypt(newPassword)` をトランザクションの外で生成する
-4. BEGIN → `users` 行を `SELECT ... FOR UPDATE`
-5. `password_hash IS NOT NULL` なら ROLLBACK して 409 `PASSWORD_ALREADY_SET`
-6. 以下を同一トランザクションで実行し COMMIT して 204
+3. セッションから解決したユーザーが `password_hash IS NOT NULL` なら 409 `PASSWORD_ALREADY_SET`（bcrypt を生成しない）
+4. `newHash = bcrypt(newPassword)` をトランザクションの外で生成する
+5. BEGIN → `users` 行を `SELECT ... FOR UPDATE`
+6. 現在のセッションが削除されていれば ROLLBACK して 401 `UNAUTHORIZED`（別の端末でのパスワードの変更・設定が先に完了し、このセッションを削除した）
+7. `password_hash IS NOT NULL` なら ROLLBACK して 409 `PASSWORD_ALREADY_SET`（3の後に設定された）
+8. 以下を同一トランザクションで実行し COMMIT して 204
    - `UPDATE users SET password_hash = newHash WHERE id = ?`（`failed_login_count`・`locked_until` は変えない）
    - `DELETE FROM sessions WHERE user_id = ? AND id <> <現セッション>`
    - `DELETE FROM email_change_requests WHERE user_id = ?`（未使用の確認リンクを無効にする）
