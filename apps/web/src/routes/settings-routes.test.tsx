@@ -6,13 +6,13 @@ import {
 } from '@tanstack/react-router'
 import { render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAccount } from '../api/generated'
+import { getAccount, getMe } from '../api/generated'
 import { routeTree } from '../routeTree.gen'
 import { useAuthStore } from '../stores/auth'
 
 vi.mock('../api/generated', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/generated')>()
-  return { ...actual, getAccount: vi.fn() }
+  return { ...actual, getAccount: vi.fn(), getMe: vi.fn() }
 })
 
 const user = {
@@ -59,6 +59,12 @@ describe('/settings/account', () => {
   })
 
   it('未ログインならログイン画面へ遷移する', async () => {
+    vi.mocked(getMe).mockResolvedValueOnce({
+      status: 401,
+      data: { code: 'UNAUTHORIZED', message: 'unauthorized' },
+      headers: new Headers(),
+    } as never)
+
     renderAt('/settings/account')
 
     await waitFor(() => {
