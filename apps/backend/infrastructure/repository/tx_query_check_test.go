@@ -135,6 +135,8 @@ SELECT id FROM matched;
 }
 
 func TestTxQueryViolations(t *testing.T) {
+	const line7Insert = "thing.go:7: InsertThing"
+
 	txQueries := map[string]bool{"InsertThing": true, "FindThingForUpdate": true}
 
 	tests := []struct {
@@ -196,7 +198,7 @@ func TestTxQueryViolations(t *testing.T) {
 	q = r.querier(ctx)
 	return q.InsertThing(ctx)
 }`,
-			want: []string{"thing.go:7: InsertThing"},
+			want: []string{line7Insert},
 		},
 		{
 			name: "write through txQuerier bound in another function",
@@ -208,7 +210,55 @@ func TestTxQueryViolations(t *testing.T) {
 func (r *thingRepository) Create(ctx context.Context) error {
 	return q.InsertThing(ctx)
 }`,
-			want: []string{"thing.go:7: InsertThing"},
+			want: []string{line7Insert},
+		},
+		{
+			// Names are not resolved by scope: a name bound from both is
+			// rejected everywhere in the function, valid uses included.
+			name: "name bound from txQuerier and from a var declared from querier",
+			src: `func (r *thingRepository) Create(ctx context.Context, tx bool) error {
+	if tx {
+		q, err := r.txQuerier(ctx)
+		if err != nil {
+			return err
+		}
+		return q.InsertThing(ctx)
+	}
+	{
+		var q = r.querier(ctx)
+		return q.InsertThing(ctx)
+	}
+}`,
+			want: []string{line7Insert, "thing.go:11: InsertThing"},
+		},
+		{
+			name: "write through a closure parameter shadowing a txQuerier variable",
+			src: `func (r *thingRepository) Create(ctx context.Context) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return err
+	}
+	_ = q
+	return func(q *query.Queries) error { return q.InsertThing(ctx) }(r.querier(ctx))
+}`,
+			want: []string{line7Insert},
+		},
+		{
+			name: "write through a range variable shadowing a txQuerier variable",
+			src: `func (r *thingRepository) Create(ctx context.Context, qs []*query.Queries) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return err
+	}
+	_ = q
+	for _, q := range qs {
+		if err := q.InsertThing(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}`,
+			want: []string{"thing.go:8: InsertThing"},
 		},
 		{
 			name: "queries built outside querier and txQuerier",
@@ -335,27 +385,17 @@ func txQueryViolations(fset *token.FileSet, files []*ast.File, txQueries map[str
 	return msgs
 }
 
-// txQuerierVariables returns the variables in body that are assigned only
-// from txQuerier: a variable also assigned from anything else may hold a
-// pool-backed querier.
+// txQuerierVariables returns the variables in body that are bound only from
+// txQuerier: a name also bound anything else (an assignment, a var
+// declaration, a function parameter or a range variable, possibly shadowing
+// in another scope) may hold a pool-backed querier.
 func txQuerierVariables(body *ast.BlockStmt) map[string]bool {
 	fromTx := make(map[string]bool)
 	fromOther := make(map[string]bool)
-	ast.Inspect(body, func(n ast.Node) bool {
-		assign, ok := n.(*ast.AssignStmt)
-		if !ok {
-			return true
-		}
-		isTx := false
-		if len(assign.Rhs) == 1 {
-			if call, ok := assign.Rhs[0].(*ast.CallExpr); ok {
-				if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "txQuerier" {
-					isTx = true
-				}
-			}
-		}
-		for i, lhs := range assign.Lhs {
-			id, ok := lhs.(*ast.Ident)
+	bind := func(names []ast.Expr, values []ast.Expr) {
+		isTx := len(values) == 1 && isTxQuerierCall(values[0])
+		for i, name := range names {
+			id, ok := name.(*ast.Ident)
 			if !ok {
 				continue
 			}
@@ -365,10 +405,39 @@ func txQuerierVariables(body *ast.BlockStmt) map[string]bool {
 				fromOther[id.Name] = true
 			}
 		}
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			bind(n.Lhs, n.Rhs)
+		case *ast.ValueSpec:
+			names := make([]ast.Expr, len(n.Names))
+			for i, id := range n.Names {
+				names[i] = id
+			}
+			bind(names, n.Values)
+		case *ast.RangeStmt:
+			bind([]ast.Expr{n.Key, n.Value}, nil)
+		case *ast.FuncLit:
+			for _, field := range n.Type.Params.List {
+				for _, id := range field.Names {
+					fromOther[id.Name] = true
+				}
+			}
+		}
 		return true
 	})
 	for name := range fromOther {
 		delete(fromTx, name)
 	}
 	return fromTx
+}
+
+func isTxQuerierCall(e ast.Expr) bool {
+	call, ok := e.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "txQuerier"
 }
