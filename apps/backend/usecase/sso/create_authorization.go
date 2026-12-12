@@ -10,6 +10,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
+	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/usecase"
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 )
@@ -21,6 +22,8 @@ const persistTimeout = 5 * time.Second
 type CreateAuthorizationInput struct {
 	Provider string
 	ClientIP netip.Addr
+	Purpose  ssoauthorization.Purpose // defaults to PurposeLogin when zero
+	User     user.User                // required when Purpose == PurposeReauth
 }
 
 // CreateAuthorizationOutput carries the plaintext State for the sso_state
@@ -68,14 +71,35 @@ func (c *CreateAuthorizationCommand) Execute(
 		return CreateAuthorizationOutput{}, &ratelimit.LimitExceededError{RetryAfter: decision.RetryAfter}
 	}
 
-	authz, state, err := ssoauthorization.Issue(in.Provider, oauth2.GenerateVerifier(), now)
+	// Reauth-specific validations (SPEC-014).
+	purpose := in.Purpose
+	if purpose == "" {
+		purpose = ssoauthorization.PurposeLogin
+	}
+	if purpose == ssoauthorization.PurposeReauth {
+		if in.User == nil {
+			return CreateAuthorizationOutput{}, ErrReauthRequiresSession
+		}
+		if in.User.HasPassword() {
+			return CreateAuthorizationOutput{}, ErrReauthPasswordSet
+		}
+	}
+
+	var authz ssoauthorization.SSOAuthorization
+	var state ssoauthorization.State
+	if purpose == ssoauthorization.PurposeReauth {
+		authz, state, err = ssoauthorization.IssueForReauth(in.Provider, oauth2.GenerateVerifier(), in.User.ID(), now)
+	} else {
+		authz, state, err = ssoauthorization.Issue(in.Provider, oauth2.GenerateVerifier(), now)
+	}
 	if err != nil {
 		return CreateAuthorizationOutput{}, fmt.Errorf("issue sso authorization: %w", err)
 	}
 
 	idpCtx, cancel := context.WithTimeout(ctx, idpTimeout)
 	defer cancel()
-	url, err := idp.BuildAuthorizationURL(idpCtx, state, authz.Nonce(), authz.CodeVerifier(), AuthorizationURLOptions{})
+	opts := AuthorizationURLOptions{RequireFreshLogin: purpose == ssoauthorization.PurposeReauth}
+	url, err := idp.BuildAuthorizationURL(idpCtx, state, authz.Nonce(), authz.CodeVerifier(), opts)
 	if err != nil {
 		// The handler maps this to 502 without logging it, so the IdP failure
 		// is recorded here (observability-guidelines: external API failures).

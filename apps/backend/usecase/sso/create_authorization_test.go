@@ -10,10 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	ssoauthorizationmock "github.com/Haya372/ai-trial/backend/domain/ssoauthorization/generated"
+	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 	ratelimitmock "github.com/Haya372/ai-trial/backend/usecase/ratelimit/generated"
 	"github.com/Haya372/ai-trial/backend/usecase/sso"
@@ -312,5 +314,143 @@ func TestCreateAuthorizationCommand_Execute_SlowSave_RecordGetsItsOwnBudget(t *t
 
 	if _, err := d.cmd.Execute(context.Background(), authzInput()); err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// --- reauth tests ---
+
+// buildPasswordlessUser builds a user without a password for reauth tests.
+func buildPasswordlessUser(t *testing.T) user.User {
+	t.Helper()
+	email, err := user.NewEmail("reauth@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
+	return user.NewWithoutPassword(uuid.New(), email, "Reauth User")
+}
+
+// buildUserWithPassword builds a user with a password for reauth tests.
+func buildUserWithPassword(t *testing.T) user.User {
+	t.Helper()
+	email, err := user.NewEmail("pw@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
+	return user.New(uuid.New(), email, "PW User", user.NewPasswordFromHash("$2a$10$hash"))
+}
+
+// reauth input helpers.
+func reauthInput(u user.User) sso.CreateAuthorizationInput {
+	return sso.CreateAuthorizationInput{
+		Provider: testProvider,
+		ClientIP: authzIP,
+		Purpose:  ssoauthorization.PurposeReauth,
+		User:     u,
+	}
+}
+
+func TestCreateAuthorizationCommand_Reauth_SuccessPasswordless_SavesWithPurposeAndRequireFreshLogin(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.allowCheck()
+
+	u := buildPasswordlessUser(t)
+	var gotOpts sso.AuthorizationURLOptions
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(
+			_ context.Context, _ ssoauthorization.State, _, _ string, opts sso.AuthorizationURLOptions,
+		) (string, error) {
+			gotOpts = opts
+			return authzURL, nil
+		})
+	var saved ssoauthorization.SSOAuthorization
+	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, a ssoauthorization.SSOAuthorization) error {
+			saved = a
+			return nil
+		})
+	d.limiter.EXPECT().Record(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+
+	out, err := d.cmd.Execute(context.Background(), reauthInput(u))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.AuthorizationURL != authzURL {
+		t.Errorf("AuthorizationURL = %q, want %q", out.AuthorizationURL, authzURL)
+	}
+	if !gotOpts.RequireFreshLogin {
+		t.Error("BuildAuthorizationURL must be called with RequireFreshLogin=true for reauth")
+	}
+	if saved == nil {
+		t.Fatal("authorization not saved")
+	}
+	if saved.Purpose() != ssoauthorization.PurposeReauth {
+		t.Errorf("Purpose = %q, want reauth", saved.Purpose())
+	}
+	uid, ok := saved.UserID()
+	if !ok || uid != u.ID() {
+		t.Errorf("UserID = %v, ok=%v, want %v", uid, ok, u.ID())
+	}
+}
+
+func TestCreateAuthorizationCommand_Reauth_PasswordUser_ReturnsPasswordSet_WithoutSave(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.allowCheck()
+
+	u := buildUserWithPassword(t)
+	_, err := d.cmd.Execute(context.Background(), reauthInput(u))
+	if !errors.Is(err, sso.ErrReauthPasswordSet) {
+		t.Errorf("expected ErrReauthPasswordSet, got %v", err)
+	}
+}
+
+func TestCreateAuthorizationCommand_Reauth_NoUser_ReturnsRequiresSession(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.allowCheck()
+
+	in := sso.CreateAuthorizationInput{
+		Provider: testProvider,
+		ClientIP: authzIP,
+		Purpose:  ssoauthorization.PurposeReauth,
+		User:     nil,
+	}
+	_, err := d.cmd.Execute(context.Background(), in)
+	if !errors.Is(err, sso.ErrReauthRequiresSession) {
+		t.Errorf("expected ErrReauthRequiresSession, got %v", err)
+	}
+}
+
+func TestCreateAuthorizationCommand_Reauth_RateLimitAppliesEqually(t *testing.T) {
+	d := newAuthzDeps(t)
+	// Same policy and IP key as login — purpose does not change the key.
+	d.limiter.EXPECT().Check(gomock.Any(), sso.AuthorizationPolicy, "192.0.2.10", authzNow).
+		Return(ratelimit.Decision{Allowed: false, RetryAfter: 30 * time.Second}, nil)
+
+	u := buildPasswordlessUser(t)
+	_, err := d.cmd.Execute(context.Background(), reauthInput(u))
+	var le *ratelimit.LimitExceededError
+	if !errors.As(err, &le) {
+		t.Errorf("expected LimitExceededError, got %v", err)
+	}
+}
+
+func TestCreateAuthorizationCommand_Reauth_RequireFreshLoginOptSetToTrue(t *testing.T) {
+	d := newAuthzDeps(t)
+	d.allowCheck()
+
+	u := buildPasswordlessUser(t)
+	var capturedOpts sso.AuthorizationURLOptions
+	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ ssoauthorization.State, _, _ string, opts sso.AuthorizationURLOptions) (string, error) {
+			capturedOpts = opts
+			return authzURL, nil
+		})
+	d.repo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
+	d.limiter.EXPECT().Record(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+
+	if _, err := d.cmd.Execute(context.Background(), reauthInput(u)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !capturedOpts.RequireFreshLogin {
+		t.Error("RequireFreshLogin must be true for reauth")
 	}
 }
