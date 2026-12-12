@@ -230,8 +230,8 @@ func TestPasswordHandler_SetupPassword_errors(t *testing.T) {
 		{"invalid new password", &domain.ValidationError{Details: []domain.ValidationDetail{{
 			Field: fieldNewPassword, Code: user.CodePasswordTooShort, Message: "Password must be at least 8 characters",
 		}}}, http.StatusBadRequest, newPasswordTooShortBody, resultErrorValidation},
-		{"reauthentication expired", fmt.Errorf("check: %w", authuc.ErrReauthRequired), http.StatusForbidden,
-			`{"code":"REAUTH_REQUIRED","message":"Reauthentication required"}`, "reauth_required"},
+		{caseReauthExpired, fmt.Errorf("check: %w", authuc.ErrReauthRequired), http.StatusForbidden,
+			reauthRequiredBody, "reauth_required"},
 		{"password already set", fmt.Errorf("set: %w", user.ErrPasswordAlreadySet), http.StatusConflict,
 			`{"code":"CONFLICT","message":"Account already has a password","details":[` +
 				`{"field":"","code":"PASSWORD_ALREADY_SET","message":"Account already has a password"}]}`,
