@@ -1,0 +1,47 @@
+post:
+  operationId: confirmEmailChange
+  summary: Confirm an email change with a confirmation link token
+  description: >-
+    Changes the registered email to the requested one, requests a change
+    notification to the previous email, consumes the confirmation link and
+    deletes the account's unused password reset link and pending SSO link.
+    Does not require a session and keeps existing sessions.
+  tags:
+    - auth
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../components/schemas/ConfirmEmailChangeRequest.yaml"
+  responses:
+    "204":
+      description: Email changed
+    "400":
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+    "409":
+      description: >-
+        The new email was registered to another account after the request.
+        The confirmation link is consumed.
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/EmailTakenErrorResponse.yaml"
+    "410":
+      description: >-
+        The token is unknown, already used, replaced by a newer one or expired,
+        or the account was deleted. All cases return the same message.
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/GoneErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"
