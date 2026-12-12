@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -98,8 +97,7 @@ func (h *EmailChangeHandler) writeRequestError(w http.ResponseWriter, r *http.Re
 
 	case errors.As(err, &le):
 		h.countRequest(r.Context(), "rate_limited")
-		w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds(le.RetryAfter)))
-		response.WriteError(w, http.StatusTooManyRequests, errCodeTooManyRequests, "Too many requests")
+		writeTooManyRequests(w, le)
 
 	case errors.Is(err, user.ErrUserNotFound), errors.Is(err, session.ErrSessionNotFound):
 		writeSignedOut(w, r, h.logger, u, opEmailChangeRequest, err)
