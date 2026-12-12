@@ -324,7 +324,7 @@ func TestChangePasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 		{caseRowLockFails, testPassword, userState{}, func(f *changePasswordFixture) {
 			f.expectLocked(nil, errDBFailure)
 		}, errDBFailure},
-		{"checking the session fails", testPassword, userState{}, func(f *changePasswordFixture) {
+		{caseCheckingSessionFails, testPassword, userState{}, func(f *changePasswordFixture) {
 			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil)
 			f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(false, errDBFailure)
 		}, errDBFailure},
@@ -354,7 +354,7 @@ func TestChangePasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 			f.expectLocked(f.user, nil)
 			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
 		}, errDBFailure},
-		{"requesting the email fails", wrongPassword, userState{failedCount: 4}, func(f *changePasswordFixture) {
+		{caseRequestingEmailFails, wrongPassword, userState{failedCount: 4}, func(f *changePasswordFixture) {
 			f.expectLocked(f.user, nil)
 			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(nil)
 			f.notifs.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(errDBFailure)

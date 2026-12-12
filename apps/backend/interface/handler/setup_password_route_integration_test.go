@@ -62,7 +62,7 @@ func TestRoute_SetupPassword_notReauthenticated_returns403(t *testing.T) {
 		sql  string
 	}{
 		{"never reauthenticated", "UPDATE sessions SET reauthenticated_at = NULL"},
-		{"reauthentication expired", "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '10 minutes'"},
+		{caseReauthExpired, "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '10 minutes'"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -77,7 +77,7 @@ func TestRoute_SetupPassword_notReauthenticated_returns403(t *testing.T) {
 
 			want := passwordRouteResult{
 				code: http.StatusForbidden,
-				body: `{"code":"REAUTH_REQUIRED","message":"Reauthentication required"}`,
+				body: reauthRequiredBody,
 			}
 			if got != want {
 				t.Errorf("response = %+v, want %+v", got, want)
