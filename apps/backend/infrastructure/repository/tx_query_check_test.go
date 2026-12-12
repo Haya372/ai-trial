@@ -105,6 +105,24 @@ SELECT id FROM things WHERE id = $1 FOR KEY SHARE;
 -- name: LockName :exec
 SELECT pg_advisory_xact_lock(hashtext($1::text));
 
+-- name: LockNameShared :exec
+SELECT pg_advisory_xact_lock_shared(hashtext($1::text));
+
+-- name: TryLockName :one
+SELECT pg_try_advisory_xact_lock(hashtext($1::text));
+
+-- name: TryLockNameShared :one
+SELECT pg_try_advisory_xact_lock_shared(hashtext($1::text));
+
+-- name: LockThingsTable :exec
+LOCK TABLE things IN SHARE ROW EXCLUSIVE MODE;
+
+-- name: LockThingsTableShort :exec
+LOCK things;
+
+-- name: SessionLockName :exec
+SELECT pg_advisory_lock(hashtext($1::text));
+
 -- name: CountThings :one
 SELECT COUNT(*) FROM things WHERE updated_at > $1;
 
@@ -118,13 +136,16 @@ SELECT id FROM matched;
 		"InsertThing", "UpdateThing", "UpdateThingAliased", "DeleteThing", "UpsertThing", "DeleteViaCTE",
 		"FindThingForUpdate", "FindThingForUpdateOf", "FindThingForNoKeyUpdate",
 		"FindThingForShare", "FindThingForKeyShare", "LockName",
+		"LockNameShared", "TryLockName", "TryLockNameShared", "LockThingsTable", "LockThingsTableShort",
 	}
 	for _, name := range want {
 		if !got[name] {
 			t.Errorf("%s: expected to require a transaction", name)
 		}
 	}
-	for _, name := range []string{"FindThing", "CountThings", "SearchThings"} {
+	// A session-level advisory lock outlives the transaction, so it does not
+	// need one.
+	for _, name := range []string{"FindThing", "CountThings", "SearchThings", "SessionLockName"} {
 		if got[name] {
 			t.Errorf("%s: expected not to require a transaction", name)
 		}
@@ -308,7 +329,8 @@ var (
 	// Locks released only when the transaction ends: outside one, they are
 	// released as soon as the statement finishes and protect nothing.
 	sqlTxLockRe = regexp.MustCompile(
-		`(?i)\bFOR\s+(NO\s+KEY\s+)?UPDATE\b|\bFOR\s+(KEY\s+)?SHARE\b|\bpg_advisory_xact_lock\b`)
+		`(?i)\bFOR\s+(NO\s+KEY\s+)?UPDATE\b|\bFOR\s+(KEY\s+)?SHARE\b|` +
+			`\bpg_(try_)?advisory_xact_lock(_shared)?\b|(^|;)\s*LOCK\s`)
 )
 
 // txRequiredQueries returns the names of the sqlc queries in sources (file
