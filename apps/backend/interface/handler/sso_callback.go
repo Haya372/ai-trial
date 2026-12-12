@@ -18,12 +18,11 @@ import (
 	ssouc "github.com/Haya372/ai-trial/backend/usecase/sso"
 )
 
-const ssoReauthMeterName = "sso_reauth"
-
 const (
 	ssoStateCookieName   = "sso_state"
 	ssoLinkCookieMaxAge  = 600 // 10 minutes (SPEC-012)
 	ssoCallbackMeterName = "github.com/Haya372/ai-trial/backend/interface/handler"
+	ssoReauthMeterName   = "sso_reauth"
 	errCodeIDPError      = "IDP_ERROR"
 	ssoResultValidation  = "error_validation"
 )
@@ -251,21 +250,13 @@ func (h *SSOCallbackHandler) writeCallbackError(
 			[]response.ErrorDetail{{Code: errDetailSSOEmailAnotherMethod, Message: msgSSOEmailAnotherMethod}})
 
 	case errors.Is(err, ssouc.ErrIdentityProviderFailed):
-		if purpose == ssoauthorization.PurposeReauth {
-			*result = "error_idp"
-		} else {
-			*result = "error_idp"
-		}
+		*result = "error_idp"
 		clearSSOStateCookie(w)
 		h.logger.Warn("identity provider error in SSO callback", "error", err)
 		response.WriteError(w, http.StatusBadGateway, errCodeIDPError, "Identity provider failed")
 
 	default:
-		if purpose == ssoauthorization.PurposeReauth {
-			*result = "error_internal"
-		} else {
-			*result = "error_internal"
-		}
+		*result = "error_internal"
 		clearSSOStateCookie(w)
 		h.logger.Error("internal error in SSO callback", "error", err)
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
