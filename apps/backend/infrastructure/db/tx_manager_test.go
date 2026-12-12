@@ -38,3 +38,32 @@ func TestRunInTx_rollbackFailure_joinsErrors(t *testing.T) {
 		t.Errorf("expected err to contain errRb, got: %v", err)
 	}
 }
+
+// ADR-047: a nested RunInTx would begin a second transaction on another
+// connection, whose writes survive a rollback of the outer one.
+func TestRunInTx_nested_returnsErrorWithoutBeginning(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	mockTx := mock.NewMockTx(ctrl)
+	mockTx.EXPECT().Rollback(gomock.Any()).Return(nil)
+
+	mockBeginner := mock.NewMocktxBeginner(ctrl)
+	mockBeginner.EXPECT().Begin(gomock.Any()).Return(mockTx, nil).Times(1)
+
+	mgr := db.NewPgxTxManagerForTest(mockBeginner)
+
+	innerCalled := false
+	err := mgr.RunInTx(context.Background(), func(ctx context.Context) error {
+		return mgr.RunInTx(ctx, func(context.Context) error {
+			innerCalled = true
+			return nil
+		})
+	})
+
+	if !errors.Is(err, db.ErrNestedTransaction) {
+		t.Errorf("expected ErrNestedTransaction, got: %v", err)
+	}
+	if innerCalled {
+		t.Error("expected the nested fn not to run")
+	}
+}

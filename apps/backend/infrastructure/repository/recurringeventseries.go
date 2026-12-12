@@ -14,7 +14,6 @@ import (
 
 	domainevent "github.com/Haya372/ai-trial/backend/domain/event"
 	rs "github.com/Haya372/ai-trial/backend/domain/recurringeventseries"
-	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	query "github.com/Haya372/ai-trial/backend/infrastructure/db/generated"
 )
 
@@ -46,9 +45,13 @@ func NewRecurringEventSeriesRepository(
 }
 
 func (r *seriesRepository) Create(ctx context.Context, s rs.RecurringEventSeries) (rs.RecurringEventSeries, error) {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("insert recurring series: %w", err)
+	}
 	row, excluded := seriesRowOf(s)
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", recurringSeriesTable)
-	err := r.querier(spanCtx).InsertRecurringSeries(spanCtx, query.InsertRecurringSeriesParams(row))
+	err = q.InsertRecurringSeries(spanCtx, query.InsertRecurringSeriesParams(row))
 	endDBSpan(span, err)
 	if err != nil {
 		r.logger.Error("insert recurring series query failed", "error", err)
@@ -93,11 +96,12 @@ func (r *seriesRepository) FindByID(ctx context.Context, id uuid.UUID) (rs.Recur
 }
 
 func (r *seriesRepository) FindByIDForUpdate(ctx context.Context, id uuid.UUID) (rs.RecurringEventSeries, error) {
-	if _, ok := db.GetTx(ctx); !ok {
-		return nil, fmt.Errorf("find recurring series for update: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find recurring series for update: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", recurringSeriesTable)
-	row, err := r.querier(spanCtx).FindRecurringSeriesByIDForUpdate(spanCtx, toPgUUID(id))
+	row, err := q.FindRecurringSeriesByIDForUpdate(spanCtx, toPgUUID(id))
 	endDBSpanNotFound(span, err)
 	if notFound, wasNoRows, mappedErr := checkNotFound(err, rs.ErrRecurringSeriesNotFound); notFound {
 		if wasNoRows {
@@ -123,9 +127,13 @@ func (r *seriesRepository) FindByIDForUpdate(ctx context.Context, id uuid.UUID) 
 // touches only the dates that changed, so each kept row's created_at still
 // records when its date was excluded.
 func (r *seriesRepository) Update(ctx context.Context, s rs.RecurringEventSeries) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("update recurring series: %w", err)
+	}
 	row, excluded := seriesRowOf(s)
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", recurringSeriesTable)
-	err := r.querier(spanCtx).UpdateRecurringSeries(spanCtx, query.UpdateRecurringSeriesParams{
+	err = q.UpdateRecurringSeries(spanCtx, query.UpdateRecurringSeriesParams{
 		PatternType:  row.PatternType,
 		MonthlyNth:   row.MonthlyNth,
 		EndType:      row.EndType,
@@ -141,7 +149,7 @@ func (r *seriesRepository) Update(ctx context.Context, s rs.RecurringEventSeries
 	}
 
 	spanCtx, span = r.startDBSpan(ctx, "DELETE", recurringSeriesExceptionsTable)
-	err = r.querier(spanCtx).DeleteRecurringSeriesExceptionsNotIn(spanCtx,
+	err = q.DeleteRecurringSeriesExceptionsNotIn(spanCtx,
 		query.DeleteRecurringSeriesExceptionsNotInParams{
 			SeriesID: row.ID,
 			// A nil slice would be sent as NULL, and NOT (x = ANY(NULL)) deletes nothing.
@@ -156,8 +164,12 @@ func (r *seriesRepository) Update(ctx context.Context, s rs.RecurringEventSeries
 }
 
 func (r *seriesRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete recurring series: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", recurringSeriesTable)
-	err := r.querier(spanCtx).DeleteRecurringSeries(spanCtx, toPgUUID(id))
+	err = q.DeleteRecurringSeries(spanCtx, toPgUUID(id))
 	endDBSpan(span, err)
 	if err != nil {
 		r.logger.Error("delete recurring series query failed", "error", err)
@@ -180,11 +192,12 @@ func (r *seriesRepository) FindOccurrences(ctx context.Context, seriesID uuid.UU
 func (r *seriesRepository) FindOccurrencesForUpdate(
 	ctx context.Context, seriesID uuid.UUID,
 ) ([]domainevent.Event, error) {
-	if _, ok := db.GetTx(ctx); !ok {
-		return nil, fmt.Errorf("list occurrences for update: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list occurrences for update: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", eventsTable)
-	rows, err := r.querier(spanCtx).ListOccurrencesWithTagsBySeriesIDForUpdate(spanCtx, toPgUUID(seriesID))
+	rows, err := q.ListOccurrencesWithTagsBySeriesIDForUpdate(spanCtx, toPgUUID(seriesID))
 	endDBSpan(span, err)
 	if err != nil {
 		r.logger.Error("list occurrences for update query failed", "error", err)
@@ -212,6 +225,10 @@ func (r *seriesRepository) CountOccurrences(ctx context.Context, seriesID uuid.U
 // CreateOccurrences uses COPY: a series has up to about 730 occurrences,
 // and inserting them one by one would take over a thousand round trips.
 func (r *seriesRepository) CreateOccurrences(ctx context.Context, occurrences []domainevent.Event) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("insert occurrences: %w", err)
+	}
 	events := make([]query.InsertOccurrencesParams, 0, len(occurrences))
 	var tags []query.InsertOccurrenceTagsParams
 	for _, e := range occurrences {
@@ -237,7 +254,7 @@ func (r *seriesRepository) CreateOccurrences(ctx context.Context, occurrences []
 	}
 
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", eventsTable)
-	_, err := r.querier(spanCtx).InsertOccurrences(spanCtx, events)
+	_, err = q.InsertOccurrences(spanCtx, events)
 	endDBSpan(span, err)
 	if err != nil {
 		r.logger.Error("insert occurrences query failed", "error", err)
@@ -249,6 +266,10 @@ func (r *seriesRepository) CreateOccurrences(ctx context.Context, occurrences []
 // UpdateOccurrences writes every event in one UPDATE and replaces their tags
 // with one DELETE and a COPY, instead of a round trip per event.
 func (r *seriesRepository) UpdateOccurrences(ctx context.Context, occurrences []domainevent.Event) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("update occurrences: %w", err)
+	}
 	if len(occurrences) == 0 {
 		return nil
 	}
@@ -281,7 +302,7 @@ func (r *seriesRepository) UpdateOccurrences(ctx context.Context, occurrences []
 	}
 
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", eventsTable)
-	err := r.querier(spanCtx).UpdateOccurrences(spanCtx, params)
+	err = q.UpdateOccurrences(spanCtx, params)
 	endDBSpan(span, err)
 	if err != nil {
 		r.logger.Error("update occurrences query failed", "error", err)
@@ -289,7 +310,7 @@ func (r *seriesRepository) UpdateOccurrences(ctx context.Context, occurrences []
 	}
 
 	spanCtx, span = r.startDBSpan(ctx, "DELETE", eventTagsTable)
-	err = r.querier(spanCtx).DeleteEventTagsByEventIDs(spanCtx, params.Ids)
+	err = q.DeleteEventTagsByEventIDs(spanCtx, params.Ids)
 	endDBSpan(span, err)
 	if err != nil {
 		r.logger.Error("delete occurrence tags query failed", "error", err)
@@ -301,8 +322,12 @@ func (r *seriesRepository) UpdateOccurrences(ctx context.Context, occurrences []
 func (r *seriesRepository) DeleteOccurrencesFrom(
 	ctx context.Context, seriesID uuid.UUID, from time.Time,
 ) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete occurrences from: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", eventsTable)
-	err := r.querier(spanCtx).DeleteOccurrencesFromBySeriesID(spanCtx, query.DeleteOccurrencesFromBySeriesIDParams{
+	err = q.DeleteOccurrencesFromBySeriesID(spanCtx, query.DeleteOccurrencesFromBySeriesIDParams{
 		SeriesID: toPgUUID(seriesID),
 		FromAt:   pgtype.Timestamptz{Time: from, Valid: true},
 	})
@@ -315,8 +340,12 @@ func (r *seriesRepository) DeleteOccurrencesFrom(
 }
 
 func (r *seriesRepository) DeleteOccurrences(ctx context.Context, seriesID uuid.UUID) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete occurrences: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", eventsTable)
-	err := r.querier(spanCtx).DeleteOccurrencesBySeriesID(spanCtx, toPgUUID(seriesID))
+	err = q.DeleteOccurrencesBySeriesID(spanCtx, toPgUUID(seriesID))
 	endDBSpan(span, err)
 	if err != nil {
 		r.logger.Error("delete occurrences query failed", "error", err)
@@ -340,11 +369,15 @@ func appendOccurrenceTags(
 }
 
 func (r *seriesRepository) insertOccurrenceTags(ctx context.Context, tags []query.InsertOccurrenceTagsParams) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("insert occurrence tags: %w", err)
+	}
 	if len(tags) == 0 {
 		return nil
 	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", eventTagsTable)
-	_, err := r.querier(spanCtx).InsertOccurrenceTags(spanCtx, tags)
+	_, err = q.InsertOccurrenceTags(spanCtx, tags)
 	endDBSpan(span, err)
 	if err != nil {
 		r.logger.Error("insert occurrence tags query failed", "error", err)
@@ -356,11 +389,15 @@ func (r *seriesRepository) insertOccurrenceTags(ctx context.Context, tags []quer
 func (r *seriesRepository) insertExceptions(
 	ctx context.Context, seriesID uuid.UUID, excluded []pgtype.Date,
 ) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("insert recurring series exceptions: %w", err)
+	}
 	if len(excluded) == 0 {
 		return nil
 	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", recurringSeriesExceptionsTable)
-	err := r.querier(spanCtx).InsertRecurringSeriesExceptions(spanCtx, query.InsertRecurringSeriesExceptionsParams{
+	err = q.InsertRecurringSeriesExceptions(spanCtx, query.InsertRecurringSeriesExceptionsParams{
 		SeriesID:      toPgUUID(seriesID),
 		ExcludedDates: excluded,
 	})

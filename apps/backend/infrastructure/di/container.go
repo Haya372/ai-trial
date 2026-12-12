@@ -273,8 +273,8 @@ func newLoginExecutor(
 	return authuc.NewLoginCommand(ur, sr, nr, tx, clock, templates, origin)
 }
 
-func newLogoutExecutor(sr session.Repository) handler.LogoutExecutor {
-	return authuc.NewLogoutCommand(sr)
+func newLogoutExecutor(sr session.Repository, tx usecase.TransactionManager) handler.LogoutExecutor {
+	return authuc.NewLogoutCommand(sr, tx)
 }
 
 func newGetAccountExecutor(s accountuc.QueryService, clock usecase.Clock) handler.GetAccountExecutor {
@@ -408,32 +408,34 @@ func newSubscribeToShareExecutor(
 	vs *validshare.Finder,
 	qs eventuc.QueryService,
 	s eventsubscription.Repository,
+	tx usecase.TransactionManager,
 ) handler.SubscribeToShareExecutor {
-	return eventsubscriptionuc.NewSubscribeToShareCommand(vs, qs, s)
+	return eventsubscriptionuc.NewSubscribeToShareCommand(vs, qs, s, tx)
 }
 
 func newDeleteSubscriptionExecutor(
-	s eventsubscription.Repository, logger *slog.Logger,
+	s eventsubscription.Repository, tx usecase.TransactionManager, logger *slog.Logger,
 ) handler.DeleteSubscriptionExecutor {
-	return eventsubscriptionuc.NewDeleteSubscriptionCommand(s, logger)
+	return eventsubscriptionuc.NewDeleteSubscriptionCommand(s, tx, logger)
 }
 
 func newGetCurrentLinkExecutor(r ssolinkrequest.Repository, clock usecase.Clock) handler.GetCurrentLinkExecutor {
 	return sso.NewGetCurrentLinkQuery(r, clock)
 }
 
-func newCancelLinkExecutor(r ssolinkrequest.Repository) handler.CancelLinkExecutor {
-	return sso.NewCancelLinkCommand(r)
+func newCancelLinkExecutor(r ssolinkrequest.Repository, tx usecase.TransactionManager) handler.CancelLinkExecutor {
+	return sso.NewCancelLinkCommand(r, tx)
 }
 
 func newCreateAuthorizationExecutor(
 	registry *sso.IdentityProviderRegistry,
 	r ssoauthorization.Repository,
+	tx usecase.TransactionManager,
 	limiter ratelimit.Limiter,
 	clock usecase.Clock,
 	logger *slog.Logger,
 ) handler.CreateAuthorizationExecutor {
-	return sso.NewCreateAuthorizationCommand(registry, r, limiter, clock, logger)
+	return sso.NewCreateAuthorizationCommand(registry, r, tx, limiter, clock, logger)
 }
 
 func newIdentityProviderLookup(r *sso.IdentityProviderRegistry) handler.IdentityProviderLookup {

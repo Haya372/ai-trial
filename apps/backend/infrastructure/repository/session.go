@@ -28,8 +28,12 @@ func NewSessionRepository(pool *pgxpool.Pool, tp trace.TracerProvider) session.R
 func (r *sessionRepository) Create(
 	ctx context.Context, userID uuid.UUID, tokenHash session.TokenHash, expiresAt time.Time,
 ) (session.Session, error) {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("create session: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", sessionsTable)
-	row, err := r.querier(spanCtx).InsertSession(spanCtx, query.InsertSessionParams{
+	row, err := q.InsertSession(spanCtx, query.InsertSessionParams{
 		UserID:    toPgUUID(userID),
 		TokenHash: tokenHash.String(),
 		ExpiresAt: pgtype.Timestamptz{Time: expiresAt, Valid: true},
@@ -59,9 +63,13 @@ func (r *sessionRepository) FindActiveByTokenHash(
 }
 
 func (r *sessionRepository) Update(ctx context.Context, s session.Session) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("update session: %w", err)
+	}
 	reauthenticatedAt := s.ReauthenticatedAt()
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", sessionsTable)
-	rows, err := r.querier(spanCtx).UpdateSession(spanCtx, query.UpdateSessionParams{
+	rows, err := q.UpdateSession(spanCtx, query.UpdateSessionParams{
 		ID:                toPgUUID(s.ID()),
 		ReauthenticatedAt: toPgTimestamptz(derefTime(reauthenticatedAt), reauthenticatedAt != nil),
 	})
@@ -86,22 +94,34 @@ func (r *sessionRepository) ExistsByID(ctx context.Context, id uuid.UUID) (bool,
 }
 
 func (r *sessionRepository) DeleteByTokenHash(ctx context.Context, tokenHash session.TokenHash) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete session: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", sessionsTable)
-	err := r.querier(spanCtx).DeleteSessionByTokenHash(spanCtx, tokenHash.String())
+	err = q.DeleteSessionByTokenHash(spanCtx, tokenHash.String())
 	endDBSpan(span, err)
 	return err
 }
 
 func (r *sessionRepository) DeleteByUserID(ctx context.Context, userID uuid.UUID) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete sessions by user: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", sessionsTable)
-	err := r.querier(spanCtx).DeleteSessionsByUserID(spanCtx, toPgUUID(userID))
+	err = q.DeleteSessionsByUserID(spanCtx, toPgUUID(userID))
 	endDBSpan(span, err)
 	return err
 }
 
 func (r *sessionRepository) DeleteOthersByUserID(ctx context.Context, userID, keepID uuid.UUID) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete other sessions: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", sessionsTable)
-	err := r.querier(spanCtx).DeleteOtherSessionsByUserID(spanCtx, query.DeleteOtherSessionsByUserIDParams{
+	err = q.DeleteOtherSessionsByUserID(spanCtx, query.DeleteOtherSessionsByUserIDParams{
 		UserID: toPgUUID(userID),
 		KeepID: toPgUUID(keepID),
 	})

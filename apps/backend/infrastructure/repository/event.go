@@ -14,7 +14,6 @@ import (
 	"github.com/google/uuid"
 
 	domainevent "github.com/Haya372/ai-trial/backend/domain/event"
-	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	query "github.com/Haya372/ai-trial/backend/infrastructure/db/generated"
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 )
@@ -381,11 +380,12 @@ func (r *eventRepository) FindByID(ctx context.Context, id uuid.UUID) (domaineve
 }
 
 func (r *eventRepository) FindByIDForUpdate(ctx context.Context, id uuid.UUID) (domainevent.Event, error) {
-	if _, ok := db.GetTx(ctx); !ok {
-		return nil, fmt.Errorf("find event for update: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find event for update: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", eventsTable)
-	row, err := r.querier(spanCtx).FindEventByIDForUpdate(spanCtx, toPgUUID(id))
+	row, err := q.FindEventByIDForUpdate(spanCtx, toPgUUID(id))
 	endDBSpanNotFound(span, err)
 	if notFound, wasNoRows, mappedErr := checkNotFound(err, domainevent.ErrEventNotFound); notFound {
 		if wasNoRows {
@@ -408,8 +408,12 @@ func (r *eventRepository) FindByIDForUpdate(ctx context.Context, id uuid.UUID) (
 // Update saves the whole aggregate: the event row and its tags, replacing
 // the stored tags with e.Tags().
 func (r *eventRepository) Update(ctx context.Context, e domainevent.Event) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("update event: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", eventsTable)
-	_, err := r.querier(spanCtx).UpdateEvent(spanCtx, query.UpdateEventParams{
+	_, err = q.UpdateEvent(spanCtx, query.UpdateEventParams{
 		ID:          toPgUUID(e.ID()),
 		Title:       e.Title(),
 		Description: textOrNull(e.Description()),
@@ -428,8 +432,12 @@ func (r *eventRepository) Update(ctx context.Context, e domainevent.Event) error
 }
 
 func (r *eventRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete event: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", eventsTable)
-	err := r.querier(spanCtx).DeleteEvent(spanCtx, toPgUUID(id))
+	err = q.DeleteEvent(spanCtx, toPgUUID(id))
 	endDBSpan(span, err)
 	if err != nil {
 		r.logger.Error("delete event query failed", "error", err)
@@ -439,8 +447,12 @@ func (r *eventRepository) Delete(ctx context.Context, id uuid.UUID) error {
 }
 
 func (r *eventRepository) insertEvent(ctx context.Context, e domainevent.Event) (query.InsertEventRow, error) {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return query.InsertEventRow{}, fmt.Errorf("insert event: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", eventsTable)
-	row, err := r.querier(spanCtx).InsertEvent(spanCtx, query.InsertEventParams{
+	row, err := q.InsertEvent(spanCtx, query.InsertEventParams{
 		ID:          toPgUUID(e.ID()),
 		UserID:      toPgUUID(e.UserID()),
 		Title:       e.Title(),
@@ -463,8 +475,12 @@ func (r *eventRepository) insertEvent(ctx context.Context, e domainevent.Event) 
 // inserting because a kept tag may move to a position another tag still
 // holds, which would trip UNIQUE (event_id, position).
 func (r *eventRepository) saveTags(ctx context.Context, e domainevent.Event) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete event tags: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", eventTagsTable)
-	err := r.querier(spanCtx).DeleteEventTagsByEventID(spanCtx, toPgUUID(e.ID()))
+	err = q.DeleteEventTagsByEventID(spanCtx, toPgUUID(e.ID()))
 	endDBSpan(span, err)
 	if err != nil {
 		r.logger.Error("delete event tags query failed", "error", err)
@@ -473,7 +489,7 @@ func (r *eventRepository) saveTags(ctx context.Context, e domainevent.Event) err
 
 	for _, t := range e.Tags() {
 		spanCtx, span := r.startDBSpan(ctx, "INSERT", eventTagsTable)
-		err := r.querier(spanCtx).InsertEventTag(spanCtx, query.InsertEventTagParams{
+		err := q.InsertEventTag(spanCtx, query.InsertEventTagParams{
 			EventID: toPgUUID(e.ID()),
 			TagID:   toPgUUID(t.TagID()),
 			//nolint:gosec // position is validated to be 1..MaxTagsPerEvent by the domain

@@ -46,7 +46,9 @@ func createEmailChangeRequest(
 ) emailchangerequest.EmailChangeRequest {
 	t.Helper()
 	req := issueEmailChangeRequest(t, userID, now)
-	if err := repo.Create(context.Background(), req); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, req)
+	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	return req
@@ -98,7 +100,9 @@ func TestEmailChangeRequestRepository_Create_DuplicateTokenHash_RejectedByUnique
 	if err != nil {
 		t.Fatalf("restore: %v", err)
 	}
-	err = repo.Create(context.Background(), dup)
+	err = runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, dup)
+	})
 	assertUniqueViolation(t, err, "email_change_requests_token_hash_key")
 }
 
@@ -108,7 +112,9 @@ func TestEmailChangeRequestRepository_Create_SecondRequestForSameUser_RejectedBy
 	u := createEmailChangeTestUser(t)
 	createEmailChangeRequest(t, repo, u.ID(), time.Now())
 
-	err := repo.Create(context.Background(), issueEmailChangeRequest(t, u.ID(), time.Now()))
+	err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, issueEmailChangeRequest(t, u.ID(), time.Now()))
+	})
 	assertUniqueViolation(t, err, "idx_email_change_requests_user_id")
 }
 
@@ -118,7 +124,9 @@ func TestEmailChangeRequestRepository_Create_SameNewEmailForAnotherUser_Succeeds
 	createEmailChangeRequest(t, repo, createEmailChangeTestUser(t).ID(), time.Now())
 
 	req := issueEmailChangeRequest(t, createEmailChangeTestUser(t).ID(), time.Now())
-	if err := repo.Create(context.Background(), req); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, req)
+	}); err != nil {
 		t.Errorf("expected two users to be able to request the same address, got %v", err)
 	}
 }
@@ -315,7 +323,9 @@ func TestEmailChangeRequestRepository_Delete_DeletesOnlyThatRequest(t *testing.T
 	target := createEmailChangeRequest(t, repo, createEmailChangeTestUser(t).ID(), time.Now())
 	kept := createEmailChangeRequest(t, repo, createEmailChangeTestUser(t).ID(), time.Now())
 
-	if err := repo.Delete(context.Background(), target.ID()); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Delete(ctx, target.ID())
+	}); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 

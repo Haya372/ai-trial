@@ -26,9 +26,9 @@ func seedSeriesOccurrences(
 	for i, d := range days {
 		occs[i] = occurrence(t, s.UserID(), s.ID(), base, d, tags...)
 	}
-	if err := newSeriesRepo().CreateOccurrences(context.Background(), occs); err != nil {
-		t.Fatalf("create occurrences: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return newSeriesRepo().CreateOccurrences(ctx, occs)
+	})
 	return occs
 }
 
@@ -175,10 +175,10 @@ func TestEventQueryRepository_List_SubscribedOccurrence_HidesOwnersSeries(t *tes
 	occs := seedSeriesOccurrences(t, s, base, []int{0})
 
 	subsRepo := repository.NewEventSubscriptionRepository(testPool, testTracerProvider)
-	if _, err := subsRepo.Create(context.Background(),
-		newTestEventSubscription(t, occs[0].ID(), subscriber.ID())); err != nil {
-		t.Fatalf("create event subscription: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		_, err := subsRepo.Create(ctx, newTestEventSubscription(t, occs[0].ID(), subscriber.ID()))
+		return err
+	})
 
 	events := listEvents(t, eventuc.ListFilter{
 		UserID: subscriber.ID(), StartDate: base.Add(-time.Hour), EndDate: base.Add(time.Hour),

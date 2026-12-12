@@ -14,7 +14,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/user"
-	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	query "github.com/Haya372/ai-trial/backend/infrastructure/db/generated"
 )
 
@@ -31,8 +30,12 @@ func NewUserRepository(pool *pgxpool.Pool, tp trace.TracerProvider) user.Reposit
 func (r *userRepository) Create(
 	ctx context.Context, email user.Email, displayName string, password user.Password,
 ) (user.User, error) {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("create user: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", usersTable)
-	row, err := r.querier(spanCtx).InsertUser(spanCtx, query.InsertUserParams{
+	row, err := q.InsertUser(spanCtx, query.InsertUserParams{
 		Email:        string(email),
 		DisplayName:  displayName,
 		PasswordHash: toPgPasswordHash(password.Hash()),
@@ -88,11 +91,12 @@ func (r *userRepository) FindByID(ctx context.Context, id uuid.UUID) (user.User,
 }
 
 func (r *userRepository) FindByIDForUpdate(ctx context.Context, id uuid.UUID) (user.User, error) {
-	if _, ok := db.GetTx(ctx); !ok {
-		return nil, fmt.Errorf("find user for update: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find user for update: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", usersTable)
-	row, err := r.querier(spanCtx).FindUserByIDForUpdate(spanCtx, toPgUUID(id))
+	row, err := q.FindUserByIDForUpdate(spanCtx, toPgUUID(id))
 	endDBSpanNotFound(span, err)
 	if notFound, wasNoRows, mappedErr := checkNotFound(err, user.ErrUserNotFound); notFound {
 		if wasNoRows {
@@ -106,8 +110,12 @@ func (r *userRepository) FindByIDForUpdate(ctx context.Context, id uuid.UUID) (u
 func (r *userRepository) CreateWithoutPassword(
 	ctx context.Context, email user.Email, displayName string,
 ) (user.User, error) {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("create user without password: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", usersTable)
-	row, err := r.querier(spanCtx).InsertUserWithoutPassword(spanCtx, query.InsertUserWithoutPasswordParams{
+	row, err := q.InsertUserWithoutPassword(spanCtx, query.InsertUserWithoutPasswordParams{
 		Email:       string(email),
 		DisplayName: displayName,
 	})
@@ -123,11 +131,12 @@ func (r *userRepository) CreateWithoutPassword(
 }
 
 func (r *userRepository) LockEmailIgnoringCase(ctx context.Context, email user.Email) error {
-	if _, ok := db.GetTx(ctx); !ok {
-		return fmt.Errorf("lock email: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("lock email: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", usersTable)
-	err := r.querier(spanCtx).LockUserEmail(spanCtx, string(email))
+	err = q.LockUserEmail(spanCtx, string(email))
 	endDBSpan(span, err)
 	if err != nil {
 		return fmt.Errorf("lock email: %w", err)
@@ -136,9 +145,13 @@ func (r *userRepository) LockEmailIgnoringCase(ctx context.Context, email user.E
 }
 
 func (r *userRepository) Update(ctx context.Context, u user.User) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("update user: %w", err)
+	}
 	lockedUntil := u.LockedUntil()
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", usersTable)
-	rows, err := r.querier(spanCtx).UpdateUser(spanCtx, query.UpdateUserParams{
+	rows, err := q.UpdateUser(spanCtx, query.UpdateUserParams{
 		ID:           toPgUUID(u.ID()),
 		Email:        string(u.Email()),
 		PasswordHash: toPgPasswordHash(u.PasswordHash()),
@@ -161,8 +174,12 @@ func (r *userRepository) Update(ctx context.Context, u user.User) error {
 }
 
 func (r *userRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete user: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", usersTable)
-	rows, err := r.querier(spanCtx).DeleteUser(spanCtx, toPgUUID(id))
+	rows, err := q.DeleteUser(spanCtx, toPgUUID(id))
 	endDBSpan(span, err)
 	if err != nil {
 		return fmt.Errorf("delete user: %w", err)

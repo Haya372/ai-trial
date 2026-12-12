@@ -13,7 +13,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Haya372/ai-trial/backend/domain/event"
+	domaineventsubscription "github.com/Haya372/ai-trial/backend/domain/eventsubscription"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 )
@@ -29,11 +31,9 @@ func createTestUser(t *testing.T) user.User {
 	if err != nil {
 		t.Fatalf("user.NewPassword: %v", err)
 	}
-	u, err := repo.Create(context.Background(), email, "Event User", password)
-	if err != nil {
-		t.Fatalf("create test user: %v", err)
-	}
-	return u
+	return inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return repo.Create(ctx, email, "Event User", password)
+	})
 }
 
 func TestEventQueryRepository_List_ReturnsEventsInRange(t *testing.T) {
@@ -133,12 +133,9 @@ func TestEventQueryRepository_List_IncludesSubscribedEvents(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	ownEventID := insertEvent(t, subscriber.ID(), "My own event", now, now.Add(time.Hour))
 
-	savedSub, err := subsRepo.Create(
-		context.Background(), newTestEventSubscription(t, sharedEventID, subscriber.ID()),
-	)
-	if err != nil {
-		t.Fatalf("create event subscription: %v", err)
-	}
+	savedSub := inTxValue(t, func(ctx context.Context) (domaineventsubscription.EventSubscription, error) {
+		return subsRepo.Create(ctx, newTestEventSubscription(t, sharedEventID, subscriber.ID()))
+	})
 
 	filter := eventuc.ListFilter{
 		UserID:    subscriber.ID(),
@@ -190,15 +187,14 @@ func TestEventQueryRepository_List_ExcludesSubscriptionAfterSourceEventDeleted(t
 	eventWriteRepo := repository.NewEventRepository(testPool, testLogger, testTracerProvider)
 	subsRepo := repository.NewEventSubscriptionRepository(testPool, testTracerProvider)
 
-	if _, err := subsRepo.Create(
-		context.Background(), newTestEventSubscription(t, sharedEventID, subscriber.ID()),
-	); err != nil {
-		t.Fatalf("create event subscription: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		_, err := subsRepo.Create(ctx, newTestEventSubscription(t, sharedEventID, subscriber.ID()))
+		return err
+	})
 
-	if err := eventWriteRepo.Delete(context.Background(), sharedEventID); err != nil {
-		t.Fatalf("delete source event: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return eventWriteRepo.Delete(ctx, sharedEventID)
+	})
 
 	now := time.Now().UTC().Truncate(time.Second)
 	filter := eventuc.ListFilter{
@@ -374,9 +370,9 @@ func TestEventRepository_Update_PersistsChanges(t *testing.T) {
 		t.Fatalf("build updated event: %v", err)
 	}
 
-	if err := eventRepo.Update(context.Background(), updated); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return eventRepo.Update(ctx, updated)
+	})
 
 	got, err := eventRepo.FindByID(context.Background(), id)
 	if err != nil {
@@ -408,9 +404,9 @@ func TestEventRepository_Delete_RemovesEvent(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	id := insertEvent(t, u.ID(), "To be deleted", now, now.Add(time.Hour))
 
-	if err := eventRepo.Delete(context.Background(), id); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return eventRepo.Delete(ctx, id)
+	})
 
 	_, err := eventRepo.FindByID(context.Background(), id)
 	if !errors.Is(err, event.ErrEventNotFound) {
@@ -422,9 +418,9 @@ func TestEventRepository_Delete_NonExistentID_ReturnsNoError(t *testing.T) {
 	setupTest(t)
 	eventRepo := repository.NewEventRepository(testPool, testLogger, testTracerProvider)
 
-	if err := eventRepo.Delete(context.Background(), uuid.New()); err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return eventRepo.Delete(ctx, uuid.New())
+	})
 }
 
 func TestEventsTable_LocationAndUrlColumns_AreNullable(t *testing.T) {
@@ -465,10 +461,9 @@ func TestEventRepository_Create_PersistsEventAndReturnsIt(t *testing.T) {
 		t.Fatalf("create domain event: %v", err)
 	}
 
-	saved, err := repo.Create(context.Background(), e)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	saved := inTxValue(t, func(ctx context.Context) (event.Event, error) {
+		return repo.Create(ctx, e)
+	})
 
 	if saved.ID() != id {
 		t.Errorf("ID mismatch: got %v, want %v", saved.ID(), id)
@@ -510,10 +505,9 @@ func TestEventRepository_Create_NullableFieldsStoredAsNull(t *testing.T) {
 		t.Fatalf("create domain event: %v", err)
 	}
 
-	saved, err := repo.Create(context.Background(), e)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	saved := inTxValue(t, func(ctx context.Context) (event.Event, error) {
+		return repo.Create(ctx, e)
+	})
 
 	if saved.Description() != "" {
 		t.Errorf("expected empty description, got %q", saved.Description())
@@ -570,10 +564,9 @@ func TestEventRepository_Create_PersistsTags(t *testing.T) {
 	eventRepo := repository.NewEventRepository(testPool, testLogger, testTracerProvider)
 
 	want := []event.EventTag{mustEventTag(t, private.ID(), 1), mustEventTag(t, work.ID(), 2)}
-	saved, err := eventRepo.Create(context.Background(), newEventWithTags(t, uuid.New(), u.ID(), want))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	saved := inTxValue(t, func(ctx context.Context) (event.Event, error) {
+		return eventRepo.Create(ctx, newEventWithTags(t, uuid.New(), u.ID(), want))
+	})
 	assertEventTags(t, saved.Tags(), want)
 
 	got, err := eventRepo.FindByID(context.Background(), saved.ID())
@@ -610,18 +603,18 @@ func TestEventRepository_Update_ReplacesTags(t *testing.T) {
 	eventRepo := repository.NewEventRepository(testPool, testLogger, testTracerProvider)
 
 	id := uuid.New()
-	if _, err := eventRepo.Create(context.Background(), newEventWithTags(t, id, u.ID(),
-		[]event.EventTag{mustEventTag(t, work.ID(), 1), mustEventTag(t, private.ID(), 2)},
-	)); err != nil {
-		t.Fatalf("create event: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (event.Event, error) {
+		return eventRepo.Create(ctx, newEventWithTags(t, id, u.ID(),
+			[]event.EventTag{mustEventTag(t, work.ID(), 1), mustEventTag(t, private.ID(), 2)},
+		))
+	})
 
 	// Moving work to another position checks that the old rows are gone
 	// before the new ones go in, or UNIQUE (event_id, position) would fail.
 	want := []event.EventTag{mustEventTag(t, travel.ID(), 1), mustEventTag(t, work.ID(), 2)}
-	if err := eventRepo.Update(context.Background(), newEventWithTags(t, id, u.ID(), want)); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return eventRepo.Update(ctx, newEventWithTags(t, id, u.ID(), want))
+	})
 
 	got, err := eventRepo.FindByID(context.Background(), id)
 	if err != nil {
@@ -637,15 +630,15 @@ func TestEventRepository_Update_WithNoTags_RemovesAllTags(t *testing.T) {
 	eventRepo := repository.NewEventRepository(testPool, testLogger, testTracerProvider)
 
 	id := uuid.New()
-	if _, err := eventRepo.Create(context.Background(), newEventWithTags(t, id, u.ID(),
-		[]event.EventTag{mustEventTag(t, work.ID(), 1)},
-	)); err != nil {
-		t.Fatalf("create event: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (event.Event, error) {
+		return eventRepo.Create(ctx, newEventWithTags(t, id, u.ID(),
+			[]event.EventTag{mustEventTag(t, work.ID(), 1)},
+		))
+	})
 
-	if err := eventRepo.Update(context.Background(), newEventWithTags(t, id, u.ID(), nil)); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return eventRepo.Update(ctx, newEventWithTags(t, id, u.ID(), nil))
+	})
 
 	got, err := eventRepo.FindByID(context.Background(), id)
 	if err != nil {
@@ -664,9 +657,9 @@ func TestEventRepository_Update_InCallerTx_RollsBackWithCaller(t *testing.T) {
 
 	id := uuid.New()
 	stored := []event.EventTag{mustEventTag(t, work.ID(), 1)}
-	if _, err := eventRepo.Create(context.Background(), newEventWithTags(t, id, u.ID(), stored)); err != nil {
-		t.Fatalf("create event: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (event.Event, error) {
+		return eventRepo.Create(ctx, newEventWithTags(t, id, u.ID(), stored))
+	})
 
 	runInTestTx(t, func(ctx context.Context) {
 		if err := eventRepo.Update(ctx, newEventWithTags(t, id, u.ID(), nil)); err != nil {
@@ -689,9 +682,9 @@ func TestEventRepository_FindByIDForUpdate_ReturnsEventAndLocksRowUntilTxEnds(t 
 
 	id := uuid.New()
 	stored := []event.EventTag{mustEventTag(t, work.ID(), 1)}
-	if _, err := eventRepo.Create(context.Background(), newEventWithTags(t, id, u.ID(), stored)); err != nil {
-		t.Fatalf("create event: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (event.Event, error) {
+		return eventRepo.Create(ctx, newEventWithTags(t, id, u.ID(), stored))
+	})
 
 	runInTestTx(t, func(ctx context.Context) {
 		got, err := eventRepo.FindByIDForUpdate(ctx, id)
@@ -768,11 +761,9 @@ func TestEventRepository_Create_PersistsSeriesID(t *testing.T) {
 	seriesID := insertSeries(t, u.ID())
 	eventRepo := repository.NewEventRepository(testPool, testLogger, testTracerProvider)
 
-	saved, err := eventRepo.Create(context.Background(),
-		newEventWithTags(t, uuid.New(), u.ID(), nil).WithSeriesID(seriesID))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	saved := inTxValue(t, func(ctx context.Context) (event.Event, error) {
+		return eventRepo.Create(ctx, newEventWithTags(t, uuid.New(), u.ID(), nil).WithSeriesID(seriesID))
+	})
 	assertSeriesID(t, saved, seriesID)
 
 	got, err := eventRepo.FindByID(context.Background(), saved.ID())
@@ -795,10 +786,9 @@ func TestEventRepository_Create_WithoutSeries_StoresNullSeriesID(t *testing.T) {
 	u := createTestUser(t)
 	eventRepo := repository.NewEventRepository(testPool, testLogger, testTracerProvider)
 
-	saved, err := eventRepo.Create(context.Background(), newEventWithTags(t, uuid.New(), u.ID(), nil))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	saved := inTxValue(t, func(ctx context.Context) (event.Event, error) {
+		return eventRepo.Create(ctx, newEventWithTags(t, uuid.New(), u.ID(), nil))
+	})
 	assertSeriesID(t, saved, uuid.Nil)
 	if n := countRows(t, "SELECT COUNT(*) FROM events WHERE id = $1 AND series_id IS NULL", saved.ID()); n != 1 {
 		t.Errorf("expected series_id to be NULL, got %d matching rows", n)
@@ -812,22 +802,22 @@ func TestEventRepository_Update_DetachesFromAndAttachesToSeries(t *testing.T) {
 	eventRepo := repository.NewEventRepository(testPool, testLogger, testTracerProvider)
 
 	e := newEventWithTags(t, uuid.New(), u.ID(), nil).WithSeriesID(seriesID)
-	if _, err := eventRepo.Create(context.Background(), e); err != nil {
-		t.Fatalf("create event: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (event.Event, error) {
+		return eventRepo.Create(ctx, e)
+	})
 
-	if err := eventRepo.Update(context.Background(), e.DetachFromSeries()); err != nil {
-		t.Fatalf("detach: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return eventRepo.Update(ctx, e.DetachFromSeries())
+	})
 	got, err := eventRepo.FindByID(context.Background(), e.ID())
 	if err != nil {
 		t.Fatalf("find detached event: %v", err)
 	}
 	assertSeriesID(t, got, uuid.Nil)
 
-	if err := eventRepo.Update(context.Background(), got.WithSeriesID(seriesID)); err != nil {
-		t.Fatalf("attach: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return eventRepo.Update(ctx, got.WithSeriesID(seriesID))
+	})
 	got, err = eventRepo.FindByID(context.Background(), e.ID())
 	if err != nil {
 		t.Fatalf("find attached event: %v", err)
@@ -850,8 +840,10 @@ func TestEventRepository_Create_WithAnotherUsersSeries_FailsWithForeignKeyViolat
 	seriesID := insertSeries(t, owner.ID())
 	eventRepo := repository.NewEventRepository(testPool, testLogger, testTracerProvider)
 
-	_, err := eventRepo.Create(context.Background(),
-		newEventWithTags(t, uuid.New(), other.ID(), nil).WithSeriesID(seriesID))
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		_, err := eventRepo.Create(ctx, newEventWithTags(t, uuid.New(), other.ID(), nil).WithSeriesID(seriesID))
+		return err
+	})
 
 	assertForeignKeyViolation(t, err)
 }
@@ -863,11 +855,13 @@ func TestEventRepository_Update_AttachingToAnotherUsersSeries_FailsWithForeignKe
 	seriesID := insertSeries(t, owner.ID())
 	eventRepo := repository.NewEventRepository(testPool, testLogger, testTracerProvider)
 	e := newEventWithTags(t, uuid.New(), other.ID(), nil)
-	if _, err := eventRepo.Create(context.Background(), e); err != nil {
-		t.Fatalf("create event: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (event.Event, error) {
+		return eventRepo.Create(ctx, e)
+	})
 
-	err := eventRepo.Update(context.Background(), e.WithSeriesID(seriesID))
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return eventRepo.Update(ctx, e.WithSeriesID(seriesID))
+	})
 
 	assertForeignKeyViolation(t, err)
 	if n := countRows(t, "SELECT COUNT(*) FROM events WHERE id = $1 AND series_id IS NULL", e.ID()); n != 1 {

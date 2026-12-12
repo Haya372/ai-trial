@@ -114,7 +114,7 @@ func buildRouteTestRouter() *chi.Mux {
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
-	logout := authuc.NewLogoutCommand(sessRepo)
+	logout := authuc.NewLogoutCommand(sessRepo, txMgr)
 	requestReset := newRouteTestRequestPasswordResetCommand(userRepo, txMgr)
 	changeRepo := repository.NewEmailChangeRequestRepository(routeTestPool, testTracerProvider)
 	resetPassword := authuc.NewResetPasswordCommand(
@@ -129,7 +129,7 @@ func buildRouteTestRouter() *chi.Mux {
 	linkIdentity := newRouteTestLinkIdentityCommand(userRepo, sessRepo, linkRepo, idRepo, txMgr)
 	ssoLink := handler.NewSSOLinkHandler(
 		ssouc.NewGetCurrentLinkQuery(linkRepo, usecase.RealClock{}),
-		ssouc.NewCancelLinkCommand(linkRepo),
+		ssouc.NewCancelLinkCommand(linkRepo, txMgr),
 		linkIdentity,
 		testMeterProvider,
 		testLogger,
@@ -296,7 +296,9 @@ func insertRouteTestLinkRequest(t *testing.T, userID, email string, issuedAt tim
 		t.Fatalf("issue link request: %v", err)
 	}
 	repo := repository.NewSSOLinkRequestRepository(routeTestPool, testTracerProvider)
-	if err := repo.ReplaceForUser(context.Background(), req); err != nil {
+	if err := db.NewPgxTxManager(routeTestPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.ReplaceForUser(ctx, req)
+	}); err != nil {
 		t.Fatalf("store link request: %v", err)
 	}
 	return token
@@ -438,7 +440,7 @@ func buildEventTestRouter() *chi.Mux {
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
-	logout := authuc.NewLogoutCommand(sessRepo)
+	logout := authuc.NewLogoutCommand(sessRepo, txMgr)
 	listEvents := eventuc.NewListEventsQuery(eventQueryRepo)
 	createEvent := eventuc.NewCreateEventCommand(eventRepo, seriesRepo, tagRepo, txMgr)
 	target := occurrencetarget.NewLocker(ownedevent.NewFinder(eventRepo, logger), seriesRepo)
@@ -658,12 +660,12 @@ func buildEventSubscriptionTestRouter() eventSubscriptionTestDeps {
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	subscribeToShare := eventsubscriptionuc.NewSubscribeToShareCommand(
-		validshare.NewFinder(eventShareRepo), eventQueryRepo, subsRepo,
+		validshare.NewFinder(eventShareRepo), eventQueryRepo, subsRepo, txMgr,
 	)
-	deleteSubscription := eventsubscriptionuc.NewDeleteSubscriptionCommand(subsRepo, logger)
+	deleteSubscription := eventsubscriptionuc.NewDeleteSubscriptionCommand(subsRepo, txMgr, logger)
 
 	auth := handler.NewAuthHandler(
-		signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr), authuc.NewLogoutCommand(sessRepo), logger,
+		signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr), authuc.NewLogoutCommand(sessRepo, txMgr), logger,
 	)
 	sub := handler.NewEventSubscriptionHandler(subscribeToShare, deleteSubscription, logger)
 
@@ -690,7 +692,10 @@ func insertRouteTestShare(
 	if err != nil {
 		t.Fatalf("build event share: %v", err)
 	}
-	if _, err := repo.Create(context.Background(), share); err != nil {
+	if err := db.NewPgxTxManager(routeTestPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		_, err := repo.Create(ctx, share)
+		return err
+	}); err != nil {
 		t.Fatalf("insert event share: %v", err)
 	}
 	return token.String()
@@ -724,7 +729,7 @@ func buildTagTestRouter() *chi.Mux {
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
-	logout := authuc.NewLogoutCommand(sessRepo)
+	logout := authuc.NewLogoutCommand(sessRepo, txMgr)
 
 	auth := handler.NewAuthHandler(signup, login, logout, logger)
 	tg := handler.NewTagHandler(

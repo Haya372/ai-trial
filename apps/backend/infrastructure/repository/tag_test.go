@@ -33,11 +33,9 @@ func newTestTag(t *testing.T, userID uuid.UUID, name, color string) tag.Tag {
 func createTestTag(t *testing.T, userID uuid.UUID, name string) tag.Tag {
 	t.Helper()
 	repo := repository.NewTagRepository(testPool, testLogger, testTracerProvider)
-	created, err := repo.Create(context.Background(), newTestTag(t, userID, name, "red"))
-	if err != nil {
-		t.Fatalf("create test tag: %v", err)
-	}
-	return created
+	return inTxValue(t, func(ctx context.Context) (tag.Tag, error) {
+		return repo.Create(ctx, newTestTag(t, userID, name, "red"))
+	})
 }
 
 func mustTagName(t *testing.T, s string) tag.TagName {
@@ -91,10 +89,9 @@ func TestTagRepository_Create_PersistsTagAndReturnsIt(t *testing.T) {
 	repo := repository.NewTagRepository(testPool, testLogger, testTracerProvider)
 
 	want := newTestTag(t, u.ID(), "Work", "blue")
-	got, err := repo.Create(context.Background(), want)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	got := inTxValue(t, func(ctx context.Context) (tag.Tag, error) {
+		return repo.Create(ctx, want)
+	})
 	if got.ID() != want.ID() || got.UserID() != u.ID() {
 		t.Errorf("id/userID mismatch: got %v/%v", got.ID(), got.UserID())
 	}
@@ -112,7 +109,10 @@ func TestTagRepository_Create_SameNameIgnoringCase_ReturnsErrTagNameTaken(t *tes
 	createTestTag(t, u.ID(), "Work")
 	repo := repository.NewTagRepository(testPool, testLogger, testTracerProvider)
 
-	_, err := repo.Create(context.Background(), newTestTag(t, u.ID(), "WORK", "red"))
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		_, err := repo.Create(ctx, newTestTag(t, u.ID(), "WORK", "red"))
+		return err
+	})
 	if !errors.Is(err, tag.ErrTagNameTaken) {
 		t.Errorf("expected ErrTagNameTaken, got %v", err)
 	}
@@ -125,9 +125,9 @@ func TestTagRepository_Create_SameNameForAnotherUser_Succeeds(t *testing.T) {
 	createTestTag(t, u1.ID(), "Work")
 	repo := repository.NewTagRepository(testPool, testLogger, testTracerProvider)
 
-	if _, err := repo.Create(context.Background(), newTestTag(t, u2.ID(), "Work", "red")); err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (tag.Tag, error) {
+		return repo.Create(ctx, newTestTag(t, u2.ID(), "Work", "red"))
+	})
 }
 
 func TestTagRepository_FindByID_ReturnsTag(t *testing.T) {
@@ -169,9 +169,9 @@ func TestTagRepository_Update_PersistsChanges(t *testing.T) {
 		t.Fatalf("tag.NewTagColor: %v", err)
 	}
 	updated := tag.New(created.ID(), u.ID(), mustTagName(t, "Office"), color)
-	if err := repo.Update(context.Background(), updated); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Update(ctx, updated)
+	})
 
 	got, err := repo.FindByID(context.Background(), created.ID())
 	if err != nil {
@@ -187,7 +187,9 @@ func TestTagRepository_Update_NotFound_ReturnsErrTagNotFound(t *testing.T) {
 	u := createTestUser(t)
 	repo := repository.NewTagRepository(testPool, testLogger, testTracerProvider)
 
-	err := repo.Update(context.Background(), newTestTag(t, u.ID(), "Work", "red"))
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.Update(ctx, newTestTag(t, u.ID(), "Work", "red"))
+	})
 	if !errors.Is(err, tag.ErrTagNotFound) {
 		t.Errorf("expected ErrTagNotFound, got %v", err)
 	}
@@ -200,9 +202,9 @@ func TestTagRepository_Update_OwnNameWithDifferentCase_Succeeds(t *testing.T) {
 	repo := repository.NewTagRepository(testPool, testLogger, testTracerProvider)
 
 	updated := tag.New(created.ID(), u.ID(), mustTagName(t, "WORK"), created.Color())
-	if err := repo.Update(context.Background(), updated); err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Update(ctx, updated)
+	})
 }
 
 func TestTagRepository_Update_NameOfAnotherTag_ReturnsErrTagNameTaken(t *testing.T) {
@@ -212,7 +214,9 @@ func TestTagRepository_Update_NameOfAnotherTag_ReturnsErrTagNameTaken(t *testing
 	other := createTestTag(t, u.ID(), "Private")
 	repo := repository.NewTagRepository(testPool, testLogger, testTracerProvider)
 
-	err := repo.Update(context.Background(), tag.New(other.ID(), u.ID(), mustTagName(t, "work"), other.Color()))
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.Update(ctx, tag.New(other.ID(), u.ID(), mustTagName(t, "work"), other.Color()))
+	})
 	if !errors.Is(err, tag.ErrTagNameTaken) {
 		t.Errorf("expected ErrTagNameTaken, got %v", err)
 	}
@@ -258,9 +262,9 @@ func TestTagRepository_Delete_RemovesTag(t *testing.T) {
 	created := createTestTag(t, u.ID(), "Work")
 	repo := repository.NewTagRepository(testPool, testLogger, testTracerProvider)
 
-	if err := repo.Delete(context.Background(), created.ID()); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Delete(ctx, created.ID())
+	})
 	if _, err := repo.FindByID(context.Background(), created.ID()); !errors.Is(err, tag.ErrTagNotFound) {
 		t.Errorf("expected ErrTagNotFound after delete, got %v", err)
 	}
@@ -275,9 +279,9 @@ func TestTagRepository_Delete_RemovesAssignmentsButKeepsEvents(t *testing.T) {
 	insertEventTag(t, eventID, created.ID(), 1)
 	repo := repository.NewTagRepository(testPool, testLogger, testTracerProvider)
 
-	if err := repo.Delete(context.Background(), created.ID()); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Delete(ctx, created.ID())
+	})
 
 	if n := countRows(t, "SELECT COUNT(*) FROM event_tags WHERE event_id = $1", eventID); n != 0 {
 		t.Errorf("expected assignments to be deleted, got %d", n)
