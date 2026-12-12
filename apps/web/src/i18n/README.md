@@ -40,6 +40,7 @@ src/i18n/
 | `calendar`   | `features/calendar/`          | カレンダー表示・操作                                   |
 | `event`      | `features/event/`             | イベント登録・編集                                     |
 | `eventshare` | `features/event/`（共有関連） | 共有リンク生成・バリデーション・エラー                 |
+| `account`    | `features/account/`           | アカウント設定                                         |
 
 新しいフィーチャーを追加する場合は、`features/` 配下のフィーチャー名と同名の名前空間を追加してください。
 

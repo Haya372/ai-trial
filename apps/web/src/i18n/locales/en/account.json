@@ -1,0 +1,33 @@
+{
+  "page": {
+    "title": "Account settings",
+    "backToCalendar": "Back to calendar",
+    "loading": "Loading",
+    "fetchError": "Could not load your account information.",
+    "reload": "Reload"
+  },
+  "email": {
+    "title": "Email address",
+    "changeButton": "Change"
+  },
+  "password": {
+    "title": "Password",
+    "changeButton": "Change password",
+    "notSet": "No password is set. Once set, you can also log in with your email address and password.",
+    "setupButton": "Set password"
+  },
+  "identity": {
+    "title": "Linked IdP accounts",
+    "providers": {
+      "mock": "mock IdP"
+    },
+    "linkedAt": "Linked on {{month}}/{{day}}/{{year}}",
+    "unlinkButton": "Unlink",
+    "none": "No IdP account is linked."
+  },
+  "withdrawal": {
+    "title": "Delete account",
+    "description": "Deleting your account deletes all your events, tags and share links.",
+    "button": "Delete account"
+  }
+}

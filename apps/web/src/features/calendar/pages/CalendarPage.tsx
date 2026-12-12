@@ -1,6 +1,7 @@
 import type { CalendarEvent } from '@repo/ui'
 import { Button, Loading, MonthCalendar, WeekCalendar } from '@repo/ui'
 import { useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { EventResponse } from '../../../api/generated'
@@ -187,6 +188,12 @@ export default function CalendarPage() {
           />
           <TagManagementButton />
           <CalendarViewTabs view={view} onViewChange={setView} />
+          <Link
+            to="/settings/account"
+            className="text-sm text-primary underline-offset-4 hover:underline"
+          >
+            {t('page.accountSettingsLink')}
+          </Link>
           <LogoutButton />
         </div>
       </div>

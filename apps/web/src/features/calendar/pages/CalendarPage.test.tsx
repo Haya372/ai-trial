@@ -141,6 +141,17 @@ vi.mock('../../tag/components/TagFilterButton', () => ({
   )),
 }))
 
+// ルーターを用意せずに描画するため、Link はリンク先だけを持つ a 要素に置き換える
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>()
+  return {
+    ...actual,
+    Link: ({ to, children }: { to: string; children: ReactNode }) => (
+      <a href={to}>{children}</a>
+    ),
+  }
+})
+
 import CalendarPage from './CalendarPage'
 
 function createWrapper() {
@@ -452,6 +463,27 @@ describe('CalendarPage', () => {
       render(<CalendarPage />, { wrapper: createWrapper() })
 
       expect(screen.getByTestId('tag-management-button')).toBeInTheDocument()
+    })
+  })
+
+  describe('アカウント設定', () => {
+    it('ヘッダーの「ログアウト」ボタンの左に「アカウント設定」リンクを表示する', async () => {
+      const { useEventsQuery } = await import('../../../hooks/useEventsQuery')
+      vi.mocked(useEventsQuery).mockReturnValue({
+        data: { events: [] },
+        isPending: false,
+        isError: false,
+        isSuccess: true,
+        error: null,
+      } as never)
+
+      render(<CalendarPage />, { wrapper: createWrapper() })
+
+      const link = screen.getByRole('link', { name: 'アカウント設定' })
+      expect(link).toHaveAttribute('href', '/settings/account')
+      expect(link.nextElementSibling).toBe(
+        screen.getByRole('button', { name: 'ログアウト' }),
+      )
     })
   })
 
