@@ -15,4 +15,5 @@ const (
 	caseFailuresCounted       = "failures counted"
 	caseUserDeletedBeforeLock = "user deleted before the row lock"
 	caseRowLockFails          = "row lock fails"
+	caseRequestingEmailFails  = "requesting the email fails"
 )

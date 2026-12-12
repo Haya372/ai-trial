@@ -1,0 +1,200 @@
+package auth
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Haya372/ai-trial/backend/domain"
+	"github.com/Haya372/ai-trial/backend/domain/emailchangerequest"
+	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
+	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/usecase"
+	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
+)
+
+const (
+	fieldNewEmail          = "newEmail"
+	CodeSameAsCurrentEmail = "SAME_AS_CURRENT"
+)
+
+// EmailChangeRequestPolicy keys on the user ID, not the IP address, because
+// it limits how many emails one account can send to arbitrary addresses
+// (SPEC-014).
+var EmailChangeRequestPolicy = ratelimit.Policy{
+	Name:   "email_change_requests",
+	Limit:  5,
+	Window: time.Hour,
+}
+
+// EmailChangeRequestOutcome tells the two accepted outcomes apart for the
+// metric only; the response must not, so that it does not reveal whether
+// the address is registered (SPEC-014).
+type EmailChangeRequestOutcome string
+
+const (
+	EmailChangeRequestSent        EmailChangeRequestOutcome = "sent"
+	EmailChangeRequestSilentTaken EmailChangeRequestOutcome = "silent_taken"
+)
+
+// RequestEmailChangeInput carries the session of the request and its user as
+// they were read before the row lock.
+type RequestEmailChangeInput struct {
+	User     user.User
+	Session  session.Session
+	NewEmail string
+}
+
+type RequestEmailChangeOutput struct {
+	Outcome EmailChangeRequestOutcome
+}
+
+type RequestEmailChangeCommand struct {
+	userRepo         user.Repository
+	changeRepo       emailchangerequest.Repository
+	notificationRepo emailnotification.Repository
+	limiter          ratelimit.Limiter
+	tx               usecase.TransactionManager
+	clock            usecase.Clock
+	templates        emailnotification.TemplateRegistry
+	origin           WebAppOrigin
+	logger           *slog.Logger
+}
+
+func NewRequestEmailChangeCommand(
+	ur user.Repository,
+	cr emailchangerequest.Repository,
+	nr emailnotification.Repository,
+	limiter ratelimit.Limiter,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin WebAppOrigin,
+	logger *slog.Logger,
+) *RequestEmailChangeCommand {
+	return &RequestEmailChangeCommand{
+		userRepo: ur, changeRepo: cr, notificationRepo: nr, limiter: limiter, tx: tx, clock: clock,
+		templates: templates, origin: origin, logger: logger,
+	}
+}
+
+// Execute judges the reauthentication before the input, so an expired
+// session is told to reauthenticate whatever it sent (SPEC-014).
+func (c *RequestEmailChangeCommand) Execute(
+	ctx context.Context, in RequestEmailChangeInput,
+) (RequestEmailChangeOutput, error) {
+	now := c.clock.Now()
+	if !in.Session.IsReauthenticated(now) {
+		return RequestEmailChangeOutput{}, fmt.Errorf("check session %s: %w", in.Session.ID(), ErrReauthRequired)
+	}
+
+	trimmed := strings.TrimSpace(in.NewEmail)
+	newEmail, err := user.NewEmail(trimmed)
+	if err != nil {
+		return RequestEmailChangeOutput{}, &domain.ValidationError{
+			Details: []domain.ValidationDetail{toValidationDetail(fieldNewEmail, err)},
+		}
+	}
+	if strings.EqualFold(trimmed, string(in.User.Email())) {
+		return RequestEmailChangeOutput{}, &domain.ValidationError{Details: []domain.ValidationDetail{{
+			Field: fieldNewEmail, Code: CodeSameAsCurrentEmail, Message: "New email is the same as the current one",
+		}}}
+	}
+
+	var out RequestEmailChangeOutput
+	err = c.tx.RunInTx(ctx, func(ctx context.Context) error {
+		var txErr error
+		out, txErr = c.request(ctx, in.User.ID(), newEmail, now)
+		return txErr
+	})
+	return out, err
+}
+
+// request checks and records the limit while holding the users row lock, so
+// concurrent requests for the same account cannot both pass the last slot
+// (SPEC-014).
+func (c *RequestEmailChangeCommand) request(
+	ctx context.Context, userID uuid.UUID, newEmail user.Email, now time.Time,
+) (RequestEmailChangeOutput, error) {
+	current, err := c.userRepo.FindByIDForUpdate(ctx, userID)
+	if err != nil {
+		return RequestEmailChangeOutput{}, fmt.Errorf("lock user: %w", err)
+	}
+
+	key := userID.String()
+	decision, err := c.limiter.Check(ctx, EmailChangeRequestPolicy, key, now)
+	if err != nil {
+		return RequestEmailChangeOutput{}, fmt.Errorf("check email change rate limit: %w", err)
+	}
+	if !decision.Allowed {
+		return RequestEmailChangeOutput{}, &ratelimit.LimitExceededError{RetryAfter: decision.RetryAfter}
+	}
+
+	taken, err := c.takenByOthers(ctx, userID, newEmail)
+	if err != nil {
+		return RequestEmailChangeOutput{}, err
+	}
+	out := RequestEmailChangeOutput{Outcome: EmailChangeRequestSilentTaken}
+	if !taken {
+		if err := c.issue(ctx, current, newEmail, now); err != nil {
+			return RequestEmailChangeOutput{}, err
+		}
+		out.Outcome = EmailChangeRequestSent
+	}
+
+	// A silent request counts too, so the limit does not reveal whether the
+	// address is registered. Its failure is only logged because the link and
+	// the email are already requested (ADR-045).
+	if err := c.limiter.Record(ctx, EmailChangeRequestPolicy, key, now); err != nil {
+		c.logger.ErrorContext(ctx, "record email change rate limit", "error", err, "user_id", userID)
+	}
+	return out, nil
+}
+
+func (c *RequestEmailChangeCommand) takenByOthers(
+	ctx context.Context, userID uuid.UUID, newEmail user.Email,
+) (bool, error) {
+	users, err := c.userRepo.FindAllByEmailIgnoringCase(ctx, newEmail)
+	if err != nil {
+		return false, fmt.Errorf("find users by new email: %w", err)
+	}
+	for _, u := range users {
+		if u.ID() != userID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (c *RequestEmailChangeCommand) issue(
+	ctx context.Context, owner user.User, newEmail user.Email, now time.Time,
+) error {
+	if err := c.changeRepo.DeleteByUserID(ctx, owner.ID()); err != nil {
+		return fmt.Errorf("delete email change request: %w", err)
+	}
+	req, token, err := emailchangerequest.Issue(owner.ID(), string(newEmail), now)
+	if err != nil {
+		return fmt.Errorf("issue email change request: %w", err)
+	}
+	if err := c.changeRepo.Create(ctx, req); err != nil {
+		return fmt.Errorf("create email change request: %w", err)
+	}
+
+	kind := emailnotification.EmailKindEmailChangeConfirmation
+	params := emailnotification.NewTemplateParams(map[string]string{
+		emailnotification.ParamConfirmationURL: c.origin.EmailChangeURL(token),
+	})
+	n, err := emailnotification.NewToAddress(uuid.New(), owner, kind, params, c.templates, now, req.NewEmail())
+	if err != nil {
+		return fmt.Errorf("build %s email: %w", kind, err)
+	}
+	if err := c.notificationRepo.Create(ctx, n); err != nil {
+		return fmt.Errorf("request %s email: %w", kind, err)
+	}
+	return nil
+}
