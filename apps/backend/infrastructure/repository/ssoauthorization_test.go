@@ -83,9 +83,9 @@ func createReauthSSOAuthorization(
 	if err != nil {
 		t.Fatalf("issue reauth sso authorization: %v", err)
 	}
-	if err := repo.Create(context.Background(), a); err != nil {
-		t.Fatalf("create: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, a)
+	})
 	return a
 }
 

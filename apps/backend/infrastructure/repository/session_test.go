@@ -385,9 +385,9 @@ func TestSessionRepository_ExistsByID(t *testing.T) {
 	kept, deleted := session.NewToken("exists-kept"), session.NewToken("exists-deleted")
 	keptSession := createTestSession(t, repo, u, kept)
 	deletedSession := createTestSession(t, repo, u, deleted)
-	if err := repo.DeleteByTokenHash(context.Background(), deleted.Hash()); err != nil {
-		t.Fatalf("delete: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.DeleteByTokenHash(ctx, deleted.Hash())
+	})
 
 	for _, tt := range []struct {
 		name string

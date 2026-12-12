@@ -297,7 +297,9 @@ func TestRoute_CompleteSSOAuthorization_reauthRequest_returns400WithoutLogin(t *
 	if err != nil {
 		t.Fatalf("issue reauth authorization: %v", err)
 	}
-	if err := deps.authRepo.Create(context.Background(), auth); err != nil {
+	if err := db.NewPgxTxManager(routeTestPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return deps.authRepo.Create(ctx, auth)
+	}); err != nil {
 		t.Fatalf("store reauth authorization: %v", err)
 	}
 
