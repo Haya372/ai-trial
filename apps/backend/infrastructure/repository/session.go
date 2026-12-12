@@ -75,6 +75,16 @@ func (r *sessionRepository) Update(ctx context.Context, s session.Session) error
 	return nil
 }
 
+func (r *sessionRepository) ExistsByID(ctx context.Context, id uuid.UUID) (bool, error) {
+	spanCtx, span := r.startDBSpan(ctx, "SELECT", sessionsTable)
+	exists, err := r.querier(spanCtx).SessionExistsByID(spanCtx, toPgUUID(id))
+	endDBSpan(span, err)
+	if err != nil {
+		return false, fmt.Errorf("check session: %w", err)
+	}
+	return exists, nil
+}
+
 func (r *sessionRepository) DeleteByTokenHash(ctx context.Context, tokenHash session.TokenHash) error {
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", sessionsTable)
 	err := r.querier(spanCtx).DeleteSessionByTokenHash(spanCtx, tokenHash.String())
