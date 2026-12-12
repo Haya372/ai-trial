@@ -17,7 +17,8 @@ func TestCancelLinkCommand_Execute_DeletesByTokenHash(t *testing.T) {
 	repo := ssolinkrequestmock.NewMockRepository(ctrl)
 	repo.EXPECT().DeleteByTokenHash(testutil.InTx{}, linkToken.Hash()).Return(nil)
 
-	if err := sso.NewCancelLinkCommand(repo, &testutil.MarkingTxManager{}).Execute(context.Background(), linkToken); err != nil {
+	cmd := sso.NewCancelLinkCommand(repo, &testutil.MarkingTxManager{})
+	if err := cmd.Execute(context.Background(), linkToken); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

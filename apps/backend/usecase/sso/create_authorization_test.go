@@ -48,7 +48,8 @@ func newAuthzDeps(t *testing.T) authzDeps {
 	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{testProvider: idp})
 	logs := &bytes.Buffer{}
 	cmd := sso.NewCreateAuthorizationCommand(
-		registry, repo, &testutil.MarkingTxManager{}, limiter, testutil.FixedClock{Time: authzNow}, slog.New(slog.NewJSONHandler(logs, nil)),
+		registry, repo, &testutil.MarkingTxManager{}, limiter, testutil.FixedClock{Time: authzNow},
+		slog.New(slog.NewJSONHandler(logs, nil)),
 	)
 	return authzDeps{idp: idp, repo: repo, limiter: limiter, logs: logs, cmd: cmd}
 }

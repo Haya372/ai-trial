@@ -26,7 +26,7 @@ func TestRepositoriesRunTxQueriesOnlyInTransaction(t *testing.T) {
 	}
 	sources := make(map[string]string, len(sqlFiles))
 	for _, f := range sqlFiles {
-		b, err := os.ReadFile(f)
+		b, err := os.ReadFile(f) //nolint:gosec // f comes from a glob over the repository's own query files
 		if err != nil {
 			t.Fatalf("read %s: %v", f, err)
 		}
