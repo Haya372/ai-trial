@@ -62,7 +62,10 @@ func countEnd(t *testing.T, n int) rs.RecurrenceEnd {
 
 func createSeries(t *testing.T, s rs.RecurringEventSeries) {
 	t.Helper()
-	if _, err := newSeriesRepo().Create(context.Background(), s); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		_, err := newSeriesRepo().Create(ctx, s)
+		return err
+	}); err != nil {
 		t.Fatalf("create series: %v", err)
 	}
 }
@@ -123,7 +126,9 @@ func TestRecurringSeriesRepository_Create_RoundTripsThroughFindByID(t *testing.T
 	repo := newSeriesRepo()
 	for name, want := range cases {
 		t.Run(name, func(t *testing.T) {
-			saved, err := repo.Create(context.Background(), want)
+			saved, err := runTxValue(func(ctx context.Context) (rs.RecurringEventSeries, error) {
+				return repo.Create(ctx, want)
+			})
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -200,7 +205,9 @@ func TestRecurringSeriesRepository_Update_ReplacesRuleAndExcludedDates(t *testin
 
 	want := buildSeries(t, id, u.ID(), "weekly", nil, rs.NewUntilDateEnd(localDate(t, 2027, time.January, 31)),
 		localDate(t, 2026, time.December, 2), localDate(t, 2026, time.December, 9))
-	if err := repo.Update(context.Background(), want); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Update(ctx, want)
+	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -218,8 +225,10 @@ func TestRecurringSeriesRepository_Update_WithNoExcludedDates_RemovesAll(t *test
 	createSeries(t, buildSeries(t, id, u.ID(), "daily", nil, rs.NewIndefiniteEnd(),
 		localDate(t, 2026, time.December, 1), localDate(t, 2026, time.December, 2)))
 
-	if err := newSeriesRepo().Update(context.Background(),
-		buildSeries(t, id, u.ID(), "daily", nil, rs.NewIndefiniteEnd())); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return newSeriesRepo().Update(ctx,
+			buildSeries(t, id, u.ID(), "daily", nil, rs.NewIndefiniteEnd()))
+	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -240,8 +249,10 @@ func TestRecurringSeriesRepository_Update_KeepsCreatedAtOfRetainedExcludedDates(
 		t.Fatalf("backdate created_at: %v", err)
 	}
 
-	if err := newSeriesRepo().Update(context.Background(), buildSeries(t, id, u.ID(), "daily", nil,
-		rs.NewIndefiniteEnd(), kept, localDate(t, 2026, time.December, 8))); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return newSeriesRepo().Update(ctx, buildSeries(t, id, u.ID(), "daily", nil,
+			rs.NewIndefiniteEnd(), kept, localDate(t, 2026, time.December, 8)))
+	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -273,7 +284,9 @@ func TestRecurringSeriesTable_Update_AdvancesUpdatedAt(t *testing.T) {
 		t.Fatalf("read updated_at: %v", err)
 	}
 
-	if err := newSeriesRepo().Update(context.Background(), s); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return newSeriesRepo().Update(ctx, s)
+	}); err != nil {
 		t.Fatalf("update series: %v", err)
 	}
 
@@ -294,13 +307,17 @@ func TestRecurringSeriesRepository_Delete_RemovesOccurrencesAndExcludedDates(t *
 	createSeries(t, s)
 	repo := newSeriesRepo()
 	base := time.Date(2026, time.November, 30, 0, 0, 0, 0, time.UTC)
-	if err := repo.CreateOccurrences(context.Background(), []event.Event{
-		occurrence(t, u.ID(), s.ID(), base, 0), occurrence(t, u.ID(), s.ID(), base, 2),
+	if err := runTx(func(ctx context.Context) error {
+		return repo.CreateOccurrences(ctx, []event.Event{
+			occurrence(t, u.ID(), s.ID(), base, 0), occurrence(t, u.ID(), s.ID(), base, 2),
+		})
 	}); err != nil {
 		t.Fatalf("create occurrences: %v", err)
 	}
 
-	if err := repo.Delete(context.Background(), s.ID()); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Delete(ctx, s.ID())
+	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -348,7 +365,9 @@ func TestRecurringSeriesRepository_CreateOccurrences_SavesTwoYearsOfDailyOccurre
 		occurrences = append(occurrences, occurrence(t, u.ID(), s.ID(), base, day, tags...))
 	}
 
-	if err := repo.CreateOccurrences(context.Background(), occurrences); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.CreateOccurrences(ctx, occurrences)
+	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -395,8 +414,10 @@ func TestRecurringSeriesRepository_CreateOccurrences_WithoutSeriesID_WritesNothi
 	base := time.Date(2026, time.November, 30, 1, 0, 0, 0, time.UTC)
 	standalone := occurrence(t, u.ID(), s.ID(), base, 1).DetachFromSeries()
 
-	err := newSeriesRepo().CreateOccurrences(context.Background(),
-		[]event.Event{occurrence(t, u.ID(), s.ID(), base, 0), standalone})
+	err := runTx(func(ctx context.Context) error {
+		return newSeriesRepo().CreateOccurrences(ctx,
+			[]event.Event{occurrence(t, u.ID(), s.ID(), base, 0), standalone})
+	})
 	if err == nil {
 		t.Fatal("expected an error for an event without a series")
 	}
@@ -408,7 +429,9 @@ func TestRecurringSeriesRepository_CreateOccurrences_WithoutSeriesID_WritesNothi
 func TestRecurringSeriesRepository_CreateOccurrences_Empty_DoesNothing(t *testing.T) {
 	setupTest(t)
 
-	if err := newSeriesRepo().CreateOccurrences(context.Background(), nil); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return newSeriesRepo().CreateOccurrences(ctx, nil)
+	}); err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
@@ -438,15 +461,17 @@ func seedOccurrences(t *testing.T, count int) seededOccurrences {
 		occurrences = append(occurrences, occurrence(t, u.ID(), s.ID(), base, day))
 	}
 	occurrences = append(occurrences, occurrence(t, u.ID(), other.ID(), base, 0))
-	if err := newSeriesRepo().CreateOccurrences(context.Background(), occurrences); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return newSeriesRepo().CreateOccurrences(ctx, occurrences)
+	}); err != nil {
 		t.Fatalf("create occurrences: %v", err)
 	}
 
 	detached := occurrence(t, u.ID(), s.ID(), base, count).DetachFromSeries()
-	if _, err := repository.NewEventRepository(testPool, testLogger, testTracerProvider).
-		Create(context.Background(), detached); err != nil {
-		t.Fatalf("create detached event: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		_, err := repository.NewEventRepository(testPool, testLogger, testTracerProvider).Create(ctx, detached)
+		return err
+	})
 	return seededOccurrences{
 		seriesID: s.ID(), otherSeriesID: other.ID(), detachedID: detached.ID(), base: base,
 	}
@@ -547,7 +572,9 @@ func TestRecurringSeriesRepository_DeleteOccurrencesFrom_DeletesFromTheGivenStar
 	seriesID, otherSeriesID, detachedID, base := seed.seriesID, seed.otherSeriesID, seed.detachedID, seed.base
 	repo := newSeriesRepo()
 
-	if err := repo.DeleteOccurrencesFrom(context.Background(), seriesID, base.AddDate(0, 0, 2)); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.DeleteOccurrencesFrom(ctx, seriesID, base.AddDate(0, 0, 2))
+	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -567,7 +594,9 @@ func TestRecurringSeriesRepository_DeleteOccurrences_KeepsSeries(t *testing.T) {
 	seriesID, otherSeriesID, detachedID := seed.seriesID, seed.otherSeriesID, seed.detachedID
 	repo := newSeriesRepo()
 
-	if err := repo.DeleteOccurrences(context.Background(), seriesID); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.DeleteOccurrences(ctx, seriesID)
+	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -606,7 +635,9 @@ func TestRecurringSeriesRepository_UpdateOccurrences_SavesContentTimesSeriesAndT
 		occurrence(t, u.ID(), s.ID(), base, 1, mustEventTag(t, work.ID(), 1)),
 		occurrence(t, u.ID(), s.ID(), base, 2, mustEventTag(t, work.ID(), 1)),
 	}
-	if err := repo.CreateOccurrences(context.Background(), original); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.CreateOccurrences(ctx, original)
+	}); err != nil {
 		t.Fatalf("create occurrences: %v", err)
 	}
 	var createdAt time.Time
@@ -630,7 +661,9 @@ func TestRecurringSeriesRepository_UpdateOccurrences_SavesContentTimesSeriesAndT
 		updated = append(updated, moved.WithSeriesID(next.ID()))
 	}
 
-	if err := repo.UpdateOccurrences(context.Background(), updated); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.UpdateOccurrences(ctx, updated)
+	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -683,7 +716,9 @@ func TestRecurringSeriesRepository_UpdateOccurrences_WithNoTags_RemovesTags(t *t
 	repo := newSeriesRepo()
 	base := time.Date(2026, time.November, 30, 1, 0, 0, 0, time.UTC)
 	e := occurrence(t, u.ID(), s.ID(), base, 0, mustEventTag(t, work.ID(), 1))
-	if err := repo.CreateOccurrences(context.Background(), []event.Event{e}); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.CreateOccurrences(ctx, []event.Event{e})
+	}); err != nil {
 		t.Fatalf("create occurrences: %v", err)
 	}
 	untagged, err := e.WithTags(nil)
@@ -691,7 +726,9 @@ func TestRecurringSeriesRepository_UpdateOccurrences_WithNoTags_RemovesTags(t *t
 		t.Fatalf("remove tags: %v", err)
 	}
 
-	if err := repo.UpdateOccurrences(context.Background(), []event.Event{untagged}); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.UpdateOccurrences(ctx, []event.Event{untagged})
+	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -714,7 +751,9 @@ func TestRecurringSeriesRepository_UpdateOccurrences_WithoutSeriesID_WritesNothi
 		t.Fatalf("change content: %v", err)
 	}
 
-	err = repo.UpdateOccurrences(context.Background(), []event.Event{renamed, occs[1].DetachFromSeries()})
+	err = runTx(func(ctx context.Context) error {
+		return repo.UpdateOccurrences(ctx, []event.Event{renamed, occs[1].DetachFromSeries()})
+	})
 	if err == nil {
 		t.Fatal("expected an error for an event without a series")
 	}
@@ -726,7 +765,9 @@ func TestRecurringSeriesRepository_UpdateOccurrences_WithoutSeriesID_WritesNothi
 func TestRecurringSeriesRepository_UpdateOccurrences_Empty_DoesNothing(t *testing.T) {
 	setupTest(t)
 
-	if err := newSeriesRepo().UpdateOccurrences(context.Background(), nil); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return newSeriesRepo().UpdateOccurrences(ctx, nil)
+	}); err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
 }

@@ -114,7 +114,7 @@ func TestNewRouter_ssoAuthorizationRouteIsPublic(t *testing.T) {
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	logger := slog.New(slog.DiscardHandler)
 	create := sso.NewCreateAuthorizationCommand(
-		sso.NewIdentityProviderRegistry(nil), nil, nil, usecase.RealClock{}, logger,
+		sso.NewIdentityProviderRegistry(nil), nil, nil, nil, usecase.RealClock{}, logger,
 	)
 	r := newRouter(
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,

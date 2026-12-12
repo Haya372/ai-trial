@@ -98,7 +98,9 @@ func insertSSOAuthorization(t *testing.T, authRepo ssoauthorization.Repository) 
 	if err != nil {
 		t.Fatalf("issue authorization: %v", err)
 	}
-	if err := authRepo.Create(context.Background(), auth); err != nil {
+	if err := db.NewPgxTxManager(routeTestPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return authRepo.Create(ctx, auth)
+	}); err != nil {
 		t.Fatalf("store authorization: %v", err)
 	}
 	return state
@@ -426,12 +428,18 @@ func TestRoute_CompleteSSOAuthorization_concurrentDifferentSubs_oneRegisteredOne
 	if err2 != nil {
 		t.Fatalf("issue authA: %v", err2)
 	}
-	authRepo.Create(context.Background(), authA) //nolint:errcheck,gosec // test setup; failure caught by next assertions
 	authB, stateB, err3 := ssoauthorization.Issue("stubB", codeVerifier, time.Now())
 	if err3 != nil {
 		t.Fatalf("issue authB: %v", err3)
 	}
-	authRepo.Create(context.Background(), authB) //nolint:errcheck,gosec // test setup; failure caught by next assertions
+	if err := db.NewPgxTxManager(routeTestPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		if err := authRepo.Create(ctx, authA); err != nil {
+			return err
+		}
+		return authRepo.Create(ctx, authB)
+	}); err != nil {
+		t.Fatalf("store authorizations: %v", err)
+	}
 
 	type result struct {
 		code int

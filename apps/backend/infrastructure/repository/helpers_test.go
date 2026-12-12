@@ -89,3 +89,44 @@ func setupTest(t *testing.T) {
 		}
 	})
 }
+
+// inTx runs fn inside a transaction that commits on success and rolls back on
+// error. Unlike runInTestTx it does not force a rollback, so rows inserted
+// inside fn are visible to later queries in the same test.
+func inTx(t *testing.T, fn func(ctx context.Context) error) {
+	t.Helper()
+	if err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), fn); err != nil {
+		t.Fatalf("inTx: %v", err)
+	}
+}
+
+// inTxValue is like inTx but lets fn return a value alongside the error.
+func inTxValue[T any](t *testing.T, fn func(ctx context.Context) (T, error)) T {
+	t.Helper()
+	var v T
+	if err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		var err error
+		v, err = fn(ctx)
+		return err
+	}); err != nil {
+		t.Fatalf("inTxValue: %v", err)
+	}
+	return v
+}
+
+// runTx runs fn in a transaction and returns fn's error, for tests that
+// assert on the error a write returns (ADR-047).
+func runTx(fn func(ctx context.Context) error) error {
+	return db.NewPgxTxManager(testPool).RunInTx(context.Background(), fn)
+}
+
+// runTxValue is runTx for a write that also returns a value.
+func runTxValue[T any](fn func(ctx context.Context) (T, error)) (T, error) {
+	var v T
+	err := runTx(func(ctx context.Context) error {
+		var err error
+		v, err = fn(ctx)
+		return err
+	})
+	return v, err
+}

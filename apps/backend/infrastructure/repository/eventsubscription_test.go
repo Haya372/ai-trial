@@ -12,6 +12,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/eventsubscription"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
 
@@ -37,10 +38,9 @@ func TestEventSubscriptionRepository_Create_PersistsAndReturnsEventSubscription(
 
 	repo := repository.NewEventSubscriptionRepository(testPool, testTracerProvider)
 
-	saved, err := repo.Create(context.Background(), newTestEventSubscription(t, eventID, subscriber.ID()))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	saved := inTxValue(t, func(ctx context.Context) (eventsubscription.EventSubscription, error) {
+		return repo.Create(ctx, newTestEventSubscription(t, eventID, subscriber.ID()))
+	})
 	if saved.EventID() != eventID {
 		t.Errorf("EventID mismatch: got %v, want %v", saved.EventID(), eventID)
 	}
@@ -56,7 +56,10 @@ func TestEventSubscriptionRepository_Create_NonExistentEventID_ReturnsError(t *t
 	repo := repository.NewEventSubscriptionRepository(testPool, testTracerProvider)
 
 	s := newTestEventSubscription(t, uuid.New(), subscriber.ID())
-	_, err := repo.Create(context.Background(), s)
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		_, err := repo.Create(ctx, s)
+		return err
+	})
 	if err == nil {
 		t.Fatal("expected an error for a non-existent event_id, got nil")
 	}
@@ -68,11 +71,14 @@ func TestEventSubscriptionRepository_Create_DuplicateEventAndUserID_ReturnsError
 
 	repo := repository.NewEventSubscriptionRepository(testPool, testTracerProvider)
 
-	if _, err := repo.Create(context.Background(), newTestEventSubscription(t, eventID, subscriber.ID())); err != nil {
-		t.Fatalf("create first subscription: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (eventsubscription.EventSubscription, error) {
+		return repo.Create(ctx, newTestEventSubscription(t, eventID, subscriber.ID()))
+	})
 
-	_, err := repo.Create(context.Background(), newTestEventSubscription(t, eventID, subscriber.ID()))
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		_, err := repo.Create(ctx, newTestEventSubscription(t, eventID, subscriber.ID()))
+		return err
+	})
 	if !errors.Is(err, eventsubscription.ErrAlreadySubscribed) {
 		t.Errorf("expected ErrAlreadySubscribed, got %v", err)
 	}
@@ -84,10 +90,9 @@ func TestEventSubscriptionRepository_FindByID_ReturnsEventSubscription(t *testin
 
 	repo := repository.NewEventSubscriptionRepository(testPool, testTracerProvider)
 
-	created, err := repo.Create(context.Background(), newTestEventSubscription(t, eventID, subscriber.ID()))
-	if err != nil {
-		t.Fatalf("create subscription: %v", err)
-	}
+	created := inTxValue(t, func(ctx context.Context) (eventsubscription.EventSubscription, error) {
+		return repo.Create(ctx, newTestEventSubscription(t, eventID, subscriber.ID()))
+	})
 
 	found, err := repo.FindByID(context.Background(), created.ID())
 	if err != nil {
@@ -121,10 +126,9 @@ func TestEventSubscriptionRepository_FindByEventAndUserID_ReturnsMatchingSubscri
 
 	repo := repository.NewEventSubscriptionRepository(testPool, testTracerProvider)
 
-	created, err := repo.Create(context.Background(), newTestEventSubscription(t, eventID, subscriber.ID()))
-	if err != nil {
-		t.Fatalf("create subscription: %v", err)
-	}
+	created := inTxValue(t, func(ctx context.Context) (eventsubscription.EventSubscription, error) {
+		return repo.Create(ctx, newTestEventSubscription(t, eventID, subscriber.ID()))
+	})
 
 	found, err := repo.FindByEventAndUserID(context.Background(), eventID, subscriber.ID())
 	if err != nil {
@@ -158,15 +162,15 @@ func TestEventSubscriptionRepository_ListByUserID_ReturnsOnlyThatUsersSubscripti
 
 	repo := repository.NewEventSubscriptionRepository(testPool, testTracerProvider)
 
-	if _, err := repo.Create(context.Background(), newTestEventSubscription(t, eventA, subscriber.ID())); err != nil {
-		t.Fatalf("create subscription A: %v", err)
-	}
-	if _, err := repo.Create(context.Background(), newTestEventSubscription(t, eventB, subscriber.ID())); err != nil {
-		t.Fatalf("create subscription B: %v", err)
-	}
-	if _, err := repo.Create(context.Background(), newTestEventSubscription(t, eventA, other.ID())); err != nil {
-		t.Fatalf("create subscription for other user: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (eventsubscription.EventSubscription, error) {
+		return repo.Create(ctx, newTestEventSubscription(t, eventA, subscriber.ID()))
+	})
+	inTxValue(t, func(ctx context.Context) (eventsubscription.EventSubscription, error) {
+		return repo.Create(ctx, newTestEventSubscription(t, eventB, subscriber.ID()))
+	})
+	inTxValue(t, func(ctx context.Context) (eventsubscription.EventSubscription, error) {
+		return repo.Create(ctx, newTestEventSubscription(t, eventA, other.ID()))
+	})
 
 	found, err := repo.ListByUserID(context.Background(), subscriber.ID())
 	if err != nil {
@@ -188,16 +192,15 @@ func TestEventSubscriptionRepository_Delete_RemovesSubscription(t *testing.T) {
 
 	repo := repository.NewEventSubscriptionRepository(testPool, testTracerProvider)
 
-	created, err := repo.Create(context.Background(), newTestEventSubscription(t, eventID, subscriber.ID()))
-	if err != nil {
-		t.Fatalf("create subscription: %v", err)
-	}
+	created := inTxValue(t, func(ctx context.Context) (eventsubscription.EventSubscription, error) {
+		return repo.Create(ctx, newTestEventSubscription(t, eventID, subscriber.ID()))
+	})
 
-	if err := repo.Delete(context.Background(), created.ID()); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Delete(ctx, created.ID())
+	})
 
-	_, err = repo.FindByID(context.Background(), created.ID())
+	_, err := repo.FindByID(context.Background(), created.ID())
 	if !errors.Is(err, eventsubscription.ErrEventSubscriptionNotFound) {
 		t.Errorf("expected ErrEventSubscriptionNotFound after delete, got %v", err)
 	}
@@ -208,9 +211,9 @@ func TestEventSubscriptionRepository_Delete_NonExistentID_ReturnsNoError(t *test
 
 	repo := repository.NewEventSubscriptionRepository(testPool, testTracerProvider)
 
-	if err := repo.Delete(context.Background(), uuid.New()); err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Delete(ctx, uuid.New())
+	})
 }
 
 func TestEventSubscriptionsTable_EventIDForeignKey_CascadesOnEventDelete(t *testing.T) {
@@ -218,10 +221,9 @@ func TestEventSubscriptionsTable_EventIDForeignKey_CascadesOnEventDelete(t *test
 	_, subscriber, eventID := setupSharedEvent(t)
 
 	repo := repository.NewEventSubscriptionRepository(testPool, testTracerProvider)
-	created, err := repo.Create(context.Background(), newTestEventSubscription(t, eventID, subscriber.ID()))
-	if err != nil {
-		t.Fatalf("create subscription: %v", err)
-	}
+	created := inTxValue(t, func(ctx context.Context) (eventsubscription.EventSubscription, error) {
+		return repo.Create(ctx, newTestEventSubscription(t, eventID, subscriber.ID()))
+	})
 
 	if _, err := testPool.Exec(context.Background(), "DELETE FROM events WHERE id = $1", eventID); err != nil {
 		t.Fatalf("delete event: %v", err)

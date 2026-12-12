@@ -12,6 +12,7 @@ import (
 
 	domainevent "github.com/Haya372/ai-trial/backend/domain/event"
 	"github.com/Haya372/ai-trial/backend/domain/eventshare"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
 
@@ -40,10 +41,9 @@ func TestEventShareRepository_Create_PersistsAndReturnsEventShare(t *testing.T) 
 		t.Fatalf("build domain eventshare: %v", err)
 	}
 
-	saved, err := repo.Create(context.Background(), s)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	saved := inTxValue(t, func(ctx context.Context) (eventshare.EventShare, error) {
+		return repo.Create(ctx, s)
+	})
 	if saved.ID() != id {
 		t.Errorf("ID mismatch: got %v, want %v", saved.ID(), id)
 	}
@@ -65,7 +65,10 @@ func TestEventShareRepository_Create_NonExistentEventID_ReturnsErrEventNotFound(
 
 	s := newTestEventShare(t, uuid.New(), "plain-token-orphan", time.Now().UTC().Add(time.Hour))
 
-	_, err := repo.Create(context.Background(), s)
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		_, err := repo.Create(ctx, s)
+		return err
+	})
 	if !errors.Is(err, domainevent.ErrEventNotFound) {
 		t.Errorf("expected ErrEventNotFound for a non-existent event_id, got %v", err)
 	}
@@ -86,9 +89,9 @@ func TestEventShareRepository_FindByToken_ReturnsMatchingShare(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build domain eventshare: %v", err)
 	}
-	if _, err := repo.Create(context.Background(), s); err != nil {
-		t.Fatalf("create eventshare: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (eventshare.EventShare, error) {
+		return repo.Create(ctx, s)
+	})
 
 	found, err := repo.FindByToken(context.Background(), eventshare.NewToken(plainToken))
 	if err != nil {
@@ -124,9 +127,9 @@ func TestEventShareRepository_FindByToken_ExpiredShare_ReturnsShareWithIsExpired
 	const plainToken = "plain-token-expired" //nolint:gosec // a share token made up for the test, not a credential
 	past := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	s := newTestEventShare(t, eventID, plainToken, past)
-	if _, err := repo.Create(context.Background(), s); err != nil {
-		t.Fatalf("create eventshare: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (eventshare.EventShare, error) {
+		return repo.Create(ctx, s)
+	})
 
 	found, err := repo.FindByToken(context.Background(), eventshare.NewToken(plainToken))
 	if err != nil {
@@ -148,12 +151,12 @@ func TestEventShareRepository_FindByToken_MultipleSharesForSameEvent_ReturnsMatc
 	future := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
 	shareA := newTestEventShare(t, eventID, "plain-token-a", future)
 	shareB := newTestEventShare(t, eventID, "plain-token-b", future)
-	if _, err := repo.Create(context.Background(), shareA); err != nil {
-		t.Fatalf("create shareA: %v", err)
-	}
-	if _, err := repo.Create(context.Background(), shareB); err != nil {
-		t.Fatalf("create shareB: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (eventshare.EventShare, error) {
+		return repo.Create(ctx, shareA)
+	})
+	inTxValue(t, func(ctx context.Context) (eventshare.EventShare, error) {
+		return repo.Create(ctx, shareB)
+	})
 
 	found, err := repo.FindByToken(context.Background(), eventshare.NewToken("plain-token-b"))
 	if err != nil {

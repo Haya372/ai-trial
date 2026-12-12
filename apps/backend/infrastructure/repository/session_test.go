@@ -5,6 +5,7 @@ package repository_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
 
@@ -26,11 +28,9 @@ func createSessionTestUser(t *testing.T, email string) user.User {
 	if err != nil {
 		t.Fatalf("user.NewPassword: %v", err)
 	}
-	u, err := userRepo.Create(context.Background(), e, "Sess User", password)
-	if err != nil {
-		t.Fatalf("create user: %v", err)
-	}
-	return u
+	return inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return userRepo.Create(ctx, e, "Sess User", password)
+	})
 }
 
 func TestSessionRepository_Create_and_FindActiveByTokenHash(t *testing.T) {
@@ -40,10 +40,9 @@ func TestSessionRepository_Create_and_FindActiveByTokenHash(t *testing.T) {
 
 	token := session.NewToken("create-find-token")
 	expiresAt := time.Now().Add(30 * 24 * time.Hour).UTC().Truncate(time.Microsecond)
-	sess, err := sessRepo.Create(context.Background(), u.ID(), token.Hash(), expiresAt)
-	if err != nil {
-		t.Fatalf("create session: %v", err)
-	}
+	sess := inTxValue(t, func(ctx context.Context) (session.Session, error) {
+		return sessRepo.Create(ctx, u.ID(), token.Hash(), expiresAt)
+	})
 	if sess.UserID() != u.ID() {
 		t.Errorf("expected user ID %v, got %v", u.ID(), sess.UserID())
 	}
@@ -67,9 +66,9 @@ func TestSessionRepository_Create_storesOnlyTheHash(t *testing.T) {
 
 	token := session.NewToken("plaintext-must-not-be-stored")
 	expiresAt := time.Now().Add(time.Hour)
-	if _, err := sessRepo.Create(context.Background(), u.ID(), token.Hash(), expiresAt); err != nil {
-		t.Fatalf("create session: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (session.Session, error) {
+		return sessRepo.Create(ctx, u.ID(), token.Hash(), expiresAt)
+	})
 
 	var plaintextRows int
 	err := testPool.QueryRow(context.Background(),
@@ -113,9 +112,9 @@ func TestSessionRepository_FindActiveByTokenHash_plaintextToken_returnsNil(t *te
 	u := createSessionTestUser(t, "plaintext-lookup@example.com")
 
 	token := session.NewToken("lookup-by-plaintext")
-	if _, err := sessRepo.Create(context.Background(), u.ID(), token.Hash(), time.Now().Add(time.Hour)); err != nil {
-		t.Fatalf("create session: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (session.Session, error) {
+		return sessRepo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour))
+	})
 
 	// Looking up by the plaintext value (as if it were a hash) must not match.
 	found, err := sessRepo.FindActiveByTokenHash(context.Background(), session.NewTokenHash(token.String()))
@@ -134,9 +133,9 @@ func TestSessionRepository_FindActiveByTokenHash_expiredSession_returnsNil(t *te
 
 	token := session.NewToken("expired-token")
 	expiresAt := time.Now().Add(-1 * time.Hour).UTC().Truncate(time.Microsecond)
-	if _, err := sessRepo.Create(context.Background(), u.ID(), token.Hash(), expiresAt); err != nil {
-		t.Fatalf("create session: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (session.Session, error) {
+		return sessRepo.Create(ctx, u.ID(), token.Hash(), expiresAt)
+	})
 
 	found, err := sessRepo.FindActiveByTokenHash(context.Background(), token.Hash())
 	if err != nil {
@@ -153,13 +152,13 @@ func TestSessionRepository_DeleteByTokenHash_removesSession(t *testing.T) {
 	u := createSessionTestUser(t, "del@example.com")
 
 	token := session.NewToken("delete-token")
-	if _, err := sessRepo.Create(context.Background(), u.ID(), token.Hash(), time.Now().Add(time.Hour)); err != nil {
-		t.Fatalf("create session: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (session.Session, error) {
+		return sessRepo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour))
+	})
 
-	if err := sessRepo.DeleteByTokenHash(context.Background(), token.Hash()); err != nil {
-		t.Fatalf("delete: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return sessRepo.DeleteByTokenHash(ctx, token.Hash())
+	})
 
 	found, err := sessRepo.FindActiveByTokenHash(context.Background(), token.Hash())
 	if err != nil {
@@ -178,14 +177,14 @@ func TestSessionRepository_DeleteByTokenHash_onlyRemovesMatchingSession(t *testi
 	keep := session.NewToken("keep-token")
 	remove := session.NewToken("remove-token")
 	for _, tk := range []session.Token{keep, remove} {
-		if _, err := sessRepo.Create(context.Background(), u.ID(), tk.Hash(), time.Now().Add(time.Hour)); err != nil {
-			t.Fatalf("create session: %v", err)
-		}
+		inTxValue(t, func(ctx context.Context) (session.Session, error) {
+			return sessRepo.Create(ctx, u.ID(), tk.Hash(), time.Now().Add(time.Hour))
+		})
 	}
 
-	if err := sessRepo.DeleteByTokenHash(context.Background(), remove.Hash()); err != nil {
-		t.Fatalf("delete: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return sessRepo.DeleteByTokenHash(ctx, remove.Hash())
+	})
 
 	found, err := sessRepo.FindActiveByTokenHash(context.Background(), keep.Hash())
 	if err != nil {
@@ -202,10 +201,14 @@ func TestSessionRepository_Create_duplicateTokenHash_returnsError(t *testing.T) 
 	u := createSessionTestUser(t, "dup@example.com")
 
 	token := session.NewToken("duplicate-token")
-	if _, err := sessRepo.Create(context.Background(), u.ID(), token.Hash(), time.Now().Add(time.Hour)); err != nil {
-		t.Fatalf("first create: %v", err)
-	}
-	if _, err := sessRepo.Create(context.Background(), u.ID(), token.Hash(), time.Now().Add(time.Hour)); err == nil {
+	inTxValue(t, func(ctx context.Context) (session.Session, error) {
+		return sessRepo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour))
+	})
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		_, err := sessRepo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour))
+		return err
+	})
+	if err == nil {
 		t.Fatal("expected a unique-constraint error for a duplicate token hash")
 	}
 }
@@ -218,19 +221,18 @@ func TestSessionRepository_DeleteByUserID_keepsOtherUsersSessions(t *testing.T) 
 
 	mine := []session.Token{session.NewToken("user-token-1"), session.NewToken("user-token-2")}
 	for _, tk := range mine {
-		if _, err := sessRepo.Create(context.Background(), u.ID(), tk.Hash(), time.Now().Add(time.Hour)); err != nil {
-			t.Fatalf("create session: %v", err)
-		}
+		inTxValue(t, func(ctx context.Context) (session.Session, error) {
+			return sessRepo.Create(ctx, u.ID(), tk.Hash(), time.Now().Add(time.Hour))
+		})
 	}
 	otherToken := session.NewToken("other-user-token")
-	_, err := sessRepo.Create(context.Background(), other.ID(), otherToken.Hash(), time.Now().Add(time.Hour))
-	if err != nil {
-		t.Fatalf("create session: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (session.Session, error) {
+		return sessRepo.Create(ctx, other.ID(), otherToken.Hash(), time.Now().Add(time.Hour))
+	})
 
-	if err := sessRepo.DeleteByUserID(context.Background(), u.ID()); err != nil {
-		t.Fatalf("delete: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return sessRepo.DeleteByUserID(ctx, u.ID())
+	})
 
 	for _, tk := range mine {
 		found, err := sessRepo.FindActiveByTokenHash(context.Background(), tk.Hash())
@@ -252,11 +254,9 @@ func TestSessionRepository_DeleteByUserID_keepsOtherUsersSessions(t *testing.T) 
 
 func createTestSession(t *testing.T, repo session.Repository, u user.User, token session.Token) session.Session {
 	t.Helper()
-	s, err := repo.Create(context.Background(), u.ID(), token.Hash(), time.Now().Add(time.Hour))
-	if err != nil {
-		t.Fatalf("create session: %v", err)
-	}
-	return s
+	return inTxValue(t, func(ctx context.Context) (session.Session, error) {
+		return repo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour))
+	})
 }
 
 func findTestSession(t *testing.T, repo session.Repository, token session.Token) session.Session {
@@ -296,9 +296,9 @@ func TestSessionRepository_Update_PersistsReauthenticatedAtOfThatSessionOnly(t *
 	first := time.Now().Truncate(time.Microsecond)
 
 	for _, at := range []time.Time{first, first.Add(time.Minute)} {
-		if err := repo.Update(context.Background(), s.MarkReauthenticated(at)); err != nil {
-			t.Fatalf("update: %v", err)
-		}
+		inTx(t, func(ctx context.Context) error {
+			return repo.Update(ctx, s.MarkReauthenticated(at))
+		})
 		found := findTestSession(t, repo, token)
 		if found == nil {
 			t.Fatal("expected session, got nil")
@@ -322,11 +322,13 @@ func TestSessionRepository_Update_DeletedSession_ReturnsErrSessionNotFound(t *te
 	repo := repository.NewSessionRepository(testPool, testTracerProvider)
 	token := session.NewToken("update-deleted")
 	s := createTestSession(t, repo, createSessionTestUser(t, "update-deleted@example.com"), token)
-	if err := repo.DeleteByTokenHash(context.Background(), token.Hash()); err != nil {
-		t.Fatalf("delete: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.DeleteByTokenHash(ctx, token.Hash())
+	})
 
-	err := repo.Update(context.Background(), s.MarkReauthenticated(time.Now()))
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.Update(ctx, s.MarkReauthenticated(time.Now()))
+	})
 	if !errors.Is(err, session.ErrSessionNotFound) {
 		t.Errorf("expected ErrSessionNotFound, got %v", err)
 	}
@@ -345,9 +347,9 @@ func TestSessionRepository_DeleteOthersByUserID_KeepsGivenSessionAndOtherUsersSe
 		createTestSession(t, repo, u, tk)
 	}
 
-	if err := repo.DeleteOthersByUserID(context.Background(), u.ID(), current.ID()); err != nil {
-		t.Fatalf("delete others: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.DeleteOthersByUserID(ctx, u.ID(), current.ID())
+	})
 
 	for _, tk := range removed {
 		if findTestSession(t, repo, tk) != nil {
@@ -368,9 +370,9 @@ func TestSessionRepository_DeleteOthersByUserID_NoOtherSessions_Succeeds(t *test
 	token := session.NewToken("only-session")
 	current := createTestSession(t, repo, u, token)
 
-	if err := repo.DeleteOthersByUserID(context.Background(), u.ID(), current.ID()); err != nil {
-		t.Fatalf("delete others: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.DeleteOthersByUserID(ctx, u.ID(), current.ID())
+	})
 	if findTestSession(t, repo, token) == nil {
 		t.Error("expected the given session to remain")
 	}
@@ -450,5 +452,29 @@ func TestSessionsReauthenticatedAtMigration_DownDropsColumn(t *testing.T) {
 
 	if reauthenticatedAtColumnExists(t) {
 		t.Error("expected sessions.reauthenticated_at to be dropped after down")
+	}
+}
+
+// ADR-047: a write outside a transaction must not fall back to the pool and
+// commit on its own.
+func TestSessionRepository_Create_outsideTransaction_returnsErrorAndWritesNothing(t *testing.T) {
+	setupTest(t)
+	sessRepo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createSessionTestUser(t, "outside-tx@example.com")
+
+	hash := session.NewToken("outside-tx").Hash()
+	_, err := sessRepo.Create(context.Background(), u.ID(), hash, time.Now().Add(time.Hour))
+	if err == nil || !strings.Contains(err.Error(), "must be called inside a transaction") {
+		t.Fatalf("expected the no-transaction error, got %v", err)
+	}
+
+	var count int
+	if err := testPool.QueryRow(context.Background(),
+		`SELECT COUNT(*) FROM sessions WHERE user_id = $1`, u.ID(),
+	).Scan(&count); err != nil {
+		t.Fatalf("count sessions: %v", err)
+	}
+	if count != 0 {
+		t.Errorf("expected no session written, got %d", count)
 	}
 }

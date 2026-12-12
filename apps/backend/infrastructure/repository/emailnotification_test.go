@@ -56,7 +56,9 @@ func newTestNotification(t *testing.T, userID uuid.UUID, now time.Time) en.Email
 func createTestNotification(t *testing.T, userID uuid.UUID, now time.Time) en.EmailNotification {
 	t.Helper()
 	n := newTestNotification(t, userID, now)
-	if err := newEmailNotificationRepo().Create(context.Background(), n); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return newEmailNotificationRepo().Create(ctx, n)
+	}); err != nil {
 		t.Fatalf("create notification: %v", err)
 	}
 	return n
@@ -197,7 +199,9 @@ func TestEmailNotificationRepository_FindDueForUpdate_SkipsTerminalNotifications
 	if err != nil {
 		t.Fatalf("mark sent: %v", err)
 	}
-	if ok, err := newEmailNotificationRepo().RecordResult(context.Background(), sent); err != nil || !ok {
+	if ok, err := runTxValue(func(ctx context.Context) (bool, error) {
+		return newEmailNotificationRepo().RecordResult(ctx, sent)
+	}); err != nil || !ok {
 		t.Fatalf("record result = (%v, %v), want (true, nil)", ok, err)
 	}
 
@@ -305,7 +309,9 @@ func TestEmailNotificationRepository_RecordResult_MarksSentAndClearsParams(t *te
 		t.Fatalf("mark sent: %v", err)
 	}
 
-	ok, err := newEmailNotificationRepo().RecordResult(context.Background(), sent)
+	ok, err := runTxValue(func(ctx context.Context) (bool, error) {
+		return newEmailNotificationRepo().RecordResult(ctx, sent)
+	})
 	if err != nil || !ok {
 		t.Fatalf("record result = (%v, %v), want (true, nil)", ok, err)
 	}
@@ -332,7 +338,9 @@ func TestEmailNotificationRepository_RecordResult_SchedulesRetryForTransientFail
 		t.Fatalf("record failure: %v", err)
 	}
 
-	ok, err := newEmailNotificationRepo().RecordResult(context.Background(), retry)
+	ok, err := runTxValue(func(ctx context.Context) (bool, error) {
+		return newEmailNotificationRepo().RecordResult(ctx, retry)
+	})
 	if err != nil || !ok {
 		t.Fatalf("record result = (%v, %v), want (true, nil)", ok, err)
 	}
@@ -360,7 +368,9 @@ func TestEmailNotificationRepository_RecordResult_FailsAndClearsParams(t *testin
 		t.Fatalf("record failure: %v", err)
 	}
 
-	ok, err := newEmailNotificationRepo().RecordResult(context.Background(), failed)
+	ok, err := runTxValue(func(ctx context.Context) (bool, error) {
+		return newEmailNotificationRepo().RecordResult(ctx, failed)
+	})
 	if err != nil || !ok {
 		t.Fatalf("record result = (%v, %v), want (true, nil)", ok, err)
 	}
@@ -387,7 +397,9 @@ func TestEmailNotificationRepository_RecordResult_DiscardsResultAfterAnotherClai
 		t.Fatalf("mark sent: %v", err)
 	}
 
-	ok, err := newEmailNotificationRepo().RecordResult(context.Background(), staleResult)
+	ok, err := runTxValue(func(ctx context.Context) (bool, error) {
+		return newEmailNotificationRepo().RecordResult(ctx, staleResult)
+	})
 	if err != nil {
 		t.Fatalf("record result: %v", err)
 	}
@@ -412,7 +424,9 @@ func TestEmailNotificationRepository_RecordResult_DiscardsResultForDeletedNotifi
 		t.Fatalf("delete user: %v", err)
 	}
 
-	ok, err := newEmailNotificationRepo().RecordResult(context.Background(), sent)
+	ok, err := runTxValue(func(ctx context.Context) (bool, error) {
+		return newEmailNotificationRepo().RecordResult(ctx, sent)
+	})
 	if err != nil || ok {
 		t.Errorf("record result = (%v, %v), want (false, nil)", ok, err)
 	}
@@ -556,7 +570,10 @@ func TestEmailNotificationRepository_MarkInvalidRecord_FailsForANonPendingRow(t 
 	if err != nil {
 		t.Fatalf("mark sent: %v", err)
 	}
-	if _, err := newEmailNotificationRepo().RecordResult(context.Background(), sent); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		_, err := newEmailNotificationRepo().RecordResult(ctx, sent)
+		return err
+	}); err != nil {
 		t.Fatalf("record result: %v", err)
 	}
 

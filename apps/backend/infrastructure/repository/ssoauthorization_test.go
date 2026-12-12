@@ -38,9 +38,9 @@ func createSSOAuthorization(
 ) ssoauthorization.SSOAuthorization {
 	t.Helper()
 	a, _ := issueSSOAuthorization(t, "mock", now)
-	if err := repo.Create(context.Background(), a); err != nil {
-		t.Fatalf("create: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, a)
+	})
 	return a
 }
 
@@ -186,9 +186,9 @@ func TestSSOAuthorizationRepository_Create_StoresOnlyTheHash(t *testing.T) {
 	repo := repository.NewSSOAuthorizationRepository(testPool, testTracerProvider)
 	a, state := issueSSOAuthorization(t, "mock", time.Now())
 
-	if err := repo.Create(context.Background(), a); err != nil {
-		t.Fatalf("create: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, a)
+	})
 
 	if n := countSSOAuthorizationsByStateHash(t, state.String()); n != 0 {
 		t.Errorf("plaintext state must not be stored, found %d rows", n)
@@ -203,7 +203,9 @@ func TestSSOAuthorizationRepository_Create_DuplicateStateHash_RejectedByPrimaryK
 	repo := repository.NewSSOAuthorizationRepository(testPool, testTracerProvider)
 	a := createSSOAuthorization(t, repo, time.Now())
 
-	err := repo.Create(context.Background(), a)
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.Create(ctx, a)
+	})
 	assertUniqueViolation(t, err, "sso_authorizations_pkey")
 }
 
@@ -214,9 +216,9 @@ func TestSSOAuthorizationRepository_Create_UnregisteredProvider_IsStored(t *test
 	// added later needs no migration.
 	a, _ := issueSSOAuthorization(t, "provider-added-later", time.Now())
 
-	if err := repo.Create(context.Background(), a); err != nil {
-		t.Errorf("expected any provider to be stored, got %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, a)
+	})
 }
 
 func TestSSOAuthorizationRepository_FindByStateHashForUpdate_LocksRowUntilTxEnds(t *testing.T) {

@@ -69,7 +69,9 @@ func TestPasswordResetTokenRepository_Create_ThenFindByTokenHash_RestoresAllFiel
 	u := createResetTokenTestUser(t)
 	tok, _ := issueResetToken(t, u.ID(), time.Now())
 
-	if err := repo.Create(context.Background(), tok); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, tok)
+	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -86,7 +88,9 @@ func TestPasswordResetTokenRepository_Create_StoresOnlyTheHash(t *testing.T) {
 	u := createResetTokenTestUser(t)
 	tok, plain := issueResetToken(t, u.ID(), time.Now())
 
-	if err := repo.Create(context.Background(), tok); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, tok)
+	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -103,7 +107,9 @@ func TestPasswordResetTokenRepository_Create_DuplicateTokenHash_RejectedByUnique
 	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
 	u := createResetTokenTestUser(t)
 	tok, _ := issueResetToken(t, u.ID(), time.Now())
-	if err := repo.Create(context.Background(), tok); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, tok)
+	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -115,7 +121,9 @@ func TestPasswordResetTokenRepository_Create_DuplicateTokenHash_RejectedByUnique
 	if err != nil {
 		t.Fatalf("restore: %v", err)
 	}
-	err = repo.Create(context.Background(), dup)
+	err = runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, dup)
+	})
 	assertUniqueViolation(t, err, "password_reset_tokens_token_hash_key")
 }
 
@@ -124,7 +132,9 @@ func TestPasswordResetTokenRepository_FindByTokenHash_ReturnsExpiredToken(t *tes
 	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
 	u := createResetTokenTestUser(t)
 	tok, _ := issueResetToken(t, u.ID(), time.Now().Add(-time.Hour))
-	if err := repo.Create(context.Background(), tok); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, tok)
+	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -152,7 +162,9 @@ func TestPasswordResetTokenRepository_FindByTokenHashForUpdate_ReturnsTokenAndLo
 	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
 	u := createResetTokenTestUser(t)
 	tok, _ := issueResetToken(t, u.ID(), time.Now())
-	if err := repo.Create(context.Background(), tok); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, tok)
+	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -175,7 +187,9 @@ func TestPasswordResetTokenRepository_FindByTokenHashForUpdate_ReturnsExpiredTok
 	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
 	u := createResetTokenTestUser(t)
 	tok, _ := issueResetToken(t, u.ID(), time.Now().Add(-time.Hour))
-	if err := repo.Create(context.Background(), tok); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, tok)
+	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -207,7 +221,9 @@ func TestPasswordResetTokenRepository_FindByTokenHashForUpdate_OutsideTx_Returns
 	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
 	u := createResetTokenTestUser(t)
 	tok, _ := issueResetToken(t, u.ID(), time.Now())
-	if err := repo.Create(context.Background(), tok); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, tok)
+	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -223,7 +239,9 @@ func TestPasswordResetTokenRepository_DeleteByUserID_DeletesOnlyThatUsersToken(t
 	other := createResetTokenTestUser(t)
 	for _, userID := range []uuid.UUID{target.ID(), other.ID()} {
 		tok, _ := issueResetToken(t, userID, time.Now())
-		if err := repo.Create(context.Background(), tok); err != nil {
+		if err := runTx(func(ctx context.Context) error {
+			return repo.Create(ctx, tok)
+		}); err != nil {
 			t.Fatalf("create: %v", err)
 		}
 	}
@@ -260,7 +278,9 @@ func TestPasswordResetTokenRepository_DeleteByUserID_OutsideTx_ReturnsErrorAndKe
 	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
 	u := createResetTokenTestUser(t)
 	tok, _ := issueResetToken(t, u.ID(), time.Now())
-	if err := repo.Create(context.Background(), tok); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, tok)
+	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -277,12 +297,16 @@ func TestPasswordResetTokenRepository_Create_SecondTokenForSameUser_RejectedByUn
 	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
 	u := createResetTokenTestUser(t)
 	first, _ := issueResetToken(t, u.ID(), time.Now())
-	if err := repo.Create(context.Background(), first); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, first)
+	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
 	second, _ := issueResetToken(t, u.ID(), time.Now())
-	err := repo.Create(context.Background(), second)
+	err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, second)
+	})
 	assertUniqueViolation(t, err, "idx_password_reset_tokens_user_id")
 }
 
@@ -309,12 +333,16 @@ func TestPasswordResetTokenRepository_Delete_DeletesOnlyThatToken(t *testing.T) 
 	target, _ := issueResetToken(t, createResetTokenTestUser(t).ID(), time.Now())
 	kept, _ := issueResetToken(t, createResetTokenTestUser(t).ID(), time.Now())
 	for _, tok := range []passwordresettoken.PasswordResetToken{target, kept} {
-		if err := repo.Create(context.Background(), tok); err != nil {
+		if err := runTx(func(ctx context.Context) error {
+			return repo.Create(ctx, tok)
+		}); err != nil {
 			t.Fatalf("create: %v", err)
 		}
 	}
 
-	if err := repo.Delete(context.Background(), target.ID()); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Delete(ctx, target.ID())
+	}); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 
@@ -332,7 +360,9 @@ func TestPasswordResetTokenRepository_DeletingUser_CascadesToTokens(t *testing.T
 	repo := repository.NewPasswordResetTokenRepository(testPool, testTracerProvider)
 	u := createResetTokenTestUser(t)
 	tok, _ := issueResetToken(t, u.ID(), time.Now())
-	if err := repo.Create(context.Background(), tok); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.Create(ctx, tok)
+	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
