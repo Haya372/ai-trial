@@ -130,3 +130,18 @@ func runTxValue[T any](fn func(ctx context.Context) (T, error)) (T, error) {
 	})
 	return v, err
 }
+
+// countRowsInTx counts rows through the transaction in ctx, so it sees the
+// transaction's own uncommitted writes.
+func countRowsInTx(t *testing.T, ctx context.Context, sql string, args ...any) int {
+	t.Helper()
+	tx, ok := db.GetTx(ctx)
+	if !ok {
+		t.Fatal("countRowsInTx: no transaction in ctx")
+	}
+	var n int
+	if err := tx.QueryRow(ctx, sql, args...).Scan(&n); err != nil {
+		t.Fatalf("count rows: %v", err)
+	}
+	return n
+}

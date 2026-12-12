@@ -414,16 +414,19 @@ func TestRecurringSeriesRepository_CreateOccurrences_WithoutSeriesID_WritesNothi
 	base := time.Date(2026, time.November, 30, 1, 0, 0, 0, time.UTC)
 	standalone := occurrence(t, u.ID(), s.ID(), base, 1).DetachFromSeries()
 
-	err := runTx(func(ctx context.Context) error {
-		return newSeriesRepo().CreateOccurrences(ctx,
+	// Counted inside the same transaction: after a rollback, rows written
+	// before the error would be gone too and the check would prove nothing.
+	inTx(t, func(ctx context.Context) error {
+		err := newSeriesRepo().CreateOccurrences(ctx,
 			[]event.Event{occurrence(t, u.ID(), s.ID(), base, 0), standalone})
+		if err == nil {
+			t.Fatal("expected an error for an event without a series")
+		}
+		if n := countRowsInTx(t, ctx, "SELECT COUNT(*) FROM events WHERE user_id = $1", u.ID()); n != 0 {
+			t.Errorf("expected no events to be written, got %d", n)
+		}
+		return nil
 	})
-	if err == nil {
-		t.Fatal("expected an error for an event without a series")
-	}
-	if n := countRows(t, "SELECT COUNT(*) FROM events WHERE user_id = $1", u.ID()); n != 0 {
-		t.Errorf("expected no events to be written, got %d", n)
-	}
 }
 
 func TestRecurringSeriesRepository_CreateOccurrences_Empty_DoesNothing(t *testing.T) {
@@ -751,15 +754,17 @@ func TestRecurringSeriesRepository_UpdateOccurrences_WithoutSeriesID_WritesNothi
 		t.Fatalf("change content: %v", err)
 	}
 
-	err = runTx(func(ctx context.Context) error {
-		return repo.UpdateOccurrences(ctx, []event.Event{renamed, occs[1].DetachFromSeries()})
+	// Counted inside the same transaction, as in the CreateOccurrences case.
+	inTx(t, func(ctx context.Context) error {
+		err := repo.UpdateOccurrences(ctx, []event.Event{renamed, occs[1].DetachFromSeries()})
+		if err == nil {
+			t.Fatal("expected an error for an event without a series")
+		}
+		if n := countRowsInTx(t, ctx, "SELECT COUNT(*) FROM events WHERE title = 'Renamed'"); n != 0 {
+			t.Errorf("expected nothing to be written, got %d", n)
+		}
+		return nil
 	})
-	if err == nil {
-		t.Fatal("expected an error for an event without a series")
-	}
-	if n := countRows(t, "SELECT COUNT(*) FROM events WHERE title = 'Renamed'"); n != 0 {
-		t.Errorf("expected nothing to be written, got %d", n)
-	}
 }
 
 func TestRecurringSeriesRepository_UpdateOccurrences_Empty_DoesNothing(t *testing.T) {
