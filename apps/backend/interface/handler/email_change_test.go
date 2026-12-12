@@ -199,12 +199,15 @@ func TestEmailChangeHandler_RequestEmailChange_limitReached_setsRetryAfterRounde
 }
 
 // An address net/mail cannot parse fails the JSON decoding, so it is answered
-// without details like a malformed body (SPEC-014).
+// without details like a malformed body (SPEC-014). A missing or null address
+// skips that parsing and must be answered the same way.
 func TestEmailChangeHandler_RequestEmailChange_undecodableBody_returns400WithoutExecute(t *testing.T) {
 	for name, body := range map[string]string{
-		"not json":      "not json",
-		"unparsable":    `{"newEmail": "not an address"}`,
-		"empty address": `{"newEmail": ""}`,
+		"not json":        "not json",
+		"unparsable":      `{"newEmail": "not an address"}`,
+		"empty address":   `{"newEmail": ""}`,
+		"missing address": `{}`,
+		"null address":    `{"newEmail": null}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			et := postEmailChange(t, body, &stubRequestEmailChangeExec{})

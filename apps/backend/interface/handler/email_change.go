@@ -58,6 +58,13 @@ func (h *EmailChangeHandler) RequestEmailChange(w http.ResponseWriter, r *http.R
 	if !ok {
 		return
 	}
+	// A missing newEmail never reaches openapi_types.Email's parsing, so it is
+	// answered like an unparsable one rather than as INVALID_FORMAT (SPEC-014).
+	if body.NewEmail == "" {
+		h.countRequest(r.Context(), "error_validation")
+		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
+		return
+	}
 
 	out, err := h.request.Execute(r.Context(), authuc.RequestEmailChangeInput{
 		User: u, Session: sess, NewEmail: string(body.NewEmail),
