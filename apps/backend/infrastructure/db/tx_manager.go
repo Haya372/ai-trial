@@ -16,6 +16,12 @@ import (
 
 var _ usecase.TransactionManager = (*PgxTxManager)(nil)
 
+// ErrNestedTransaction is returned when RunInTx is called with a context
+// that already carries a transaction. Beginning another one would run on a
+// separate connection, so its writes would survive a rollback of the outer
+// transaction (ADR-047).
+var ErrNestedTransaction = errors.New("RunInTx must not be nested")
+
 type txBeginner interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }
@@ -29,6 +35,9 @@ func NewPgxTxManager(pool *pgxpool.Pool) *PgxTxManager {
 }
 
 func (m *PgxTxManager) RunInTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if _, ok := GetTx(ctx); ok {
+		return ErrNestedTransaction
+	}
 	tx, err := m.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)

@@ -97,7 +97,11 @@ func (uc *CreateEventUseCase) Execute(ctx context.Context, cmd CreateEventComman
 }
 ```
 
-トランザクションを必要とするRepositoryメソッドは、書き込みが1件だけでも `RunInTx` の中で、コールバックが受け取った `ctx` を渡して呼ぶ。トランザクションの外で書き込む例外は設けない。次の場合も `RunInTx` の範囲で対応する。
+トランザクションを必要とするRepositoryメソッドは、書き込みが1件だけでも `RunInTx` の中で、コールバックが受け取った `ctx` を渡して呼ぶ。トランザクションの外で書き込む例外は設けない。
+
+`RunInTx` は入れ子にできない。コールバックの中で `RunInTx` を呼ぶと `db.ErrNestedTransaction` が返る。別のUseCaseのトランザクションの中で同じ処理を行う場合は、`RunInTx` を呼ばない関数に処理を切り出して、両方から呼ぶ。
+
+次の場合も `RunInTx` の範囲で対応する。
 
 | 場面 | 書き方 |
 |---|---|
@@ -109,5 +113,5 @@ func (uc *CreateEventUseCase) Execute(ctx context.Context, cmd CreateEventComman
 
 ## テスト
 
-- UseCaseのユニットテストでは、`usecase/testutil` の `MarkingTxManager` を注入し、トランザクションを必要とするRepositoryメソッドのモックの `ctx` 引数に `testutil.InTx{}` を指定する。トランザクションの外で呼ぶことを確かめる場合は `gomock.Not(testutil.InTx{})` を指定する
+- UseCaseのユニットテストでは、`usecase/testutil` の `MarkingTxManager` を注入し、トランザクションを必要とするRepositoryメソッドのモックの `ctx` 引数に `testutil.InTx{}` を指定する。トランザクションの外で呼ぶことを確かめる場合は `gomock.Not(testutil.InTx{})` を指定する。`MarkingTxManager` も入れ子の `RunInTx` をエラーにする
 - Repositoryの結合テストでは、トランザクションを必要とするメソッドを `db.NewPgxTxManager(testPool).RunInTx` の中で呼ぶ
