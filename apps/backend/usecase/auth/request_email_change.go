@@ -43,7 +43,7 @@ const (
 )
 
 // RequestEmailChangeInput carries the session of the request and its user as
-// they were read before the row lock.
+// they were read before the row lock; SAME_AS_CURRENT is judged on that read.
 type RequestEmailChangeInput struct {
 	User     user.User
 	Session  session.Session
@@ -83,8 +83,9 @@ func NewRequestEmailChangeCommand(
 	}
 }
 
-// Execute judges the reauthentication before the input, so an expired
-// session is told to reauthenticate whatever it sent (SPEC-014).
+// Execute judges the reauthentication before validating newEmail, so an
+// expired session is told to reauthenticate rather than shown an input error
+// (SPEC-014).
 func (c *RequestEmailChangeCommand) Execute(
 	ctx context.Context, in RequestEmailChangeInput,
 ) (RequestEmailChangeOutput, error) {
@@ -148,8 +149,8 @@ func (c *RequestEmailChangeCommand) request(
 	}
 
 	// A silent request counts too, so the limit does not reveal whether the
-	// address is registered. Its failure is only logged because the link and
-	// the email are already requested (ADR-045).
+	// address is registered. A failed Record must not fail the request
+	// (ADR-045), so it is only logged.
 	if err := c.limiter.Record(ctx, EmailChangeRequestPolicy, key, now); err != nil {
 		c.logger.ErrorContext(ctx, "record email change rate limit", "error", err, "user_id", userID)
 	}

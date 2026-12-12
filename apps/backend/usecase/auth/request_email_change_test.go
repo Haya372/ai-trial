@@ -115,8 +115,8 @@ func TestRequestEmailChangeCommand_Execute_FreeAddress_IssuesLinkAndRequestsEmai
 	f := newEmailChangeFixture(t)
 	newEmail := mustEmail(t, changeNewEmail)
 
-	// The old link is deleted before the new one is stored, and the attempt
-	// is recorded while the users row is still locked (SPEC-014).
+	// Recording inside the transaction keeps the limit serialized by the row
+	// lock, and deleting first keeps one unused link per account (SPEC-014).
 	var stored emailchangerequest.EmailChangeRequest
 	var sent emailnotification.EmailNotification
 	f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
@@ -311,8 +311,7 @@ func TestRequestEmailChangeCommand_Execute_CheckFails_ReturnsErrorAndRollsBack(t
 	}
 }
 
-// The link and the email are already requested in the transaction, so a
-// failed Record must not turn the request into a failure (ADR-045).
+// A failed Record must not fail the request (ADR-045).
 func TestRequestEmailChangeCommand_Execute_RecordFails_SucceedsAndLogsWithoutAddress(t *testing.T) {
 	f := newEmailChangeFixture(t)
 	f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
@@ -344,8 +343,8 @@ func TestRequestEmailChangeCommand_Execute_RecordFails_SucceedsAndLogsWithoutAdd
 	}
 }
 
-// Every failure inside the transaction rolls it back without recording, so
-// an attempt that issued nothing is not counted.
+// A failure before Record rolls the transaction back without recording, so a
+// failed attempt does not use up the limit.
 func TestRequestEmailChangeCommand_Execute_RepositoryErrors_RollBackWithoutRecording(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -396,8 +395,8 @@ func TestRequestEmailChangeCommand_Execute_RepositoryErrors_RollBackWithoutRecor
 	}
 }
 
-// The account itself is not "another account": its own row matches when the
-// screen read a stale current address.
+// The account itself is not "another account": its own row can match when its
+// address changed between RequireAuth's read and the row lock.
 func TestRequestEmailChangeCommand_Execute_OnlyOwnAccountMatches_IssuesLink(t *testing.T) {
 	f := newEmailChangeFixture(t)
 	f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
