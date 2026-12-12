@@ -244,31 +244,6 @@ func TestCompleteAuthorization_AuthorizationProviderMismatch_KeepsRowAndReturnsE
 	}
 }
 
-// A reauth request must not sign the user in. The mocks fail the test if the
-// request is deleted or the code is exchanged.
-func TestCompleteAuthorization_ReauthRequest_KeepsRowAndReturnsNotFound(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	reauth, _, err := ssoauthorization.IssueForReauth(cbProvider, strings.Repeat("a", 43), cbUserID, cbNow)
-	if err != nil {
-		t.Fatalf("issue authorization: %v", err)
-	}
-	authRepo := ssoauthmock.NewMockRepository(ctrl)
-	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(reauth, nil)
-
-	cmd := buildCmd(t,
-		usermock.NewMockRepository(ctrl),
-		useridentitymock.NewMockRepository(ctrl),
-		sessionmock.NewMockRepository(ctrl),
-		ssolinkrequestmock.NewMockRepository(ctrl),
-		authRepo,
-		ssomock.NewMockIdentityProvider(ctrl),
-	)
-	_, err = cmd.Execute(context.Background(), defaultInput())
-	if !errors.Is(err, ssoauthorization.ErrSSOAuthorizationNotFound) {
-		t.Errorf("expected ErrSSOAuthorizationNotFound, got %v", err)
-	}
-}
-
 // --- ExchangeCode failures ---
 
 func TestCompleteAuthorization_ExchangeCodeFails_ReturnsIdPFailed(t *testing.T) {
@@ -1034,5 +1009,499 @@ func TestCompleteAuthorization_Unlinked_NoMatch_LocalPart51Chars_TruncatesTo50(t
 	_, err := cmd.Execute(context.Background(), defaultInput())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// --- reauth tests ---
+
+// buildReauthAuthorization returns a valid SSOAuthorization for cbProvider with PurposeReauth.
+func buildReauthAuthorization(t *testing.T) ssoauthorization.SSOAuthorization {
+	t.Helper()
+	a, _, err := ssoauthorization.IssueForReauth(cbProvider, strings.Repeat("a", 43), cbUserID, cbNow)
+	if err != nil {
+		t.Fatalf("issue reauth authorization: %v", err)
+	}
+	return a
+}
+
+// buildSession returns a session for cbUserID.
+func buildSession(t *testing.T) session.Session {
+	t.Helper()
+	return session.New(uuid.New(), cbUserID, cbNow.Add(24*time.Hour))
+}
+
+// cbSessionToken is the plaintext session token for reauth tests.
+const cbSessionToken = "plain-session-token-for-reauth"
+
+// reauthInput builds a CompleteAuthorizationInput with the session token.
+func reauthCallbackInput() sso.CompleteAuthorizationInput {
+	return sso.CompleteAuthorizationInput{
+		Provider:     cbProvider,
+		Code:         cbCode,
+		State:        cbBodyState,
+		CookieState:  cbCookieState,
+		SessionToken: cbSessionToken,
+	}
+}
+
+// setupReauthAuthMocks sets up the authRepo mock for a consumed reauth authorization.
+func setupReauthAuthMocks(ctrl *gomock.Controller, auth ssoauthorization.SSOAuthorization) *ssoauthmock.MockRepository {
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
+	return authRepo
+}
+
+func TestCompleteAuthorizationCommand_Reauth_Success_MarksReauthenticatedAndReturnsStatus(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	u := buildUser(t, cbAliceEmail, false) // passwordless
+	sess := buildSession(t)
+
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
+	sessionRepo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
+
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+	userRepo.EXPECT().FindByIDForUpdate(gomock.Any(), cbUserID).Return(u, nil)
+
+	identity, err := useridentity.New(cbUserID, cbProvider, cbSubABC, cbNow)
+	if err != nil {
+		t.Fatalf("new identity: %v", err)
+	}
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).Return(identity, nil)
+
+	authTime := cbNow // freshly authenticated
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	idp.EXPECT().ExchangeCode(gomock.Any(), cbCode, auth.CodeVerifier(), auth.Nonce()).
+		Return(sso.IdPClaims{Subject: cbSubABC, AuthTime: &authTime}, nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	out, err := cmd.Execute(context.Background(), reauthCallbackInput())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.Status != sso.StatusReauthenticated {
+		t.Errorf("Status = %q, want reauthenticated", out.Status)
+	}
+	if out.Purpose != ssoauthorization.PurposeReauth {
+		t.Errorf("Purpose = %q, want reauth", out.Purpose)
+	}
+	if out.SessionToken.String() != "" {
+		t.Error("SessionToken must be empty for reauth")
+	}
+	if out.LinkToken.String() != "" {
+		t.Error("LinkToken must be empty for reauth")
+	}
+	if out.Email != "" {
+		t.Error("Email must be empty for reauth")
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_SessionMissing_Returns401(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	in := sso.CompleteAuthorizationInput{
+		Provider:     cbProvider,
+		Code:         cbCode,
+		State:        cbBodyState,
+		CookieState:  cbCookieState,
+		SessionToken: "", // empty = not sent
+	}
+	cmd := buildCmd(t, usermock.NewMockRepository(ctrl), useridentitymock.NewMockRepository(ctrl),
+		sessionmock.NewMockRepository(ctrl), ssolinkrequestmock.NewMockRepository(ctrl), authRepo, ssomock.NewMockIdentityProvider(ctrl))
+	_, err := cmd.Execute(context.Background(), in)
+	if !errors.Is(err, sso.ErrReauthUnauthorized) {
+		t.Errorf("expected ErrReauthUnauthorized, got %v", err)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_SessionNotFound_Returns401(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(nil, nil)
+
+	cmd := buildCmd(t, usermock.NewMockRepository(ctrl), useridentitymock.NewMockRepository(ctrl),
+		sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, ssomock.NewMockIdentityProvider(ctrl))
+	_, err := cmd.Execute(context.Background(), reauthCallbackInput())
+	if !errors.Is(err, sso.ErrReauthUnauthorized) {
+		t.Errorf("expected ErrReauthUnauthorized, got %v", err)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_UserMismatch_ReturnsStateInvalid(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	otherUserID := uuid.MustParse("00000000-0000-0000-0000-000000000099")
+	sess := session.New(uuid.New(), otherUserID, cbNow.Add(24*time.Hour))
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
+
+	otherUser, err := user.Restore(user.RestoreParams{
+		ID: otherUserID, Email: user.Email("other@example.com"), DisplayName: "Other",
+	})
+	if err != nil {
+		t.Fatalf("restore user: %v", err)
+	}
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().FindByID(gomock.Any(), otherUserID).Return(otherUser, nil)
+
+	cmd := buildCmd(t, userRepo, useridentitymock.NewMockRepository(ctrl),
+		sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, ssomock.NewMockIdentityProvider(ctrl))
+	_, err = cmd.Execute(context.Background(), reauthCallbackInput())
+	if !errors.Is(err, sso.ErrReauthSessionUserMismatch) {
+		t.Errorf("expected ErrReauthSessionUserMismatch, got %v", err)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_UserHasPasswordAtEntry_ReturnsPasswordSet(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	u := buildUser(t, cbAliceEmail, true) // has password
+	sess := buildSession(t)
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+
+	cmd := buildCmd(t, userRepo, useridentitymock.NewMockRepository(ctrl),
+		sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, ssomock.NewMockIdentityProvider(ctrl))
+	_, err := cmd.Execute(context.Background(), reauthCallbackInput())
+	if !errors.Is(err, sso.ErrReauthPasswordSet) {
+		t.Errorf("expected ErrReauthPasswordSet, got %v", err)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_IdPFails_ReturnsIdPError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	u := buildUser(t, cbAliceEmail, false)
+	sess := buildSession(t)
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(sso.IdPClaims{}, errCBIdP)
+
+	cmd := buildCmd(t, userRepo, useridentitymock.NewMockRepository(ctrl),
+		sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	_, err := cmd.Execute(context.Background(), reauthCallbackInput())
+	if !errors.Is(err, sso.ErrIdentityProviderFailed) {
+		t.Errorf("expected ErrIdentityProviderFailed, got %v", err)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_IdentityNotLinked_ReturnsIdentityMismatch(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	u := buildUser(t, cbAliceEmail, false)
+	sess := buildSession(t)
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+
+	authTime := cbNow
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(sso.IdPClaims{Subject: cbSubABC, AuthTime: &authTime}, nil)
+
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).
+		Return(nil, useridentity.ErrUserIdentityNotFound)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	_, err := cmd.Execute(context.Background(), reauthCallbackInput())
+	if !errors.Is(err, sso.ErrReauthIdentityMismatch) {
+		t.Errorf("expected ErrReauthIdentityMismatch, got %v", err)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_IdentitySubjectDiffers_ReturnsIdentityMismatch(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	u := buildUser(t, cbAliceEmail, false)
+	sess := buildSession(t)
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+
+	// claims has a different subject from the linked identity
+	authTime := cbNow
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(sso.IdPClaims{Subject: "other-sub", AuthTime: &authTime}, nil)
+
+	// linked identity has cbSubABC
+	identity, err := useridentity.New(cbUserID, cbProvider, cbSubABC, cbNow)
+	if err != nil {
+		t.Fatalf("new identity: %v", err)
+	}
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).Return(identity, nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	_, err = cmd.Execute(context.Background(), reauthCallbackInput())
+	if !errors.Is(err, sso.ErrReauthIdentityMismatch) {
+		t.Errorf("expected ErrReauthIdentityMismatch, got %v", err)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_AuthTimeMissing_ReturnsStale(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	u := buildUser(t, cbAliceEmail, false)
+	sess := buildSession(t)
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(sso.IdPClaims{Subject: cbSubABC, AuthTime: nil}, nil) // no auth_time
+
+	identity, err := useridentity.New(cbUserID, cbProvider, cbSubABC, cbNow)
+	if err != nil {
+		t.Fatalf("new identity: %v", err)
+	}
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).Return(identity, nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	_, err = cmd.Execute(context.Background(), reauthCallbackInput())
+	if !errors.Is(err, sso.ErrReauthStale) {
+		t.Errorf("expected ErrReauthStale, got %v", err)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_AuthTimeTooOld_ReturnsStale(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	u := buildUser(t, cbAliceEmail, false)
+	sess := buildSession(t)
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+
+	// 61 seconds before authz.CreatedAt → stale
+	staleTime := cbNow.Add(-61 * time.Second)
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(sso.IdPClaims{Subject: cbSubABC, AuthTime: &staleTime}, nil)
+
+	identity, err := useridentity.New(cbUserID, cbProvider, cbSubABC, cbNow)
+	if err != nil {
+		t.Fatalf("new identity: %v", err)
+	}
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).Return(identity, nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	_, err = cmd.Execute(context.Background(), reauthCallbackInput())
+	if !errors.Is(err, sso.ErrReauthStale) {
+		t.Errorf("expected ErrReauthStale, got %v", err)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_AuthTimeExactlyOneMinuteBefore_IsAccepted(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	u := buildUser(t, cbAliceEmail, false)
+	sess := buildSession(t)
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
+	sessionRepo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+	userRepo.EXPECT().FindByIDForUpdate(gomock.Any(), cbUserID).Return(u, nil)
+
+	// Exactly 1 minute before CreatedAt → accepted (boundary value, SPEC-014)
+	exactlyAtBoundary := cbNow.Add(-time.Minute)
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(sso.IdPClaims{Subject: cbSubABC, AuthTime: &exactlyAtBoundary}, nil)
+
+	identity, err := useridentity.New(cbUserID, cbProvider, cbSubABC, cbNow)
+	if err != nil {
+		t.Fatalf("new identity: %v", err)
+	}
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).Return(identity, nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	out, err := cmd.Execute(context.Background(), reauthCallbackInput())
+	if err != nil {
+		t.Fatalf("unexpected error at boundary: %v", err)
+	}
+	if out.Status != sso.StatusReauthenticated {
+		t.Errorf("Status = %q, want reauthenticated", out.Status)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_UserDeletedDuringExchange_Returns401(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	u := buildUser(t, cbAliceEmail, false)
+	sess := buildSession(t)
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+	// FindByIDForUpdate returns not found (user withdrew during exchange)
+	userRepo.EXPECT().FindByIDForUpdate(gomock.Any(), cbUserID).Return(nil, user.ErrUserNotFound)
+
+	authTime := cbNow
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(sso.IdPClaims{Subject: cbSubABC, AuthTime: &authTime}, nil)
+
+	identity, err := useridentity.New(cbUserID, cbProvider, cbSubABC, cbNow)
+	if err != nil {
+		t.Fatalf("new identity: %v", err)
+	}
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).Return(identity, nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	_, err = cmd.Execute(context.Background(), reauthCallbackInput())
+	if !errors.Is(err, sso.ErrReauthUnauthorized) {
+		t.Errorf("expected ErrReauthUnauthorized, got %v", err)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_PasswordSetDuringExchange_ReturnsPasswordSet(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	u := buildUser(t, cbAliceEmail, false) // no password at entry
+	sess := buildSession(t)
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+	// After exchange, the user has a password (set during ExchangeCode)
+	lockedUser := buildUser(t, cbAliceEmail, true)
+	userRepo.EXPECT().FindByIDForUpdate(gomock.Any(), cbUserID).Return(lockedUser, nil)
+
+	authTime := cbNow
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(sso.IdPClaims{Subject: cbSubABC, AuthTime: &authTime}, nil)
+
+	identity, err := useridentity.New(cbUserID, cbProvider, cbSubABC, cbNow)
+	if err != nil {
+		t.Fatalf("new identity: %v", err)
+	}
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).Return(identity, nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	_, err = cmd.Execute(context.Background(), reauthCallbackInput())
+	if !errors.Is(err, sso.ErrReauthPasswordSet) {
+		t.Errorf("expected ErrReauthPasswordSet, got %v", err)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_SessionDeletedDuringTx_Returns401(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+	authRepo := setupReauthAuthMocks(ctrl, auth)
+
+	u := buildUser(t, cbAliceEmail, false)
+	sess := buildSession(t)
+	sessionRepo := sessionmock.NewMockRepository(ctrl)
+	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
+	// sessionRepo.Update returns ErrSessionNotFound (session deleted during tx)
+	sessionRepo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(session.ErrSessionNotFound)
+	userRepo := usermock.NewMockRepository(ctrl)
+	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
+	userRepo.EXPECT().FindByIDForUpdate(gomock.Any(), cbUserID).Return(u, nil)
+
+	authTime := cbNow
+	idp := ssomock.NewMockIdentityProvider(ctrl)
+	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(sso.IdPClaims{Subject: cbSubABC, AuthTime: &authTime}, nil)
+
+	identity, err := useridentity.New(cbUserID, cbProvider, cbSubABC, cbNow)
+	if err != nil {
+		t.Fatalf("new identity: %v", err)
+	}
+	identityRepo := useridentitymock.NewMockRepository(ctrl)
+	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).Return(identity, nil)
+
+	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo, ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
+	_, err = cmd.Execute(context.Background(), reauthCallbackInput())
+	if !errors.Is(err, sso.ErrReauthUnauthorized) {
+		t.Errorf("expected ErrReauthUnauthorized, got %v", err)
+	}
+}
+
+func TestCompleteAuthorizationCommand_Reauth_AuthzExpired_UCKeepsPurpose(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := buildReauthAuthorization(t)
+
+	// expired authorization
+	authRepo := ssoauthmock.NewMockRepository(ctrl)
+	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
+	// authRepo.Delete should NOT be called (rollback on Verify failure)
+
+	cmd := buildCmd(t,
+		usermock.NewMockRepository(ctrl),
+		useridentitymock.NewMockRepository(ctrl),
+		sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo,
+		ssomock.NewMockIdentityProvider(ctrl),
+	)
+
+	// Use an expired time
+	expiredNow := cbNow.Add(ssoauthorization.ExpiryDuration + time.Second)
+	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{cbProvider: ssomock.NewMockIdentityProvider(ctrl)})
+	expiredCmd := sso.NewCompleteAuthorizationCommand(
+		registry, authRepo, useridentitymock.NewMockRepository(ctrl),
+		usermock.NewMockRepository(ctrl), sessionmock.NewMockRepository(ctrl),
+		ssolinkrequestmock.NewMockRepository(ctrl),
+		&testutil.StubTxManager{}, testutil.FixedClock{Time: expiredNow},
+	)
+	_ = cmd // suppress unused warning
+	out, err := expiredCmd.Execute(context.Background(), reauthCallbackInput())
+	if !errors.Is(err, ssoauthorization.ErrSSOAuthorizationExpired) {
+		t.Errorf("expected ErrSSOAuthorizationExpired, got %v", err)
+	}
+	if out.Purpose != ssoauthorization.PurposeReauth {
+		t.Errorf("Purpose = %q, want reauth (must be preserved for metrics)", out.Purpose)
 	}
 }
