@@ -46,8 +46,13 @@ func newSetupPasswordFixture(t *testing.T, reauthAgo time.Duration) *setupPasswo
 	}
 }
 
+// expectLocked also expects the session check that follows a successful row
+// lock, finding the session still stored.
 func (f *setupPasswordFixture) expectLocked(u user.User, err error) {
 	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(u, err)
+	if err == nil {
+		f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(true, nil)
+	}
 }
 
 func (f *setupPasswordFixture) execute(password string) error {
@@ -167,6 +172,37 @@ func TestSetupPasswordCommand_Execute_PasswordAlreadySet_RollsBack(t *testing.T)
 	}
 }
 
+// A password already visible when RequireAuth read the user is rejected
+// without spending bcrypt or a transaction (SPEC-014).
+func TestSetupPasswordCommand_Execute_PasswordAlreadySetBeforeRequest_ReturnsWithoutTransaction(t *testing.T) {
+	f := newSetupPasswordFixture(t, time.Minute)
+	f.user = f.loginFixture.user(t, f.user.ID(), userState{})
+
+	if err := f.execute(newPassword); !errors.Is(err, user.ErrPasswordAlreadySet) {
+		t.Errorf("error = %v, want ErrPasswordAlreadySet", err)
+	}
+	if f.tx.calls != 0 {
+		t.Errorf("RunInTx called %d times, want 0", f.tx.calls)
+	}
+}
+
+// A concurrent setup or change from another device that committed first
+// deleted this session, so the request is answered as signed out rather than
+// as a password already set (SPEC-014).
+func TestSetupPasswordCommand_Execute_SessionDeletedWhileWaitingForLock_RollsBack(t *testing.T) {
+	f := newSetupPasswordFixture(t, time.Minute)
+	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).
+		Return(f.loginFixture.user(t, f.user.ID(), userState{}), nil)
+	f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(false, nil)
+
+	if err := f.execute(newPassword); !errors.Is(err, session.ErrSessionNotFound) {
+		t.Errorf("error = %v, want ErrSessionNotFound", err)
+	}
+	if f.tx.result == nil {
+		t.Error("transaction returned nil, want an error so it rolls back")
+	}
+}
+
 // Every error below must also roll the transaction back.
 func TestSetupPasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 	tests := []struct {
@@ -179,6 +215,10 @@ func TestSetupPasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 		}, user.ErrUserNotFound},
 		{caseRowLockFails, func(f *setupPasswordFixture) {
 			f.expectLocked(nil, errDBFailure)
+		}, errDBFailure},
+		{"checking the session fails", func(f *setupPasswordFixture) {
+			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil)
+			f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(false, errDBFailure)
 		}, errDBFailure},
 		{"updating the user fails", func(f *setupPasswordFixture) {
 			f.expectLocked(f.user, nil)

@@ -54,8 +54,13 @@ func newChangePasswordFixture(t *testing.T, s userState) *changePasswordFixture 
 	}
 }
 
+// expectLocked also expects the session check that follows a successful row
+// lock, finding the session still stored.
 func (f *changePasswordFixture) expectLocked(u user.User, err error) {
 	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(u, err)
+	if err == nil {
+		f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(true, nil)
+	}
 }
 
 // expectSuccessWrites expects every write of a successful change and returns
@@ -275,6 +280,35 @@ func TestChangePasswordCommand_Execute_NoPassword_ReturnsPasswordNotSetAndRollsB
 	}
 }
 
+// A concurrent change or setup from another device that committed first
+// deleted this session, so the request is answered as signed out, before the
+// password checks that would otherwise reject it (SPEC-014).
+func TestChangePasswordCommand_Execute_SessionDeletedWhileWaitingForLock_RollsBack(t *testing.T) {
+	tests := []struct {
+		name     string
+		password string
+		locked   userState
+	}{
+		{"password changed by the other device", testPassword, userState{password: wrongPassword}},
+		{"wrong password", wrongPassword, userState{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newChangePasswordFixture(t, userState{})
+			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).
+				Return(f.loginFixture.user(t, f.user.ID(), tt.locked), nil)
+			f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(false, nil)
+
+			if err := f.execute(tt.password, newPassword); !errors.Is(err, session.ErrSessionNotFound) {
+				t.Errorf("error = %v, want ErrSessionNotFound", err)
+			}
+			if f.tx.result == nil {
+				t.Error("transaction returned nil, want an error so it rolls back")
+			}
+		})
+	}
+}
+
 // Every error below must also roll the transaction back.
 func TestChangePasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 	tests := []struct {
@@ -289,6 +323,10 @@ func TestChangePasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 		}, user.ErrUserNotFound},
 		{caseRowLockFails, testPassword, userState{}, func(f *changePasswordFixture) {
 			f.expectLocked(nil, errDBFailure)
+		}, errDBFailure},
+		{"checking the session fails", testPassword, userState{}, func(f *changePasswordFixture) {
+			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil)
+			f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(false, errDBFailure)
 		}, errDBFailure},
 		{"updating the user fails", testPassword, userState{}, func(f *changePasswordFixture) {
 			f.expectLocked(f.user, nil)

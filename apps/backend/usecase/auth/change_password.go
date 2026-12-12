@@ -98,6 +98,16 @@ func (c *ChangePasswordCommand) judge(
 	if err != nil {
 		return nil, fmt.Errorf("lock user: %w", err)
 	}
+	// A concurrent change or setup that committed first deleted the other
+	// sessions under this lock, so the request is answered as signed out
+	// rather than judged on the changed password (SPEC-014).
+	exists, err := c.sessionRepo.ExistsByID(ctx, in.Session.ID())
+	if err != nil {
+		return nil, fmt.Errorf("check session: %w", err)
+	}
+	if !exists {
+		return nil, fmt.Errorf("check session %s: %w", in.Session.ID(), session.ErrSessionNotFound)
+	}
 	if !current.HasPassword() {
 		return nil, fmt.Errorf("change password: %w", user.ErrPasswordNotSet)
 	}
