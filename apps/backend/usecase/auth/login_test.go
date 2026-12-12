@@ -216,7 +216,7 @@ func TestLoginCommand_Execute_ValidCredentials_ClearsLoginFailures(t *testing.T)
 		name  string
 		state userState
 	}{
-		{"failures counted", userState{failedCount: 4}},
+		{caseFailuresCounted, userState{failedCount: 4}},
 		{"lock expired before now", userState{lockedUntil: new(fixedNow.Add(-time.Minute))}},
 		{"lock expires exactly now", userState{failedCount: 1, lockedUntil: new(fixedNow)}},
 	}

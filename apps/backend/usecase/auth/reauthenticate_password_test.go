@@ -90,7 +90,7 @@ func TestReauthenticatePasswordCommand_Execute_CorrectPassword_ClearsLoginFailur
 		name  string
 		state userState
 	}{
-		{"failures counted", userState{failedCount: 4}},
+		{caseFailuresCounted, userState{failedCount: 4}},
 		{"lock expired", userState{lockedUntil: new(fixedNow.Add(-time.Minute))}},
 		{"lock expires exactly now", userState{lockedUntil: new(fixedNow)}},
 	}
@@ -169,8 +169,8 @@ func TestReauthenticatePasswordCommand_Execute_Locked_RejectsWithoutChanges(t *t
 			f := newReauthFixture(t, userState{failedCount: 2, lockedUntil: new(fixedNow.Add(time.Second))})
 			f.expectLocked(f.user, nil)
 
-			if err := f.execute(password); !errors.Is(err, authuc.ErrReauthenticationLocked) {
-				t.Errorf("error = %v, want ErrReauthenticationLocked", err)
+			if err := f.execute(password); !errors.Is(err, authuc.ErrAccountLocked) {
+				t.Errorf("error = %v, want ErrAccountLocked", err)
 			}
 			if f.tx.result != nil {
 				t.Errorf("transaction returned %v, want nil", f.tx.result)
@@ -233,10 +233,10 @@ func TestReauthenticatePasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 		expect   func(f *reauthFixture)
 		want     error
 	}{
-		{"user deleted before the row lock", testPassword, userState{}, func(f *reauthFixture) {
+		{caseUserDeletedBeforeLock, testPassword, userState{}, func(f *reauthFixture) {
 			f.expectLocked(nil, user.ErrUserNotFound)
 		}, user.ErrUserNotFound},
-		{"row lock fails", testPassword, userState{}, func(f *reauthFixture) {
+		{caseRowLockFails, testPassword, userState{}, func(f *reauthFixture) {
 			f.expectLocked(nil, errDBFailure)
 		}, errDBFailure},
 		{"clearing failures fails", testPassword, userState{failedCount: 1}, func(f *reauthFixture) {

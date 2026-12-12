@@ -376,6 +376,37 @@ func TestSessionRepository_DeleteOthersByUserID_NoOtherSessions_Succeeds(t *test
 	}
 }
 
+func TestSessionRepository_ExistsByID(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createSessionTestUser(t, "exists@example.com")
+	kept, deleted := session.NewToken("exists-kept"), session.NewToken("exists-deleted")
+	keptSession := createTestSession(t, repo, u, kept)
+	deletedSession := createTestSession(t, repo, u, deleted)
+	if err := repo.DeleteByTokenHash(context.Background(), deleted.Hash()); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+
+	for _, tt := range []struct {
+		name string
+		s    session.Session
+		want bool
+	}{
+		{"stored session", keptSession, true},
+		{"deleted session", deletedSession, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := repo.ExistsByID(context.Background(), tt.s.ID())
+			if err != nil {
+				t.Fatalf("exists: %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("ExistsByID() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 const sessionsReauthenticatedAtMigrationVersion = 17
 
 func reauthenticatedAtColumnExists(t *testing.T) bool {

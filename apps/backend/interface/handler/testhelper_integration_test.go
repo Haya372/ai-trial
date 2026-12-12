@@ -116,9 +116,10 @@ func buildRouteTestRouter() *chi.Mux {
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
 	logout := authuc.NewLogoutCommand(sessRepo)
 	requestReset := newRouteTestRequestPasswordResetCommand(userRepo, txMgr)
+	changeRepo := repository.NewEmailChangeRequestRepository(routeTestPool, testTracerProvider)
 	resetPassword := authuc.NewResetPasswordCommand(
-		userRepo, repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider), sessRepo, txMgr,
-		usecase.RealClock{},
+		userRepo, repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider), sessRepo,
+		changeRepo, txMgr, usecase.RealClock{},
 	)
 
 	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
@@ -137,6 +138,15 @@ func buildRouteTestRouter() *chi.Mux {
 	reauth := handler.NewReauthenticationHandler(
 		newRouteTestReauthenticatePasswordCommand(userRepo, sessRepo, txMgr), testMeterProvider, testLogger,
 	)
+	templates, origin := newRouteTestEmailDeps()
+	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
+	password := handler.NewPasswordHandler(
+		authuc.NewChangePasswordCommand(
+			userRepo, sessRepo, changeRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
+		),
+		authuc.NewSetupPasswordCommand(userRepo, sessRepo, changeRepo, txMgr, usecase.RealClock{}),
+		testMeterProvider, testLogger,
+	)
 
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
@@ -149,6 +159,8 @@ func buildRouteTestRouter() *chi.Mux {
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Get("/auth/me", auth.GetMe)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(reauthPath, reauth.ReauthenticateWithPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(changePasswordPath, password.ChangePassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(setupPasswordPath, password.SetupPassword)
 	return r
 }
 
@@ -824,4 +836,68 @@ func execRouteTestSQL(t *testing.T, sql string, args ...any) {
 	if _, err := routeTestPool.Exec(t.Context(), sql, args...); err != nil {
 		t.Fatalf("exec %q: %v", sql, err)
 	}
+}
+
+// insertRouteTestEmailChangeRequest stores an unused, unexpired email change
+// link for the user registered with email.
+func insertRouteTestEmailChangeRequest(t *testing.T, email string) {
+	t.Helper()
+	execRouteTestSQL(t, `
+		INSERT INTO email_change_requests (user_id, token_hash, new_email, expires_at)
+		SELECT id, gen_random_uuid()::text, 'new-' || email, NOW() + INTERVAL '24 hours'
+		FROM users WHERE email = $1`, email)
+}
+
+func emailChangeRequestCount(t *testing.T, email string) int {
+	t.Helper()
+	var n int
+	if err := routeTestPool.QueryRow(context.Background(), `
+		SELECT COUNT(*) FROM email_change_requests r JOIN users u ON u.id = r.user_id
+		WHERE u.email = $1`, email).Scan(&n); err != nil {
+		t.Fatalf("count email change requests: %v", err)
+	}
+	return n
+}
+
+func sessionReauthenticatedAt(t *testing.T, cookie *http.Cookie) *time.Time {
+	t.Helper()
+	var at *time.Time
+	if err := routeTestPool.QueryRow(context.Background(),
+		"SELECT reauthenticated_at FROM sessions WHERE token_hash = $1",
+		session.NewToken(cookie.Value).Hash().String()).Scan(&at); err != nil {
+		t.Fatalf("query reauthenticated_at: %v", err)
+	}
+	return at
+}
+
+type passwordRouteResult struct {
+	code int
+	body string
+}
+
+func postPasswordRoute(
+	t *testing.T, router *chi.Mux, path string, cookie *http.Cookie, body map[string]string,
+) passwordRouteResult {
+	t.Helper()
+	req := postJSON(t, path, body)
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return passwordRouteResult{code: rec.Code, body: strings.TrimSpace(rec.Body.String())}
+}
+
+// loginAndGetCookie signs in an existing user, creating another session.
+func loginAndGetCookie(t *testing.T, router *chi.Mux, email string) *http.Cookie {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, loginRequest(t, email))
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == testSessionCookieName {
+			return c
+		}
+	}
+	t.Fatalf("no session cookie in login response: %d %s", rec.Code, rec.Body.String())
+	return nil
 }

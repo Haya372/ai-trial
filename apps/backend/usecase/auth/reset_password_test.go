@@ -10,6 +10,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/Haya372/ai-trial/backend/domain"
+	changemock "github.com/Haya372/ai-trial/backend/domain/emailchangerequest/generated"
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 	tokenmock "github.com/Haya372/ai-trial/backend/domain/passwordresettoken/generated"
 	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
@@ -28,6 +29,7 @@ type resetFixture struct {
 	users    *usermock.MockRepository
 	tokens   *tokenmock.MockRepository
 	sessions *sessionmock.MockRepository
+	changes  *changemock.MockRepository
 	tx       *recordingTx
 	cmd      *authuc.ResetPasswordCommand
 	login    *loginFixture
@@ -41,13 +43,14 @@ func newResetFixture(t *testing.T) *resetFixture {
 		users:    usermock.NewMockRepository(ctrl),
 		tokens:   tokenmock.NewMockRepository(ctrl),
 		sessions: sessionmock.NewMockRepository(ctrl),
+		changes:  changemock.NewMockRepository(ctrl),
 		tx:       &recordingTx{},
 		// loginFixture is reused only to build stored users.
 		login: newLoginFixture(t),
 		hash:  passwordresettoken.NewToken(resetPlainToken).Hash(),
 	}
 	f.cmd = authuc.NewResetPasswordCommand(
-		f.users, f.tokens, f.sessions, f.tx, testutil.FixedClock{Time: fixedNow},
+		f.users, f.tokens, f.sessions, f.changes, f.tx, testutil.FixedClock{Time: fixedNow},
 	)
 	return f
 }
@@ -90,6 +93,7 @@ func TestResetPasswordCommand_Execute_ValidToken_ResetsPasswordAndRevokesSession
 			return nil
 		}),
 		f.sessions.EXPECT().DeleteByUserID(inTxMatcher{}, u.ID()).Return(nil),
+		f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, u.ID()).Return(nil),
 		f.tokens.EXPECT().Delete(inTxMatcher{}, tok.ID()).Return(nil),
 	)
 
@@ -123,6 +127,7 @@ func TestResetPasswordCommand_Execute_SamePassword_IsAccepted(t *testing.T) {
 	f.tokens.EXPECT().FindByTokenHashForUpdate(gomock.Any(), f.hash).Return(tok, nil)
 	f.users.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
 	f.sessions.EXPECT().DeleteByUserID(gomock.Any(), u.ID()).Return(nil)
+	f.changes.EXPECT().DeleteByUserID(gomock.Any(), u.ID()).Return(nil)
 	f.tokens.EXPECT().Delete(gomock.Any(), tok.ID()).Return(nil)
 
 	if err := f.reset(resetPlainToken, testPassword); err != nil {
@@ -303,10 +308,19 @@ func TestResetPasswordCommand_Execute_WriteFailure_ReturnsError(t *testing.T) {
 			},
 		},
 		{
+			name: "delete email change request",
+			setup: func(f *resetFixture, u user.User, _ passwordresettoken.PasswordResetToken) {
+				f.users.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
+				f.sessions.EXPECT().DeleteByUserID(gomock.Any(), u.ID()).Return(nil)
+				f.changes.EXPECT().DeleteByUserID(gomock.Any(), u.ID()).Return(errDBFailure)
+			},
+		},
+		{
 			name: "delete token",
 			setup: func(f *resetFixture, u user.User, tok passwordresettoken.PasswordResetToken) {
 				f.users.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
 				f.sessions.EXPECT().DeleteByUserID(gomock.Any(), u.ID()).Return(nil)
+				f.changes.EXPECT().DeleteByUserID(gomock.Any(), u.ID()).Return(nil)
 				f.tokens.EXPECT().Delete(gomock.Any(), tok.ID()).Return(errDBFailure)
 			},
 		},

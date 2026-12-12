@@ -84,7 +84,7 @@ func (c *ReauthenticatePasswordCommand) judge(
 	now := c.clock.Now()
 	switch user.JudgeLockedRow(current, in.User, now) {
 	case user.LockedRowLocked:
-		return ErrReauthenticationLocked, nil
+		return ErrAccountLocked, nil
 	case user.LockedRowPasswordChanged:
 		return fmt.Errorf("compare password: %w", user.ErrPasswordMismatch), nil
 	case user.LockedRowAccepted:

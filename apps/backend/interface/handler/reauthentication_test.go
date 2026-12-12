@@ -130,17 +130,17 @@ func TestReauthenticationHandler_ReauthenticateWithPassword_errors(t *testing.T)
 		wantResult string
 	}{
 		{"empty password", &domain.ValidationError{}, http.StatusBadRequest,
-			`{"code":"VALIDATION_ERROR","message":"Validation failed"}`, "error_validation"},
-		{"wrong password", fmt.Errorf("compare: %w", user.ErrPasswordMismatch), http.StatusBadRequest,
+			`{"code":"VALIDATION_ERROR","message":"Validation failed"}`, resultErrorValidation},
+		{caseWrongPassword, fmt.Errorf("compare: %w", user.ErrPasswordMismatch), http.StatusBadRequest,
 			mismatchBody, "password_mismatch"},
-		{"account locked", authuc.ErrReauthenticationLocked, http.StatusBadRequest, mismatchBody, "locked"},
+		{caseAccountLocked, authuc.ErrAccountLocked, http.StatusBadRequest, mismatchBody, "locked"},
 		{"no password", user.ErrPasswordNotSet, http.StatusConflict,
 			`{"code":"CONFLICT","message":"Account has no password","details":[` +
 				`{"field":"","code":"PASSWORD_NOT_SET","message":"Account has no password"}]}`, "password_not_set"},
-		{"user deleted", user.ErrUserNotFound, http.StatusUnauthorized, unauthorizedBody, ""},
-		{"session deleted", session.ErrSessionNotFound, http.StatusUnauthorized, unauthorizedBody, ""},
-		{"unmapped domain error", user.ErrEmailTaken, http.StatusInternalServerError, internalBody, "error_internal"},
-		{"unexpected failure", errUnexpected, http.StatusInternalServerError, internalBody, "error_internal"},
+		{caseUserDeleted, user.ErrUserNotFound, http.StatusUnauthorized, unauthorizedBody, ""},
+		{caseSessionDeleted, session.ErrSessionNotFound, http.StatusUnauthorized, unauthorizedBody, ""},
+		{caseUnmappedDomainError, user.ErrEmailTaken, http.StatusInternalServerError, internalBody, resultErrorInternal},
+		{caseUnexpectedFailure, errUnexpected, http.StatusInternalServerError, internalBody, resultErrorInternal},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -166,7 +166,7 @@ func TestReauthenticationHandler_ReauthenticateWithPassword_invalidJSON_returns4
 	if rt.exec.calls != 0 {
 		t.Errorf("Execute() called %d times, want 0", rt.exec.calls)
 	}
-	assertReauthCounted(t, rt.reader, "error_validation")
+	assertReauthCounted(t, rt.reader, resultErrorValidation)
 }
 
 func TestReauthenticationHandler_ReauthenticateWithPassword_notAuthenticated_returns401(t *testing.T) {
@@ -187,7 +187,6 @@ func TestReauthenticationHandler_ReauthenticateWithPassword_notAuthenticated_ret
 
 func TestReauthenticationHandler_ReauthenticateWithPassword_failure_logsUserWithoutCredentials(t *testing.T) {
 	const (
-		levelWarn    = "WARN"
 		failed       = "reauthentication failed"
 		unauthorized = "unauthorized reauthentication"
 	)
@@ -198,11 +197,11 @@ func TestReauthenticationHandler_ReauthenticateWithPassword_failure_logsUserWith
 		wantMsg    string
 		wantReason any
 	}{
-		{"wrong password", user.ErrPasswordMismatch, levelWarn, failed, "PASSWORD_MISMATCH"},
-		{"account locked", authuc.ErrReauthenticationLocked, levelWarn, failed, "REAUTHENTICATION_LOCKED"},
-		{"user deleted", user.ErrUserNotFound, levelWarn, unauthorized, "USER_NOT_FOUND"},
-		{"session deleted", session.ErrSessionNotFound, levelWarn, unauthorized, "SESSION_NOT_FOUND"},
-		{"unexpected failure", errInternal, "ERROR", "failed to reauthenticate with password", nil},
+		{caseWrongPassword, user.ErrPasswordMismatch, levelWarn, failed, "PASSWORD_MISMATCH"},
+		{caseAccountLocked, authuc.ErrAccountLocked, levelWarn, failed, "ACCOUNT_LOCKED"},
+		{caseUserDeleted, user.ErrUserNotFound, levelWarn, unauthorized, reasonUserNotFound},
+		{caseSessionDeleted, session.ErrSessionNotFound, levelWarn, unauthorized, reasonSessionNotFound},
+		{caseUnexpectedFailure, errInternal, levelError, "failed to reauthenticate with password", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
