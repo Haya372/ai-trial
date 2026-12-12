@@ -21,6 +21,8 @@ paths:
     $ref: "./paths/auth/me-password.yaml"
   /auth/me/password-setup:
     $ref: "./paths/auth/me-password-setup.yaml"
+  /auth/me/email-change-requests:
+    $ref: "./paths/auth/me-email-change-requests.yaml"
   /auth/password-reset:
     $ref: "./paths/auth/password-reset.yaml"
   /auth/password-reset/requests:
@@ -69,6 +71,8 @@ components:
       $ref: "./components/schemas/ReauthRequiredErrorResponse.yaml"
     PasswordAlreadySetErrorResponse:
       $ref: "./components/schemas/PasswordAlreadySetErrorResponse.yaml"
+    RequestEmailChangeRequest:
+      $ref: "./components/schemas/RequestEmailChangeRequest.yaml"
     RequestPasswordResetRequest:
       $ref: "./components/schemas/RequestPasswordResetRequest.yaml"
     UserResponse:
