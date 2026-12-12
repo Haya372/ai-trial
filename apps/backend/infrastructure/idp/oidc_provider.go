@@ -5,6 +5,7 @@ package idp
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -27,8 +28,6 @@ var (
 	errNoIDToken     = errors.New("oidc token response has no id_token")
 	errVerifyIDToken = errors.New("oidc id token verification failed")
 	errNonceMismatch = errors.New("oidc id token nonce does not match")
-
-	errFreshLoginUnsupported = errors.New("oidc fresh login is not supported")
 )
 
 // Config is what tells one OIDC IdP from another (ADR-043 decision 6).
@@ -65,18 +64,19 @@ func NewOIDCProvider(cfg Config, client *http.Client) *OIDCProvider {
 	return &OIDCProvider{cfg: cfg, client: client, sem: make(chan struct{}, 1)}
 }
 
-// BuildAuthorizationURL rejects RequireFreshLogin until #607 implements it.
 func (p *OIDCProvider) BuildAuthorizationURL(
 	ctx context.Context, state ssoauthorization.State, nonce, codeVerifier string, opts sso.AuthorizationURLOptions,
 ) (string, error) {
-	if opts.RequireFreshLogin {
-		return "", errFreshLoginUnsupported
-	}
 	d, err := p.discover(ctx)
 	if err != nil {
 		return "", err
 	}
-	return d.oauth2.AuthCodeURL(state.String(), oidc.Nonce(nonce), oauth2.S256ChallengeOption(codeVerifier)), nil
+	params := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(codeVerifier)}
+	if opts.RequireFreshLogin {
+		params = append(params,
+			oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0"))
+	}
+	return d.oauth2.AuthCodeURL(state.String(), params...), nil
 }
 
 func (p *OIDCProvider) ExchangeCode(
@@ -109,6 +109,9 @@ func (p *OIDCProvider) ExchangeCode(
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"`
 		Name          string `json:"name"`
+		// Raw, so that an unusable value does not fail signing in, which
+		// does not need it (SPEC-012).
+		AuthTime json.RawMessage `json:"auth_time"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		return sso.IdPClaims{}, fmt.Errorf("%w: decode claims: %w", errVerifyIDToken, err)
@@ -118,7 +121,19 @@ func (p *OIDCProvider) ExchangeCode(
 		Email:         claims.Email,
 		EmailVerified: claims.EmailVerified,
 		Name:          claims.Name,
+		AuthTime:      parseAuthTime(claims.AuthTime),
 	}, nil
+}
+
+// parseAuthTime returns nil unless raw is a JSON number.
+func parseAuthTime(raw json.RawMessage) *time.Time {
+	// A JSON number may have a fraction, which int64 fails to decode.
+	var seconds *float64
+	if err := json.Unmarshal(raw, &seconds); err != nil || seconds == nil {
+		return nil
+	}
+	t := time.Unix(int64(*seconds), 0)
+	return &t
 }
 
 // discover keeps only a successful result, so a failure is retried on the

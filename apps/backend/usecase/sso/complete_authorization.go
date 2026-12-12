@@ -185,8 +185,8 @@ func (c *CompleteAuthorizationCommand) checkIdentityLinked(
 }
 
 // consumeAuthorization fetches, verifies and deletes the authorization record
-// in a transaction. The record is deleted only when Verify succeeds; when
-// Verify fails the transaction rolls back and the record is kept (SPEC-012).
+// in a transaction. When Verify fails or the request is not for login, the
+// transaction rolls back and the record is kept (SPEC-012).
 // The row lock serializes concurrent callbacks for the same state, so the
 // second one finds no record (one-shot).
 func (c *CompleteAuthorizationCommand) consumeAuthorization(
@@ -202,6 +202,11 @@ func (c *CompleteAuthorizationCommand) consumeAuthorization(
 		if err := a.Verify(provider, now); err != nil {
 			// Returning the error rolls the transaction back (SPEC-012).
 			return err
+		}
+		// #615 adds the reauth branch. Until then, a request to confirm a
+		// signed-in user's identity must not log in, register or link.
+		if a.Purpose() != ssoauthorization.PurposeLogin {
+			return fmt.Errorf("%w: not a login request", ssoauthorization.ErrSSOAuthorizationNotFound)
 		}
 		if err := c.authRepo.Delete(ctx, stateHash); err != nil {
 			return fmt.Errorf("delete authorization: %w", err)

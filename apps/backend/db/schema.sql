@@ -164,7 +164,10 @@ CREATE TABLE sso_authorizations (
     nonce         TEXT        NOT NULL,
     expires_at    TIMESTAMPTZ NOT NULL,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CHECK (expires_at > created_at)
+    purpose       TEXT        NOT NULL DEFAULT 'login',
+    user_id       UUID        REFERENCES users(id) ON DELETE CASCADE,
+    CHECK (expires_at > created_at),
+    CHECK ((purpose = 'reauth' AND user_id IS NOT NULL) OR (purpose <> 'reauth' AND user_id IS NULL))
 );
 
 CREATE INDEX idx_sso_authorizations_expires_at ON sso_authorizations (expires_at);

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -590,29 +591,79 @@ func TestOIDCProvider_recoversFromStalledJWKSFetch(t *testing.T) {
 	}
 }
 
-type roundTripFunc func(*http.Request) (*http.Response, error)
+func TestOIDCProvider_BuildAuthorizationURL_asksForFreshLoginOnlyWhenRequired(t *testing.T) {
+	tests := []struct {
+		name string
+		opts sso.AuthorizationURLOptions
+		want map[string][]string
+	}{
+		{"required", sso.AuthorizationURLOptions{RequireFreshLogin: true},
+			map[string][]string{"prompt": {"login"}, "max_age": {"0"}}},
+		{"not required", loginURL, map[string][]string{"prompt": nil, "max_age": nil}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newTestIdP(t)
 
-func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
-func TestOIDCProvider_BuildAuthorizationURL_requireFreshLogin_returnsError(t *testing.T) {
-	const issuer = "https://idp.example"
-	// Discovery succeeds, so only the option can make the call fail.
-	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		rec := httptest.NewRecorder()
-		rec.Header().Set("Content-Type", "application/json")
-		err := json.NewEncoder(rec).Encode(map[string]string{
-			"issuer":                 issuer,
-			"authorization_endpoint": issuer + "/authorize",
-			"token_endpoint":         issuer + "/token",
-			"jwks_uri":               issuer + "/jwks",
+			raw, err := p.newProvider().BuildAuthorizationURL(
+				t.Context(), ssoauthorization.NewState("test-state"), testNonce, testVerifier, tt.opts)
+			if err != nil {
+				t.Fatalf("BuildAuthorizationURL error = %v", err)
+			}
+			u, err := url.Parse(raw)
+			if err != nil {
+				t.Fatalf("parse %q: %v", raw, err)
+			}
+			for k, want := range tt.want {
+				if got := u.Query()[k]; !slices.Equal(got, want) {
+					t.Errorf("%s: query %s = %q, want %q", tt.name, k, got, want)
+				}
+			}
 		})
-		return rec.Result(), err
-	})}
-	provider := idp.NewOIDCProvider(idp.Config{Issuer: issuer, ClientID: testClientID}, client)
+	}
+}
 
-	got, err := provider.BuildAuthorizationURL(t.Context(), ssoauthorization.NewState("test-state"),
-		testNonce, testVerifier, sso.AuthorizationURLOptions{RequireFreshLogin: true})
-	if err == nil {
-		t.Errorf("BuildAuthorizationURL = %q, want an error while the option is not supported", got)
+func TestOIDCProvider_ExchangeCode_returnsAuthTime(t *testing.T) {
+	p := newTestIdP(t)
+	want := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	p.set(func(p *testIdP) { p.claims["auth_time"] = want.Unix() })
+
+	got, err := p.newProvider().ExchangeCode(t.Context(), testCode, testVerifier, testNonce)
+	if err != nil {
+		t.Fatalf("ExchangeCode error = %v", err)
+	}
+	if got.AuthTime == nil || !got.AuthTime.Equal(want) {
+		t.Errorf("AuthTime = %v, want %v", got.AuthTime, want)
+	}
+}
+
+func TestOIDCProvider_ExchangeCode_withoutAuthTime_returnsNilAuthTime(t *testing.T) {
+	p := newTestIdP(t)
+
+	got, err := p.newProvider().ExchangeCode(t.Context(), testCode, testVerifier, testNonce)
+	if err != nil {
+		t.Fatalf("ExchangeCode error = %v", err)
+	}
+	if got.AuthTime != nil {
+		t.Errorf("AuthTime = %v, want nil", got.AuthTime)
+	}
+}
+
+// Signing in does not use auth_time, so an unusable one must not fail it
+// (SPEC-012).
+func TestOIDCProvider_ExchangeCode_unusableAuthTime_returnsNilAuthTime(t *testing.T) {
+	for _, value := range []any{"1765447200", nil, true, map[string]any{}, json.RawMessage("1e400")} {
+		p := newTestIdP(t)
+		p.set(func(p *testIdP) { p.claims["auth_time"] = value })
+
+		got, err := p.newProvider().ExchangeCode(t.Context(), testCode, testVerifier, testNonce)
+		if err != nil {
+			t.Errorf("auth_time %#v: ExchangeCode error = %v", value, err)
+			continue
+		}
+		want := sso.IdPClaims{Subject: testSubject, Email: testEmail, EmailVerified: true, Name: testName}
+		if got != want {
+			t.Errorf("auth_time %#v: ExchangeCode() = %+v, want %+v", value, got, want)
+		}
 	}
 }

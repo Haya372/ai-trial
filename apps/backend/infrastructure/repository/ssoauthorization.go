@@ -2,9 +2,10 @@ package repository
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/trace"
 
@@ -15,8 +16,6 @@ import (
 
 const ssoAuthorizationsTable = "sso_authorizations"
 
-var errUnsupportedPurpose = errors.New("sso authorization purpose cannot be stored")
-
 type ssoAuthorizationRepository struct {
 	baseRepository
 }
@@ -26,25 +25,25 @@ func NewSSOAuthorizationRepository(pool *pgxpool.Pool, tp trace.TracerProvider) 
 }
 
 func ssoAuthorizationFromRow(row query.SsoAuthorization) (ssoauthorization.SSOAuthorization, error) {
+	var userID *uuid.UUID
+	if row.UserID.Valid {
+		id := uuid.UUID(row.UserID.Bytes)
+		userID = &id
+	}
 	return ssoauthorization.Restore(ssoauthorization.RestoreParams{
 		StateHash:    ssoauthorization.NewStateHash(row.StateHash),
 		Provider:     row.Provider,
 		CodeVerifier: row.CodeVerifier,
 		Nonce:        row.Nonce,
-		// The table has no purpose column until #607, so every row is a
-		// login request.
-		Purpose:   ssoauthorization.PurposeLogin,
-		ExpiresAt: row.ExpiresAt.Time,
-		CreatedAt: row.CreatedAt.Time,
+		Purpose:      ssoauthorization.Purpose(row.Purpose),
+		UserID:       userID,
+		ExpiresAt:    row.ExpiresAt.Time,
+		CreatedAt:    row.CreatedAt.Time,
 	})
 }
 
 func (r *ssoAuthorizationRepository) Create(ctx context.Context, a ssoauthorization.SSOAuthorization) error {
-	// Until #607 adds the purpose column, any other purpose would be read back
-	// as a login request.
-	if a.Purpose() != ssoauthorization.PurposeLogin {
-		return fmt.Errorf("create sso authorization: %w: %q", errUnsupportedPurpose, a.Purpose())
-	}
+	userID, hasUserID := a.UserID()
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", ssoAuthorizationsTable)
 	err := r.querier(spanCtx).InsertSSOAuthorization(spanCtx, query.InsertSSOAuthorizationParams{
 		StateHash:    a.StateHash().String(),
@@ -53,6 +52,8 @@ func (r *ssoAuthorizationRepository) Create(ctx context.Context, a ssoauthorizat
 		Nonce:        a.Nonce(),
 		ExpiresAt:    toPgTimestamptz(a.ExpiresAt(), true),
 		CreatedAt:    toPgTimestamptz(a.CreatedAt(), true),
+		Purpose:      string(a.Purpose()),
+		UserID:       pgtype.UUID{Bytes: userID, Valid: hasUserID},
 	})
 	endDBSpan(span, err)
 	if err != nil {

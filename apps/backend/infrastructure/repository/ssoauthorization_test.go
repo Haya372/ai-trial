@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
@@ -65,6 +66,27 @@ func assertSameSSOAuthorization(t *testing.T, got, want ssoauthorization.SSOAuth
 			got.Provider(), got.ExpiresAt(), got.CreatedAt(),
 			want.Provider(), want.ExpiresAt(), want.CreatedAt())
 	}
+	gotUserID, gotOK := got.UserID()
+	wantUserID, wantOK := want.UserID()
+	if got.Purpose() != want.Purpose() || gotUserID != wantUserID || gotOK != wantOK {
+		t.Errorf("purpose and user id = {%v %v %v}, want {%v %v %v}",
+			got.Purpose(), gotUserID, gotOK, want.Purpose(), wantUserID, wantOK)
+	}
+}
+
+func createReauthSSOAuthorization(
+	t *testing.T, repo ssoauthorization.Repository, userID uuid.UUID,
+) ssoauthorization.SSOAuthorization {
+	t.Helper()
+	a, _, err := ssoauthorization.IssueForReauth(
+		"mock", testCodeVerifier, userID, time.Now().Truncate(time.Microsecond))
+	if err != nil {
+		t.Fatalf("issue reauth sso authorization: %v", err)
+	}
+	if err := repo.Create(context.Background(), a); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	return a
 }
 
 func TestSSOAuthorizationRepository_Create_ThenFindByStateHashForUpdate_RestoresAllFields(t *testing.T) {
@@ -79,6 +101,84 @@ func TestSSOAuthorizationRepository_Create_ThenFindByStateHashForUpdate_Restores
 		}
 		assertSameSSOAuthorization(t, got, want)
 	})
+}
+
+func TestSSOAuthorizationRepository_Create_ReauthRequest_RestoresPurposeAndUserID(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSSOAuthorizationRepository(testPool, testTracerProvider)
+	want := createReauthSSOAuthorization(t, repo, createTestUser(t).ID())
+
+	runInTestTx(t, func(ctx context.Context) {
+		got, err := repo.FindByStateHashForUpdate(ctx, want.StateHash())
+		if err != nil {
+			t.Fatalf("find for update: %v", err)
+		}
+		assertSameSSOAuthorization(t, got, want)
+	})
+}
+
+func TestSSOAuthorizationTable_DeletingUser_DeletesOnlyTheirReauthRequests(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSSOAuthorizationRepository(testPool, testTracerProvider)
+	target, other := createTestUser(t), createTestUser(t)
+	deleted := createReauthSSOAuthorization(t, repo, target.ID())
+	keptReauth := createReauthSSOAuthorization(t, repo, other.ID())
+	keptLogin := createSSOAuthorization(t, repo, time.Now())
+
+	if n := countSSOAuthorizationsByStateHash(t, deleted.StateHash().String()); n != 1 {
+		t.Fatalf("reauth request rows before deleting the user = %d, want 1", n)
+	}
+	if _, err := testPool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", target.ID()); err != nil {
+		t.Fatalf("delete user: %v", err)
+	}
+
+	if n := countSSOAuthorizationsByStateHash(t, deleted.StateHash().String()); n != 0 {
+		t.Errorf("deleted user's reauth request rows = %d, want 0", n)
+	}
+	for name, a := range map[string]ssoauthorization.SSOAuthorization{
+		"other user's reauth": keptReauth, "sign-in": keptLogin,
+	} {
+		if n := countSSOAuthorizationsByStateHash(t, a.StateHash().String()); n != 1 {
+			t.Errorf("%s request rows = %d, want 1", name, n)
+		}
+	}
+}
+
+func insertSSOAuthorizationRow(purpose string, userID *uuid.UUID) error {
+	_, err := testPool.Exec(context.Background(),
+		`INSERT INTO sso_authorizations (state_hash, provider, code_verifier, nonce, purpose, user_id, expires_at)
+		 VALUES ($1, 'mock', $2, 'nonce', $3, $4, NOW() + INTERVAL '10 minutes')`,
+		uuid.NewString(), testCodeVerifier, purpose, userID)
+	return err
+}
+
+func TestSSOAuthorizationTable_PurposeInconsistentWithUserID_RejectedByCheckConstraint(t *testing.T) {
+	setupTest(t)
+	userID := createTestUser(t).ID()
+
+	tests := []struct {
+		purpose string
+		userID  *uuid.UUID
+	}{
+		{"reauth", nil},
+		{"login", &userID},
+		{"purpose-added-later", &userID},
+	}
+	for _, tt := range tests {
+		err := insertSSOAuthorizationRow(tt.purpose, tt.userID)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
+			t.Errorf("purpose %q, user_id set %v: expected check violation, got %v", tt.purpose, tt.userID != nil, err)
+		}
+	}
+}
+
+func TestSSOAuthorizationTable_UnknownPurpose_IsStored(t *testing.T) {
+	setupTest(t)
+	// The purpose values are not limited by a CHECK constraint (ADR-019).
+	if err := insertSSOAuthorizationRow("purpose-added-later", nil); err != nil {
+		t.Errorf("expected any purpose to be stored, got %v", err)
+	}
 }
 
 func TestSSOAuthorizationRepository_Create_StoresOnlyTheHash(t *testing.T) {

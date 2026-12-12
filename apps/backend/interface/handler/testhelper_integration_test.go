@@ -769,8 +769,8 @@ func newRouteTestLinkIdentityCommand(
 	)
 }
 
-// setupSSORouteTest also truncates sso_authorizations, which setupRouteTest
-// leaves alone because the table has no foreign key to users.
+// setupSSORouteTest also names sso_authorizations, which setupRouteTest
+// truncates only through the foreign key to users.
 func setupSSORouteTest(t *testing.T) {
 	t.Helper()
 	t.Cleanup(func() {
