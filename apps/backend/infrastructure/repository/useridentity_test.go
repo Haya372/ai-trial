@@ -286,15 +286,18 @@ func TestUserIdentityRepository_DeleteByUserIDAndProvider_DeletesOnlyThatIdentit
 	target := newTestIdentity(t, u.ID(), idProvider, idSubject)
 	sameUserOtherProvider := newTestIdentity(t, u.ID(), idOtherProvider, idSubject)
 	otherUserSameProvider := newTestIdentity(t, other.ID(), idProvider, idOtherSubject)
-	for _, i := range []useridentity.UserIdentity{target, sameUserOtherProvider, otherUserSameProvider} {
-		if err := repo.Create(context.Background(), i); err != nil {
-			t.Fatalf("create: %v", err)
+	inTx(t, func(ctx context.Context) error {
+		for _, i := range []useridentity.UserIdentity{target, sameUserOtherProvider, otherUserSameProvider} {
+			if err := repo.Create(ctx, i); err != nil {
+				return err
+			}
 		}
-	}
+		return nil
+	})
 
-	if err := repo.DeleteByUserIDAndProvider(context.Background(), u.ID(), idProvider); err != nil {
-		t.Fatalf("delete: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.DeleteByUserIDAndProvider(ctx, u.ID(), idProvider)
+	})
 
 	if _, err := repo.FindByUserIDAndProvider(context.Background(), u.ID(), idProvider); !errors.Is(
 		err, useridentity.ErrUserIdentityNotFound) {
@@ -316,7 +319,23 @@ func TestUserIdentityRepository_DeleteByUserIDAndProvider_NoIdentityIsNotAnError
 	repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)
 	u := createIdentityTestUser(t)
 
-	if err := repo.DeleteByUserIDAndProvider(context.Background(), u.ID(), idProvider); err != nil {
-		t.Errorf("delete: %v, want nil", err)
+	inTx(t, func(ctx context.Context) error {
+		return repo.DeleteByUserIDAndProvider(ctx, u.ID(), idProvider)
+	})
+}
+
+func TestUserIdentityRepository_DeleteByUserIDAndProvider_OutsideTx_ReturnsErrorAndKeepsIdentity(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)
+	u := createIdentityTestUser(t)
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, newTestIdentity(t, u.ID(), idProvider, idSubject))
+	})
+
+	if err := repo.DeleteByUserIDAndProvider(context.Background(), u.ID(), idProvider); err == nil {
+		t.Error("expected an error outside a transaction")
+	}
+	if _, err := repo.FindByUserIDAndProvider(context.Background(), u.ID(), idProvider); err != nil {
+		t.Errorf("expected the identity kept: %v", err)
 	}
 }
