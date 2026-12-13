@@ -17,4 +17,6 @@ const (
 	caseRowLockFails          = "row lock fails"
 	caseRequestingEmailFails  = "requesting the email fails"
 	caseCheckingSessionFails  = "checking the session fails"
+	caseNeverReauthenticated  = "never reauthenticated"
+	caseExpiredExactlyNow     = "expired exactly now"
 )

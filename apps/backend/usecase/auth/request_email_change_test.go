@@ -208,10 +208,10 @@ func TestRequestEmailChangeCommand_Execute_NotReauthenticated_ReturnsReauthRequi
 		sess     func(f *emailChangeFixture) session.Session
 		newEmail string
 	}{
-		{"never reauthenticated", func(f *emailChangeFixture) session.Session {
+		{caseNeverReauthenticated, func(f *emailChangeFixture) session.Session {
 			return session.New(f.sess.ID(), f.user.ID(), session.ExpiresAt(fixedNow))
 		}, changeNewEmail},
-		{"expired exactly now", func(f *emailChangeFixture) session.Session {
+		{caseExpiredExactlyNow, func(f *emailChangeFixture) session.Session {
 			return f.sess.MarkReauthenticated(fixedNow.Add(-session.ReauthenticationWindow))
 		}, changeNewEmail},
 		{"expired with malformed address", func(f *emailChangeFixture) session.Session {

@@ -185,6 +185,13 @@ func buildRouteTestRouter() *chi.Mux {
 
 const routeTestWebAppOrigin = "http://localhost:5173"
 
+// SQL that leaves every session unreauthenticated, shared by the tests of the
+// operations that need a recent reauthentication.
+const (
+	sqlClearReauthentication  = "UPDATE sessions SET reauthenticated_at = NULL"
+	sqlExpireReauthentication = "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '10 minutes'"
+)
+
 func newRouteTestEmailDeps() (emailnotification.TemplateRegistry, authuc.WebAppOrigin) {
 	templates, err := emailnotification.NewDefaultTemplateRegistry()
 	if err != nil {
