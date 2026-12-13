@@ -183,12 +183,11 @@ func (h *SSOCallbackHandler) writeCallbackError(
 		h.writeReauthError(w, err, result)
 		return
 	}
-	h.writeLoginError(w, err, result, purpose)
+	h.writeLoginError(w, err, result)
 }
 
-// writeReauthError handles errors from the reauth callback flow (SPEC-014).
-// It covers the reauth-specific codes and delegates shared IdP/internal errors
-// to writeLoginError.
+// writeReauthError handles every error once the authorization row shows a
+// reauth purpose, so each is counted in reauthentications_total (SPEC-014).
 func (h *SSOCallbackHandler) writeReauthError(w http.ResponseWriter, err error, result *string) {
 	switch {
 	case errors.Is(err, ssouc.ErrReauthUnauthorized):
@@ -247,11 +246,10 @@ func (h *SSOCallbackHandler) writeReauthError(w http.ResponseWriter, err error, 
 	}
 }
 
-// writeLoginError handles errors from the login callback flow (SPEC-012) plus
-// shared state errors whose metric label depends on the resolved purpose.
-func (h *SSOCallbackHandler) writeLoginError(
-	w http.ResponseWriter, err error, result *string, purpose ssoauthorization.Purpose,
-) {
+// writeLoginError handles errors from the login callback flow and from
+// callbacks whose purpose is unknown because no authorization row was found
+// (SPEC-012).
+func (h *SSOCallbackHandler) writeLoginError(w http.ResponseWriter, err error, result *string) {
 	switch {
 	case errors.Is(err, ssouc.ErrUnknownIdentityProvider):
 		*result = ssoResultValidation
@@ -265,11 +263,7 @@ func (h *SSOCallbackHandler) writeLoginError(
 	case errors.Is(err, ssoauthorization.ErrSSOAuthorizationNotFound),
 		errors.Is(err, ssoauthorization.ErrSSOAuthorizationExpired),
 		errors.Is(err, ssoauthorization.ErrSSOAuthorizationProviderMismatch):
-		if purpose == ssoauthorization.PurposeReauth {
-			*result = ssoResultStateInvalid
-		} else {
-			*result = "error_state_invalid"
-		}
+		*result = "error_state_invalid"
 		clearSSOStateCookie(w)
 		response.WriteErrorWithDetails(w, http.StatusBadRequest, errCodeValidation, "Invalid SSO state",
 			[]response.ErrorDetail{{Field: ssoStateField, Code: codeDetailSSOState,
