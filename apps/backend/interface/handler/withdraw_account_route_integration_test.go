@@ -84,8 +84,8 @@ func countRows(t *testing.T, sql string, args ...any) int {
 
 // seedOwnedData stores one row of every kind of data the account owns
 // (SPEC-014) except event_subscriptions, which need another user's event. It
-// returns the ID of the user's event, which has a share link, for another user
-// to subscribe to.
+// returns the user's ID, then the ID of the user's event, which has a share
+// link, for another user to subscribe to.
 func seedOwnedData(t *testing.T, email string) (string, string) {
 	t.Helper()
 	userID := userIDByEmail(t, email)
