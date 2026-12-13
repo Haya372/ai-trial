@@ -139,18 +139,6 @@ func subscribeToAnotherUsersEvent(t *testing.T, router *chi.Mux, userID string) 
 	insertRouteTestEventSubscription(t, sharedEventID, userID)
 }
 
-func assertExpiredSessionCookie(t *testing.T, cookies []*http.Cookie) {
-	t.Helper()
-	if len(cookies) != 1 {
-		t.Fatalf("cookies = %+v, want one", cookies)
-	}
-	c := cookies[0]
-	if c.Name != testSessionCookieName || c.Value != "" || c.MaxAge >= 0 || c.Path != "/" ||
-		!c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode {
-		t.Errorf("cookie = %+v, want an expired HttpOnly Secure SameSite=Strict session_id on /", c)
-	}
-}
-
 func TestRoute_WithdrawAccount_withoutSession_returns401(t *testing.T) {
 	setupRouteTest(t)
 

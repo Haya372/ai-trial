@@ -80,15 +80,7 @@ func TestWithdrawalHandler_WithdrawAccount_withdrawn_returns204AndExpiresCookie(
 	if exec.in != want {
 		t.Errorf("input = %+v, want %+v", exec.in, want)
 	}
-	cookies := wt.rec.Result().Cookies()
-	if len(cookies) != 1 {
-		t.Fatalf("cookies = %+v, want one", cookies)
-	}
-	c := cookies[0]
-	if c.Name != testSessionCookieName || c.Value != "" || c.MaxAge >= 0 || c.Path != "/" ||
-		!c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode {
-		t.Errorf("cookie = %+v, want an expired HttpOnly Secure SameSite=Strict session_id on /", c)
-	}
+	assertExpiredSessionCookie(t, wt.rec.Result().Cookies())
 	assertWithdrawalCounted(t, wt.reader, "withdrawn")
 }
 

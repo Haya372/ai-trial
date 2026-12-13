@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -130,4 +131,16 @@ func assertCountedOnce(t *testing.T, reader *sdkmetric.ManualReader, metric, res
 		Attributes: attribute.NewSet(attribute.String("result", result)),
 		Value:      1,
 	}, got[0], metricdatatest.IgnoreTimestamp())
+}
+
+func assertExpiredSessionCookie(t *testing.T, cookies []*http.Cookie) {
+	t.Helper()
+	if len(cookies) != 1 {
+		t.Fatalf("cookies = %+v, want one", cookies)
+	}
+	c := cookies[0]
+	if c.Name != testSessionCookieName || c.Value != "" || c.MaxAge >= 0 || c.Path != "/" ||
+		!c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode {
+		t.Errorf("cookie = %+v, want an expired HttpOnly Secure SameSite=Strict session_id on /", c)
+	}
 }
