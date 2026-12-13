@@ -124,11 +124,12 @@ func (r *ssoLinkRequestRepository) DeleteByTokenHash(ctx context.Context, tokenH
 func (r *ssoLinkRequestRepository) DeleteByUserID(ctx context.Context, userID uuid.UUID) error {
 	// Outside a transaction the deletion would not commit together with the
 	// change that invalidates the request.
-	if _, ok := db.GetTx(ctx); !ok {
-		return fmt.Errorf("delete sso link requests by user: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete sso link requests by user: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", ssoLinkRequestsTable)
-	err := r.querier(spanCtx).DeleteSSOLinkRequestsByUserID(spanCtx, toPgUUID(userID))
+	err = q.DeleteSSOLinkRequestsByUserID(spanCtx, toPgUUID(userID))
 	endDBSpan(span, err)
 	if err != nil {
 		return fmt.Errorf("delete sso link requests by user: %w", err)
