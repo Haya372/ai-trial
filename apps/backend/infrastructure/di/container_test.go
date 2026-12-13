@@ -5,14 +5,24 @@
 package di
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
+	"go.uber.org/mock/gomock"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
+	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
+	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
+	"github.com/Haya372/ai-trial/backend/domain/user"
+	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
 	"github.com/Haya372/ai-trial/backend/usecase"
 	"github.com/Haya372/ai-trial/backend/usecase/sso"
@@ -148,5 +158,66 @@ func TestNewRouter_reauthenticationRouteRequiresAuth(t *testing.T) {
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", rec.Code)
+	}
+}
+
+// captureAuthorizationExecutor records the input so the test can see which
+// user the route resolved before the use case runs.
+type captureAuthorizationExecutor struct {
+	in sso.CreateAuthorizationInput
+}
+
+func (c *captureAuthorizationExecutor) Execute(
+	_ context.Context, in sso.CreateAuthorizationInput,
+) (sso.CreateAuthorizationOutput, error) {
+	c.in = in
+	return sso.CreateAuthorizationOutput{AuthorizationURL: "https://idp.example/authorize", State: ssoauthorization.NewState("state")}, nil
+}
+
+// A reauth authorization needs the signed-in user (SPEC-014), so the route
+// must resolve the session cookie even though it stays public for login.
+func TestNewRouter_ssoAuthorizationRouteResolvesSessionForReauth(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	token := session.NewToken("router-test-session")
+	userID := uuid.New()
+	email, err := user.NewEmail("reauth@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
+	u := user.New(userID, email, "Reauth User", user.NewPasswordFromHash("hash"))
+	sessRepo := sessionmock.NewMockRepository(ctrl)
+	userRepo := usermock.NewMockRepository(ctrl)
+	sessRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), token.Hash()).
+		Return(session.New(uuid.New(), userID, time.Now().Add(time.Hour)), nil)
+	userRepo.EXPECT().FindByID(gomock.Any(), userID).Return(u, nil)
+
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	logger := slog.New(slog.DiscardHandler)
+	exec := &captureAuthorizationExecutor{}
+	r := newRouter(
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		handler.NewSSOAuthorizationHandler(exec, logger),
+		nil, nil,
+		sessRepo, userRepo,
+		logger,
+		tracenoop.NewTracerProvider(),
+		mp,
+		reader,
+		nil, // no trusted proxies in tests
+	)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
+		"/auth/sso/mock/authorizations", strings.NewReader(`{"purpose":"reauth"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(&http.Cookie{Name: "session_id", Value: "router-test-session"})
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if exec.in.User == nil || exec.in.User.ID() != userID {
+		t.Errorf("use case user = %v, want the session user %s", exec.in.User, userID)
 	}
 }

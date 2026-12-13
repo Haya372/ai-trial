@@ -517,7 +517,9 @@ func newRouter(
 	r.Post("/auth/login", auth.Login)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
-	r.Post("/auth/sso/{provider}/authorizations", ssoAuthz.CreateAuthorization)
+	// OptionalAuth: login stays public, but reauth needs the session user (SPEC-014).
+	r.With(mw.OptionalAuth(sessRepo, userRepo, logger)).
+		Post("/auth/sso/{provider}/authorizations", ssoAuthz.CreateAuthorization)
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
 	r.Post("/auth/sso/links/current", ssoLink.CompleteLink)
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
