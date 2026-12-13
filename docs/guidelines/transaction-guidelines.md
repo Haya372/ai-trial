@@ -40,7 +40,7 @@ func (r *sessionRepository) DeleteByUserID(ctx context.Context, userID uuid.UUID
 }
 ```
 
-`infrastructure/repository/tx_query_check_test.go` は、`db/queries/*.sql` のSQLからトランザクションを必要とするクエリを判定し、それらが `txQuerier` の戻り値以外から呼ばれていると失敗する。`query.New` を `querier`・`txQuerier` の外で呼んでも失敗する。失敗した場合は、該当するクエリを `txQuerier` の戻り値から呼ぶように直す。
+`infrastructure/repository/tx_query_check_test.go` は、`db/queries/*.sql` のSQLからトランザクションを必要とするクエリを判定し、それらが `txQuerier` の戻り値以外から呼ばれていると失敗する。`querier`・`txQuerier` の外で `query.New` を呼んだり、プール接続（`pool` フィールド）や `db.GetTx` を使ったりしても失敗する。失敗した場合は、該当するクエリを `txQuerier` の戻り値から呼ぶように直す。
 
 ## UseCase（Command）の実装
 
