@@ -112,13 +112,13 @@ func seedOwnedData(t *testing.T, email string) (string, string) {
 	execRouteTestSQL(t, `INSERT INTO event_shares (event_id, token_hash, expires_at)
 		VALUES ($1, gen_random_uuid()::text, NOW() + INTERVAL '1 day')`, eventID)
 	execRouteTestSQL(t, `INSERT INTO user_identities (user_id, provider, subject)
-		VALUES ($1, 'mock', $1::text)`, userID)
+		VALUES ($1, 'mock', $2)`, userID, "identity-"+userID)
 	execRouteTestSQL(t, `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
 		VALUES ($1, gen_random_uuid()::text, NOW() + INTERVAL '1 hour')`, userID)
 	insertRouteTestEmailChangeRequest(t, email)
 	execRouteTestSQL(t, `INSERT INTO sso_link_requests (token_hash, user_id, provider, subject, email, expires_at)
-		VALUES (gen_random_uuid()::text, $1, 'mock', 'link-' || $1::text, $2, NOW() + INTERVAL '10 minutes')`,
-		userID, email)
+		VALUES (gen_random_uuid()::text, $1, 'mock', $2, $3, NOW() + INTERVAL '10 minutes')`,
+		userID, "link-"+userID, email)
 	execRouteTestSQL(t, `INSERT INTO email_notifications (user_id, recipient_email, kind, status, sent_at)
 		VALUES ($1, $2, 'account_locked', 'sent', NOW())`, userID, email)
 	execRouteTestSQL(t, `INSERT INTO sso_authorizations
