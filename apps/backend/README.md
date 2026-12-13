@@ -29,6 +29,12 @@ make migrate-up
 go run ./cmd/server/
 ```
 
+別のworktreeと同時に動かすときは、ポートの環境変数（ADR-048）を設定し、`PORT` に `BACKEND_PORT` と同じ値を渡して起動する。
+
+```bash
+BACKEND_PORT=8180 mise exec -- sh -c 'PORT=$BACKEND_PORT go run ./cmd/server/'
+```
+
 ## その他のコマンド
 
 ```bash

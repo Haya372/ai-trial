@@ -2,12 +2,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 import { TIMEZONE_ID } from './support/clock'
-import { MOCK_IDP_PORT } from './support/sso'
+import {
+  BACKEND_PORT as backendPort,
+  MOCK_IDP_PORT as mockIdpPort,
+  WEB_PORT as webPort,
+} from './support/ports'
 
-const webPort = 4173
-const backendPort = 8080
-const mockIdpPort = MOCK_IDP_PORT
 const isCI = !!process.env.CI
+// ローカルでも起動済みのサーバーは使い回さない。別のworktreeのサーバーに対してテストが通るのを防ぎ、
+// ポートが使用中ならエラーで止める（ADR-048）
+const reuseExistingServer = false
 const backendBinary = join(
   tmpdir(),
   process.platform === 'win32'
@@ -40,12 +44,13 @@ export default defineConfig({
       env: {
         PORT: String(backendPort),
         WEB_APP_ORIGIN: `http://localhost:${webPort}`,
-        // .env.example の値はローカル開発用（vite dev の5173）のため、E2E の vite preview に合わせる
+        // mise.toml の値は開発サーバー用のポートから作られるため、E2E 用のポートに合わせる
+        SSO_MOCK_ISSUER: `http://localhost:${mockIdpPort}`,
         SSO_MOCK_REDIRECT_URI: `http://localhost:${webPort}/sso/callback`,
       },
       // go build はコールドキャッシュ時に依存のコンパイルを含むため、既定の60秒では足りない場合がある
       timeout: 180_000,
-      reuseExistingServer: !isCI,
+      reuseExistingServer,
     },
     {
       command: 'go run .',
@@ -58,12 +63,14 @@ export default defineConfig({
         REDIRECT_URIS: `http://localhost:${webPort}/sso/callback`,
       },
       timeout: 180_000,
-      reuseExistingServer: !isCI,
+      reuseExistingServer,
     },
     {
       command: `pnpm --filter web exec vite preview --port ${webPort} --strictPort`,
       url: `http://localhost:${webPort}`,
-      reuseExistingServer: !isCI,
+      // vite preview は vite.config.ts の server.proxy を使うため、プロキシ先を E2E 用のバックエンドにする
+      env: { BACKEND_PORT: String(backendPort) },
+      reuseExistingServer,
     },
   ],
 })

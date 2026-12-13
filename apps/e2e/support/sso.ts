@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { MOCK_IDP_PORT } from './ports'
 
 export type IdpAccount = {
   email: string
@@ -8,7 +9,6 @@ export type IdpAccount = {
   emailVerified?: boolean
 }
 
-export const MOCK_IDP_PORT = 9400
 const MOCK_IDP_ORIGIN = `http://localhost:${MOCK_IDP_PORT}`
 
 /** ログイン画面を開いて「SSOでログイン」をクリックし、mock IdP のログイン画面へ移動する */
