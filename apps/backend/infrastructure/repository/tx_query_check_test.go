@@ -321,15 +321,39 @@ func (r *thingRepository) Create(ctx context.Context) error {
 			src: `func (r *thingRepository) Create(ctx context.Context) error {
 	return query.New(r.pool).InsertThing(ctx)
 }`,
-			want: []string{"thing.go:2: query.New", "thing.go:2: InsertThing"},
+			want: []string{"thing.go:2: query.New", "thing.go:2: pool", "thing.go:2: InsertThing"},
+		},
+		{
+			name: "write through the pool directly",
+			src: `func (r *thingRepository) Purge(ctx context.Context) error {
+	_, err := r.pool.Exec(ctx, "DELETE FROM things")
+	return err
+}`,
+			want: []string{"thing.go:2: pool"},
+		},
+		{
+			name: "connection taken from the context directly",
+			src: `func (r *thingRepository) Purge(ctx context.Context) error {
+	tx, _ := db.GetTx(ctx)
+	_, err := tx.Exec(ctx, "DELETE FROM things")
+	return err
+}`,
+			want: []string{"thing.go:2: db.GetTx"},
 		},
 		{
 			name: "queries built inside querier and txQuerier",
 			src: `func (r *baseRepository) querier(ctx context.Context) *query.Queries {
+	if tx, ok := db.GetTx(ctx); ok {
+		return query.New(tx)
+	}
 	return query.New(r.pool)
 }
 
 func (r *baseRepository) txQuerier(ctx context.Context) (*query.Queries, error) {
+	tx, ok := db.GetTx(ctx)
+	if !ok {
+		return nil, errNoTransaction
+	}
 	return query.New(tx), nil
 }`,
 		},
@@ -413,7 +437,15 @@ func txQueryViolations(fset *token.FileSet, files []*ast.File, txQueries map[str
 				continue
 			}
 			bound := txQuerierVariables(fn)
+			// Only these two may reach the pool, the context's transaction
+			// and query.New.
+			base := fn.Name.Name == "querier" || fn.Name.Name == "txQuerier"
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				// The pool runs every statement on its own; only querier may
+				// fall back to it.
+				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "pool" && !base {
+					report(sel.Sel.Pos(), "pool must be used only in querier or txQuerier")
+				}
 				call, ok := n.(*ast.CallExpr)
 				if !ok {
 					return true
@@ -422,9 +454,11 @@ func txQueryViolations(fset *token.FileSet, files []*ast.File, txQueries map[str
 				if !ok {
 					return true
 				}
-				if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "query" && sel.Sel.Name == "New" &&
-					fn.Name.Name != "querier" && fn.Name.Name != "txQuerier" {
+				if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "query" && sel.Sel.Name == "New" && !base {
 					report(sel.Sel.Pos(), "query.New must be called only in querier or txQuerier")
+				}
+				if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "db" && sel.Sel.Name == "GetTx" && !base {
+					report(sel.Sel.Pos(), "db.GetTx must be called only in querier or txQuerier")
 				}
 				if !txQueries[sel.Sel.Name] {
 					return true
