@@ -14,13 +14,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go.uber.org/mock/gomock"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
+	"go.uber.org/mock/gomock"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
-	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
+	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
@@ -171,7 +171,10 @@ func (c *captureAuthorizationExecutor) Execute(
 	_ context.Context, in sso.CreateAuthorizationInput,
 ) (sso.CreateAuthorizationOutput, error) {
 	c.in = in
-	return sso.CreateAuthorizationOutput{AuthorizationURL: "https://idp.example/authorize", State: ssoauthorization.NewState("state")}, nil
+	return sso.CreateAuthorizationOutput{
+		AuthorizationURL: "https://idp.example/authorize",
+		State:            ssoauthorization.NewState("state"),
+	}, nil
 }
 
 // A reauth authorization needs the signed-in user (SPEC-014), so the route
@@ -210,6 +213,7 @@ func TestNewRouter_ssoAuthorizationRouteResolvesSessionForReauth(t *testing.T) {
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
 		"/auth/sso/mock/authorizations", strings.NewReader(`{"purpose":"reauth"}`))
 	req.Header.Set("Content-Type", "application/json")
+	//nolint:gosec // request cookie in test
 	req.AddCookie(&http.Cookie{Name: "session_id", Value: "router-test-session"})
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
