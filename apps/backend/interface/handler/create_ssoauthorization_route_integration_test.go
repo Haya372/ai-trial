@@ -85,7 +85,7 @@ func postSSOAuthorization(t *testing.T, router *chi.Mux, provider, remoteAddr st
 func ssoStateCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 	t.Helper()
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == "sso_state" {
+		if c.Name == ssoStateCookieName {
 			return c
 		}
 	}

@@ -75,29 +75,9 @@ func (c *CreateAuthorizationCommand) Execute(
 		return CreateAuthorizationOutput{}, &ratelimit.LimitExceededError{RetryAfter: decision.RetryAfter}
 	}
 
-	// Reauth-specific validations (SPEC-014).
-	purpose := in.Purpose
-	if purpose == "" {
-		purpose = ssoauthorization.PurposeLogin
-	}
-	if purpose == ssoauthorization.PurposeReauth {
-		if in.User == nil {
-			return CreateAuthorizationOutput{}, ErrReauthRequiresSession
-		}
-		if in.User.HasPassword() {
-			return CreateAuthorizationOutput{}, ErrReauthPasswordSet
-		}
-	}
-
-	var authz ssoauthorization.SSOAuthorization
-	var state ssoauthorization.State
-	if purpose == ssoauthorization.PurposeReauth {
-		authz, state, err = ssoauthorization.IssueForReauth(in.Provider, oauth2.GenerateVerifier(), in.User.ID(), now)
-	} else {
-		authz, state, err = ssoauthorization.Issue(in.Provider, oauth2.GenerateVerifier(), now)
-	}
+	purpose, authz, state, err := issueAuthorization(in, now)
 	if err != nil {
-		return CreateAuthorizationOutput{}, fmt.Errorf("issue sso authorization: %w", err)
+		return CreateAuthorizationOutput{}, err
 	}
 
 	idpCtx, cancel := context.WithTimeout(ctx, idpTimeout)
@@ -133,4 +113,36 @@ func (c *CreateAuthorizationCommand) Execute(
 	}
 
 	return CreateAuthorizationOutput{AuthorizationURL: url, State: state}, nil
+}
+
+// issueAuthorization resolves the purpose (login when omitted), rejects a
+// reauth without a passwordless session user (SPEC-014), and issues the
+// authorization for that purpose.
+func issueAuthorization(
+	in CreateAuthorizationInput, now time.Time,
+) (ssoauthorization.Purpose, ssoauthorization.SSOAuthorization, ssoauthorization.State, error) {
+	purpose := in.Purpose
+	if purpose == "" {
+		purpose = ssoauthorization.PurposeLogin
+	}
+	var (
+		authz ssoauthorization.SSOAuthorization
+		state ssoauthorization.State
+		err   error
+	)
+	if purpose == ssoauthorization.PurposeReauth {
+		if in.User == nil {
+			return "", nil, ssoauthorization.State{}, ErrReauthRequiresSession
+		}
+		if in.User.HasPassword() {
+			return "", nil, ssoauthorization.State{}, ErrReauthPasswordSet
+		}
+		authz, state, err = ssoauthorization.IssueForReauth(in.Provider, oauth2.GenerateVerifier(), in.User.ID(), now)
+	} else {
+		authz, state, err = ssoauthorization.Issue(in.Provider, oauth2.GenerateVerifier(), now)
+	}
+	if err != nil {
+		return "", nil, ssoauthorization.State{}, fmt.Errorf("issue sso authorization: %w", err)
+	}
+	return purpose, authz, state, nil
 }

@@ -103,7 +103,7 @@ func TestSSOAuthorizationHandler_CreateAuthorization_Success_Returns200WithCooki
 		t.Fatalf("cookies = %v, want exactly sso_state", cookies)
 	}
 	c := cookies[0]
-	if c.Name != "sso_state" || c.Value != ssoStateValue || c.Path != "/" || c.MaxAge != 600 ||
+	if c.Name != ssoStateCookieName || c.Value != ssoStateValue || c.Path != "/" || c.MaxAge != 600 ||
 		!c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
 		t.Errorf("cookie = %+v, want sso_state=%s; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax", c, ssoStateValue)
 	}
@@ -267,7 +267,7 @@ func TestSSOAuthorizationHandler_Reauth_PasswordlessUser_Returns200(t *testing.T
 	cookies := rec.Result().Cookies()
 	hasSSOState := false
 	for _, c := range cookies {
-		if c.Name == "sso_state" {
+		if c.Name == ssoStateCookieName {
 			hasSSOState = true
 		}
 	}

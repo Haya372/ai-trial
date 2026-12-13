@@ -28,6 +28,7 @@ const (
 	codeDetailSSOState    = "SSO_STATE_INVALID"
 	ssoResultStateInvalid = "state_invalid"
 	ssoStateField         = "state"
+	ssoResultErrInternal  = "error_internal"
 )
 
 // CompleteAuthorizationExecutor processes the IdP callback.
@@ -114,7 +115,7 @@ func (h *SSOCallbackHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		providerLabel = "unknown"
 	}
 
-	result := "error_internal"
+	result := ssoResultErrInternal
 	var out ssouc.CompleteAuthorizationOutput
 	defer func() {
 		dur := time.Since(start).Seconds()
@@ -239,7 +240,7 @@ func (h *SSOCallbackHandler) writeReauthError(w http.ResponseWriter, err error, 
 		response.WriteError(w, http.StatusBadGateway, errCodeIDPError, "Identity provider failed")
 
 	default:
-		*result = "error_internal"
+		*result = ssoResultErrInternal
 		clearSSOStateCookie(w)
 		h.logger.Error("internal error in SSO reauth callback", "error", err)
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
@@ -291,7 +292,7 @@ func (h *SSOCallbackHandler) writeLoginError(w http.ResponseWriter, err error, r
 		response.WriteError(w, http.StatusBadGateway, errCodeIDPError, "Identity provider failed")
 
 	default:
-		*result = "error_internal"
+		*result = ssoResultErrInternal
 		clearSSOStateCookie(w)
 		h.logger.Error("internal error in SSO callback", "error", err)
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
