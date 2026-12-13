@@ -141,6 +141,7 @@ func providers(ctx context.Context) []any {
 		newReauthenticatePasswordExecutor,
 		newChangePasswordExecutor,
 		newSetupPasswordExecutor,
+		newWithdrawAccountExecutor,
 		newRequestEmailChangeExecutor,
 		newConfirmEmailChangeExecutor,
 		newListEventsExecutor,
@@ -174,6 +175,7 @@ func providers(ctx context.Context) []any {
 		handler.NewReauthenticationHandler,
 		handler.NewPasswordHandler,
 		handler.NewEmailChangeHandler,
+		handler.NewWithdrawalHandler,
 		newRouter,
 	}
 }
@@ -353,6 +355,14 @@ func newSetupPasswordExecutor(
 	clock usecase.Clock,
 ) handler.SetupPasswordExecutor {
 	return authuc.NewSetupPasswordCommand(ur, sr, cr, tx, clock)
+}
+
+func newWithdrawAccountExecutor(
+	ur user.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.WithdrawAccountExecutor {
+	return authuc.NewWithdrawAccountCommand(ur, tx, clock)
 }
 
 func newRequestEmailChangeExecutor(
@@ -558,6 +568,7 @@ func newRouter(
 	reauth *handler.ReauthenticationHandler,
 	password *handler.PasswordHandler,
 	emailChange *handler.EmailChangeHandler,
+	withdrawal *handler.WithdrawalHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -593,6 +604,7 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password-setup", password.SetupPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Post("/auth/me/email-change-requests", emailChange.RequestEmailChange)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/auth/me", withdrawal.WithdrawAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events/search", evSearch.SearchEvents)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)
