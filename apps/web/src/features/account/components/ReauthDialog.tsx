@@ -15,7 +15,7 @@ import {
   Input,
   Text,
 } from '@repo/ui'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useIdpReauth } from '../hooks/useIdpReauth'
 import { useReauthPasswordForm } from '../hooks/useReauthPasswordForm'
@@ -27,7 +27,10 @@ interface ReauthDialogProps {
   expired: boolean
   onCancel: () => void
   onReauthenticated: () => void
-  /** Called on PASSWORD_NOT_SET or PASSWORD_SET; the page refetches the account. */
+  /**
+   * Called on PASSWORD_NOT_SET or PASSWORD_SET: hasPassword is stale (changed
+   * in another tab), and the body must switch to match the server (SPEC-014).
+   */
   onAccountStale: () => void
   onUnauthorized: () => void
 }
@@ -62,14 +65,13 @@ export default function ReauthDialog({
     <Dialog
       open={operation !== null}
       onOpenChange={(open) => {
-        // Escape still requests a close while sending; ignore it so the dialog
-        // stays tied to the request until it settles.
+        // Escape and outside clicks still request a close while sending or
+        // redirecting. Ignore them: the request could still succeed after the
+        // user cancelled (reauthenticating, or leaving for the IdP).
         if (!open && !busy) onCancel()
       }}
     >
       <DialogContent>
-        {/* The bodies mount only while open, so reopening the dialog or
-            switching between password and IdP starts from a clean state. */}
         {operation !== null && (
           <>
             <DialogHeader>
@@ -111,19 +113,12 @@ function PasswordReauthForm({
     })
   const isSubmitting = form.formState.isSubmitting
 
-  const submit = async (values: { password: string }) => {
-    onBusyChange(true)
-    try {
-      await onSubmit(values)
-    } finally {
-      onBusyChange(false)
-    }
-  }
+  useBusyReport(isSubmitting, onBusyChange)
 
   return (
     <Form {...form}>
       <form
-        onSubmit={form.handleSubmit(submit)}
+        onSubmit={form.handleSubmit(onSubmit)}
         className="flex flex-col gap-4"
       >
         <Text>{t('reauth.password.description')}</Text>
@@ -189,14 +184,7 @@ function IdpReauthPanel({
     onUnauthorized,
   })
 
-  const handleStart = async () => {
-    onBusyChange(true)
-    try {
-      await start()
-    } finally {
-      onBusyChange(false)
-    }
-  }
+  useBusyReport(isRedirecting, onBusyChange)
 
   return (
     <div className="flex flex-col gap-4">
@@ -218,7 +206,7 @@ function IdpReauthPanel({
         <Button
           type="button"
           variant="primary"
-          onClick={() => void handleStart()}
+          onClick={() => void start()}
           disabled={isRedirecting}
         >
           {isRedirecting ? t('reauth.idp.redirecting') : t('reauth.idp.button')}
@@ -226,4 +214,15 @@ function IdpReauthPanel({
       </DialogFooter>
     </div>
   )
+}
+
+// The busy flags live in the bodies' hooks, while the Dialog that must ignore
+// close requests is the parent. isRedirecting stays true after a successful
+// start and turns false on a bfcache restore, which a wrapper around the click
+// handler could not follow.
+function useBusyReport(busy: boolean, onBusyChange: (busy: boolean) => void) {
+  useEffect(() => {
+    onBusyChange(busy)
+    return () => onBusyChange(false)
+  }, [busy, onBusyChange])
 }

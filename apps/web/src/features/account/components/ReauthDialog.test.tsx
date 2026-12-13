@@ -393,6 +393,17 @@ describe('ReauthDialog', () => {
       expect(window.sessionStorage.getItem('reauth.purpose')).toBeNull()
     })
 
+    it('IdPへ遷移している間はEscapeでも閉じない', async () => {
+      vi.mocked(createSSOAuthorization).mockResolvedValueOnce(
+        response(200, { authorizationUrl: 'https://idp.example/authorize' }),
+      )
+      const { onCancel } = renderDialog({ hasPassword: false })
+      fireEvent.click(idpButton())
+      await waitFor(() => expect(redirectTo).toHaveBeenCalled())
+      fireEvent.keyDown(idpButton(), { key: 'Escape' })
+      expect(onCancel).not.toHaveBeenCalled()
+    })
+
     it('IdPの画面からブラウザの戻るで帰ったら、ボタンを有効に戻す', async () => {
       vi.mocked(createSSOAuthorization).mockResolvedValueOnce(
         response(200, { authorizationUrl: 'https://idp.example/authorize' }),
