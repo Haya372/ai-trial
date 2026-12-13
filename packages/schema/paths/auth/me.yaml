@@ -22,3 +22,41 @@ get:
         application/json:
           schema:
             $ref: "../../components/schemas/InternalErrorResponse.yaml"
+delete:
+  operationId: withdrawAccount
+  summary: Withdraw the current account
+  description: >-
+    Requires the current session to be reauthenticated within the last 10
+    minutes. Deletes the user and everything the account owns in one
+    transaction, and expires the session cookie. Answers 204 as well when
+    the account was already withdrawn on another device.
+  tags:
+    - auth
+  responses:
+    "204":
+      description: The account is withdrawn
+      headers:
+        Set-Cookie:
+          description: Expires the session_id cookie
+          schema:
+            type: string
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "403":
+      description: The current session is not reauthenticated or its reauthentication expired
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ReauthRequiredErrorResponse.yaml"
+    "500":
+      description: >-
+        Internal server error. The account is not deleted and the session
+        cookie is kept.
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"
