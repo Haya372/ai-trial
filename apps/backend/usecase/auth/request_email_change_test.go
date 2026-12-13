@@ -24,10 +24,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase/testutil"
 )
 
-const (
-	changeNewEmail          = "new@example.com"
-	wantConfirmationURLPref = loginTestOrigin + "/email-change#token="
-)
+const wantConfirmationURLPref = loginTestOrigin + "/email-change#token="
 
 var errRedisDown = errors.New("redis down")
 

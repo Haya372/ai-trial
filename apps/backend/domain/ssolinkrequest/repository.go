@@ -2,7 +2,11 @@ package ssolinkrequest
 
 //go:generate go tool mockgen -destination=generated/repository.go -package=mock github.com/Haya372/ai-trial/backend/domain/ssolinkrequest Repository
 
-import "context"
+import (
+	"context"
+
+	"github.com/google/uuid"
+)
 
 // Repository stores link requests keyed by the hash of their token (ADR-033).
 // Implementations never receive or persist the plaintext token.
@@ -27,4 +31,9 @@ type Repository interface {
 	// DeleteByTokenHash succeeds even when no row matches, so cancelling is
 	// idempotent (SPEC-012).
 	DeleteByTokenHash(ctx context.Context, tokenHash TokenHash) error
+	// DeleteByUserID deletes the user's pending request, if any, when the
+	// account's email changes (SPEC-014). Call it in the transaction that
+	// changes the email, after locking the users row; it fails outside a
+	// transaction.
+	DeleteByUserID(ctx context.Context, userID uuid.UUID) error
 }

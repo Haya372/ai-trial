@@ -172,7 +172,7 @@ func TestPasswordHandler_ChangePassword_errors(t *testing.T) {
 		wantResult string
 	}{
 		{"empty current password", &domain.ValidationError{}, http.StatusBadRequest,
-			`{"code":"VALIDATION_ERROR","message":"Validation failed"}`, resultErrorValidation},
+			validationFailedBody, resultErrorValidation},
 		{"invalid new password", &domain.ValidationError{Details: []domain.ValidationDetail{{
 			Field: fieldNewPassword, Code: user.CodePasswordTooShort, Message: "Password must be at least 8 characters",
 		}}}, http.StatusBadRequest, newPasswordTooShortBody, resultErrorValidation},

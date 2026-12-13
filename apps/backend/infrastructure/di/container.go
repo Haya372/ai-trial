@@ -142,6 +142,7 @@ func providers(ctx context.Context) []any {
 		newChangePasswordExecutor,
 		newSetupPasswordExecutor,
 		newRequestEmailChangeExecutor,
+		newConfirmEmailChangeExecutor,
 		newListEventsExecutor,
 		newSearchEventsExecutor,
 		newCreateEventExecutor,
@@ -304,6 +305,19 @@ func newResetPasswordExecutor(
 	clock usecase.Clock,
 ) handler.ResetPasswordExecutor {
 	return authuc.NewResetPasswordCommand(ur, tr, sr, cr, tx, clock)
+}
+
+func newConfirmEmailChangeExecutor(
+	ur user.Repository,
+	cr emailchangerequest.Repository,
+	tr passwordresettoken.Repository,
+	lr ssolinkrequest.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+) handler.ConfirmEmailChangeExecutor {
+	return authuc.NewConfirmEmailChangeCommand(ur, cr, tr, lr, nr, tx, clock, templates)
 }
 
 func newReauthenticatePasswordExecutor(
@@ -562,6 +576,7 @@ func newRouter(
 		Handle("/metrics", telemetry.NewMetricsHandler(metricsReader))
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
+	r.Post("/auth/email-change", emailChange.ConfirmEmailChange)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	r.Post("/auth/sso/{provider}/authorizations", ssoAuthz.CreateAuthorization)
