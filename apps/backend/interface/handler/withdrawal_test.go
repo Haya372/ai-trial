@@ -2,7 +2,6 @@ package handler_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -70,22 +69,6 @@ func assertWithdrawalCounted(t *testing.T, reader *sdkmetric.ManualReader, resul
 	assertCountedOnce(t, reader, withdrawalMetric, result)
 }
 
-func assertErrorCode(t *testing.T, rec *httptest.ResponseRecorder, wantStatus int, wantCode string) {
-	t.Helper()
-	if rec.Code != wantStatus {
-		t.Fatalf("status = %d, want %d: %s", rec.Code, wantStatus, rec.Body.String())
-	}
-	var body struct {
-		Code string `json:"code"`
-	}
-	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
-		t.Fatalf("decode body: %v", err)
-	}
-	if body.Code != wantCode {
-		t.Errorf("code = %q, want %q", body.Code, wantCode)
-	}
-}
-
 func TestWithdrawalHandler_WithdrawAccount_withdrawn_returns204AndExpiresCookie(t *testing.T) {
 	exec := &stubWithdrawAccountExec{}
 	wt := deleteWithdrawAccount(t, exec)
@@ -114,18 +97,21 @@ func TestWithdrawalHandler_WithdrawAccount_errors(t *testing.T) {
 		name       string
 		err        error
 		wantStatus int
-		wantCode   string
+		wantBody   string
 		wantResult string
 	}{
 		{"reauth required", fmt.Errorf("check session: %w", authuc.ErrReauthRequired),
-			http.StatusForbidden, "REAUTH_REQUIRED", resultReauthRequired},
-		{"internal", errInternal, http.StatusInternalServerError, codeInternalError, "error_internal"},
+			http.StatusForbidden, reauthRequiredBody, resultReauthRequired},
+		{"internal", errInternal, http.StatusInternalServerError, accountInternalBody, "error_internal"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			wt := deleteWithdrawAccount(t, &stubWithdrawAccountExec{err: tt.err})
 
-			assertErrorCode(t, wt.rec, tt.wantStatus, tt.wantCode)
+			if wt.rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", wt.rec.Code, tt.wantStatus)
+			}
+			assertJSONBody(t, wt.rec, tt.wantBody)
 			if got := wt.rec.Header().Values("Set-Cookie"); len(got) != 0 {
 				t.Errorf("Set-Cookie = %v, want none (the account is kept)", got)
 			}
@@ -151,7 +137,10 @@ func TestWithdrawalHandler_WithdrawAccount_noSession_returns401(t *testing.T) {
 	handler.NewWithdrawalHandler(exec, mp, testLogger).WithdrawAccount(rec,
 		httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/auth/me", nil))
 
-	assertErrorCode(t, rec, http.StatusUnauthorized, "UNAUTHORIZED")
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
+	}
+	assertJSONBody(t, rec, accountUnauthorizedBody)
 	if exec.calls != 0 {
 		t.Errorf("Execute calls = %d, want 0", exec.calls)
 	}
@@ -166,9 +155,10 @@ func TestWithdrawalHandler_WithdrawAccount_sessionDeleted_returns401(t *testing.
 		err: fmt.Errorf("check session: %w", session.ErrSessionNotFound),
 	})
 
-	if wt.rec.Code != http.StatusUnauthorized || strings.TrimSpace(wt.rec.Body.String()) != accountUnauthorizedBody {
-		t.Errorf("response = %d %s, want 401 %s", wt.rec.Code, wt.rec.Body.String(), accountUnauthorizedBody)
+	if wt.rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", wt.rec.Code)
 	}
+	assertJSONBody(t, wt.rec, accountUnauthorizedBody)
 	if got := wt.rec.Header().Values("Set-Cookie"); len(got) != 0 {
 		t.Errorf("Set-Cookie = %v, want none", got)
 	}
