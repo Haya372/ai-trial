@@ -3,7 +3,10 @@ import { isReauthenticated, type ReauthOperation } from '../reauth'
 
 interface UseReauthGateOptions {
   reauthenticatedUntil: string | undefined
-  /** Opens the dialog of the operation once reauthentication is not needed. */
+  /**
+   * Called when the operation may proceed: already reauthenticated on click,
+   * or just reauthenticated with a password.
+   */
   onProceed: (operation: ReauthOperation) => void
   now?: () => number
 }

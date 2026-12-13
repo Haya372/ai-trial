@@ -2,7 +2,10 @@ import { ReauthRequiredErrorResponseCode } from '../../api/generated'
 
 export type { ReauthOperation } from '../../lib/reauthStorage'
 
-/** Errors that the SSO callback passes to the account settings page. */
+/**
+ * Errors that the SSO callback passes to the account settings page. Kept equal
+ * to SSOReauthErrorKind in features/auth/sso.ts; the route type-checks them.
+ */
 export type ReauthCallbackError =
   | 'expired'
   | 'identityMismatch'
@@ -17,8 +20,8 @@ export function isReauthenticated(
   reauthenticatedUntil: string | undefined,
   now: number,
 ): boolean {
-  // Date.parse returns NaN for undefined or an invalid date, and any
-  // comparison with NaN is false.
+  // Date.parse returns NaN for an empty or invalid string, and any comparison
+  // with NaN is false, so a missing expiry counts as not reauthenticated.
   return now < Date.parse(reauthenticatedUntil ?? '')
 }
 

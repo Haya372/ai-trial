@@ -18,7 +18,11 @@ export type SSOErrorKind =
   | 'startFailed'
   | 'startRateLimited'
 
-/** Errors of a reauthentication shown on the account settings page. */
+/**
+ * Errors of a reauthentication shown on the account settings page. Kept equal
+ * to ReauthCallbackError in features/account/reauth.ts, which the route passes
+ * them to through the history state.
+ */
 type SSOReauthErrorKind =
   | 'expired'
   | 'identityMismatch'

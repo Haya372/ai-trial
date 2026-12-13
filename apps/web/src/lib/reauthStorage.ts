@@ -10,14 +10,16 @@ const REAUTH_OPERATIONS = [
 
 export type ReauthOperation = (typeof REAUTH_OPERATIONS)[number]
 
-// The purpose and the operation use separate keys (SPEC-014).
+// Separate keys (SPEC-014): the purpose alone decides that the callback is a
+// reauthentication, even when the operation is missing or invalid.
 const PURPOSE_KEY = 'reauth.purpose'
 const OPERATION_KEY = 'reauth.operation'
 const REAUTH_PURPOSE = 'reauth'
 
-// sessionStorage throws when storage is blocked (e.g. some private browsing
-// modes). Treating that as "no purpose" falls back to the SSO login handling,
-// which is safer than treating a login as a reauthentication.
+// sessionStorage throws when the user blocks site data. Every access swallows
+// that: with nothing stored or read, the callback falls back to the SSO login
+// handling (as when the IdP returns in another tab, SPEC-014), which is safer
+// than treating a login as a reauthentication.
 function read(key: string): string | null {
   try {
     return window.sessionStorage.getItem(key)

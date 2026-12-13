@@ -37,7 +37,7 @@ export function useSSOCallback(
       window.location.pathname,
     )
 
-    // Read and removed before anything else so that every outcome, including
+    // Taken before any early return so that every outcome, including
     // a cancel or an error, leaves no purpose or operation behind (SPEC-014).
     const reauth = takeReauthState()
     const reauthFailed: SSOCallbackDestination = {

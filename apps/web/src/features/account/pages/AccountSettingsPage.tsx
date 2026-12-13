@@ -109,6 +109,8 @@ function AccountSections({
 
   const handleReauthRequired = (operation: ReauthOperation) => {
     setActiveOperation(null)
+    // The cached reauthenticatedUntil still looks valid; refetch it so that the
+    // next click asks for reauthentication again.
     onAccountStale()
     gate.handleReauthRequired(operation)
   }

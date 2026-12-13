@@ -29,7 +29,7 @@ vi.mock('../../../api/generated', async (importOriginal) => {
   }
 })
 
-// 操作ごとのダイアログは後続Issueで作るため、受け取ったpropsだけを記録する
+// 操作ごとのダイアログの中身はこのテストの対象外のため、受け取ったpropsだけを記録する
 const operationDialogs = vi.hoisted(() => ({
   props: null as OperationDialogsProps | null,
 }))

@@ -34,7 +34,9 @@ function AccountSettingsRoute() {
 
   useEffect(() => {
     // history.state survives a reload; clear it so that the message and the
-    // operation's dialog appear only right after returning from the IdP.
+    // operation's dialog appear only right after returning from the IdP. The
+    // values are captured in useState first, so the page keeps them after the
+    // state is cleared.
     if (reauthErrorInState || reauthOperationInState) {
       void navigate({
         to: '/settings/account',
