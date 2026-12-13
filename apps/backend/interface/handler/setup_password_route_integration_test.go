@@ -61,7 +61,7 @@ func TestRoute_SetupPassword_notReauthenticated_returns403(t *testing.T) {
 		name string
 		sql  string
 	}{
-		{caseNeverReauthed, sqlClearReauthentication},
+		{caseNeverReauthenticated, sqlClearReauthentication},
 		{caseReauthExpired, sqlExpireReauthentication},
 	}
 	for _, tt := range tests {

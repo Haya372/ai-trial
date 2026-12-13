@@ -277,3 +277,65 @@ func TestUserIdentitiesMigration_DownDropsTable(t *testing.T) {
 		t.Error("expected user_identities to be dropped after down")
 	}
 }
+
+func TestUserIdentityRepository_DeleteByUserIDAndProvider_DeletesOnlyThatIdentity(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)
+	u := createIdentityTestUser(t)
+	other := createIdentityTestUser(t)
+	target := newTestIdentity(t, u.ID(), idProvider, idSubject)
+	sameUserOtherProvider := newTestIdentity(t, u.ID(), idOtherProvider, idSubject)
+	otherUserSameProvider := newTestIdentity(t, other.ID(), idProvider, idOtherSubject)
+	inTx(t, func(ctx context.Context) error {
+		for _, i := range []useridentity.UserIdentity{target, sameUserOtherProvider, otherUserSameProvider} {
+			if err := repo.Create(ctx, i); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
+	inTx(t, func(ctx context.Context) error {
+		return repo.DeleteByUserIDAndProvider(ctx, u.ID(), idProvider)
+	})
+
+	if _, err := repo.FindByUserIDAndProvider(context.Background(), u.ID(), idProvider); !errors.Is(
+		err, useridentity.ErrUserIdentityNotFound) {
+		t.Errorf("deleted identity: err = %v, want ErrUserIdentityNotFound", err)
+	}
+	for _, want := range []useridentity.UserIdentity{sameUserOtherProvider, otherUserSameProvider} {
+		got, err := repo.FindByUserIDAndProvider(context.Background(), want.UserID(), want.Provider())
+		if err != nil {
+			t.Fatalf("find kept identity: %v", err)
+		}
+		assertSameIdentity(t, got, want)
+	}
+}
+
+// An unlink from a tab that has not reloaded since another tab unlinked the
+// same IdP must still succeed (SPEC-014).
+func TestUserIdentityRepository_DeleteByUserIDAndProvider_NoIdentityIsNotAnError(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)
+	u := createIdentityTestUser(t)
+
+	inTx(t, func(ctx context.Context) error {
+		return repo.DeleteByUserIDAndProvider(ctx, u.ID(), idProvider)
+	})
+}
+
+func TestUserIdentityRepository_DeleteByUserIDAndProvider_OutsideTx_ReturnsErrorAndKeepsIdentity(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)
+	u := createIdentityTestUser(t)
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, newTestIdentity(t, u.ID(), idProvider, idSubject))
+	})
+
+	if err := repo.DeleteByUserIDAndProvider(context.Background(), u.ID(), idProvider); err == nil {
+		t.Error("expected an error outside a transaction")
+	}
+	if _, err := repo.FindByUserIDAndProvider(context.Background(), u.ID(), idProvider); err != nil {
+		t.Errorf("expected the identity kept: %v", err)
+	}
+}

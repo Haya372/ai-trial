@@ -219,7 +219,7 @@ func TestRoute_WithdrawAccount_notReauthenticated_returns403AndKeepsAccount(t *t
 		name string
 		sql  string
 	}{
-		{caseNeverReauthed, sqlClearReauthentication},
+		{caseNeverReauthenticated, sqlClearReauthentication},
 		{caseReauthExpired, sqlExpireReauthentication},
 	}
 	for _, tt := range tests {

@@ -16,6 +16,12 @@ post:
       description: State value set at the start of the SSO flow; used for CSRF verification
       schema:
         type: string
+    - name: session_id
+      in: cookie
+      required: false
+      description: Session cookie; read for purpose=reauth callbacks
+      schema:
+        type: string
   requestBody:
     required: true
     content:
@@ -58,8 +64,19 @@ post:
         application/json:
           schema:
             $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+    "401":
+      description: purpose='reauth' で session_id が未解決、または users 行が消えている
+      headers:
+        Set-Cookie:
+          description: "sso_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0 (state が Cookie と一致した送信のみ)"
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
     "409":
-      description: Email is associated with an account that uses a different login method
+      description: Email is associated with an account that uses a different login method, or purpose=reauth and user has a password
       headers:
         Set-Cookie:
           description: "sso_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
@@ -68,7 +85,9 @@ post:
       content:
         application/json:
           schema:
-            $ref: "../../components/schemas/SSOConflictErrorResponse.yaml"
+            oneOf:
+              - $ref: "../../components/schemas/SSOConflictErrorResponse.yaml"
+              - $ref: "../../components/schemas/SSOAuthorizationReauthConflictErrorResponse.yaml"
     "500":
       description: Internal server error
       headers:

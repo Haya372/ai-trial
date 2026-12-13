@@ -134,7 +134,7 @@ func TestReauthenticationHandler_ReauthenticateWithPassword_errors(t *testing.T)
 		{caseWrongPassword, fmt.Errorf("compare: %w", user.ErrPasswordMismatch), http.StatusBadRequest,
 			mismatchBody, "password_mismatch"},
 		{caseAccountLocked, authuc.ErrAccountLocked, http.StatusBadRequest, mismatchBody, "locked"},
-		{"no password", user.ErrPasswordNotSet, http.StatusConflict,
+		{caseNoPassword, user.ErrPasswordNotSet, http.StatusConflict,
 			`{"code":"CONFLICT","message":"Account has no password","details":[` +
 				`{"field":"","code":"PASSWORD_NOT_SET","message":"Account has no password"}]}`, "password_not_set"},
 		{caseUserDeleted, user.ErrUserNotFound, http.StatusUnauthorized, unauthorizedBody, ""},

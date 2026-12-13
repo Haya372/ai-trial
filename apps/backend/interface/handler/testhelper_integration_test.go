@@ -160,6 +160,11 @@ func buildRouteTestRouter() *chi.Mux {
 		),
 		testMeterProvider, testLogger,
 	)
+	providers := ssouc.NewIdentityProviderRegistry(map[string]ssouc.IdentityProvider{routeTestIdentityProvider: nil})
+	identity := handler.NewIdentityHandler(
+		ssouc.NewUnlinkIdentityCommand(providers, userRepo, sessRepo, idRepo, txMgr, usecase.RealClock{}),
+		providers, testMeterProvider, testLogger,
+	)
 
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
@@ -180,17 +185,16 @@ func buildRouteTestRouter() *chi.Mux {
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Delete("/auth/me", handler.NewWithdrawalHandler(
 		authuc.NewWithdrawAccountCommand(userRepo, sessRepo, txMgr, usecase.RealClock{}), testMeterProvider, testLogger,
 	).WithdrawAccount)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
+		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
 	return r
 }
 
-const routeTestWebAppOrigin = "http://localhost:5173"
+// routeTestIdentityProvider is the only provider registered in the route test
+// router. Its IdentityProvider is nil: unlinking only checks registration.
+const routeTestIdentityProvider = "mock"
 
-// SQL that leaves every session unreauthenticated, shared by the tests of the
-// operations that need a recent reauthentication.
-const (
-	sqlClearReauthentication  = "UPDATE sessions SET reauthenticated_at = NULL"
-	sqlExpireReauthentication = "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '10 minutes'"
-)
+const routeTestWebAppOrigin = "http://localhost:5173"
 
 func newRouteTestEmailDeps() (emailnotification.TemplateRegistry, authuc.WebAppOrigin) {
 	templates, err := emailnotification.NewDefaultTemplateRegistry()
@@ -1001,3 +1005,19 @@ func insertRouteTestEventSubscription(t *testing.T, eventID, userID string) stri
 	}
 	return id
 }
+
+// signupReauthenticated signs up a user whose session was reauthenticated a
+// minute ago.
+func signupReauthenticated(t *testing.T, router *chi.Mux, email string) *http.Cookie {
+	t.Helper()
+	cookie := signupAndGetCookie(t, router, email)
+	execRouteTestSQL(t, `UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '1 minute'
+		WHERE user_id = (SELECT id FROM users WHERE email = $1)`, email)
+	return cookie
+}
+
+const (
+	caseNeverReauthenticated  = "never reauthenticated"
+	sqlClearReauthentication  = "UPDATE sessions SET reauthenticated_at = NULL"
+	sqlExpireReauthentication = "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '10 minutes'"
+)

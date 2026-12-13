@@ -159,6 +159,7 @@ func providers(ctx context.Context) []any {
 		newCreateAuthorizationExecutor,
 		newLinkIdentityExecutor,
 		newCompleteAuthorizationExecutor,
+		newUnlinkIdentityExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
 		handler.NewAccountHandler,
@@ -176,6 +177,7 @@ func providers(ctx context.Context) []any {
 		handler.NewPasswordHandler,
 		handler.NewEmailChangeHandler,
 		handler.NewWithdrawalHandler,
+		handler.NewIdentityHandler,
 		newRouter,
 	}
 }
@@ -381,6 +383,17 @@ func newRequestEmailChangeExecutor(
 	return authuc.NewRequestEmailChangeCommand(ur, sr, cr, nr, limiter, tx, clock, templates, origin, logger)
 }
 
+func newUnlinkIdentityExecutor(
+	registry *sso.IdentityProviderRegistry,
+	ur user.Repository,
+	sr session.Repository,
+	ir useridentity.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.UnlinkIdentityExecutor {
+	return sso.NewUnlinkIdentityCommand(registry, ur, sr, ir, tx, clock)
+}
+
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
 	return eventuc.NewListEventsQuery(s)
 }
@@ -572,6 +585,7 @@ func newRouter(
 	password *handler.PasswordHandler,
 	emailChange *handler.EmailChangeHandler,
 	withdrawal *handler.WithdrawalHandler,
+	identity *handler.IdentityHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -593,7 +607,9 @@ func newRouter(
 	r.Post("/auth/email-change", emailChange.ConfirmEmailChange)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
-	r.Post("/auth/sso/{provider}/authorizations", ssoAuthz.CreateAuthorization)
+	// OptionalAuth: login stays public, but reauth needs the session user (SPEC-014).
+	r.With(mw.OptionalAuth(sessRepo, userRepo, logger)).
+		Post("/auth/sso/{provider}/authorizations", ssoAuthz.CreateAuthorization)
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
 	r.Post("/auth/sso/links/current", ssoLink.CompleteLink)
 	r.Delete("/auth/sso/links/current", ssoLink.CancelLink)
@@ -608,6 +624,8 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Post("/auth/me/email-change-requests", emailChange.RequestEmailChange)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/auth/me", withdrawal.WithdrawAccount)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events/search", evSearch.SearchEvents)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)

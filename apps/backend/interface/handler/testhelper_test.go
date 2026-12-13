@@ -22,6 +22,7 @@ const (
 	fieldPassword         = "password"
 	codeValidationError   = "VALIDATION_ERROR"
 	codeInternalError     = "INTERNAL_ERROR"
+	codeUnauthorized      = "UNAUTHORIZED"
 	testSSOProvider       = "mock"
 	codeGone              = "GONE"
 	// codeSSOEmailAnotherMethod is the detail code of the SSO 409 responses.
@@ -97,9 +98,9 @@ const (
 	levelError           = "ERROR"
 	fieldNewPassword     = "newPassword"
 	caseReauthExpired    = "reauthentication expired"
-	caseNeverReauthed    = "never reauthenticated"
 	reauthRequiredBody   = `{"code":"REAUTH_REQUIRED","message":"Reauthentication required"}`
 	resultReauthRequired = "reauth_required"
+	caseNoPassword       = "no password"
 )
 
 // assertCountedOnce checks that the counter named metric was counted once
