@@ -526,7 +526,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | 400 | VALIDATION_ERROR | - | リクエストボディの JSON デコードに失敗した、または `newEmail` を `net/mail.ParseAddress` で解釈できない |
 | 400 | VALIDATION_ERROR | INVALID_FORMAT | `newEmail` は `net/mail.ParseAddress` で解釈できるが、ドメインの形式チェック（`user.NewEmail`）に通らない |
 | 400 | VALIDATION_ERROR | `SAME_AS_CURRENT` | `newEmail` が現在の登録メールアドレスと大文字・小文字を区別せずに等しい（前後の空白を除去して比較）。レート制限には数えない（確認リンクを発行せず、別アカウントへの送信にもならないため） |
-| 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない |
+| 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない、または users 行のロックを待つ間に、別の端末でのパスワードの変更・設定・再設定でこのセッションが削除された |
 | 403 | REAUTH_REQUIRED | - | 現在のセッションの本人確認が有効期限切れ・未確認 |
 | 429 | TOO_MANY_REQUESTS | - | そのアカウントの申請がRedisの時間枠（1時間・上限5件）に達している。`Retry-After` ヘッダに次に申請できるまでの秒数を付ける |
 | 500 | INTERNAL_ERROR | - | DB障害・Redis障害（[ADR-045](../adr/ADR-045-ip-rate-limit-redis.md) の `Check` 失敗）・レスポンスのマーシャリング失敗など内部エラー |
@@ -537,17 +537,18 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 2. `newEmail` を前後の空白を除去し、形式検証（不正なら 400）
 3. 現在の登録メールアドレスと大文字・小文字を区別せずに比較（同じなら 400 `SAME_AS_CURRENT`）
 4. BEGIN → `users` 行を `SELECT ... FOR UPDATE`（同じアカウントへの同時の申請を直列化する。以降のレート制限の確認と記録もこのロックの中で行う）
-5. `ratelimit.Limiter.Check(ctx, {name: "email_change_requests", limit: 5, window: 1h}, user_id, now)` で上限を確認する。上限超過なら ROLLBACK して 429。`Check` がRedisのエラーで失敗したら ROLLBACK して 500（ADR-045）
-6. `DELETE FROM email_change_requests WHERE user_id = ?`（既存の未使用の確認リンクを無効化。変更先が登録済みの場合も行う）
-7. 別のアカウントが `lower(email) = lower(newEmail)` で登録済みかを確認する（`SELECT id FROM users WHERE lower(email) = lower(?)`。自分の `user_id` を除いて判定する）
-8. 登録済みでない場合は以下を同一トランザクションで行う
+5. 現在のセッションが削除されていれば ROLLBACK して 401 `UNAUTHORIZED`（別の端末でのパスワードの変更・設定・再設定が先に完了し、このセッションと未使用の確認リンクを削除した。確認リンクを発行すると、サインアウトさせたセッションで登録メールアドレスを奪えてしまう）
+6. `ratelimit.Limiter.Check(ctx, {name: "email_change_requests", limit: 5, window: 1h}, user_id, now)` で上限を確認する。上限超過なら ROLLBACK して 429。`Check` がRedisのエラーで失敗したら ROLLBACK して 500（ADR-045）
+7. `DELETE FROM email_change_requests WHERE user_id = ?`（既存の未使用の確認リンクを無効化。変更先が登録済みの場合も行う）
+8. 別のアカウントが `lower(email) = lower(newEmail)` で登録済みかを確認する（`SELECT id FROM users WHERE lower(email) = lower(?)`。自分の `user_id` を除いて判定する）
+9. 登録済みでない場合は以下を同一トランザクションで行う
    - `Token = base64url(crypto/rand.Read(32)); TokenHash = sha256(Token)`
    - `INSERT INTO email_change_requests (user_id, token_hash, new_email, expires_at = NOW() + 24h)`
    - `emailnotification.NewToAddress(id, User, email_change_confirmation, {confirmationUrl = WEB_APP_ORIGIN + "/email-change#token=" + Token}, Registry, now, newEmail)` → `Repository.Create` で INSERT
-9. 登録済みの場合は確認リンクの発行と送信要求を行わない（応答は未登録の場合と同じ）
-10. COMMIT の前に、`ratelimit.Limiter.Record(ctx, ..., user_id, now)` を呼ぶ（登録済みで確認リンクを発行しなかった場合も数える。users 行のロックを持ったまま記録するため、同じアカウントの次の申請の `Check` はこの記録を数える）。`Record` の失敗は応答の成功を変えず、エラーログに出す（ADR-045）。COMMIT が失敗した場合は記録だけが残り、多めに数える側に倒れる
-11. COMMIT
-12. 202 を返す
+10. 登録済みの場合は確認リンクの発行と送信要求を行わない（応答は未登録の場合と同じ）
+11. COMMIT の前に、`ratelimit.Limiter.Record(ctx, ..., user_id, now)` を呼ぶ（登録済みで確認リンクを発行しなかった場合も数える。users 行のロックを持ったまま記録するため、同じアカウントの次の申請の `Check` はこの記録を数える）。`Record` の失敗は応答の成功を変えず、エラーログに出す（ADR-045）。COMMIT が失敗した場合は記録だけが残り、多めに数える側に倒れる
+12. COMMIT
+13. 202 を返す
 
 #### POST /auth/email-change
 
@@ -972,6 +973,8 @@ sequenceDiagram
     UC->>UC: 現在のメールアドレスと lower() で比較（一致なら 400 SAME_AS_CURRENT）
     UC->>DB: BEGIN
     UC->>DB: SELECT id FROM users WHERE id=? FOR UPDATE（同じアカウントの申請を直列化）
+    UC->>DB: SELECT EXISTS(SELECT 1 FROM sessions WHERE id=?)
+    Note over UC,DB: セッションが削除されていれば ROLLBACK して 401 UNAUTHORIZED
     UC->>RL: Check({email_change_requests, 5, 1h}, user_id, now)
     alt 上限超過
         UC->>DB: ROLLBACK
