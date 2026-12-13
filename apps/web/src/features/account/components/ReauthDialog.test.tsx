@@ -325,11 +325,12 @@ describe('ReauthDialog', () => {
       vi.mocked(createSSOAuthorization).mockResolvedValueOnce(
         response(200, { authorizationUrl: 'https://idp.example/authorize' }),
       )
+      let storedAtRedirect: (string | null)[] = []
       vi.mocked(redirectTo).mockImplementationOnce(() => {
-        expect(window.sessionStorage.getItem('reauth.purpose')).toBe('reauth')
-        expect(window.sessionStorage.getItem('reauth.operation')).toBe(
-          'withdrawal',
-        )
+        storedAtRedirect = [
+          window.sessionStorage.getItem('reauth.purpose'),
+          window.sessionStorage.getItem('reauth.operation'),
+        ]
       })
       renderDialog({ hasPassword: false, operation: 'withdrawal' })
       fireEvent.click(idpButton())
@@ -339,6 +340,7 @@ describe('ReauthDialog', () => {
         ),
       )
       expect(idpButton()).toBeDisabled()
+      expect(storedAtRedirect).toEqual(['reauth', 'withdrawal'])
     })
 
     it.each([
