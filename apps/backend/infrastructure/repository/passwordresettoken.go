@@ -9,7 +9,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
-	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	query "github.com/Haya372/ai-trial/backend/infrastructure/db/generated"
 )
 
@@ -37,11 +36,12 @@ func (r *passwordResetTokenRepository) DeleteByUserID(ctx context.Context, userI
 	// The users-row lock that serializes reissues is held only until the
 	// transaction ends; outside one, concurrent requests for the same user
 	// would race between this delete and Create and hit the unique user_id.
-	if _, ok := db.GetTx(ctx); !ok {
-		return fmt.Errorf("delete password reset tokens by user: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete password reset tokens by user: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", passwordResetTokensTable)
-	err := r.querier(spanCtx).DeletePasswordResetTokensByUserID(spanCtx, toPgUUID(userID))
+	err = q.DeletePasswordResetTokensByUserID(spanCtx, toPgUUID(userID))
 	endDBSpan(span, err)
 	if err != nil {
 		return fmt.Errorf("delete password reset tokens by user: %w", err)
@@ -50,8 +50,12 @@ func (r *passwordResetTokenRepository) DeleteByUserID(ctx context.Context, userI
 }
 
 func (r *passwordResetTokenRepository) Create(ctx context.Context, t passwordresettoken.PasswordResetToken) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("create password reset token: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", passwordResetTokensTable)
-	err := r.querier(spanCtx).InsertPasswordResetToken(spanCtx, query.InsertPasswordResetTokenParams{
+	err = q.InsertPasswordResetToken(spanCtx, query.InsertPasswordResetTokenParams{
 		ID:        toPgUUID(t.ID()),
 		UserID:    toPgUUID(t.UserID()),
 		TokenHash: t.TokenHash().String(),
@@ -83,13 +87,12 @@ func (r *passwordResetTokenRepository) FindByTokenHash(
 func (r *passwordResetTokenRepository) FindByTokenHashForUpdate(
 	ctx context.Context, tokenHash passwordresettoken.TokenHash,
 ) (passwordresettoken.PasswordResetToken, error) {
-	// Without a transaction the row lock would be released as soon as the
-	// statement finished, silently defeating the serialization callers rely on.
-	if _, ok := db.GetTx(ctx); !ok {
-		return nil, fmt.Errorf("find password reset token for update: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find password reset token for update: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", passwordResetTokensTable)
-	row, err := r.querier(spanCtx).FindPasswordResetTokenByTokenHashForUpdate(spanCtx, tokenHash.String())
+	row, err := q.FindPasswordResetTokenByTokenHashForUpdate(spanCtx, tokenHash.String())
 	endDBSpanNotFound(span, err)
 	if notFound, wasNoRows, mappedErr := checkNotFound(err, passwordresettoken.ErrPasswordResetTokenNotFound); notFound {
 		if wasNoRows {
@@ -101,8 +104,12 @@ func (r *passwordResetTokenRepository) FindByTokenHashForUpdate(
 }
 
 func (r *passwordResetTokenRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete password reset token: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", passwordResetTokensTable)
-	err := r.querier(spanCtx).DeletePasswordResetToken(spanCtx, toPgUUID(id))
+	err = q.DeletePasswordResetToken(spanCtx, toPgUUID(id))
 	endDBSpan(span, err)
 	if err != nil {
 		return fmt.Errorf("delete password reset token: %w", err)

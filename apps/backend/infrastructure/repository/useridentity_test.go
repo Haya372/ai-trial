@@ -13,6 +13,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
 
@@ -57,9 +58,9 @@ func TestUserIdentityRepository_Create_ThenFindByProviderSubject_RestoresAllFiel
 	u := createIdentityTestUser(t)
 	want := newTestIdentity(t, u.ID(), idProvider, idSubject)
 
-	if err := repo.Create(context.Background(), want); err != nil {
-		t.Fatalf("create: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, want)
+	})
 
 	got, err := repo.FindByProviderSubject(context.Background(), idProvider, idSubject)
 	if err != nil {
@@ -74,9 +75,9 @@ func TestUserIdentityRepository_Create_ThenFindByUserIDAndProvider_RestoresAllFi
 	u := createIdentityTestUser(t)
 	want := newTestIdentity(t, u.ID(), idProvider, idSubject)
 
-	if err := repo.Create(context.Background(), want); err != nil {
-		t.Fatalf("create: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, want)
+	})
 
 	got, err := repo.FindByUserIDAndProvider(context.Background(), u.ID(), idProvider)
 	if err != nil {
@@ -89,9 +90,9 @@ func TestUserIdentityRepository_FindByProviderSubject_MatchesBothColumns(t *test
 	setupTest(t)
 	repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)
 	u := createIdentityTestUser(t)
-	if err := repo.Create(context.Background(), newTestIdentity(t, u.ID(), idProvider, idSubject)); err != nil {
-		t.Fatalf("create: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, newTestIdentity(t, u.ID(), idProvider, idSubject))
+	})
 
 	tests := []struct {
 		name     string
@@ -116,9 +117,9 @@ func TestUserIdentityRepository_FindByUserIDAndProvider_MatchesBothColumns(t *te
 	repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)
 	u := createIdentityTestUser(t)
 	other := createIdentityTestUser(t)
-	if err := repo.Create(context.Background(), newTestIdentity(t, u.ID(), idProvider, idSubject)); err != nil {
-		t.Fatalf("create: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, newTestIdentity(t, u.ID(), idProvider, idSubject))
+	})
 
 	tests := []struct {
 		name     string
@@ -165,11 +166,13 @@ func TestUserIdentityRepository_Create_RejectsDuplicateLinks(t *testing.T) {
 			repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)
 			first := createIdentityTestUser(t)
 			other := createIdentityTestUser(t)
-			if err := repo.Create(context.Background(), newTestIdentity(t, first.ID(), idProvider, idSubject)); err != nil {
-				t.Fatalf("create first: %v", err)
-			}
+			inTx(t, func(ctx context.Context) error {
+				return repo.Create(ctx, newTestIdentity(t, first.ID(), idProvider, idSubject))
+			})
 
-			err := repo.Create(context.Background(), tt.second(t, first, other))
+			err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+				return repo.Create(ctx, tt.second(t, first, other))
+			})
 
 			if !errors.Is(err, useridentity.ErrIdentityAlreadyLinked) {
 				t.Errorf("err = %v, want ErrIdentityAlreadyLinked", err)
@@ -183,13 +186,13 @@ func TestUserIdentityRepository_Create_AllowsSameSubjectAtAnotherProvider(t *tes
 	repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)
 	u := createIdentityTestUser(t)
 	other := createIdentityTestUser(t)
-	if err := repo.Create(context.Background(), newTestIdentity(t, u.ID(), idProvider, idSubject)); err != nil {
-		t.Fatalf("create first: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, newTestIdentity(t, u.ID(), idProvider, idSubject))
+	})
 
-	if err := repo.Create(context.Background(), newTestIdentity(t, other.ID(), idOtherProvider, idSubject)); err != nil {
-		t.Errorf("create at another provider: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, newTestIdentity(t, other.ID(), idOtherProvider, idSubject))
+	})
 }
 
 func TestUserIdentityRepository_Create_DuplicateIDIsNotAlreadyLinked(t *testing.T) {
@@ -198,14 +201,16 @@ func TestUserIdentityRepository_Create_DuplicateIDIsNotAlreadyLinked(t *testing.
 	u := createIdentityTestUser(t)
 	other := createIdentityTestUser(t)
 	first := newTestIdentity(t, u.ID(), idProvider, idSubject)
-	if err := repo.Create(context.Background(), first); err != nil {
-		t.Fatalf("create first: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, first)
+	})
 	sameID := useridentity.Restore(useridentity.RestoreParams{
 		ID: first.ID(), UserID: other.ID(), Provider: idOtherProvider, Subject: idOtherSubject, CreatedAt: first.CreatedAt(),
 	})
 
-	err := repo.Create(context.Background(), sameID)
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.Create(ctx, sameID)
+	})
 
 	assertUniqueViolation(t, err, "user_identities_pkey")
 	if errors.Is(err, useridentity.ErrIdentityAlreadyLinked) {
@@ -217,9 +222,9 @@ func TestUserIdentityRepository_DeletingUserDeletesIdentities(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)
 	u := createIdentityTestUser(t)
-	if err := repo.Create(context.Background(), newTestIdentity(t, u.ID(), idProvider, idSubject)); err != nil {
-		t.Fatalf("create: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Create(ctx, newTestIdentity(t, u.ID(), idProvider, idSubject))
+	})
 	if _, err := repo.FindByProviderSubject(context.Background(), idProvider, idSubject); err != nil {
 		t.Fatalf("find before deleting the user: %v", err)
 	}
