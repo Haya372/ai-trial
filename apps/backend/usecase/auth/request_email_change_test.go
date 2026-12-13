@@ -122,8 +122,8 @@ func TestRequestEmailChangeCommand_Execute_FreeAddress_IssuesLinkAndRequestsEmai
 	var sent emailnotification.EmailNotification
 	f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
 	gomock.InOrder(
-		f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, newEmail).Return([]user.User{}, nil),
 		f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, f.user.ID()).Return(nil),
+		f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, newEmail).Return([]user.User{}, nil),
 		f.changes.EXPECT().Create(inTxMatcher{}, gomock.Any()).
 			DoAndReturn(func(_ context.Context, r emailchangerequest.EmailChangeRequest) error {
 				stored = r
@@ -179,14 +179,18 @@ func TestRequestEmailChangeCommand_Execute_FreeAddress_IssuesLinkAndRequestsEmai
 	}
 }
 
-// Another account using the address must not be told apart from a free one,
-// so nothing is issued or sent but the attempt still counts (SPEC-014).
-func TestRequestEmailChangeCommand_Execute_TakenByAnotherAccount_RecordsWithoutIssuing(t *testing.T) {
+// Another account using the address must not be told apart from a free one:
+// nothing is issued or sent, but the old link is invalidated and the attempt
+// counts just as for a free address (SPEC-014).
+func TestRequestEmailChangeCommand_Execute_TakenByAnotherAccount_InvalidatesOldLinkWithoutIssuing(t *testing.T) {
 	f := newEmailChangeFixture(t)
 	other := f.loginFixture.user(t, uuid.New(), userState{})
 	f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
-	f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, mustEmail(t, "NEW@example.com")).
-		Return([]user.User{other}, nil)
+	gomock.InOrder(
+		f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, f.user.ID()).Return(nil),
+		f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, mustEmail(t, "NEW@example.com")).
+			Return([]user.User{other}, nil),
+	)
 	f.expectRecord(nil)
 
 	out, err := f.execute("NEW@example.com")
@@ -236,8 +240,8 @@ func TestRequestEmailChangeCommand_Execute_ReauthenticatedJustInTime_IsAccepted(
 	f := newEmailChangeFixture(t)
 	f.sess = f.sess.MarkReauthenticated(fixedNow.Add(-session.ReauthenticationWindow + time.Nanosecond))
 	f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
-	f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return(nil, nil)
 	f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(nil)
+	f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return(nil, nil)
 	f.changes.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(nil)
 	f.notifs.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(nil)
 	f.expectRecord(nil)
@@ -316,8 +320,8 @@ func TestRequestEmailChangeCommand_Execute_CheckFails_ReturnsErrorAndRollsBack(t
 func TestRequestEmailChangeCommand_Execute_RecordFails_SucceedsAndLogsWithoutAddress(t *testing.T) {
 	f := newEmailChangeFixture(t)
 	f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
-	f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return(nil, nil)
 	f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(nil)
+	f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return(nil, nil)
 	f.changes.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(nil)
 	f.notifs.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(nil)
 	f.expectRecord(errRedisDown)
@@ -364,23 +368,23 @@ func TestRequestEmailChangeCommand_Execute_RepositoryErrors_RollBackWithoutRecor
 		}, errDBFailure},
 		{"registration lookup fails", func(f *emailChangeFixture) {
 			f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
+			f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(nil)
 			f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return(nil, errDBFailure)
 		}, errDBFailure},
 		{"deleting the old link fails", func(f *emailChangeFixture) {
 			f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
-			f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return(nil, nil)
 			f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
 		}, errDBFailure},
 		{"storing the link fails", func(f *emailChangeFixture) {
 			f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
-			f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return(nil, nil)
 			f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(nil)
+			f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return(nil, nil)
 			f.changes.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
 		}, errDBFailure},
 		{caseRequestingEmailFails, func(f *emailChangeFixture) {
 			f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
-			f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return(nil, nil)
 			f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(nil)
+			f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return(nil, nil)
 			f.changes.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(nil)
 			f.notifs.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
 		}, errDBFailure},
@@ -405,8 +409,8 @@ func TestRequestEmailChangeCommand_Execute_RepositoryErrors_RollBackWithoutRecor
 func TestRequestEmailChangeCommand_Execute_OnlyOwnAccountMatches_IssuesLink(t *testing.T) {
 	f := newEmailChangeFixture(t)
 	f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
-	f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return([]user.User{f.user}, nil)
 	f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(nil)
+	f.users.EXPECT().FindAllByEmailIgnoringCase(inTxMatcher{}, gomock.Any()).Return([]user.User{f.user}, nil)
 	f.changes.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(nil)
 	f.notifs.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(nil)
 	f.expectRecord(nil)

@@ -124,30 +124,17 @@ func (c *RequestEmailChangeCommand) Execute(
 func (c *RequestEmailChangeCommand) request(
 	ctx context.Context, userID, sessionID uuid.UUID, newEmail user.Email, now time.Time,
 ) (RequestEmailChangeOutput, error) {
-	current, err := c.userRepo.FindByIDForUpdate(ctx, userID)
+	current, err := c.admit(ctx, userID, sessionID, now)
 	if err != nil {
-		return RequestEmailChangeOutput{}, fmt.Errorf("lock user: %w", err)
+		return RequestEmailChangeOutput{}, err
 	}
-	// A concurrent password change, setup or reset that committed first
-	// deleted this session and the unused links under this lock. Issuing a link now would
-	// let a signed-out session take the address (SPEC-014).
-	exists, err := c.sessionRepo.ExistsByID(ctx, sessionID)
-	if err != nil {
-		return RequestEmailChangeOutput{}, fmt.Errorf("check session: %w", err)
-	}
-	if !exists {
-		return RequestEmailChangeOutput{}, fmt.Errorf("check session %s: %w", sessionID, session.ErrSessionNotFound)
-	}
-
 	key := userID.String()
-	decision, err := c.limiter.Check(ctx, EmailChangeRequestPolicy, key, now)
-	if err != nil {
-		return RequestEmailChangeOutput{}, fmt.Errorf("check email change rate limit: %w", err)
-	}
-	if !decision.Allowed {
-		return RequestEmailChangeOutput{}, &ratelimit.LimitExceededError{RetryAfter: decision.RetryAfter}
-	}
 
+	// The old link is invalidated whether or not the address is taken, so
+	// whether it still works does not reveal registration (SPEC-014).
+	if err := c.changeRepo.DeleteByUserID(ctx, userID); err != nil {
+		return RequestEmailChangeOutput{}, fmt.Errorf("delete email change request: %w", err)
+	}
 	taken, err := c.takenByOthers(ctx, userID, newEmail)
 	if err != nil {
 		return RequestEmailChangeOutput{}, err
@@ -169,6 +156,36 @@ func (c *RequestEmailChangeCommand) request(
 	return out, nil
 }
 
+// admit locks the users row, then rejects a signed-out session and a reached
+// limit before anything is changed.
+func (c *RequestEmailChangeCommand) admit(
+	ctx context.Context, userID, sessionID uuid.UUID, now time.Time,
+) (user.User, error) {
+	current, err := c.userRepo.FindByIDForUpdate(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("lock user: %w", err)
+	}
+	// A concurrent password change, setup or reset that committed first
+	// deleted this session and the unused links under this lock. Issuing a
+	// link now would let a signed-out session take the address (SPEC-014).
+	exists, err := c.sessionRepo.ExistsByID(ctx, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("check session: %w", err)
+	}
+	if !exists {
+		return nil, fmt.Errorf("check session %s: %w", sessionID, session.ErrSessionNotFound)
+	}
+
+	decision, err := c.limiter.Check(ctx, EmailChangeRequestPolicy, userID.String(), now)
+	if err != nil {
+		return nil, fmt.Errorf("check email change rate limit: %w", err)
+	}
+	if !decision.Allowed {
+		return nil, &ratelimit.LimitExceededError{RetryAfter: decision.RetryAfter}
+	}
+	return current, nil
+}
+
 func (c *RequestEmailChangeCommand) takenByOthers(
 	ctx context.Context, userID uuid.UUID, newEmail user.Email,
 ) (bool, error) {
@@ -187,9 +204,6 @@ func (c *RequestEmailChangeCommand) takenByOthers(
 func (c *RequestEmailChangeCommand) issue(
 	ctx context.Context, owner user.User, newEmail user.Email, now time.Time,
 ) error {
-	if err := c.changeRepo.DeleteByUserID(ctx, owner.ID()); err != nil {
-		return fmt.Errorf("delete email change request: %w", err)
-	}
 	req, token, err := emailchangerequest.Issue(owner.ID(), string(newEmail), now)
 	if err != nil {
 		return fmt.Errorf("issue email change request: %w", err)
@@ -198,16 +212,8 @@ func (c *RequestEmailChangeCommand) issue(
 		return fmt.Errorf("create email change request: %w", err)
 	}
 
-	kind := emailnotification.EmailKindEmailChangeConfirmation
-	params := emailnotification.NewTemplateParams(map[string]string{
-		emailnotification.ParamConfirmationURL: c.origin.EmailChangeURL(token),
-	})
-	n, err := emailnotification.NewToAddress(uuid.New(), owner, kind, params, c.templates, now, req.NewEmail())
-	if err != nil {
-		return fmt.Errorf("build %s email: %w", kind, err)
-	}
-	if err := c.notificationRepo.Create(ctx, n); err != nil {
-		return fmt.Errorf("request %s email: %w", kind, err)
-	}
-	return nil
+	return requestEmailToAddress(ctx, c.notificationRepo, c.templates, owner,
+		emailnotification.EmailKindEmailChangeConfirmation,
+		map[string]string{emailnotification.ParamConfirmationURL: c.origin.EmailChangeURL(token)},
+		now, req.NewEmail())
 }

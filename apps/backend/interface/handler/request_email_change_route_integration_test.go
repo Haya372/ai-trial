@@ -150,24 +150,24 @@ func TestRoute_RequestEmailChange_freeAddress_replacesLinkAndQueuesConfirmation(
 	}
 }
 
-// The response for an address another account uses matches a free one, so
-// it does not reveal registration; nothing is issued or sent (SPEC-014).
-func TestRoute_RequestEmailChange_takenByAnotherAccount_returns202WithoutIssuing(t *testing.T) {
+// The response for an address another account uses matches a free one, and
+// the old link is invalidated just the same, so neither reveals registration;
+// no new link is issued or sent (SPEC-014).
+func TestRoute_RequestEmailChange_takenByAnotherAccount_invalidatesOldLinkWithoutIssuing(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
 	const email, takenEmail = "change-taken@ex.com", "taken@ex.com"
 	cookie := signupReauthenticated(t, router, email)
 	signupAndGetCookie(t, router, takenEmail)
 	insertRouteTestEmailChangeRequest(t, email)
-	old := storedEmailChanges(t, email)
 
 	got := postEmailChangeRoute(t, router, cookie, "TAKEN@ex.com")
 
 	if got.code != http.StatusAccepted || got.body != "" {
 		t.Fatalf("response = %+v, want 202 without a body", got)
 	}
-	if stored := storedEmailChanges(t, email); len(stored) != 1 || stored[0] != old[0] {
-		t.Errorf("stored = %+v, want %+v unchanged", stored, old)
+	if n := emailChangeRequestCount(t, email); n != 0 {
+		t.Errorf("email change requests = %d, want 0", n)
 	}
 	if got := confirmationEmails(t, email); len(got) != 0 {
 		t.Errorf("confirmation emails = %+v, want none", got)
