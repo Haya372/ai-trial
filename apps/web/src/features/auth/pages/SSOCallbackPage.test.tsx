@@ -191,3 +191,163 @@ describe('SSOCallbackPage', () => {
     )
   })
 })
+
+describe('SSOCallbackPage（本人確認から戻ったとき）', () => {
+  function startReauth(operation: string | null = 'withdrawal') {
+    window.sessionStorage.setItem('reauth.purpose', 'reauth')
+    if (operation) {
+      window.sessionStorage.setItem('reauth.operation', operation)
+    }
+  }
+
+  function expectStorageCleared() {
+    expect(window.sessionStorage.getItem('reauth.purpose')).toBeNull()
+    expect(window.sessionStorage.getItem('reauth.operation')).toBeNull()
+  }
+
+  afterEach(() => {
+    window.sessionStorage.clear()
+  })
+
+  it('本人確認に成功したら、保存した操作の種類を付けてアカウント設定画面へ遷移する', async () => {
+    startReauth('emailChange')
+    openCallback('?code=c&state=s')
+    vi.mocked(completeSSOAuthorization).mockResolvedValueOnce(
+      callbackResponse(200, { status: 'reauthenticated' }),
+    )
+    const onDone = renderPage()
+    await waitFor(() =>
+      expect(onDone).toHaveBeenCalledWith({
+        to: 'account',
+        reauthOperation: 'emailChange',
+      }),
+    )
+    expectStorageCleared()
+    expect(getMe).not.toHaveBeenCalled()
+  })
+
+  it('操作の種類がなければ、操作なしでアカウント設定画面へ遷移する', async () => {
+    startReauth(null)
+    openCallback('?code=c&state=s')
+    vi.mocked(completeSSOAuthorization).mockResolvedValueOnce(
+      callbackResponse(200, { status: 'reauthenticated' }),
+    )
+    const onDone = renderPage()
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    expect(onDone.mock.calls[0][0]).toStrictEqual({ to: 'account' })
+  })
+
+  it('access_deniedなら、送信せずにメッセージなしでアカウント設定画面へ遷移し、操作の種類を削除する', async () => {
+    startReauth()
+    openCallback('?error=access_denied')
+    const onDone = renderPage()
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    expect(onDone.mock.calls[0][0]).toStrictEqual({ to: 'account' })
+    expect(completeSSOAuthorization).not.toHaveBeenCalled()
+    expectStorageCleared()
+  })
+
+  it('それ以外のerrorなら、失敗のメッセージ付きでアカウント設定画面へ遷移する', async () => {
+    startReauth()
+    openCallback('?error=server_error')
+    const onDone = renderPage()
+    await waitFor(() =>
+      expect(onDone).toHaveBeenCalledWith({
+        to: 'account',
+        reauthError: 'failed',
+      }),
+    )
+    expectStorageCleared()
+  })
+
+  it('クエリがなければ、メッセージなしでアカウント設定画面へ遷移する', async () => {
+    startReauth()
+    openCallback('')
+    const onDone = renderPage()
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    expect(onDone.mock.calls[0][0]).toStrictEqual({ to: 'account' })
+  })
+
+  it('エラー応答なら、本人確認のエラーの種類を付けてアカウント設定画面へ遷移し、操作の種類を削除する', async () => {
+    startReauth()
+    openCallback('?code=c&state=s')
+    vi.mocked(completeSSOAuthorization).mockResolvedValueOnce(
+      callbackResponse(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'x',
+        details: [{ field: '', code: 'REAUTH_STALE', message: 'x' }],
+      }),
+    )
+    const onDone = renderPage()
+    await waitFor(() =>
+      expect(onDone).toHaveBeenCalledWith({
+        to: 'account',
+        reauthError: 'stale',
+      }),
+    )
+    expectStorageCleared()
+  })
+
+  it('401なら、メッセージなしでログイン画面へ遷移する', async () => {
+    startReauth()
+    openCallback('?code=c&state=s')
+    vi.mocked(completeSSOAuthorization).mockResolvedValueOnce(
+      callbackResponse(401, { code: 'UNAUTHORIZED', message: 'x' }),
+    )
+    const onDone = renderPage()
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    expect(onDone.mock.calls[0][0]).toStrictEqual({ to: 'login' })
+  })
+
+  it('通信に失敗したら、失敗のメッセージ付きでアカウント設定画面へ遷移する', async () => {
+    startReauth()
+    openCallback('?code=c&state=s')
+    vi.mocked(completeSSOAuthorization).mockRejectedValueOnce(
+      new TypeError('Failed to fetch'),
+    )
+    const onDone = renderPage()
+    await waitFor(() =>
+      expect(onDone).toHaveBeenCalledWith({
+        to: 'account',
+        reauthError: 'failed',
+      }),
+    )
+  })
+
+  it('サーバーがlogged_inを返したら、用途よりサーバーの値を優先してカレンダーへ遷移する', async () => {
+    startReauth()
+    openCallback('?code=c&state=s')
+    vi.mocked(completeSSOAuthorization).mockResolvedValueOnce(
+      callbackResponse(200, { status: 'logged_in' }),
+    )
+    vi.mocked(getMe).mockResolvedValueOnce(callbackResponse(200, user))
+    const onDone = renderPage()
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith({ to: 'calendar' }))
+    expectStorageCleared()
+  })
+
+  it('用途がなくてもreauthenticatedなら、アカウント設定画面へ遷移する', async () => {
+    openCallback('?code=c&state=s')
+    vi.mocked(completeSSOAuthorization).mockResolvedValueOnce(
+      callbackResponse(200, { status: 'reauthenticated' }),
+    )
+    const onDone = renderPage()
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    expect(onDone.mock.calls[0][0]).toStrictEqual({ to: 'account' })
+  })
+
+  it('用途がなければ、本人確認の認可リクエストのエラーもログイン画面に表示する', async () => {
+    openCallback('?code=c&state=s')
+    vi.mocked(completeSSOAuthorization).mockResolvedValueOnce(
+      callbackResponse(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'x',
+        details: [{ field: '', code: 'REAUTH_STALE', message: 'x' }],
+      }),
+    )
+    const onDone = renderPage()
+    await waitFor(() =>
+      expect(onDone).toHaveBeenCalledWith({ to: 'login', ssoError: 'failed' }),
+    )
+  })
+})

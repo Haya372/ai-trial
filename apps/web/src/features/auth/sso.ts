@@ -1,12 +1,14 @@
 import {
   type completeSSOAuthorizationResponse,
   type completeSSOLinkResponse,
+  SSOAuthorizationReauthConflictErrorResponseDetailsItemCode,
   SSOCallbackResponseStatus,
   SSOConflictErrorResponseDetailsItemCode,
   type UserResponse,
   ValidationErrorDetailCode,
 } from '../../api/generated'
 import { hasDetailCode } from '../../lib/errorMessage'
+import type { ReauthOperation } from '../../lib/reauthStorage'
 
 export type SSOErrorKind =
   | 'failed'
@@ -16,6 +18,14 @@ export type SSOErrorKind =
   | 'startFailed'
   | 'startRateLimited'
 
+/** Errors of a reauthentication shown on the account settings page. */
+export type SSOReauthErrorKind =
+  | 'expired'
+  | 'identityMismatch'
+  | 'stale'
+  | 'passwordSet'
+  | 'failed'
+
 export type SSOCallbackParams =
   | { kind: 'none' }
   | { kind: 'error'; error: string }
@@ -24,6 +34,14 @@ export type SSOCallbackParams =
 export type SSOCallbackOutcome =
   | { kind: 'session' }
   | { kind: 'link' }
+  | { kind: 'reauthenticated' }
+  | { kind: 'login'; ssoError?: SSOErrorKind }
+
+export type SSOReauthCallbackOutcome =
+  | { kind: 'session' }
+  | { kind: 'link' }
+  | { kind: 'reauthenticated' }
+  | { kind: 'account'; reauthError: SSOReauthErrorKind }
   | { kind: 'login'; ssoError?: SSOErrorKind }
 
 export function readSSOCallbackParams(search: string): SSOCallbackParams {
@@ -53,6 +71,8 @@ export function toSSOCallbackOutcome(
           return { kind: 'session' }
         case SSOCallbackResponseStatus.link_required:
           return { kind: 'link' }
+        case SSOCallbackResponseStatus.reauthenticated:
+          return { kind: 'reauthenticated' }
         default:
           return failed
       }
@@ -83,9 +103,64 @@ export function toSSOCallbackOutcome(
   }
 }
 
+const reauthFailed: SSOReauthCallbackOutcome = {
+  kind: 'account',
+  reauthError: 'failed',
+}
+
+// Used when the tab started a reauthentication. A status returned by the
+// server still wins over the purpose (SPEC-014).
+export function toSSOReauthCallbackOutcome(
+  res: completeSSOAuthorizationResponse,
+): SSOReauthCallbackOutcome {
+  switch (res.status) {
+    case 200: {
+      const outcome = toSSOCallbackOutcome(res)
+      return outcome.kind === 'login' ? reauthFailed : outcome
+    }
+    case 400:
+      if (
+        hasDetailCode(res.data, ValidationErrorDetailCode.SSO_STATE_INVALID)
+      ) {
+        return { kind: 'account', reauthError: 'expired' }
+      }
+      if (
+        hasDetailCode(
+          res.data,
+          ValidationErrorDetailCode.REAUTH_IDENTITY_MISMATCH,
+        )
+      ) {
+        return { kind: 'account', reauthError: 'identityMismatch' }
+      }
+      if (hasDetailCode(res.data, ValidationErrorDetailCode.REAUTH_STALE)) {
+        return { kind: 'account', reauthError: 'stale' }
+      }
+      return reauthFailed
+    case 401:
+      return { kind: 'login' }
+    case 409:
+      if (
+        hasDetailCode(
+          res.data,
+          SSOAuthorizationReauthConflictErrorResponseDetailsItemCode.PASSWORD_SET,
+        )
+      ) {
+        return { kind: 'account', reauthError: 'passwordSet' }
+      }
+      return reauthFailed
+    default:
+      return reauthFailed
+  }
+}
+
 export type SSOCallbackDestination =
   | { to: 'calendar' }
   | { to: 'link' }
+  | {
+      to: 'account'
+      reauthError?: SSOReauthErrorKind
+      reauthOperation?: ReauthOperation
+    }
   | { to: 'login'; ssoError?: SSOErrorKind }
 
 export type SSOLinkSubmitOutcome =
