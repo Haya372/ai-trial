@@ -359,10 +359,11 @@ func newSetupPasswordExecutor(
 
 func newWithdrawAccountExecutor(
 	ur user.Repository,
+	sr session.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) handler.WithdrawAccountExecutor {
-	return authuc.NewWithdrawAccountCommand(ur, tx, clock)
+	return authuc.NewWithdrawAccountCommand(ur, sr, tx, clock)
 }
 
 func newRequestEmailChangeExecutor(

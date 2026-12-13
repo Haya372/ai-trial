@@ -157,3 +157,23 @@ func TestWithdrawalHandler_WithdrawAccount_noSession_returns401(t *testing.T) {
 	}
 	assertWithdrawalCounted(t, reader, "")
 }
+
+// A session deleted by a password change on another device is answered as
+// signed out, without the expiring cookie, like RequireAuth answers it
+// (SPEC-014). The 401 is not counted, like one RequireAuth answers.
+func TestWithdrawalHandler_WithdrawAccount_sessionDeleted_returns401(t *testing.T) {
+	wt := deleteWithdrawAccount(t, &stubWithdrawAccountExec{
+		err: fmt.Errorf("check session: %w", session.ErrSessionNotFound),
+	})
+
+	if wt.rec.Code != http.StatusUnauthorized || strings.TrimSpace(wt.rec.Body.String()) != accountUnauthorizedBody {
+		t.Errorf("response = %d %s, want 401 %s", wt.rec.Code, wt.rec.Body.String(), accountUnauthorizedBody)
+	}
+	if got := wt.rec.Header().Values("Set-Cookie"); len(got) != 0 {
+		t.Errorf("Set-Cookie = %v, want none", got)
+	}
+	if !strings.Contains(wt.logs, reasonSessionNotFound) {
+		t.Errorf("logs = %s, want reason %s", wt.logs, reasonSessionNotFound)
+	}
+	assertWithdrawalCounted(t, wt.reader, "")
+}

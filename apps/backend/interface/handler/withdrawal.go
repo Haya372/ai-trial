@@ -18,7 +18,10 @@ import (
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 )
 
-const metricAccountWithdrawals = "account_withdrawals_total"
+const (
+	metricAccountWithdrawals = "account_withdrawals_total"
+	opAccountWithdrawal      = "account withdrawal"
+)
 
 // WithdrawAccountExecutor is satisfied by authuc.WithdrawAccountCommand.
 type WithdrawAccountExecutor interface {
@@ -47,7 +50,7 @@ func (h *WithdrawalHandler) WithdrawAccount(w http.ResponseWriter, r *http.Reque
 	u, okUser := r.Context().Value(ctxkey.User).(user.User)
 	sess, okSession := r.Context().Value(ctxkey.Session).(session.Session)
 	if !okUser || !okSession {
-		h.logger.Warn("unauthorized account withdrawal", "path", route.Pattern(r))
+		h.logger.Warn("unauthorized "+opAccountWithdrawal, "path", route.Pattern(r))
 		writeReauthUnauthorized(w)
 		return
 	}
@@ -62,6 +65,9 @@ func (h *WithdrawalHandler) WithdrawAccount(w http.ResponseWriter, r *http.Reque
 	case errors.Is(err, authuc.ErrReauthRequired):
 		h.count(r.Context(), "reauth_required")
 		writeReauthRequired(w)
+
+	case errors.Is(err, session.ErrSessionNotFound):
+		writeSignedOut(w, r, h.logger, u, opAccountWithdrawal, err)
 
 	default:
 		// No Set-Cookie: nothing was committed, so the account and the session

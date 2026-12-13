@@ -33,10 +33,19 @@ func newWithdrawAccountFixture(t *testing.T) *withdrawAccountFixture {
 	sess := session.New(uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).MarkReauthenticated(fixedNow.Add(-time.Minute))
 	return &withdrawAccountFixture{
 		loginFixture: f,
-		cmd:          authuc.NewWithdrawAccountCommand(f.users, f.tx, testutil.FixedClock{Time: fixedNow}),
+		cmd:          authuc.NewWithdrawAccountCommand(f.users, f.sessions, f.tx, testutil.FixedClock{Time: fixedNow}),
 		user:         u,
 		sess:         sess,
 	}
+}
+
+// expectLocked also expects the session check that follows a successful row
+// lock, finding the session still stored.
+func (f *withdrawAccountFixture) expectLocked() {
+	gomock.InOrder(
+		f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil),
+		f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(true, nil),
+	)
 }
 
 func (f *withdrawAccountFixture) execute() error {
@@ -45,10 +54,8 @@ func (f *withdrawAccountFixture) execute() error {
 
 func TestWithdrawAccountCommand_Execute_Reauthenticated_DeletesUserUnderLock(t *testing.T) {
 	f := newWithdrawAccountFixture(t)
-	gomock.InOrder(
-		f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil),
-		f.users.EXPECT().Delete(inTxMatcher{}, f.user.ID()).Return(nil),
-	)
+	f.expectLocked()
+	f.users.EXPECT().Delete(inTxMatcher{}, f.user.ID()).Return(nil)
 
 	if err := f.execute(); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -105,8 +112,12 @@ func TestWithdrawAccountCommand_Execute_RepositoryFails_RollsBack(t *testing.T) 
 		{caseRowLockFails, func(f *withdrawAccountFixture) {
 			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(nil, errDBFailure)
 		}},
-		{"deleting the user fails", func(f *withdrawAccountFixture) {
+		{caseCheckingSessionFails, func(f *withdrawAccountFixture) {
 			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil)
+			f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(false, errDBFailure)
+		}},
+		{"deleting the user fails", func(f *withdrawAccountFixture) {
+			f.expectLocked()
 			f.users.EXPECT().Delete(inTxMatcher{}, f.user.ID()).Return(errDBFailure)
 		}},
 	}
@@ -123,5 +134,23 @@ func TestWithdrawAccountCommand_Execute_RepositoryFails_RollsBack(t *testing.T) 
 				t.Errorf("transaction result = %v, want errDBFailure (rolled back)", f.tx.result)
 			}
 		})
+	}
+}
+
+// A password change or setup on another device that committed first deleted
+// this session under the same lock, so a possibly leaked session cannot
+// withdraw the account within its reauthentication window (SPEC-014). The
+// strict mock fails on Delete.
+func TestWithdrawAccountCommand_Execute_SessionDeletedBeforeLock_ReturnsSessionNotFound(t *testing.T) {
+	f := newWithdrawAccountFixture(t)
+	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil)
+	f.sessions.EXPECT().ExistsByID(inTxMatcher{}, f.sess.ID()).Return(false, nil)
+
+	err := f.execute()
+	if !errors.Is(err, session.ErrSessionNotFound) {
+		t.Fatalf("expected ErrSessionNotFound, got %v", err)
+	}
+	if !errors.Is(f.tx.result, session.ErrSessionNotFound) {
+		t.Errorf("transaction result = %v, want ErrSessionNotFound (rolled back)", f.tx.result)
 	}
 }

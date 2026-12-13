@@ -178,7 +178,7 @@ func buildRouteTestRouter() *chi.Mux {
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
 		Post(emailChangeRequestsPath, emailChange.RequestEmailChange)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Delete("/auth/me", handler.NewWithdrawalHandler(
-		authuc.NewWithdrawAccountCommand(userRepo, txMgr, usecase.RealClock{}), testMeterProvider, testLogger,
+		authuc.NewWithdrawAccountCommand(userRepo, sessRepo, txMgr, usecase.RealClock{}), testMeterProvider, testLogger,
 	).WithdrawAccount)
 	return r
 }
