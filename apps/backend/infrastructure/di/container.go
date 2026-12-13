@@ -375,11 +375,12 @@ func newRequestEmailChangeExecutor(
 func newUnlinkIdentityExecutor(
 	registry *sso.IdentityProviderRegistry,
 	ur user.Repository,
+	sr session.Repository,
 	ir useridentity.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) handler.UnlinkIdentityExecutor {
-	return sso.NewUnlinkIdentityCommand(registry, ur, ir, tx, clock)
+	return sso.NewUnlinkIdentityCommand(registry, ur, sr, ir, tx, clock)
 }
 
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {

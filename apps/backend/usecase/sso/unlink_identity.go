@@ -22,6 +22,7 @@ type UnlinkIdentityInput struct {
 type UnlinkIdentityCommand struct {
 	registry     *IdentityProviderRegistry
 	userRepo     user.Repository
+	sessionRepo  session.Repository
 	identityRepo useridentity.Repository
 	tx           usecase.TransactionManager
 	clock        usecase.Clock
@@ -30,11 +31,14 @@ type UnlinkIdentityCommand struct {
 func NewUnlinkIdentityCommand(
 	registry *IdentityProviderRegistry,
 	ur user.Repository,
+	sr session.Repository,
 	ir useridentity.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) *UnlinkIdentityCommand {
-	return &UnlinkIdentityCommand{registry: registry, userRepo: ur, identityRepo: ir, tx: tx, clock: clock}
+	return &UnlinkIdentityCommand{
+		registry: registry, userRepo: ur, sessionRepo: sr, identityRepo: ir, tx: tx, clock: clock,
+	}
 }
 
 // Execute checks the reauthentication before the provider, in the order
@@ -50,6 +54,16 @@ func (c *UnlinkIdentityCommand) Execute(ctx context.Context, in UnlinkIdentityIn
 		current, err := c.userRepo.FindByIDForUpdate(ctx, in.User.ID())
 		if err != nil {
 			return fmt.Errorf("lock user: %w", err)
+		}
+		// A password change or setup that committed first deleted the other
+		// sessions under this lock, so the request is answered as signed out
+		// rather than unlinking (SPEC-014).
+		exists, err := c.sessionRepo.ExistsByID(ctx, in.Session.ID())
+		if err != nil {
+			return fmt.Errorf("check session: %w", err)
+		}
+		if !exists {
+			return fmt.Errorf("check session %s: %w", in.Session.ID(), session.ErrSessionNotFound)
 		}
 		if !current.HasPassword() {
 			return fmt.Errorf("unlink %q from user %s: %w", in.Provider, current.ID(), ErrPasswordRequired)

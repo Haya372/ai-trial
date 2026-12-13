@@ -88,7 +88,7 @@ func (h *IdentityHandler) writeUnlinkError(
 		response.WriteErrorWithDetails(w, http.StatusConflict, errCodeConflict, msgPasswordRequired,
 			[]response.ErrorDetail{{Code: ssouc.CodePasswordRequired, Message: msgPasswordRequired}})
 
-	case errors.Is(err, user.ErrUserNotFound):
+	case errors.Is(err, user.ErrUserNotFound), errors.Is(err, session.ErrSessionNotFound):
 		writeSignedOut(w, r, h.logger, u, opUnlinkIdentity, err)
 
 	default:

@@ -141,6 +141,8 @@ func TestIdentityHandler_UnlinkIdentity_errors(t *testing.T) {
 			"password_required"},
 		{caseUserDeleted, fmt.Errorf("lock: %w", user.ErrUserNotFound), http.StatusUnauthorized,
 			accountUnauthorizedBody, ""},
+		{caseSessionDeleted, fmt.Errorf("check: %w", session.ErrSessionNotFound), http.StatusUnauthorized,
+			accountUnauthorizedBody, ""},
 		{caseUnmappedDomainError, user.ErrPasswordNotSet, http.StatusInternalServerError,
 			accountInternalBody, resultErrorInternal},
 		{caseUnexpectedFailure, errUnexpected, http.StatusInternalServerError, accountInternalBody, resultErrorInternal},

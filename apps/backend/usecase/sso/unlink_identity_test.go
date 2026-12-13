@@ -10,6 +10,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
 	useridentitymock "github.com/Haya372/ai-trial/backend/domain/useridentity/generated"
@@ -28,6 +29,7 @@ var (
 
 type unlinkFixture struct {
 	userRepo *usermock.MockRepository
+	sessRepo *sessionmock.MockRepository
 	idRepo   *useridentitymock.MockRepository
 	tx       *recordingTxSSO
 	cmd      *sso.UnlinkIdentityCommand
@@ -42,6 +44,7 @@ func newUnlinkFixture(t *testing.T) *unlinkFixture {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	ur := usermock.NewMockRepository(ctrl)
+	sr := sessionmock.NewMockRepository(ctrl)
 	ir := useridentitymock.NewMockRepository(ctrl)
 	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{
 		unlinkTestProvider: ssomock.NewMockIdentityProvider(ctrl),
@@ -52,9 +55,10 @@ func newUnlinkFixture(t *testing.T) *unlinkFixture {
 		MarkReauthenticated(unlinkNow.Add(-time.Minute))
 	return &unlinkFixture{
 		userRepo: ur,
+		sessRepo: sr,
 		idRepo:   ir,
 		tx:       tx,
-		cmd:      sso.NewUnlinkIdentityCommand(registry, ur, ir, tx, testutil.FixedClock{Time: unlinkNow}),
+		cmd:      sso.NewUnlinkIdentityCommand(registry, ur, sr, ir, tx, testutil.FixedClock{Time: unlinkNow}),
 		user:     u,
 		sess:     sess,
 	}
@@ -85,6 +89,7 @@ func TestUnlinkIdentityCommand_Execute_WithPassword_DeletesIdentityInTx(t *testi
 	f := newUnlinkFixture(t)
 	gomock.InOrder(
 		f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(f.user, nil),
+		f.sessRepo.EXPECT().ExistsByID(inSSOTxMatcher{}, f.sess.ID()).Return(true, nil),
 		f.idRepo.EXPECT().DeleteByUserIDAndProvider(inSSOTxMatcher{}, f.user.ID(), unlinkTestProvider).Return(nil),
 	)
 
@@ -149,11 +154,30 @@ func TestUnlinkIdentityCommand_Execute_LockedUserWithoutPassword_ReturnsPassword
 	f := newUnlinkFixture(t)
 	locked := user.NewWithoutPassword(f.user.ID(), user.Email(linkTestEmail), cbAliceName)
 	f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(locked, nil)
+	f.sessRepo.EXPECT().ExistsByID(inSSOTxMatcher{}, f.sess.ID()).Return(true, nil)
 
 	err := f.execute(unlinkTestProvider)
 
 	if !errors.Is(err, sso.ErrPasswordRequired) {
 		t.Errorf("err = %v, want ErrPasswordRequired", err)
+	}
+	if f.tx.result == nil {
+		t.Error("transaction committed, want rolled back")
+	}
+}
+
+// A password change or setup on another device deletes this session under
+// the same row lock while the request waits for it, so the request is
+// answered as signed out rather than unlinking (SPEC-014).
+func TestUnlinkIdentityCommand_Execute_SessionDeletedWhileWaiting_ReturnsSessionNotFound(t *testing.T) {
+	f := newUnlinkFixture(t)
+	f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(f.user, nil)
+	f.sessRepo.EXPECT().ExistsByID(inSSOTxMatcher{}, f.sess.ID()).Return(false, nil)
+
+	err := f.execute(unlinkTestProvider)
+
+	if !errors.Is(err, session.ErrSessionNotFound) {
+		t.Errorf("err = %v, want ErrSessionNotFound", err)
 	}
 	if f.tx.result == nil {
 		t.Error("transaction committed, want rolled back")
@@ -172,8 +196,13 @@ func TestUnlinkIdentityCommand_Execute_RepositoryErrors_AreReturned(t *testing.T
 		{"lock fails", func(f *unlinkFixture) {
 			f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(nil, errUnlinkDB)
 		}, errUnlinkDB},
+		{"session check fails", func(f *unlinkFixture) {
+			f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(f.user, nil)
+			f.sessRepo.EXPECT().ExistsByID(inSSOTxMatcher{}, f.sess.ID()).Return(false, errUnlinkDB)
+		}, errUnlinkDB},
 		{"delete fails", func(f *unlinkFixture) {
 			f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(f.user, nil)
+			f.sessRepo.EXPECT().ExistsByID(inSSOTxMatcher{}, f.sess.ID()).Return(true, nil)
 			f.idRepo.EXPECT().DeleteByUserIDAndProvider(inSSOTxMatcher{}, f.user.ID(), unlinkTestProvider).
 				Return(errUnlinkDB)
 		}, errUnlinkDB},

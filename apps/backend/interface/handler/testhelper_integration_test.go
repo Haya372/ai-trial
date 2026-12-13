@@ -162,7 +162,7 @@ func buildRouteTestRouter() *chi.Mux {
 	)
 	providers := ssouc.NewIdentityProviderRegistry(map[string]ssouc.IdentityProvider{routeTestIdentityProvider: nil})
 	identity := handler.NewIdentityHandler(
-		ssouc.NewUnlinkIdentityCommand(providers, userRepo, idRepo, txMgr, usecase.RealClock{}),
+		ssouc.NewUnlinkIdentityCommand(providers, userRepo, sessRepo, idRepo, txMgr, usecase.RealClock{}),
 		providers, testMeterProvider, testLogger,
 	)
 
