@@ -230,7 +230,8 @@ func TestRoute_CreateSSOAuthorization_failedRequestsDoNotCount_returns200After30
 func TestRoute_CreateSSOAuthorization_reauth_returns200AndSavesPurposeAndUser(t *testing.T) {
 	setupSSORouteTest(t)
 	const email = "reauth-authz@example.com"
-	sessionCookie := registerSSOUser(t, buildSSOCallbackTestRouter(), "sub-reauth-authz", email)
+	sessionCookie := signupAndGetCookie(t, buildRouteTestRouter(), email)
+	execRouteTestSQL(t, "UPDATE users SET password_hash = NULL WHERE email = $1", email)
 	var userID uuid.UUID
 	if err := routeTestPool.QueryRow(t.Context(),
 		"SELECT id FROM users WHERE email = $1", email).Scan(&userID); err != nil {
