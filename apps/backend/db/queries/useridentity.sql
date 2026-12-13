@@ -24,3 +24,7 @@ FROM users u
 LEFT JOIN user_identities i ON i.user_id = u.id
 WHERE u.id = $1
 ORDER BY i.created_at, i.provider;
+
+-- name: DeleteUserIdentityByUserIDAndProvider :exec
+DELETE FROM user_identities
+WHERE user_id = $1 AND provider = $2;

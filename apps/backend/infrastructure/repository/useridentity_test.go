@@ -272,3 +272,46 @@ func TestUserIdentitiesMigration_DownDropsTable(t *testing.T) {
 		t.Error("expected user_identities to be dropped after down")
 	}
 }
+
+func TestUserIdentityRepository_DeleteByUserIDAndProvider_DeletesOnlyThatIdentity(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)
+	u := createIdentityTestUser(t)
+	other := createIdentityTestUser(t)
+	target := newTestIdentity(t, u.ID(), idProvider, idSubject)
+	sameUserOtherProvider := newTestIdentity(t, u.ID(), idOtherProvider, idSubject)
+	otherUserSameProvider := newTestIdentity(t, other.ID(), idProvider, idOtherSubject)
+	for _, i := range []useridentity.UserIdentity{target, sameUserOtherProvider, otherUserSameProvider} {
+		if err := repo.Create(context.Background(), i); err != nil {
+			t.Fatalf("create: %v", err)
+		}
+	}
+
+	if err := repo.DeleteByUserIDAndProvider(context.Background(), u.ID(), idProvider); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+
+	if _, err := repo.FindByUserIDAndProvider(context.Background(), u.ID(), idProvider); !errors.Is(
+		err, useridentity.ErrUserIdentityNotFound) {
+		t.Errorf("deleted identity: err = %v, want ErrUserIdentityNotFound", err)
+	}
+	for _, want := range []useridentity.UserIdentity{sameUserOtherProvider, otherUserSameProvider} {
+		got, err := repo.FindByUserIDAndProvider(context.Background(), want.UserID(), want.Provider())
+		if err != nil {
+			t.Fatalf("find kept identity: %v", err)
+		}
+		assertSameIdentity(t, got, want)
+	}
+}
+
+// An unlink from a tab that has not reloaded since another tab unlinked the
+// same IdP must still succeed (SPEC-014).
+func TestUserIdentityRepository_DeleteByUserIDAndProvider_NoIdentityIsNotAnError(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)
+	u := createIdentityTestUser(t)
+
+	if err := repo.DeleteByUserIDAndProvider(context.Background(), u.ID(), idProvider); err != nil {
+		t.Errorf("delete: %v, want nil", err)
+	}
+}

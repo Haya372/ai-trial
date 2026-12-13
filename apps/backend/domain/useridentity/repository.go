@@ -21,4 +21,8 @@ type Repository interface {
 	// has no identity at provider. The callback uses it to refuse an account
 	// that already has a different IdP account at the same IdP (SPEC-012).
 	FindByUserIDAndProvider(ctx context.Context, userID uuid.UUID, provider string) (UserIdentity, error)
+	// DeleteByUserIDAndProvider returns nil even when the account has no
+	// identity at provider, so an unlink repeated from a stale tab succeeds
+	// (SPEC-014).
+	DeleteByUserIDAndProvider(ctx context.Context, userID uuid.UUID, provider string) error
 }
