@@ -166,7 +166,10 @@ SELECT id FROM matched;
 }
 
 func TestTxQueryViolations(t *testing.T) {
-	const line7Insert = "thing.go:7: InsertThing"
+	const (
+		line2Insert = "thing.go:2: InsertThing"
+		line7Insert = "thing.go:7: InsertThing"
+	)
 
 	txQueries := map[string]bool{"InsertThing": true, "FindThingForUpdate": true}
 
@@ -208,7 +211,7 @@ func TestTxQueryViolations(t *testing.T) {
 			src: `func (r *thingRepository) Create(ctx context.Context) error {
 	return r.querier(ctx).InsertThing(ctx)
 }`,
-			want: []string{"thing.go:2: InsertThing"},
+			want: []string{line2Insert},
 		},
 		{
 			name: "lock through a variable bound to querier",
@@ -321,7 +324,26 @@ func (r *thingRepository) Create(ctx context.Context) error {
 			src: `func (r *thingRepository) Create(ctx context.Context) error {
 	return query.New(r.pool).InsertThing(ctx)
 }`,
-			want: []string{"thing.go:2: query.New", "thing.go:2: pool", "thing.go:2: InsertThing"},
+			want: []string{"thing.go:2: query.New", "thing.go:2: pool", line2Insert},
+		},
+		{
+			name: "write through a method value taken from querier",
+			src: `func (r *thingRepository) Create(ctx context.Context) error {
+	insert := r.querier(ctx).InsertThing
+	return insert(ctx)
+}`,
+			want: []string{line2Insert},
+		},
+		{
+			name: "write through a method value taken from txQuerier",
+			src: `func (r *thingRepository) Create(ctx context.Context) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return err
+	}
+	insert := q.InsertThing
+	return insert(ctx)
+}`,
 		},
 		{
 			name: "write through the pool directly",
@@ -416,9 +438,10 @@ func txRequiredQueries(sources map[string]string) map[string]bool {
 	return names
 }
 
-// txQueryViolations reports each call to a query in txQueries whose receiver
-// is not a variable bound by txQuerier in the same function, and each
-// query.New outside querier and txQuerier, sorted by position.
+// txQueryViolations reports each use of a query in txQueries whose receiver
+// is not a variable bound by txQuerier in the same function, and each use of
+// query.New, db.GetTx or the pool outside querier and txQuerier, sorted by
+// position.
 func txQueryViolations(fset *token.FileSet, files []*ast.File, txQueries map[string]bool) []string {
 	type violation struct {
 		pos token.Pos
@@ -440,19 +463,17 @@ func txQueryViolations(fset *token.FileSet, files []*ast.File, txQueries map[str
 			// Only these two may reach the pool, the context's transaction
 			// and query.New.
 			base := fn.Name.Name == "querier" || fn.Name.Name == "txQuerier"
+			// Selectors are checked whether or not they are called, so that a
+			// method value taken from a pool-backed querier is caught too.
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				sel, ok := n.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
 				// The pool runs every statement on its own; only querier may
 				// fall back to it.
-				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "pool" && !base {
+				if sel.Sel.Name == "pool" && !base {
 					report(sel.Sel.Pos(), "pool must be used only in querier or txQuerier")
-				}
-				call, ok := n.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok {
-					return true
 				}
 				if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "query" && sel.Sel.Name == "New" && !base {
 					report(sel.Sel.Pos(), "query.New must be called only in querier or txQuerier")
