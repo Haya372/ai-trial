@@ -816,6 +816,14 @@ func TestSSOCallback_Reauth_MetricRouting(t *testing.T) {
 			wantResult: "state_invalid",
 		},
 		{
+			name:       "Unauthorized_UsesReauthMetric",
+			out:        ssouc.CompleteAuthorizationOutput{Purpose: ssoauthorization.PurposeReauth},
+			err:        ssouc.ErrReauthUnauthorized,
+			wantStatus: http.StatusUnauthorized,
+			wantCode:   codeUnauthorized,
+			wantResult: "unauthorized",
+		},
+		{
 			name:        "AuthzNotFound_UsesSSOMetric",
 			err:         ssoauthorization.ErrSSOAuthorizationNotFound,
 			wantStatus:  http.StatusBadRequest,
