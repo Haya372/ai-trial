@@ -143,7 +143,9 @@ func TestSSOLinkRequestRepository_ReplaceForUser_FailedReplacement_KeepsExisting
 		t.Fatalf("restore: %v", err)
 	}
 
-	err = repo.ReplaceForUser(context.Background(), replacement)
+	err = runTx(func(ctx context.Context) error {
+		return repo.ReplaceForUser(ctx, replacement)
+	})
 
 	assertUniqueViolation(t, err, "sso_link_requests_pkey")
 	if n := countSSOLinkRequestsByTokenHash(t, existing.TokenHash().String()); n != 1 {
@@ -177,7 +179,9 @@ func TestSSOLinkRequestRepository_ReplaceForUser_UsersRowLocked_DoesNotWaitForIt
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if err := repo.ReplaceForUser(ctx, replacement); err != nil {
+	if err := db.NewPgxTxManager(testPool).RunInTx(ctx, func(ctx context.Context) error {
+		return repo.ReplaceForUser(ctx, replacement)
+	}); err != nil {
 		t.Fatalf("expected the replacement not to wait for the users row lock, got %v", err)
 	}
 
@@ -296,7 +300,9 @@ func TestSSOLinkRequestRepository_DeleteByTokenHash_DeletesOnlyThatRequest(t *te
 	target := createSSOLinkRequest(t, repo, createResetTokenTestUser(t), time.Now())
 	kept := createSSOLinkRequest(t, repo, createResetTokenTestUser(t), time.Now())
 
-	if err := repo.DeleteByTokenHash(context.Background(), target.TokenHash()); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.DeleteByTokenHash(ctx, target.TokenHash())
+	}); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 
@@ -313,7 +319,9 @@ func TestSSOLinkRequestRepository_DeleteByTokenHash_NoMatch_Succeeds(t *testing.
 	setupTest(t)
 	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
 
-	if err := repo.DeleteByTokenHash(context.Background(), ssolinkrequest.NewToken("missing").Hash()); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.DeleteByTokenHash(ctx, ssolinkrequest.NewToken("missing").Hash())
+	}); err != nil {
 		t.Errorf("expected deleting a missing request to succeed, got %v", err)
 	}
 }

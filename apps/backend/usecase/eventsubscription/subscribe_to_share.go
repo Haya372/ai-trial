@@ -11,6 +11,7 @@ import (
 	domaineventshare "github.com/Haya372/ai-trial/backend/domain/eventshare"
 	domaineventsubscription "github.com/Haya372/ai-trial/backend/domain/eventsubscription"
 	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
+	"github.com/Haya372/ai-trial/backend/usecase"
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 )
 
@@ -30,12 +31,14 @@ type SubscribeToShareCommand struct {
 	validShare *validshare.Finder
 	eventQuery eventuc.QueryService
 	subsRepo   domaineventsubscription.Repository
+	tx         usecase.TransactionManager
 }
 
 func NewSubscribeToShareCommand(
 	vs *validshare.Finder, qs eventuc.QueryService, s domaineventsubscription.Repository,
+	tx usecase.TransactionManager,
 ) *SubscribeToShareCommand {
-	return &SubscribeToShareCommand{validShare: vs, eventQuery: qs, subsRepo: s}
+	return &SubscribeToShareCommand{validShare: vs, eventQuery: qs, subsRepo: s, tx: tx}
 }
 
 // Execute implements SPEC-004's idempotent "add to my calendar": a repeat
@@ -66,11 +69,18 @@ func (c *SubscribeToShareCommand) Execute(
 	}
 
 	sub := domaineventsubscription.New(uuid.New(), ev.ID, in.UserID, time.Now())
-	created, err := c.subsRepo.Create(ctx, sub)
+	var created domaineventsubscription.EventSubscription
+	err = c.tx.RunInTx(ctx, func(ctx context.Context) error {
+		var err error
+		created, err = c.subsRepo.Create(ctx, sub)
+		return err
+	})
 	if err != nil {
 		// A concurrent request may have created the subscription between the
 		// FindByEventAndUserID check above and this Create; treat that race
 		// the same as the idempotent path instead of surfacing a conflict.
+		// The re-read runs here, after the rollback, because PostgreSQL
+		// rejects further queries in a transaction that hit an error.
 		if errors.Is(err, domaineventsubscription.ErrAlreadySubscribed) {
 			existing, ferr := c.subsRepo.FindByEventAndUserID(ctx, ev.ID, in.UserID)
 			if ferr != nil {

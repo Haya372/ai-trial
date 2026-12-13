@@ -14,6 +14,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
 
@@ -30,10 +31,9 @@ func TestUserRepository_Create_success(t *testing.T) {
 		t.Fatalf("user.NewPassword: %v", err)
 	}
 
-	u, err := repo.Create(context.Background(), email, "Test User", password)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	u := inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return repo.Create(ctx, email, "Test User", password)
+	})
 	if string(u.Email()) != "test@example.com" {
 		t.Errorf("expected email test@example.com, got %s", u.Email())
 	}
@@ -54,10 +54,9 @@ func TestUserRepository_FindByEmail_success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("user.NewPassword: %v", err)
 	}
-	_, err = repo.Create(context.Background(), email, "Find User", password)
-	if err != nil {
-		t.Fatalf("create user: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return repo.Create(ctx, email, "Find User", password)
+	})
 
 	found, err := repo.FindByEmail(context.Background(), email)
 	if err != nil {
@@ -95,12 +94,14 @@ func TestUserRepository_Create_duplicateEmail_returnsEmailTaken(t *testing.T) {
 		t.Fatalf("user.NewPassword: %v", err)
 	}
 
-	_, err = repo.Create(context.Background(), email, "User1", password)
-	if err != nil {
-		t.Fatalf("first create: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return repo.Create(ctx, email, "User1", password)
+	})
 
-	_, err = repo.Create(context.Background(), email, "User2", password)
+	err = db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		_, err := repo.Create(ctx, email, "User2", password)
+		return err
+	})
 	if !errors.Is(err, user.ErrEmailTaken) {
 		t.Errorf("expected ErrEmailTaken, got %v", err)
 	}
@@ -116,11 +117,9 @@ func createLockTestUser(t *testing.T, repo user.Repository) user.User {
 	if err != nil {
 		t.Fatalf("user.NewPassword: %v", err)
 	}
-	u, err := repo.Create(context.Background(), email, "Lock User", password)
-	if err != nil {
-		t.Fatalf("create user: %v", err)
-	}
-	return u
+	return inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return repo.Create(ctx, email, "Lock User", password)
+	})
 }
 
 // setLockColumns writes the lock columns directly so the read paths are
@@ -270,9 +269,9 @@ func TestUserRepository_Update_PersistsLockStateAndPasswordHash(t *testing.T) {
 	for range user.MaxFailedLoginAttempts {
 		locked, _ = locked.RecordLoginFailure(now)
 	}
-	if err := repo.Update(context.Background(), locked.ResetPassword(newPassword)); err != nil {
-		t.Fatalf("update reset: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Update(ctx, locked.ResetPassword(newPassword))
+	})
 	got, err := repo.FindByID(context.Background(), u.ID())
 	if err != nil {
 		t.Fatalf("find: %v", err)
@@ -284,9 +283,9 @@ func TestUserRepository_Update_PersistsLockStateAndPasswordHash(t *testing.T) {
 
 	failed, _ := got.RecordLoginFailure(now)
 	failed, _ = failed.RecordLoginFailure(now)
-	if err := repo.Update(context.Background(), failed); err != nil {
-		t.Fatalf("update failures: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Update(ctx, failed)
+	})
 	got, err = repo.FindByID(context.Background(), u.ID())
 	if err != nil {
 		t.Fatalf("find: %v", err)
@@ -296,9 +295,9 @@ func TestUserRepository_Update_PersistsLockStateAndPasswordHash(t *testing.T) {
 	for range user.MaxFailedLoginAttempts - 2 {
 		failed, _ = failed.RecordLoginFailure(now)
 	}
-	if err := repo.Update(context.Background(), failed); err != nil {
-		t.Fatalf("update lock: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Update(ctx, failed)
+	})
 	got, err = repo.FindByID(context.Background(), u.ID())
 	if err != nil {
 		t.Fatalf("find: %v", err)
@@ -315,7 +314,10 @@ func TestUserRepository_Update_DeletedUser_ReturnsErrUserNotFound(t *testing.T) 
 		t.Fatalf("delete user: %v", err)
 	}
 
-	if err := repo.Update(context.Background(), u.ClearLoginFailures()); !errors.Is(err, user.ErrUserNotFound) {
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.Update(ctx, u.ClearLoginFailures())
+	})
+	if !errors.Is(err, user.ErrUserNotFound) {
 		t.Errorf("expected ErrUserNotFound, got %v", err)
 	}
 }
@@ -362,9 +364,9 @@ func TestUserRepository_Update_PersistsEmailAndKeepsOtherUsers(t *testing.T) {
 	}
 	newEmail := mustEmail(t, "changed@example.com")
 
-	if err := repo.Update(context.Background(), current.ChangeEmail(newEmail)); err != nil {
-		t.Fatalf("update: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Update(ctx, current.ChangeEmail(newEmail))
+	})
 
 	got, err := repo.FindByID(context.Background(), u.ID())
 	if err != nil {
@@ -392,7 +394,9 @@ func TestUserRepository_Update_EmailOfAnotherUser_ReturnsErrEmailTaken(t *testin
 	u := createLockTestUser(t, repo)
 	other := createLockTestUser(t, repo)
 
-	err := repo.Update(context.Background(), u.ChangeEmail(other.Email()))
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.Update(ctx, u.ChangeEmail(other.Email()))
+	})
 	if !errors.Is(err, user.ErrEmailTaken) {
 		t.Errorf("expected ErrEmailTaken, got %v", err)
 	}
@@ -401,10 +405,9 @@ func TestUserRepository_Update_EmailOfAnotherUser_ReturnsErrEmailTaken(t *testin
 func TestUserRepository_Update_SetPassword_PersistsPasswordHash(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
-	u, err := repo.CreateWithoutPassword(context.Background(), mustEmail(t, "set-password@example.com"), "SSO User")
-	if err != nil {
-		t.Fatalf("create: %v", err)
-	}
+	u := inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return repo.CreateWithoutPassword(ctx, mustEmail(t, "set-password@example.com"), "SSO User")
+	})
 	password, err := user.NewPassword("SecurePass1!")
 	if err != nil {
 		t.Fatalf("user.NewPassword: %v", err)
@@ -414,9 +417,9 @@ func TestUserRepository_Update_SetPassword_PersistsPasswordHash(t *testing.T) {
 		t.Fatalf("set password: %v", err)
 	}
 
-	if err := repo.Update(context.Background(), updated); err != nil {
-		t.Fatalf("update: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Update(ctx, updated)
+	})
 
 	got, err := repo.FindByID(context.Background(), u.ID())
 	if err != nil {
@@ -497,9 +500,9 @@ func TestUserRepository_Delete_RemovesUserAndOwnedDataOnly(t *testing.T) {
 		}
 	}
 
-	if err := repo.Delete(context.Background(), u.ID()); err != nil {
-		t.Fatalf("delete: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Delete(ctx, u.ID())
+	})
 
 	for _, c := range counts {
 		if got := countRows(t, c.sql); got != c.want {
@@ -518,7 +521,10 @@ func TestUserRepository_Delete_UnknownUser_ReturnsErrUserNotFound(t *testing.T) 
 	setupTest(t)
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
 
-	if err := repo.Delete(context.Background(), uuid.New()); !errors.Is(err, user.ErrUserNotFound) {
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.Delete(ctx, uuid.New())
+	})
+	if !errors.Is(err, user.ErrUserNotFound) {
 		t.Errorf("expected ErrUserNotFound, got %v", err)
 	}
 }

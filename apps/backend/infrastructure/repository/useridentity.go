@@ -50,8 +50,12 @@ func isAlreadyLinkedViolation(err error) bool {
 }
 
 func (r *userIdentityRepository) Create(ctx context.Context, i useridentity.UserIdentity) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("create user identity: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", userIdentitiesTable)
-	err := r.querier(spanCtx).InsertUserIdentity(spanCtx, query.InsertUserIdentityParams{
+	err = q.InsertUserIdentity(spanCtx, query.InsertUserIdentityParams{
 		ID:        toPgUUID(i.ID()),
 		UserID:    toPgUUID(i.UserID()),
 		Provider:  i.Provider(),

@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
 	mw "github.com/Haya372/ai-trial/backend/interface/middleware"
@@ -56,6 +57,7 @@ func buildSSOAuthorizationTestRouter(idpErr error, limiter ratelimit.Limiter) *c
 	create := ssouc.NewCreateAuthorizationCommand(
 		registry,
 		repository.NewSSOAuthorizationRepository(routeTestPool, testTracerProvider),
+		db.NewPgxTxManager(routeTestPool),
 		limiter,
 		usecase.RealClock{},
 		testLogger,

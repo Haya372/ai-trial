@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/emailchangerequest"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
 
@@ -45,7 +46,9 @@ func issueRouteTestEmailChange(t *testing.T, email, newEmail string, issuedAt ti
 		t.Fatalf("issue email change request: %v", err)
 	}
 	repo := repository.NewEmailChangeRequestRepository(routeTestPool, testTracerProvider)
-	if err := repo.Create(context.Background(), req); err != nil {
+	if err := db.NewPgxTxManager(routeTestPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.Create(ctx, req)
+	}); err != nil {
 		t.Fatalf("store email change request: %v", err)
 	}
 	return token.String()

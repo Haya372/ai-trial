@@ -222,10 +222,7 @@ func (c *DeliverNextEmailCommand) markSentResult(
 	if err != nil {
 		return claimedResult(n), err
 	}
-	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRecordTimeout)
-	defer cancel()
-
-	ok, err := c.repo.RecordResult(recordCtx, sent)
+	ok, err := c.recordResult(ctx, sent)
 	if err != nil {
 		return claimedResult(n), err
 	}
@@ -244,6 +241,22 @@ func (c *DeliverNextEmailCommand) markSentResult(
 	}, nil
 }
 
+// recordResult commits the result in its own transaction, separate from the
+// claim's, since the email has already been sent. It ignores the caller's
+// cancellation so that a shutdown does not drop the result of a sent email.
+func (c *DeliverNextEmailCommand) recordResult(ctx context.Context, n en.EmailNotification) (bool, error) {
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRecordTimeout)
+	defer cancel()
+
+	var ok bool
+	err := c.tx.RunInTx(recordCtx, func(txCtx context.Context) error {
+		var err error
+		ok, err = c.repo.RecordResult(txCtx, n)
+		return err
+	})
+	return ok, err
+}
+
 func (c *DeliverNextEmailCommand) recordFailureResult(
 	ctx context.Context, n en.EmailNotification, code en.FailureCode,
 ) (DeliveryResult, error) {
@@ -251,10 +264,7 @@ func (c *DeliverNextEmailCommand) recordFailureResult(
 	if err != nil {
 		return claimedResult(n), err
 	}
-	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRecordTimeout)
-	defer cancel()
-
-	ok, err := c.repo.RecordResult(recordCtx, failed)
+	ok, err := c.recordResult(ctx, failed)
 	if err != nil {
 		return claimedResult(n), err
 	}
