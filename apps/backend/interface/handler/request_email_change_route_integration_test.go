@@ -35,16 +35,6 @@ func postEmailChangeRoute(t *testing.T, router *chi.Mux, cookie *http.Cookie, ne
 	}
 }
 
-// signupReauthenticated signs up a user whose session was reauthenticated a
-// minute ago.
-func signupReauthenticated(t *testing.T, router *chi.Mux, email string) *http.Cookie {
-	t.Helper()
-	cookie := signupAndGetCookie(t, router, email)
-	execRouteTestSQL(t, `UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '1 minute'
-		WHERE user_id = (SELECT id FROM users WHERE email = $1)`, email)
-	return cookie
-}
-
 type storedEmailChange struct {
 	tokenHash string
 	newEmail  string
@@ -179,8 +169,8 @@ func TestRoute_RequestEmailChange_notReauthenticated_returns403(t *testing.T) {
 		name string
 		sql  string
 	}{
-		{"never reauthenticated", "UPDATE sessions SET reauthenticated_at = NULL"},
-		{caseReauthExpired, "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '10 minutes'"},
+		{caseNeverReauthenticated, sqlClearReauthentication},
+		{caseReauthExpired, sqlExpireReauthentication},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

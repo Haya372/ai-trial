@@ -103,3 +103,20 @@ func (r *userIdentityRepository) FindByUserIDAndProvider(
 	}
 	return userIdentityFromRow(row), nil
 }
+
+func (r *userIdentityRepository) DeleteByUserIDAndProvider(
+	ctx context.Context, userID uuid.UUID, provider string,
+) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete user identity by user and provider: %w", err)
+	}
+	spanCtx, span := r.startDBSpan(ctx, "DELETE", userIdentitiesTable)
+	params := query.DeleteUserIdentityByUserIDAndProviderParams{UserID: toPgUUID(userID), Provider: provider}
+	err = q.DeleteUserIdentityByUserIDAndProvider(spanCtx, params)
+	endDBSpan(span, err)
+	if err != nil {
+		return fmt.Errorf("delete user identity by user and provider: %w", err)
+	}
+	return nil
+}

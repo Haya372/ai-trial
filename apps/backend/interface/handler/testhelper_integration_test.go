@@ -160,6 +160,11 @@ func buildRouteTestRouter() *chi.Mux {
 		),
 		testMeterProvider, testLogger,
 	)
+	providers := ssouc.NewIdentityProviderRegistry(map[string]ssouc.IdentityProvider{routeTestIdentityProvider: nil})
+	identity := handler.NewIdentityHandler(
+		ssouc.NewUnlinkIdentityCommand(providers, userRepo, sessRepo, idRepo, txMgr, usecase.RealClock{}),
+		providers, testMeterProvider, testLogger,
+	)
 
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
@@ -177,8 +182,14 @@ func buildRouteTestRouter() *chi.Mux {
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(setupPasswordPath, password.SetupPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
 		Post(emailChangeRequestsPath, emailChange.RequestEmailChange)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
+		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
 	return r
 }
+
+// routeTestIdentityProvider is the only provider registered in the route test
+// router. Its IdentityProvider is nil: unlinking only checks registration.
+const routeTestIdentityProvider = "mock"
 
 const routeTestWebAppOrigin = "http://localhost:5173"
 
@@ -978,3 +989,19 @@ func (l *memoryLimiter) Record(_ context.Context, p ratelimit.Policy, key string
 func newMemoryLimiter() *memoryLimiter {
 	return &memoryLimiter{events: map[string][]time.Time{}}
 }
+
+// signupReauthenticated signs up a user whose session was reauthenticated a
+// minute ago.
+func signupReauthenticated(t *testing.T, router *chi.Mux, email string) *http.Cookie {
+	t.Helper()
+	cookie := signupAndGetCookie(t, router, email)
+	execRouteTestSQL(t, `UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '1 minute'
+		WHERE user_id = (SELECT id FROM users WHERE email = $1)`, email)
+	return cookie
+}
+
+const (
+	caseNeverReauthenticated  = "never reauthenticated"
+	sqlClearReauthentication  = "UPDATE sessions SET reauthenticated_at = NULL"
+	sqlExpireReauthentication = "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '10 minutes'"
+)

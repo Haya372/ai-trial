@@ -61,8 +61,8 @@ func TestRoute_SetupPassword_notReauthenticated_returns403(t *testing.T) {
 		name string
 		sql  string
 	}{
-		{"never reauthenticated", "UPDATE sessions SET reauthenticated_at = NULL"},
-		{caseReauthExpired, "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '10 minutes'"},
+		{caseNeverReauthenticated, sqlClearReauthentication},
+		{caseReauthExpired, sqlExpireReauthentication},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
