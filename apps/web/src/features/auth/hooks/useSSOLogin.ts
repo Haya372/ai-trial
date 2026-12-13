@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createSSOAuthorization } from '../../../api/generated'
+import { clearReauthState } from '../../../lib/reauthStorage'
 import { redirectTo } from '../../../lib/redirect'
 import { SSO_PROVIDER } from '../../../lib/ssoProvider'
 import type { SSOErrorKind } from '../sso'
@@ -23,6 +24,10 @@ export function useSSOLogin(initialError?: SSOErrorKind) {
   const start = async () => {
     setError(undefined)
     setIsRedirecting(true)
+    // A reauth purpose left behind (going back from the IdP, or a duplicated
+    // tab) would make the callback treat this login as a reauthentication
+    // (SPEC-014).
+    clearReauthState()
     try {
       const res = await createSSOAuthorization(SSO_PROVIDER)
       if (res.status === 200) {
