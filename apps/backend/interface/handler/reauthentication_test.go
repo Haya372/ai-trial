@@ -130,7 +130,7 @@ func TestReauthenticationHandler_ReauthenticateWithPassword_errors(t *testing.T)
 		wantResult string
 	}{
 		{"empty password", &domain.ValidationError{}, http.StatusBadRequest,
-			`{"code":"VALIDATION_ERROR","message":"Validation failed"}`, resultErrorValidation},
+			validationFailedBody, resultErrorValidation},
 		{caseWrongPassword, fmt.Errorf("compare: %w", user.ErrPasswordMismatch), http.StatusBadRequest,
 			mismatchBody, "password_mismatch"},
 		{caseAccountLocked, authuc.ErrAccountLocked, http.StatusBadRequest, mismatchBody, "locked"},

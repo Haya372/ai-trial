@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"testing"
 
@@ -31,24 +30,6 @@ func postReset(t *testing.T, router *chi.Mux, token, password string) resetResul
 		"token": token, fieldPassword: password,
 	}))
 	return resetResult{code: rec.Code, body: rec.Body.String(), cookie: rec.Header().Get("Set-Cookie")}
-}
-
-// requestResetToken signs up email, requests a reset and returns the
-// plaintext token from the queued email.
-func requestResetToken(t *testing.T, router *chi.Mux, email string) string {
-	t.Helper()
-	if res := postResetRequest(t, router, email); res.code != http.StatusAccepted {
-		t.Fatalf("reset request: %d %s", res.code, res.body)
-	}
-	urls := resetEmailURLs(t, email)
-	if len(urls) == 0 {
-		t.Fatal("no password_reset email queued")
-	}
-	plain, ok := strings.CutPrefix(urls[len(urls)-1], routeTestResetURLPrefix)
-	if !ok || plain == "" {
-		t.Fatalf("resetUrl = %q, want a token after %q", urls[len(urls)-1], routeTestResetURLPrefix)
-	}
-	return plain
 }
 
 func goneMessage(t *testing.T, res resetResult) string {
