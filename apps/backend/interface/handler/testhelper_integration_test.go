@@ -988,3 +988,16 @@ func (l *memoryLimiter) Record(_ context.Context, p ratelimit.Policy, key string
 func newMemoryLimiter() *memoryLimiter {
 	return &memoryLimiter{events: map[string][]time.Time{}}
 }
+
+func insertRouteTestEventSubscription(t *testing.T, eventID, userID string) string {
+	t.Helper()
+	var id string
+	err := routeTestPool.QueryRow(context.Background(),
+		"INSERT INTO event_subscriptions (event_id, user_id) VALUES ($1, $2) RETURNING id",
+		eventID, userID,
+	).Scan(&id)
+	if err != nil {
+		t.Fatalf("insert event subscription: %v", err)
+	}
+	return id
+}

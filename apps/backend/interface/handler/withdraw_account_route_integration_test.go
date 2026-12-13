@@ -128,11 +128,6 @@ func seedOwnedData(t *testing.T, email string) (string, string) {
 	return userID, eventID
 }
 
-func subscribe(t *testing.T, userID, eventID string) {
-	t.Helper()
-	execRouteTestSQL(t, "INSERT INTO event_subscriptions (event_id, user_id) VALUES ($1, $2)", eventID, userID)
-}
-
 // subscribeToAnotherUsersEvent completes the data seedOwnedData leaves out, so
 // that every kind of data the account owns can be checked to be kept.
 func subscribeToAnotherUsersEvent(t *testing.T, router *chi.Mux, userID string) {
@@ -140,7 +135,8 @@ func subscribeToAnotherUsersEvent(t *testing.T, router *chi.Mux, userID string) 
 	const sharerEmail = "withdraw-sharer@ex.com"
 	signupAndGetCookie(t, router, sharerEmail)
 	start := time.Now()
-	subscribe(t, userID, insertRouteTestEvent(t, userIDByEmail(t, sharerEmail), "Shared", start, start.Add(time.Hour)))
+	sharedEventID := insertRouteTestEvent(t, userIDByEmail(t, sharerEmail), "Shared", start, start.Add(time.Hour))
+	insertRouteTestEventSubscription(t, sharedEventID, userID)
 }
 
 func assertExpiredSessionCookie(t *testing.T, cookies []*http.Cookie) {
@@ -175,8 +171,8 @@ func TestRoute_WithdrawAccount_reauthenticated_deletesEverythingTheAccountOwns(t
 	// Subscribing both ways checks the withdrawn user's own subscription
 	// (through user_id) and the other user's one to the withdrawn user's event
 	// (through event_id) are both deleted.
-	subscribe(t, otherID, eventID)
-	subscribe(t, userID, otherEventID)
+	insertRouteTestEventSubscription(t, eventID, otherID)
+	insertRouteTestEventSubscription(t, otherEventID, userID)
 	execRouteTestSQL(t, "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '1 minute'")
 
 	got := deleteWithdrawRoute(t, router, current)
