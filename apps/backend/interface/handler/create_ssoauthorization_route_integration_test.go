@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
@@ -218,5 +220,45 @@ func TestRoute_CreateSSOAuthorization_failedRequestsDoNotCount_returns200After30
 	rec := postSSOAuthorization(t, buildSSOAuthorizationTestRouter(nil, limiter), testSSOProvider, "192.0.2.35:5000")
 	if rec.Code != http.StatusOK {
 		t.Errorf("expected 200 after 30 failed requests, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+// --- reauth: saved with purpose and the session user (SPEC-014) ---
+
+// Runs the reauth save against the real database, so a write outside a
+// transaction would fail here (ADR-047).
+func TestRoute_CreateSSOAuthorization_reauth_returns200AndSavesPurposeAndUser(t *testing.T) {
+	setupSSORouteTest(t)
+	const email = "reauth-authz@example.com"
+	sessionCookie := registerSSOUser(t, buildSSOCallbackTestRouter(), "sub-reauth-authz", email)
+	var userID uuid.UUID
+	if err := routeTestPool.QueryRow(t.Context(),
+		"SELECT id FROM users WHERE email = $1", email).Scan(&userID); err != nil {
+		t.Fatalf("query user id: %v", err)
+	}
+	router := buildSSOAuthorizationTestRouter(nil, newMemoryLimiter())
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
+		"/auth/sso/"+testSSOProvider+"/authorizations", strings.NewReader(`{"purpose":"reauth"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = "192.0.2.10:1234"
+	req.AddCookie(sessionCookie)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	c := ssoStateCookie(t, rec)
+	var purpose string
+	var savedUserID uuid.UUID
+	if err := routeTestPool.QueryRow(t.Context(),
+		"SELECT purpose, user_id FROM sso_authorizations WHERE state_hash = $1",
+		ssoauthorization.NewState(c.Value).Hash().String(),
+	).Scan(&purpose, &savedUserID); err != nil {
+		t.Fatalf("saved row for the cookie's state not found: %v", err)
+	}
+	if purpose != string(ssoauthorization.PurposeReauth) || savedUserID != userID {
+		t.Errorf("row = purpose %q, user_id %s; want reauth, %s", purpose, savedUserID, userID)
 	}
 }
