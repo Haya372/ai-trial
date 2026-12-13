@@ -10,7 +10,9 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase"
 )
 
-// WithdrawAccountInput carries the session of the request and its user.
+// WithdrawAccountInput carries the user as RequireAuth read it before the row
+// lock; only its ID is used, since the row is locked and read again inside
+// the transaction.
 type WithdrawAccountInput struct {
 	User    user.User
 	Session session.Session
@@ -22,7 +24,9 @@ type WithdrawAccountCommand struct {
 	clock    usecase.Clock
 }
 
-func NewWithdrawAccountCommand(ur user.Repository, tx usecase.TransactionManager, clock usecase.Clock) *WithdrawAccountCommand {
+func NewWithdrawAccountCommand(
+	ur user.Repository, tx usecase.TransactionManager, clock usecase.Clock,
+) *WithdrawAccountCommand {
 	return &WithdrawAccountCommand{userRepo: ur, tx: tx, clock: clock}
 }
 

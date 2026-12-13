@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -82,11 +83,13 @@ func countRows(t *testing.T, sql string, args ...any) int {
 }
 
 // seedOwnedData stores one row of every kind of data the account owns
-// (SPEC-014) and returns the ID of the user's event, which has a share link.
-func seedOwnedData(t *testing.T, email string) (userID, eventID string) {
+// (SPEC-014) except event_subscriptions, which need another user's event. It
+// returns the ID of the user's event, which has a share link, for another user
+// to subscribe to.
+func seedOwnedData(t *testing.T, email string) (string, string) {
 	t.Helper()
-	userID = userIDByEmail(t, email)
-	var seriesID, tagID string
+	userID := userIDByEmail(t, email)
+	var seriesID, tagID, eventID string
 	if err := routeTestPool.QueryRow(context.Background(), `
 		INSERT INTO recurring_event_series (user_id, pattern_type, end_type, end_count, timezone)
 		VALUES ($1, 'daily', 'count', 3, 'UTC') RETURNING id::text`, userID).Scan(&seriesID); err != nil {
@@ -130,6 +133,16 @@ func subscribe(t *testing.T, userID, eventID string) {
 	execRouteTestSQL(t, "INSERT INTO event_subscriptions (event_id, user_id) VALUES ($1, $2)", eventID, userID)
 }
 
+// subscribeToAnotherUsersEvent completes the data seedOwnedData leaves out, so
+// that every kind of data the account owns can be checked to be kept.
+func subscribeToAnotherUsersEvent(t *testing.T, router *chi.Mux, userID string) {
+	t.Helper()
+	const sharerEmail = "withdraw-sharer@ex.com"
+	signupAndGetCookie(t, router, sharerEmail)
+	start := time.Now()
+	subscribe(t, userID, insertRouteTestEvent(t, userIDByEmail(t, sharerEmail), "Shared", start, start.Add(time.Hour)))
+}
+
 func assertExpiredSessionCookie(t *testing.T, cookies []*http.Cookie) {
 	t.Helper()
 	if len(cookies) != 1 {
@@ -159,7 +172,9 @@ func TestRoute_WithdrawAccount_reauthenticated_deletesEverythingTheAccountOwns(t
 	otherUser := signupAndGetCookie(t, router, otherEmail)
 	userID, eventID := seedOwnedData(t, email)
 	otherID, otherEventID := seedOwnedData(t, otherEmail)
-	// Each adds the other's shared event to their own calendar.
+	// Subscribing both ways checks the withdrawn user's own subscription
+	// (through user_id) and the other user's one to the withdrawn user's event
+	// (through event_id) are both deleted.
 	subscribe(t, otherID, eventID)
 	subscribe(t, userID, otherEventID)
 	execRouteTestSQL(t, "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '1 minute'")
@@ -220,8 +235,8 @@ func TestRoute_WithdrawAccount_notReauthenticated_returns403AndKeepsAccount(t *t
 		name string
 		sql  string
 	}{
-		{"never reauthenticated", "UPDATE sessions SET reauthenticated_at = NULL"},
-		{caseReauthExpired, "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '10 minutes'"},
+		{caseNeverReauthed, sqlClearReauthentication},
+		{caseReauthExpired, sqlExpireReauthentication},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -230,6 +245,7 @@ func TestRoute_WithdrawAccount_notReauthenticated_returns403AndKeepsAccount(t *t
 			const email = "withdraw-expired@ex.com"
 			cookie := signupAndGetCookie(t, router, email)
 			userID, _ := seedOwnedData(t, email)
+			subscribeToAnotherUsersEvent(t, router, userID)
 			execRouteTestSQL(t, tt.sql)
 
 			got := deleteWithdrawRoute(t, router, cookie)
@@ -257,6 +273,7 @@ func TestRoute_WithdrawAccount_deleteFails_returns500AndKeepsAccount(t *testing.
 	const email = "withdraw-fails@ex.com"
 	cookie := signupAndGetCookie(t, router, email)
 	userID, _ := seedOwnedData(t, email)
+	subscribeToAnotherUsersEvent(t, router, userID)
 	execRouteTestSQL(t, "UPDATE sessions SET reauthenticated_at = NOW()")
 	execRouteTestSQL(t, `CREATE FUNCTION withdraw_test_fail() RETURNS TRIGGER AS $$
 		BEGIN RAISE EXCEPTION 'withdraw test failure'; END; $$ LANGUAGE plpgsql`)

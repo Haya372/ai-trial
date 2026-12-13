@@ -11,10 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata/metricdatatest"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -70,31 +67,7 @@ func deleteWithdrawAccount(t *testing.T, exec *stubWithdrawAccountExec) *withdra
 // result, or not at all when result is empty.
 func assertWithdrawalCounted(t *testing.T, reader *sdkmetric.ManualReader, result string) {
 	t.Helper()
-	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(context.Background(), &rm); err != nil {
-		t.Fatalf("collect metrics: %v", err)
-	}
-	var got []metricdata.DataPoint[int64]
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if sum, ok := m.Data.(metricdata.Sum[int64]); ok && m.Name == withdrawalMetric {
-				got = append(got, sum.DataPoints...)
-			}
-		}
-	}
-	if result == "" {
-		if len(got) != 0 {
-			t.Errorf("%s data points = %+v, want none", withdrawalMetric, got)
-		}
-		return
-	}
-	if len(got) != 1 {
-		t.Fatalf("%s data points = %+v, want one", withdrawalMetric, got)
-	}
-	metricdatatest.AssertEqual(t, metricdata.DataPoint[int64]{
-		Attributes: attribute.NewSet(attribute.String("result", result)),
-		Value:      1,
-	}, got[0], metricdatatest.IgnoreTimestamp())
+	assertCountedOnce(t, reader, withdrawalMetric, result)
 }
 
 func assertErrorCode(t *testing.T, rec *httptest.ResponseRecorder, wantStatus int, wantCode string) {
@@ -145,7 +118,7 @@ func TestWithdrawalHandler_WithdrawAccount_errors(t *testing.T) {
 		wantResult string
 	}{
 		{"reauth required", fmt.Errorf("check session: %w", authuc.ErrReauthRequired),
-			http.StatusForbidden, "REAUTH_REQUIRED", "reauth_required"},
+			http.StatusForbidden, "REAUTH_REQUIRED", resultReauthRequired},
 		{"internal", errInternal, http.StatusInternalServerError, codeInternalError, "error_internal"},
 	}
 	for _, tt := range tests {
@@ -169,8 +142,8 @@ func TestWithdrawalHandler_WithdrawAccount_internalError_logsUser(t *testing.T) 
 	}
 }
 
-// RequireAuth answers a missing session before the handler runs, so the
-// handler's own 401 is not counted either.
+// The 401s RequireAuth answers are not counted, so the handler's own 401 is
+// not counted either, to keep the metric consistent.
 func TestWithdrawalHandler_WithdrawAccount_noSession_returns401(t *testing.T) {
 	reader, mp := newSSOLinkTestMeter(t)
 	exec := &stubWithdrawAccountExec{}

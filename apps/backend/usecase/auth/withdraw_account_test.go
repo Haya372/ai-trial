@@ -24,13 +24,13 @@ type withdrawAccountFixture struct {
 }
 
 // newWithdrawAccountFixture signs in a user whose session was reauthenticated
-// reauthAgo before fixedNow. Its strict mocks fail on any repository call the
+// a minute before fixedNow. Its strict mocks fail on any repository call the
 // test does not expect.
-func newWithdrawAccountFixture(t *testing.T, reauthAgo time.Duration) *withdrawAccountFixture {
+func newWithdrawAccountFixture(t *testing.T) *withdrawAccountFixture {
 	t.Helper()
 	f := newLoginFixture(t)
 	u := user.NewWithoutPassword(uuid.New(), f.email, "U")
-	sess := session.New(uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).MarkReauthenticated(fixedNow.Add(-reauthAgo))
+	sess := session.New(uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).MarkReauthenticated(fixedNow.Add(-time.Minute))
 	return &withdrawAccountFixture{
 		loginFixture: f,
 		cmd:          authuc.NewWithdrawAccountCommand(f.users, f.tx, testutil.FixedClock{Time: fixedNow}),
@@ -44,7 +44,7 @@ func (f *withdrawAccountFixture) execute() error {
 }
 
 func TestWithdrawAccountCommand_Execute_Reauthenticated_DeletesUserUnderLock(t *testing.T) {
-	f := newWithdrawAccountFixture(t, time.Minute)
+	f := newWithdrawAccountFixture(t)
 	gomock.InOrder(
 		f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil),
 		f.users.EXPECT().Delete(inTxMatcher{}, f.user.ID()).Return(nil),
@@ -61,7 +61,7 @@ func TestWithdrawAccountCommand_Execute_Reauthenticated_DeletesUserUnderLock(t *
 // A user who withdrew on another device is answered as withdrawn, so the
 // request is idempotent (SPEC-014). The strict mock fails on Delete.
 func TestWithdrawAccountCommand_Execute_UserAlreadyDeleted_Succeeds(t *testing.T) {
-	f := newWithdrawAccountFixture(t, time.Minute)
+	f := newWithdrawAccountFixture(t)
 	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(nil, user.ErrUserNotFound)
 
 	if err := f.execute(); err != nil {
@@ -74,16 +74,16 @@ func TestWithdrawAccountCommand_Execute_NotReauthenticated_ReturnsReauthRequired
 		name string
 		sess func(f *withdrawAccountFixture) session.Session
 	}{
-		{"never reauthenticated", func(f *withdrawAccountFixture) session.Session {
+		{caseNeverReauthenticated, func(f *withdrawAccountFixture) session.Session {
 			return session.New(f.sess.ID(), f.user.ID(), session.ExpiresAt(fixedNow))
 		}},
-		{"expired exactly now", func(f *withdrawAccountFixture) session.Session {
+		{caseExpiredExactlyNow, func(f *withdrawAccountFixture) session.Session {
 			return f.sess.MarkReauthenticated(fixedNow.Add(-session.ReauthenticationWindow))
 		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := newWithdrawAccountFixture(t, time.Minute)
+			f := newWithdrawAccountFixture(t)
 			f.sess = tt.sess(f)
 
 			err := f.execute()
@@ -112,7 +112,7 @@ func TestWithdrawAccountCommand_Execute_RepositoryFails_RollsBack(t *testing.T) 
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := newWithdrawAccountFixture(t, time.Minute)
+			f := newWithdrawAccountFixture(t)
 			tt.expect(f)
 
 			err := f.execute()
