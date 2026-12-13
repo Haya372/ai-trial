@@ -102,7 +102,11 @@ func buildSSOAuthorizationTestRouter(idpErr error, limiter ratelimit.Limiter) *c
 	h := handler.NewSSOAuthorizationHandler(create, testLogger)
 	r := chi.NewRouter()
 	r.Use(mw.ClientIP(nil))
-	r.Post("/auth/sso/{provider}/authorizations", h.CreateAuthorization)
+	// Same middleware as container.go: reauth reads the session user (SPEC-014).
+	userRepo := repository.NewUserRepository(routeTestPool, testTracerProvider)
+	sessRepo := repository.NewSessionRepository(routeTestPool, testTracerProvider)
+	r.With(mw.OptionalAuth(sessRepo, userRepo, testLogger)).
+		Post("/auth/sso/{provider}/authorizations", h.CreateAuthorization)
 	return r
 }
 
