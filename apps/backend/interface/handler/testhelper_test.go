@@ -91,4 +91,6 @@ const (
 	fieldNewPassword     = "newPassword"
 	caseReauthExpired    = "reauthentication expired"
 	reauthRequiredBody   = `{"code":"REAUTH_REQUIRED","message":"Reauthentication required"}`
+	resultReauthRequired = "reauth_required"
+	caseNoPassword       = "no password"
 )

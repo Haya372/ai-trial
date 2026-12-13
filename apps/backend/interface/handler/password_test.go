@@ -179,7 +179,7 @@ func TestPasswordHandler_ChangePassword_errors(t *testing.T) {
 		{caseWrongPassword, fmt.Errorf("compare: %w", user.ErrPasswordMismatch), http.StatusBadRequest,
 			mismatchBody, "password_mismatch"},
 		{caseAccountLocked, authuc.ErrAccountLocked, http.StatusBadRequest, mismatchBody, "locked"},
-		{"no password", fmt.Errorf("change: %w", user.ErrPasswordNotSet), http.StatusConflict,
+		{caseNoPassword, fmt.Errorf("change: %w", user.ErrPasswordNotSet), http.StatusConflict,
 			`{"code":"CONFLICT","message":"Account has no password","details":[` +
 				`{"field":"","code":"PASSWORD_NOT_SET","message":"Account has no password"}]}`, "password_not_set"},
 		{caseUserDeleted, user.ErrUserNotFound, http.StatusUnauthorized, accountUnauthorizedBody, ""},
@@ -231,7 +231,7 @@ func TestPasswordHandler_SetupPassword_errors(t *testing.T) {
 			Field: fieldNewPassword, Code: user.CodePasswordTooShort, Message: "Password must be at least 8 characters",
 		}}}, http.StatusBadRequest, newPasswordTooShortBody, resultErrorValidation},
 		{caseReauthExpired, fmt.Errorf("check: %w", authuc.ErrReauthRequired), http.StatusForbidden,
-			reauthRequiredBody, "reauth_required"},
+			reauthRequiredBody, resultReauthRequired},
 		{"password already set", fmt.Errorf("set: %w", user.ErrPasswordAlreadySet), http.StatusConflict,
 			`{"code":"CONFLICT","message":"Account already has a password","details":[` +
 				`{"field":"","code":"PASSWORD_ALREADY_SET","message":"Account already has a password"}]}`,

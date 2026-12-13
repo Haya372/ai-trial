@@ -973,3 +973,19 @@ func (l *memoryLimiter) Record(_ context.Context, p ratelimit.Policy, key string
 func newMemoryLimiter() *memoryLimiter {
 	return &memoryLimiter{events: map[string][]time.Time{}}
 }
+
+// signupReauthenticated signs up a user whose session was reauthenticated a
+// minute ago.
+func signupReauthenticated(t *testing.T, router *chi.Mux, email string) *http.Cookie {
+	t.Helper()
+	cookie := signupAndGetCookie(t, router, email)
+	execRouteTestSQL(t, `UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '1 minute'
+		WHERE user_id = (SELECT id FROM users WHERE email = $1)`, email)
+	return cookie
+}
+
+const (
+	caseNeverReauthenticated  = "never reauthenticated"
+	sqlClearReauthentication  = "UPDATE sessions SET reauthenticated_at = NULL"
+	sqlExpireReauthentication = "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '10 minutes'"
+)

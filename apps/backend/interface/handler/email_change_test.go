@@ -161,7 +161,7 @@ func TestEmailChangeHandler_RequestEmailChange_errors(t *testing.T) {
 				`{"field":"newEmail","code":"SAME_AS_CURRENT","message":"New email is the same as the current one"}]}`,
 			"same_as_current"},
 		{caseReauthExpired, fmt.Errorf("check: %w", authuc.ErrReauthRequired), http.StatusForbidden,
-			reauthRequiredBody, "reauth_required"},
+			reauthRequiredBody, resultReauthRequired},
 		{"limit reached", fmt.Errorf("request: %w", &ratelimit.LimitExceededError{RetryAfter: 90*time.Second + 1}),
 			http.StatusTooManyRequests, `{"code":"TOO_MANY_REQUESTS","message":"Too many requests"}`, "rate_limited"},
 		{caseUserDeleted, fmt.Errorf("lock: %w", user.ErrUserNotFound), http.StatusUnauthorized,
