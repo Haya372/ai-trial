@@ -83,31 +83,7 @@ func postRequestEmailChange(t *testing.T, body string, exec *stubRequestEmailCha
 // result, or not at all when result is empty.
 func assertEmailChangeCounted(t *testing.T, reader *sdkmetric.ManualReader, result string) {
 	t.Helper()
-	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(context.Background(), &rm); err != nil {
-		t.Fatalf("collect metrics: %v", err)
-	}
-	var got []metricdata.DataPoint[int64]
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if sum, ok := m.Data.(metricdata.Sum[int64]); ok && m.Name == emailChangeMetric {
-				got = append(got, sum.DataPoints...)
-			}
-		}
-	}
-	if result == "" {
-		if len(got) != 0 {
-			t.Errorf("%s data points = %+v, want none", emailChangeMetric, got)
-		}
-		return
-	}
-	if len(got) != 1 {
-		t.Fatalf("%s data points = %+v, want one", emailChangeMetric, got)
-	}
-	metricdatatest.AssertEqual(t, metricdata.DataPoint[int64]{
-		Attributes: attribute.NewSet(attribute.String("result", result)),
-		Value:      1,
-	}, got[0], metricdatatest.IgnoreTimestamp())
+	assertCountedOnce(t, reader, emailChangeMetric, result)
 }
 
 // A taken address answers exactly like a free one, so the response does not
