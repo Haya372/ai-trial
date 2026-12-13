@@ -19,7 +19,7 @@ export type SSOErrorKind =
   | 'startRateLimited'
 
 /** Errors of a reauthentication shown on the account settings page. */
-export type SSOReauthErrorKind =
+type SSOReauthErrorKind =
   | 'expired'
   | 'identityMismatch'
   | 'stale'

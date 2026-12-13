@@ -1,7 +1,7 @@
 // Lives in lib because the account feature writes these keys and the auth
 // feature (SSO callback and SSO login) reads and clears them.
 
-export const REAUTH_OPERATIONS = [
+const REAUTH_OPERATIONS = [
   'emailChange',
   'passwordSetup',
   'unlinkIdentity',
