@@ -141,6 +141,7 @@ func providers(ctx context.Context) []any {
 		newReauthenticatePasswordExecutor,
 		newChangePasswordExecutor,
 		newSetupPasswordExecutor,
+		newRequestEmailChangeExecutor,
 		newConfirmEmailChangeExecutor,
 		newListEventsExecutor,
 		newSearchEventsExecutor,
@@ -352,6 +353,21 @@ func newSetupPasswordExecutor(
 	clock usecase.Clock,
 ) handler.SetupPasswordExecutor {
 	return authuc.NewSetupPasswordCommand(ur, sr, cr, tx, clock)
+}
+
+func newRequestEmailChangeExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	cr emailchangerequest.Repository,
+	nr emailnotification.Repository,
+	limiter ratelimit.Limiter,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+	logger *slog.Logger,
+) handler.RequestEmailChangeExecutor {
+	return authuc.NewRequestEmailChangeCommand(ur, sr, cr, nr, limiter, tx, clock, templates, origin, logger)
 }
 
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
@@ -575,6 +591,8 @@ func newRouter(
 		Post("/auth/me/reauthentications", reauth.ReauthenticateWithPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password", password.ChangePassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password-setup", password.SetupPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Post("/auth/me/email-change-requests", emailChange.RequestEmailChange)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events/search", evSearch.SearchEvents)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)

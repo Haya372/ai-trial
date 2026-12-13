@@ -133,7 +133,7 @@ func (h *PasswordHandler) writeChangeError(w http.ResponseWriter, r *http.Reques
 			[]response.ErrorDetail{{Code: user.CodePasswordNotSet, Message: msgNoPasswordSet}})
 
 	case errors.Is(err, user.ErrUserNotFound), errors.Is(err, session.ErrSessionNotFound):
-		h.writeSignedOut(w, r, u, opPasswordChange, err)
+		writeSignedOut(w, r, h.logger, u, opPasswordChange, err)
 
 	default:
 		h.countChange(r.Context(), "error_internal")
@@ -171,7 +171,7 @@ func (h *PasswordHandler) writeSetupError(w http.ResponseWriter, r *http.Request
 			[]response.ErrorDetail{{Code: user.CodePasswordAlreadySet, Message: msgPasswordAlreadySet}})
 
 	case errors.Is(err, user.ErrUserNotFound), errors.Is(err, session.ErrSessionNotFound):
-		h.writeSignedOut(w, r, u, opPasswordSetup, err)
+		writeSignedOut(w, r, h.logger, u, opPasswordSetup, err)
 
 	default:
 		h.countSetup(r.Context(), "error_internal")
@@ -183,12 +183,14 @@ func (h *PasswordHandler) writeSetupError(w http.ResponseWriter, r *http.Request
 // writeSignedOut answers a user who withdrew or logged out after RequireAuth
 // resolved the session. err wraps user.ErrUserNotFound or
 // session.ErrSessionNotFound.
-func (h *PasswordHandler) writeSignedOut(w http.ResponseWriter, r *http.Request, u user.User, op string, err error) {
+func writeSignedOut(
+	w http.ResponseWriter, r *http.Request, logger *slog.Logger, u user.User, op string, err error,
+) {
 	reason := session.CodeSessionNotFound
 	if errors.Is(err, user.ErrUserNotFound) {
 		reason = user.CodeUserNotFound
 	}
-	h.logger.Warn("unauthorized "+op, "user_id", u.ID(), "reason", reason, "path", route.Pattern(r))
+	logger.Warn("unauthorized "+op, "user_id", u.ID(), "reason", reason, "path", route.Pattern(r))
 	writeReauthUnauthorized(w)
 }
 

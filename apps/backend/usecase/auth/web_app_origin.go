@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/Haya372/ai-trial/backend/domain/emailchangerequest"
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 )
 
@@ -48,4 +49,11 @@ func (o WebAppOrigin) ResetRequestURL() string {
 // (SPEC-011). The result must not be logged.
 func (o WebAppOrigin) ResetURL(token passwordresettoken.Token) string {
 	return o.origin + "/password-reset#token=" + token.String()
+}
+
+// EmailChangeURL is the email change page with the plaintext token in the
+// fragment, for the same reason as ResetURL (SPEC-014). The result must not
+// be logged.
+func (o WebAppOrigin) EmailChangeURL(token emailchangerequest.Token) string {
+	return o.origin + "/email-change#token=" + token.String()
 }

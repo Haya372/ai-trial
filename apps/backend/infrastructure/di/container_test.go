@@ -168,3 +168,17 @@ func TestNewRouter_passwordRoutesRequireAuth(t *testing.T) {
 		})
 	}
 }
+
+// RequireAuth rejects a request without a cookie before it reaches the nil
+// handler and repositories.
+func TestNewRouter_emailChangeRequestRouteRequiresAuth(t *testing.T) {
+	r := newNilHandlerTestRouter(t, routerTestToken)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/auth/me/email-change-requests", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
+	}
+}

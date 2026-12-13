@@ -56,9 +56,7 @@ func writeDomainError(
 	case errors.As(err, &ve):
 		writeValidationError(w, ve)
 	case errors.As(err, &le):
-		secs := retryAfterSeconds(le.RetryAfter)
-		w.Header().Set("Retry-After", strconv.Itoa(secs))
-		response.WriteError(w, http.StatusTooManyRequests, errCodeTooManyRequests, "Too many requests")
+		writeTooManyRequests(w, le)
 	case errors.As(err, &de):
 		if m, ok := mapping[de.Code()]; ok {
 			response.WriteError(w, m.status, m.code, m.message)
@@ -70,6 +68,13 @@ func writeDomainError(
 		logger.Error("internal error", "error", err, "path", route.Pattern(r))
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
 	}
+}
+
+// writeTooManyRequests answers a reached rate limit with Retry-After
+// (ADR-045, decision 6).
+func writeTooManyRequests(w http.ResponseWriter, le *ratelimit.LimitExceededError) {
+	w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds(le.RetryAfter)))
+	response.WriteError(w, http.StatusTooManyRequests, errCodeTooManyRequests, "Too many requests")
 }
 
 // writeValidationError answers a *domain.ValidationError with its details (ADR-013).

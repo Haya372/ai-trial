@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,6 +46,7 @@ import (
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
+	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 	ssouc "github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
 )
@@ -148,6 +150,10 @@ func buildRouteTestRouter() *chi.Mux {
 		testMeterProvider, testLogger,
 	)
 	emailChange := handler.NewEmailChangeHandler(
+		authuc.NewRequestEmailChangeCommand(
+			userRepo, sessRepo, changeRepo, notifRepo, newMemoryLimiter(), txMgr, usecase.RealClock{}, templates, origin,
+			testLogger,
+		),
 		authuc.NewConfirmEmailChangeCommand(
 			userRepo, changeRepo, repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider),
 			linkRepo, notifRepo, txMgr, usecase.RealClock{}, templates,
@@ -169,6 +175,8 @@ func buildRouteTestRouter() *chi.Mux {
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(reauthPath, reauth.ReauthenticateWithPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(changePasswordPath, password.ChangePassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(setupPasswordPath, password.SetupPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
+		Post(emailChangeRequestsPath, emailChange.RequestEmailChange)
 	return r
 }
 
@@ -926,4 +934,42 @@ func loginAndGetCookie(t *testing.T, router *chi.Mux, email string) *http.Cookie
 	}
 	t.Fatalf("no session cookie in login response: %d %s", rec.Code, rec.Body.String())
 	return nil
+}
+
+// memoryLimiter is a sliding-window ratelimit.Limiter kept in memory; the
+// Redis implementation has its own integration test.
+type memoryLimiter struct {
+	mu     sync.Mutex
+	events map[string][]time.Time
+}
+
+func (l *memoryLimiter) Check(
+	_ context.Context, p ratelimit.Policy, key string, now time.Time,
+) (ratelimit.Decision, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	k := p.Name + ":" + key
+	kept := l.events[k][:0]
+	for _, e := range l.events[k] {
+		if e.After(now.Add(-p.Window)) {
+			kept = append(kept, e)
+		}
+	}
+	l.events[k] = kept
+	if len(kept) < p.Limit {
+		return ratelimit.Decision{Allowed: true}, nil
+	}
+	return ratelimit.Decision{RetryAfter: kept[0].Add(p.Window).Sub(now)}, nil
+}
+
+func (l *memoryLimiter) Record(_ context.Context, p ratelimit.Policy, key string, now time.Time) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	k := p.Name + ":" + key
+	l.events[k] = append(l.events[k], now)
+	return nil
+}
+
+func newMemoryLimiter() *memoryLimiter {
+	return &memoryLimiter{events: map[string][]time.Time{}}
 }

@@ -89,4 +89,6 @@ const (
 	levelWarn            = "WARN"
 	levelError           = "ERROR"
 	fieldNewPassword     = "newPassword"
+	caseReauthExpired    = "reauthentication expired"
+	reauthRequiredBody   = `{"code":"REAUTH_REQUIRED","message":"Reauthentication required"}`
 )

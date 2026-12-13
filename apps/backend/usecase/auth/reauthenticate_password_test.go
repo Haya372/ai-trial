@@ -251,7 +251,7 @@ func TestReauthenticatePasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 			f.expectLocked(f.user, nil)
 			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
 		}, errDBFailure},
-		{"requesting the email fails", wrongPassword, userState{failedCount: 4}, func(f *reauthFixture) {
+		{caseRequestingEmailFails, wrongPassword, userState{failedCount: 4}, func(f *reauthFixture) {
 			f.expectLocked(f.user, nil)
 			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(nil)
 			f.notifs.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(errDBFailure)

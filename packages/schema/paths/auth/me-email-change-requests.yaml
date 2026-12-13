@@ -1,0 +1,63 @@
+post:
+  operationId: requestEmailChange
+  summary: Request a change of the registered email address
+  description: >-
+    Requires the current session to be reauthenticated within the last 10
+    minutes. Invalidates any unused email change link and queues a
+    confirmation email with a new link to the requested address before the
+    response. Returns the same 202 without issuing a link or sending an email
+    when another account already uses the address, so the response does not
+    reveal registration.
+  tags:
+    - auth
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../components/schemas/RequestEmailChangeRequest.yaml"
+  responses:
+    "202":
+      description: Request accepted
+    "400":
+      description: >-
+        The body is malformed or newEmail is not an address (no details), or
+        newEmail fails the format check (details code INVALID_FORMAT) or
+        equals the current address ignoring case (details code
+        SAME_AS_CURRENT).
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+              - $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "403":
+      description: The current session is not reauthenticated or its reauthentication expired
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ReauthRequiredErrorResponse.yaml"
+    "429":
+      description: The account has already requested 5 email changes in the last hour
+      headers:
+        Retry-After:
+          description: Seconds until the next request can be made
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/TooManyRequestsErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"
