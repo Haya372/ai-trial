@@ -47,12 +47,12 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: apps/backend/go.mod
-      - uses: jdx/mise-action@v5.3.0
+      - uses: jdx/mise-action@v5.5.0
         with:
           install: true
           install_args: sqlc
       - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "26"
           cache: pnpm
@@ -152,7 +152,7 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: apps/backend/go.mod
-      - uses: jdx/mise-action@v5.3.0
+      - uses: jdx/mise-action@v5.5.0
         with:
           install: true
       - name: Restore sqlc generated files
