@@ -10,7 +10,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
-	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	query "github.com/Haya372/ai-trial/backend/infrastructure/db/generated"
 )
 
@@ -43,9 +42,13 @@ func ssoAuthorizationFromRow(row query.SsoAuthorization) (ssoauthorization.SSOAu
 }
 
 func (r *ssoAuthorizationRepository) Create(ctx context.Context, a ssoauthorization.SSOAuthorization) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("create sso authorization: %w", err)
+	}
 	userID, hasUserID := a.UserID()
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", ssoAuthorizationsTable)
-	err := r.querier(spanCtx).InsertSSOAuthorization(spanCtx, query.InsertSSOAuthorizationParams{
+	err = q.InsertSSOAuthorization(spanCtx, query.InsertSSOAuthorizationParams{
 		StateHash:    a.StateHash().String(),
 		Provider:     a.Provider(),
 		CodeVerifier: a.CodeVerifier(),
@@ -65,13 +68,12 @@ func (r *ssoAuthorizationRepository) Create(ctx context.Context, a ssoauthorizat
 func (r *ssoAuthorizationRepository) FindByStateHashForUpdate(
 	ctx context.Context, stateHash ssoauthorization.StateHash,
 ) (ssoauthorization.SSOAuthorization, error) {
-	// Without a transaction the row lock would be released as soon as the
-	// statement finished, letting concurrent callbacks both use the state.
-	if _, ok := db.GetTx(ctx); !ok {
-		return nil, fmt.Errorf("find sso authorization for update: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find sso authorization for update: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", ssoAuthorizationsTable)
-	row, err := r.querier(spanCtx).FindSSOAuthorizationByStateHashForUpdate(spanCtx, stateHash.String())
+	row, err := q.FindSSOAuthorizationByStateHashForUpdate(spanCtx, stateHash.String())
 	endDBSpanNotFound(span, err)
 	if notFound, wasNoRows, mappedErr := checkNotFound(err, ssoauthorization.ErrSSOAuthorizationNotFound); notFound {
 		if wasNoRows {
@@ -83,8 +85,12 @@ func (r *ssoAuthorizationRepository) FindByStateHashForUpdate(
 }
 
 func (r *ssoAuthorizationRepository) Delete(ctx context.Context, stateHash ssoauthorization.StateHash) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete sso authorization: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", ssoAuthorizationsTable)
-	err := r.querier(spanCtx).DeleteSSOAuthorization(spanCtx, stateHash.String())
+	err = q.DeleteSSOAuthorization(spanCtx, stateHash.String())
 	endDBSpan(span, err)
 	if err != nil {
 		return fmt.Errorf("delete sso authorization: %w", err)

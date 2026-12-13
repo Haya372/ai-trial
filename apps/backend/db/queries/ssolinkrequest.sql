@@ -22,3 +22,6 @@ FOR UPDATE;
 
 -- name: DeleteSSOLinkRequestByTokenHash :exec
 DELETE FROM sso_link_requests WHERE token_hash = $1;
+
+-- name: DeleteSSOLinkRequestsByUserID :exec
+DELETE FROM sso_link_requests WHERE user_id = $1;

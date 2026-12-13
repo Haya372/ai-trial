@@ -19,6 +19,11 @@ type Repository interface {
 	// Update saves s's reauthentication time, or returns ErrSessionNotFound if
 	// the row is gone.
 	Update(ctx context.Context, s Session) error
+	// ExistsByID reports whether the session is still stored, whether or not
+	// it has expired. A password change or setup calls it after locking the
+	// users row to learn whether a concurrent one already signed this session
+	// out (SPEC-014).
+	ExistsByID(ctx context.Context, id uuid.UUID) (bool, error)
 	DeleteByTokenHash(ctx context.Context, tokenHash TokenHash) error
 	// DeleteByUserID deletes every session of the user, signing out all
 	// devices. A password reset calls it in the same transaction as the

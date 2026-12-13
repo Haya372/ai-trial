@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"testing"
 
@@ -33,24 +32,6 @@ func postReset(t *testing.T, router *chi.Mux, token, password string) resetResul
 	return resetResult{code: rec.Code, body: rec.Body.String(), cookie: rec.Header().Get("Set-Cookie")}
 }
 
-// requestResetToken signs up email, requests a reset and returns the
-// plaintext token from the queued email.
-func requestResetToken(t *testing.T, router *chi.Mux, email string) string {
-	t.Helper()
-	if res := postResetRequest(t, router, email); res.code != http.StatusAccepted {
-		t.Fatalf("reset request: %d %s", res.code, res.body)
-	}
-	urls := resetEmailURLs(t, email)
-	if len(urls) == 0 {
-		t.Fatal("no password_reset email queued")
-	}
-	plain, ok := strings.CutPrefix(urls[len(urls)-1], routeTestResetURLPrefix)
-	if !ok || plain == "" {
-		t.Fatalf("resetUrl = %q, want a token after %q", urls[len(urls)-1], routeTestResetURLPrefix)
-	}
-	return plain
-}
-
 func goneMessage(t *testing.T, res resetResult) string {
 	t.Helper()
 	if res.code != http.StatusGone {
@@ -74,6 +55,7 @@ func TestRoute_ResetPassword_validToken_resetsPasswordUnlocksAndRevokesSessions(
 	router := buildRouteTestRouter()
 	const email = "do-reset@ex.com"
 	cookie := signupAndGetCookie(t, router, email)
+	signupAndGetCookie(t, router, "reset-bystander@ex.com")
 	for range 5 {
 		postLogin(t, router, email, "WrongPass1!")
 	}
@@ -81,6 +63,8 @@ func TestRoute_ResetPassword_validToken_resetsPasswordUnlocksAndRevokesSessions(
 		t.Fatal("precondition: the account must be locked")
 	}
 	token := requestResetToken(t, router, email)
+	insertRouteTestEmailChangeRequest(t, email)
+	insertRouteTestEmailChangeRequest(t, "reset-bystander@ex.com")
 
 	res := postReset(t, router, token, resetNewPassword)
 
@@ -96,6 +80,12 @@ func TestRoute_ResetPassword_validToken_resetsPasswordUnlocksAndRevokesSessions(
 	}
 	if hashes := storedResetTokenHashes(t, email); len(hashes) != 0 {
 		t.Errorf("reset tokens = %d, want 0: the used token must be deleted", len(hashes))
+	}
+	if n := emailChangeRequestCount(t, email); n != 0 {
+		t.Errorf("email change requests = %d, want 0: the unused link must be invalidated", n)
+	}
+	if n := emailChangeRequestCount(t, "reset-bystander@ex.com"); n != 1 {
+		t.Errorf("other user's email change requests = %d, want 1 unchanged", n)
 	}
 	if got := postLogin(t, router, email, testPassword); got.code != http.StatusUnauthorized {
 		t.Errorf("login with the old password = %d, want 401", got.code)

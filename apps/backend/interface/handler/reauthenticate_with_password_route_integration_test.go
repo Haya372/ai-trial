@@ -3,7 +3,6 @@
 package handler_test
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 )
 
@@ -30,17 +28,6 @@ func postReauthRoute(t *testing.T, router *chi.Mux, cookie *http.Cookie, passwor
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return reauthRouteResult{code: rec.Code, body: strings.TrimSpace(rec.Body.String())}
-}
-
-func sessionReauthenticatedAt(t *testing.T, cookie *http.Cookie) *time.Time {
-	t.Helper()
-	var at *time.Time
-	if err := routeTestPool.QueryRow(context.Background(),
-		"SELECT reauthenticated_at FROM sessions WHERE token_hash = $1",
-		session.NewToken(cookie.Value).Hash().String()).Scan(&at); err != nil {
-		t.Fatalf("query reauthenticated_at: %v", err)
-	}
-	return at
 }
 
 func TestRoute_ReauthenticateWithPassword_withoutSession_returns401(t *testing.T) {

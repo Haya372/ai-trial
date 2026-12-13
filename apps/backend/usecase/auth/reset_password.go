@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain"
+	"github.com/Haya372/ai-trial/backend/domain/emailchangerequest"
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -23,6 +24,7 @@ type ResetPasswordCommand struct {
 	userRepo    user.Repository
 	tokenRepo   passwordresettoken.Repository
 	sessionRepo session.Repository
+	changeRepo  emailchangerequest.Repository
 	tx          usecase.TransactionManager
 	clock       usecase.Clock
 }
@@ -31,10 +33,11 @@ func NewResetPasswordCommand(
 	ur user.Repository,
 	tr passwordresettoken.Repository,
 	sr session.Repository,
+	cr emailchangerequest.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) *ResetPasswordCommand {
-	return &ResetPasswordCommand{userRepo: ur, tokenRepo: tr, sessionRepo: sr, tx: tx, clock: clock}
+	return &ResetPasswordCommand{userRepo: ur, tokenRepo: tr, sessionRepo: sr, changeRepo: cr, tx: tx, clock: clock}
 }
 
 // Execute validates the password before looking at the token, so a malformed
@@ -97,6 +100,11 @@ func (c *ResetPasswordCommand) reset(
 	}
 	if err := c.sessionRepo.DeleteByUserID(ctx, u.ID()); err != nil {
 		return fmt.Errorf("delete sessions: %w", err)
+	}
+	// An unused email change link must not outlive a password reset that may
+	// be recovering a hijacked account (SPEC-014).
+	if err := c.changeRepo.DeleteByUserID(ctx, u.ID()); err != nil {
+		return fmt.Errorf("delete email change request: %w", err)
 	}
 	if err := c.tokenRepo.Delete(ctx, token.ID()); err != nil {
 		return fmt.Errorf("delete password reset token: %w", err)

@@ -64,7 +64,7 @@
 1. 「メールアドレス」セクションの「変更」をクリックし、本人確認が有効期限内であれば、「メールアドレスを変更」ダイアログを開き、「新しいメールアドレス」の入力欄、「確認メールを送信」ボタン、「キャンセル」ボタンを表示する
 2. 「確認メールを送信」をクリックすると、新しいメールアドレスの形式を確認する
 3. 新しいメールアドレスがどのアカウントにも登録されていない場合、そのアカウントの未使用の確認リンクをすべて無効にし、新しい確認リンクを発行し、新しいメールアドレスへの確認メールの送信を要求する
-4. 新しいメールアドレスが別のアカウントに登録済みの場合、何もしない
+4. 新しいメールアドレスが別のアカウントに登録済みの場合、そのアカウントの未使用の確認リンクをすべて無効にし、確認リンクの発行と確認メールの送信は行わない
 5. 3・4のどちらでも、ダイアログの中身を「{新しいメールアドレス} に確認メールを送信しました。メールのリンクを開くと、メールアドレスの変更が完了します。リンクの有効期限は24時間です。」と「閉じる」ボタンに切り替える。「メールアドレス」セクションの表示は変えない（変更は確認リンクを開くまで反映しない）
 
 #### メールアドレスの変更の確定
@@ -128,8 +128,8 @@
 - 新しいメールアドレスが現在の登録メールアドレスと同じ（大文字・小文字を区別せずに比較する）場合は受け付けない
 - 確認リンクの有効期限は発行から24時間とし、1回使ったら無効にする（PRDの非機能要件）
 - 同じアカウントで新しく変更を申請したら、それ以前に発行した未使用の確認リンクを無効にする（PRDの非機能要件）。確認リンクは1つのアカウントにつき1件だけ保持する
-- 変更先が別のアカウントに登録済みの場合は、確認リンクを発行せず、メールも送らない。画面の表示とAPIの応答は、登録済みでない場合と同じにする（PRDの制約。PDM判断で、登録済みの変更先に案内メールは送らない）
-- 変更の申請は、1つのアカウントにつき直近1時間で5回までとする（PRDにない制約。任意のアドレスへメールを送れる操作のため、ログイン中のアカウントを使った大量送信を防ぐ）。変更先が登録済みで何もしなかった申請も数える（登録の有無を応答の違いから知られないため）
+- 変更先が別のアカウントに登録済みの場合は、確認リンクを発行せず、メールも送らない。画面の表示とAPIの応答は、登録済みでない場合と同じにする（PRDの制約。PDM判断で、登録済みの変更先に案内メールは送らない）。それ以前に発行した未使用の確認リンクは、登録済みでない場合と同じく無効にする（前の確認リンクが使えるかどうかの違いから、登録の有無を知られないため）
+- 変更の申請は、1つのアカウントにつき直近1時間で5回までとする（PRDにない制約。任意のアドレスへメールを送れる操作のため、ログイン中のアカウントを使った大量送信を防ぐ）。変更先が登録済みで確認リンクを発行しなかった申請も数える（登録の有無を応答の違いから知られないため）
 - 確認リンクを開いた時点で、変更先が別のアカウントに登録済みになっていた場合は、変更しない（下記「エッジケース」）
 - 確認リンクのトークンは、DBにはハッシュだけを保存する。平文のトークンを含む確認リンクは、確認メールが送信待ちの間だけ送信履歴に保持し、送信完了・送信失敗になった時点で削除する（SPEC-011 の再設定リンクと同じ。[ADR-039](../adr/ADR-039-email-template-params-storage.md)）
 - 確認リンクのトークン・変更先のメールアドレスをログ・トレースに出さない（`docs/guidelines/data-handling-guidelines.md`）
@@ -211,7 +211,7 @@
 - 新しいメールアドレスを空のまま送信した → サーバーに送らず、入力欄の下に「メールアドレスを入力してください」を表示する
 - 新しいメールアドレスの形式が不正 → 入力欄の下に「正しいメールアドレスを入力してください」を表示し、入力値を保持する
 - 新しいメールアドレスが現在の登録メールアドレスと同じ（大文字・小文字だけ異なる場合を含む）→ 入力欄の下に「現在のメールアドレスと同じです。」を表示し、入力値を保持する
-- 新しいメールアドレスが別のアカウントに登録済み（大文字・小文字だけ異なる場合を含む）→ 確認リンクを発行せずメールも送らず、未登録の場合と同じ「確認メールを送信しました」の表示にする
+- 新しいメールアドレスが別のアカウントに登録済み（大文字・小文字だけ異なる場合を含む）→ 未使用の確認リンクを無効にし、新しい確認リンクは発行せずメールも送らず、未登録の場合と同じ「確認メールを送信しました」の表示にする
 - 1時間以内に6回目の申請をした → 確認リンクを発行せず、入力欄の下に「申請の回数が上限に達しました。しばらくしてからもう一度お試しください。」を表示し、入力値を保持する
 - 申請を2回行い、1回目の確認リンクを開いた → 無効な確認リンクとして扱う（下記）
 - 発行から24時間を過ぎた・使用済み・より新しい申請で無効になった・存在しない確認リンクで「変更を確定する」をクリックした → 本文を「この確認リンクは無効か、有効期限が切れています。アカウント設定からもう一度メールアドレスの変更を申請してください。」と「トップへ」リンクに切り替え、変更しない
@@ -307,7 +307,7 @@
 
 - 制約条件「申請は1アカウントにつき直近1時間で5回まで」は、[ADR-045](../adr/ADR-045-ip-rate-limit-redis.md) の `ratelimit.Limiter` を使って Redis に保持する。キーは `ratelimit:email_change_requests:<user_id>`、時間枠1時間、上限5回
 - アカウントごとの件数のためキーはユーザーID（IPアドレスではない）にする。認証済みの操作であり、認証なしのログイン失敗・SSO認可リクエスト作成（IPアドレスで数える）とは数える単位が異なる
-- 上限判定（`Check`）と記録（`Record`）は、どちらも users 行を `SELECT ... FOR UPDATE` でロックしている間に行う。ADR-045 は `Check` と `Record` の間に別のリクエストが入って上限を超えることを許容するが、本仕様では任意のアドレスへの大量送信を防ぐため、同じアカウントの申請を users 行のロックで直列化して超過を防ぐ。記録は、変更先が別アカウントで登録済みだった場合（何もしなかった場合）も含めて行う（制約条件「変更先が登録済みで何もしなかった申請も数える」）
+- 上限判定（`Check`）と記録（`Record`）は、どちらも users 行を `SELECT ... FOR UPDATE` でロックしている間に行う。ADR-045 は `Check` と `Record` の間に別のリクエストが入って上限を超えることを許容するが、本仕様では任意のアドレスへの大量送信を防ぐため、同じアカウントの申請を users 行のロックで直列化して超過を防ぐ。記録は、変更先が別アカウントで登録済みだった場合（確認リンクを発行しなかった場合）も含めて行う（制約条件「変更先が登録済みで確認リンクを発行しなかった申請も数える」）
 
 ### API設計
 
@@ -439,7 +439,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | 400 | VALIDATION_ERROR | INVALID_CHARACTER | `newPassword` に ASCII 印字可能範囲外の文字が含まれる |
 | 400 | VALIDATION_ERROR | INSUFFICIENT_COMPLEXITY | `newPassword` に英大文字・英小文字・数字・記号のいずれかが含まれない |
 | 400 | VALIDATION_ERROR | PASSWORD_MISMATCH | `currentPassword` が不一致、アカウントがロック中、または照合に使った `password_hash` が users 行をロックして読み直した値と異なる。SPEC-011 と同じ判定・失敗回数加算・ロック通知メール送信要求を行う |
-| 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない |
+| 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない、または users 行のロックを待つ間に、別の端末でのパスワードの変更・設定でこのセッションが削除された |
 | 409 | CONFLICT | `PASSWORD_NOT_SET` | 対象アカウントが `password_hash IS NULL`（パスワードを持たないアカウント。画面からは送信されないが、API直叩き・別タブでの設定前からの操作に備える）。この場合は画面を「パスワードを設定」ボタンの表示に切り替えるようSPAに促す |
 | 500 | INTERNAL_ERROR | - | DB障害・bcrypt 生成/比較失敗・レスポンスのマーシャリング失敗など内部エラー |
 
@@ -451,14 +451,15 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 2. `currentPassword` と `password_hash` を bcrypt で1回照合する（形式不正・`password_hash IS NULL` はダミーハッシュと照合）。`password_hash IS NULL` は後の409分岐で検出する
 3. 2で一致した場合だけ、`newHash = bcrypt(newPassword)` をトランザクションの外で生成する（行ロックを持つ時間を短くするため、SPEC-011 と同じ。不一致のときに生成しないのは、誤った現在のパスワードの送信ごとに bcrypt を2回走らせないため）
 4. BEGIN → `users` 行を `SELECT ... FOR UPDATE`
-5. `password_hash IS NULL` なら ROLLBACK して 409 `PASSWORD_NOT_SET`
-6. ロック中、または読み直した `password_hash` が2で照合に使った値と異なる場合は、失敗回数・ロックを変えずに COMMIT して 400 `PASSWORD_MISMATCH`
-7. 2で一致していれば以下を同一トランザクションで実行し COMMIT して 204
+5. 現在のセッションが削除されていれば ROLLBACK して 401 `UNAUTHORIZED`（別の端末でのパスワードの変更・設定が先に完了し、このセッションを削除した。詳細仕様「パスワードの変更・設定を別の端末から同時に送信した」）
+6. `password_hash IS NULL` なら ROLLBACK して 409 `PASSWORD_NOT_SET`
+7. ロック中、または読み直した `password_hash` が2で照合に使った値と異なる場合は、失敗回数・ロックを変えずに COMMIT して 400 `PASSWORD_MISMATCH`
+8. 2で一致していれば以下を同一トランザクションで実行し COMMIT して 204
    - `UPDATE users SET password_hash = newHash, failed_login_count = 0, locked_until = NULL WHERE id = ?`
    - `UPDATE sessions SET reauthenticated_at = NOW() WHERE id = <現セッション>`
    - `DELETE FROM sessions WHERE user_id = ? AND id <> <現セッション>`
    - `DELETE FROM email_change_requests WHERE user_id = ?`（未使用の確認リンクを無効にする）
-8. 2で不一致なら SPEC-011 の `RecordLoginFailure` を呼び、ロック時は `account_locked` の送信要求を同一トランザクションで INSERT → COMMIT して 400 `PASSWORD_MISMATCH`
+9. 2で不一致なら SPEC-011 の `RecordLoginFailure` を呼び、ロック時は `account_locked` の送信要求を同一トランザクションで INSERT → COMMIT して 400 `PASSWORD_MISMATCH`
 
 #### POST /auth/me/password-setup
 
@@ -484,7 +485,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | 400 | VALIDATION_ERROR | TOO_LONG | `newPassword` が 72 バイト超 |
 | 400 | VALIDATION_ERROR | INVALID_CHARACTER | `newPassword` に ASCII 印字可能範囲外の文字が含まれる |
 | 400 | VALIDATION_ERROR | INSUFFICIENT_COMPLEXITY | `newPassword` に英大文字・英小文字・数字・記号のいずれかが含まれない |
-| 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない |
+| 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない、または users 行のロックを待つ間に、別の端末でのパスワードの変更・設定でこのセッションが削除された |
 | 403 | REAUTH_REQUIRED | - | 現在のセッションの `reauthenticated_at` が未設定、または `reauthenticated_at + 10分 <= NOW()`（本人確認が有効期限切れ）。パスワードの検証より前にこの判定を行う（失敗回数は加算しない） |
 | 409 | CONFLICT | `PASSWORD_ALREADY_SET` | 対象アカウントが `password_hash IS NOT NULL`（別タブでパスワードを設定した後の再送信など、エッジケース） |
 | 500 | INTERNAL_ERROR | - | DB障害・bcrypt 生成失敗・レスポンスのマーシャリング失敗など内部エラー |
@@ -493,10 +494,12 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 1. 本人確認の判定（`reauthenticated_at + 10分 > NOW()`）。切れていれば 403 `REAUTH_REQUIRED`
 2. `newPassword` の形式を検証（不正なら 400）
-3. `newHash = bcrypt(newPassword)` をトランザクションの外で生成する
-4. BEGIN → `users` 行を `SELECT ... FOR UPDATE`
-5. `password_hash IS NOT NULL` なら ROLLBACK して 409 `PASSWORD_ALREADY_SET`
-6. 以下を同一トランザクションで実行し COMMIT して 204
+3. セッションから解決したユーザーが `password_hash IS NOT NULL` なら 409 `PASSWORD_ALREADY_SET`（bcrypt を生成しない）
+4. `newHash = bcrypt(newPassword)` をトランザクションの外で生成する
+5. BEGIN → `users` 行を `SELECT ... FOR UPDATE`
+6. 現在のセッションが削除されていれば ROLLBACK して 401 `UNAUTHORIZED`（別の端末でのパスワードの変更・設定が先に完了し、このセッションを削除した）
+7. `password_hash IS NOT NULL` なら ROLLBACK して 409 `PASSWORD_ALREADY_SET`（3の後に設定された）
+8. 以下を同一トランザクションで実行し COMMIT して 204
    - `UPDATE users SET password_hash = newHash WHERE id = ?`（`failed_login_count`・`locked_until` は変えない）
    - `DELETE FROM sessions WHERE user_id = ? AND id <> <現セッション>`
    - `DELETE FROM email_change_requests WHERE user_id = ?`（未使用の確認リンクを無効にする）
@@ -514,7 +517,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 ##### レスポンス（202 Accepted）
 
-ボディなし。送信は非同期で、送信履歴の `pending` 作成はレスポンスまでに完了する（SPEC-010）。変更先が別アカウントに登録済みで何もしなかった場合も同じ 202 を返す（制約条件「登録済みでも応答は同じ」）。
+ボディなし。送信は非同期で、送信履歴の `pending` 作成はレスポンスまでに完了する（SPEC-010）。変更先が別アカウントに登録済みで確認リンクを発行しなかった場合も同じ 202 を返す（制約条件「登録済みでも応答は同じ」）。
 
 ##### エラー
 
@@ -523,7 +526,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | 400 | VALIDATION_ERROR | - | リクエストボディの JSON デコードに失敗した、または `newEmail` を `net/mail.ParseAddress` で解釈できない |
 | 400 | VALIDATION_ERROR | INVALID_FORMAT | `newEmail` は `net/mail.ParseAddress` で解釈できるが、ドメインの形式チェック（`user.NewEmail`）に通らない |
 | 400 | VALIDATION_ERROR | `SAME_AS_CURRENT` | `newEmail` が現在の登録メールアドレスと大文字・小文字を区別せずに等しい（前後の空白を除去して比較）。レート制限には数えない（確認リンクを発行せず、別アカウントへの送信にもならないため） |
-| 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない |
+| 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない、または users 行のロックを待つ間に、別の端末でのパスワードの変更・設定・再設定でこのセッションが削除された |
 | 403 | REAUTH_REQUIRED | - | 現在のセッションの本人確認が有効期限切れ・未確認 |
 | 429 | TOO_MANY_REQUESTS | - | そのアカウントの申請がRedisの時間枠（1時間・上限5件）に達している。`Retry-After` ヘッダに次に申請できるまでの秒数を付ける |
 | 500 | INTERNAL_ERROR | - | DB障害・Redis障害（[ADR-045](../adr/ADR-045-ip-rate-limit-redis.md) の `Check` 失敗）・レスポンスのマーシャリング失敗など内部エラー |
@@ -534,17 +537,18 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 2. `newEmail` を前後の空白を除去し、形式検証（不正なら 400）
 3. 現在の登録メールアドレスと大文字・小文字を区別せずに比較（同じなら 400 `SAME_AS_CURRENT`）
 4. BEGIN → `users` 行を `SELECT ... FOR UPDATE`（同じアカウントへの同時の申請を直列化する。以降のレート制限の確認と記録もこのロックの中で行う）
-5. `ratelimit.Limiter.Check(ctx, {name: "email_change_requests", limit: 5, window: 1h}, user_id, now)` で上限を確認する。上限超過なら ROLLBACK して 429。`Check` がRedisのエラーで失敗したら ROLLBACK して 500（ADR-045）
-6. 別のアカウントが `lower(email) = lower(newEmail)` で登録済みかを確認する（`SELECT id FROM users WHERE lower(email) = lower(?)`。自分の `user_id` を除いて判定する）
-7. 登録済みでない場合は以下を同一トランザクションで行う
-   - `DELETE FROM email_change_requests WHERE user_id = ?`（既存の未使用の確認リンクを無効化）
+5. 現在のセッションが削除されていれば ROLLBACK して 401 `UNAUTHORIZED`（別の端末でのパスワードの変更・設定・再設定が先に完了し、このセッションと未使用の確認リンクを削除した。確認リンクを発行すると、サインアウトさせたセッションで登録メールアドレスを奪えてしまう）
+6. `ratelimit.Limiter.Check(ctx, {name: "email_change_requests", limit: 5, window: 1h}, user_id, now)` で上限を確認する。上限超過なら ROLLBACK して 429。`Check` がRedisのエラーで失敗したら ROLLBACK して 500（ADR-045）
+7. `DELETE FROM email_change_requests WHERE user_id = ?`（既存の未使用の確認リンクを無効化。変更先が登録済みの場合も行う）
+8. 別のアカウントが `lower(email) = lower(newEmail)` で登録済みかを確認する（`SELECT id FROM users WHERE lower(email) = lower(?)`。自分の `user_id` を除いて判定する）
+9. 登録済みでない場合は以下を同一トランザクションで行う
    - `Token = base64url(crypto/rand.Read(32)); TokenHash = sha256(Token)`
    - `INSERT INTO email_change_requests (user_id, token_hash, new_email, expires_at = NOW() + 24h)`
    - `emailnotification.NewToAddress(id, User, email_change_confirmation, {confirmationUrl = WEB_APP_ORIGIN + "/email-change#token=" + Token}, Registry, now, newEmail)` → `Repository.Create` で INSERT
-8. 登録済みの場合は確認リンクの発行と送信要求を行わない（応答は未登録の場合と同じ）
-9. COMMIT の前に、`ratelimit.Limiter.Record(ctx, ..., user_id, now)` を呼ぶ（登録済みで何もしなかった場合も数える。users 行のロックを持ったまま記録するため、同じアカウントの次の申請の `Check` はこの記録を数える）。`Record` の失敗は応答の成功を変えず、エラーログに出す（ADR-045）。COMMIT が失敗した場合は記録だけが残り、多めに数える側に倒れる
-10. COMMIT
-11. 202 を返す
+10. 登録済みの場合は確認リンクの発行と送信要求を行わない（応答は未登録の場合と同じ）
+11. COMMIT の前に、`ratelimit.Limiter.Record(ctx, ..., user_id, now)` を呼ぶ（登録済みで確認リンクを発行しなかった場合も数える。users 行のロックを持ったまま記録するため、同じアカウントの次の申請の `Check` はこの記録を数える）。`Record` の失敗は応答の成功を変えず、エラーログに出す（ADR-045）。COMMIT が失敗した場合は記録だけが残り、多めに数える側に倒れる
+12. COMMIT
+13. 202 を返す
 
 #### POST /auth/email-change
 
@@ -709,7 +713,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | `reauthentications_total` | Counter | `method`, `result` | `POST /auth/me/reauthentications`（`method = "password"`）と `POST /auth/sso/{provider}/callback` の `purpose = reauth` 分岐（`method = "sso"`、`provider` 別は別のラベルにしない。SPEC-012 の `sso_callbacks_total` が `provider` を持つため）の結果ごとの件数。`result` ∈ `success` / `password_mismatch`（照合中に再設定された場合を含む）/ `locked` / `identity_mismatch`（SSOのみ）/ `stale_auth`（`REAUTH_STALE`、SSOのみ）/ `state_invalid`（SSOのみ）/ `unauthorized`（401、SSOのみ）/ `password_set`（409、SSOのみ）/ `password_not_set`（409、パスワードのみ）/ `error_validation`（`details` を返さない 400）/ `error_idp`（502、SSOのみ。IdPとの通信・IDトークンの検証の失敗）/ `error_internal`（500） |
 | `password_changes_total` | Counter | `result` | `POST /auth/me/password` の結果ごとの件数。`result` ∈ `changed` / `password_mismatch`（照合中に再設定された場合を含む）/ `locked` / `password_not_set`（409）/ `error_validation` / `error_internal` |
 | `password_setups_total` | Counter | `result` | `POST /auth/me/password-setup` の結果ごとの件数。`result` ∈ `set` / `already_set`（409）/ `reauth_required`（403）/ `error_validation` / `error_internal` |
-| `email_change_requests_total` | Counter | `result` | `POST /auth/me/email-change-requests` の結果ごとの件数。`result` ∈ `sent`（確認メールの送信要求を出した）/ `silent_taken`（変更先が別アカウントで登録済みのため何もしなかった。レート制限には数える）/ `same_as_current` / `rate_limited`（429）/ `reauth_required`（403）/ `error_validation`（400）/ `error_internal`（500） |
+| `email_change_requests_total` | Counter | `result` | `POST /auth/me/email-change-requests` の結果ごとの件数。`result` ∈ `sent`（確認メールの送信要求を出した）/ `silent_taken`（変更先が別アカウントで登録済みのため確認リンクを発行しなかった。レート制限には数える）/ `same_as_current` / `rate_limited`（429）/ `reauth_required`（403）/ `error_validation`（400）/ `error_internal`（500） |
 | `email_change_confirmations_total` | Counter | `result` | `POST /auth/email-change` の結果ごとの件数。`result` ∈ `changed` / `email_taken`（409）/ `invalid_or_expired`（410）/ `error_validation`（400）/ `error_internal`（500） |
 | `email_change_confirmation_duration_seconds` | Histogram | - | 成功指標「確認メールの送信の99%以上が、申請から1分以内に完了」の確認用。SPEC-010 の `email_send_duration_seconds` を `kind = "email_change_confirmation"` で絞って算出するため、本仕様では新規のHistogramは作らず、ラベルフィルタの集計クエリで対応する（備考欄で参照する） |
 | `identity_unlink_total` | Counter | `provider`, `result` | `DELETE /auth/me/identities/{provider}` の結果ごとの件数。`provider` には `IdentityProviderRegistry` に登録された値だけを入れ、登録されていない値（`error_validation` になるもの）は `unknown` にする（パスの値をそのままラベルにすると、任意の文字列でラベルの種類が際限なく増えるため）。`result` ∈ `unlinked` / `reauth_required`（403）/ `password_required`（409）/ `error_validation`（400）/ `error_internal`（500） |
@@ -969,16 +973,18 @@ sequenceDiagram
     UC->>UC: 現在のメールアドレスと lower() で比較（一致なら 400 SAME_AS_CURRENT）
     UC->>DB: BEGIN
     UC->>DB: SELECT id FROM users WHERE id=? FOR UPDATE（同じアカウントの申請を直列化）
+    UC->>DB: SELECT EXISTS(SELECT 1 FROM sessions WHERE id=?)
+    Note over UC,DB: セッションが削除されていれば ROLLBACK して 401 UNAUTHORIZED
     UC->>RL: Check({email_change_requests, 5, 1h}, user_id, now)
     alt 上限超過
         UC->>DB: ROLLBACK
         API-->>UI: 429 TOO_MANY_REQUESTS + Retry-After
     else 上限内
+        UC->>DB: DELETE FROM email_change_requests WHERE user_id=?（既存の未使用を無効化。登録済みでも行う）
         UC->>DB: SELECT id FROM users WHERE lower(email)=lower(?) AND id<>?
         alt 別アカウントで登録済み
             Note over UC,DB: 確認リンクは発行しない、送信要求もしない（応答は未登録と同じ）
         else 未登録
-            UC->>DB: DELETE FROM email_change_requests WHERE user_id=?（既存の未使用を無効化）
             UC->>UC: Token = base64url(crypto/rand.Read(32)); TokenHash = sha256(Token)
             UC->>DB: INSERT email_change_requests (user_id, token_hash, new_email, expires_at=NOW+24h)
             UC->>Domain: NewToAddress(id, User, email_change_confirmation, {confirmationUrl = WEB_APP_ORIGIN + "/email-change#token=" + Token}, Registry, now, newEmail)
@@ -986,7 +992,7 @@ sequenceDiagram
             UC->>Repo: Create(EmailNotification)
             Repo->>DB: INSERT email_notifications
         end
-        UC->>RL: Record（users 行のロック中に記録する。登録済みで何もしなかった場合も含めて数える）
+        UC->>RL: Record（users 行のロック中に記録する。登録済みで確認リンクを発行しなかった場合も含めて数える）
         UC->>DB: COMMIT
         API-->>UI: 202 Accepted
         UI->>User: 「{newEmail} に確認メールを送信しました…」を表示

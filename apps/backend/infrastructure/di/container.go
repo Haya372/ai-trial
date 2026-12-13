@@ -19,6 +19,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/dig"
 
+	"github.com/Haya372/ai-trial/backend/domain/emailchangerequest"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/event"
 	"github.com/Haya372/ai-trial/backend/domain/eventshare"
@@ -138,6 +139,10 @@ func providers(ctx context.Context) []any {
 		newRequestPasswordResetExecutor,
 		newResetPasswordExecutor,
 		newReauthenticatePasswordExecutor,
+		newChangePasswordExecutor,
+		newSetupPasswordExecutor,
+		newRequestEmailChangeExecutor,
+		newConfirmEmailChangeExecutor,
 		newListEventsExecutor,
 		newSearchEventsExecutor,
 		newCreateEventExecutor,
@@ -167,6 +172,8 @@ func providers(ctx context.Context) []any {
 		handler.NewSSOAuthorizationHandler,
 		handler.NewSSOCallbackHandler,
 		handler.NewReauthenticationHandler,
+		handler.NewPasswordHandler,
+		handler.NewEmailChangeHandler,
 		newRouter,
 	}
 }
@@ -269,8 +276,8 @@ func newLoginExecutor(
 	return authuc.NewLoginCommand(ur, sr, nr, tx, clock, templates, origin)
 }
 
-func newLogoutExecutor(sr session.Repository) handler.LogoutExecutor {
-	return authuc.NewLogoutCommand(sr)
+func newLogoutExecutor(sr session.Repository, tx usecase.TransactionManager) handler.LogoutExecutor {
+	return authuc.NewLogoutCommand(sr, tx)
 }
 
 func newGetAccountExecutor(s accountuc.QueryService, clock usecase.Clock) handler.GetAccountExecutor {
@@ -293,10 +300,24 @@ func newResetPasswordExecutor(
 	ur user.Repository,
 	tr passwordresettoken.Repository,
 	sr session.Repository,
+	cr emailchangerequest.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) handler.ResetPasswordExecutor {
-	return authuc.NewResetPasswordCommand(ur, tr, sr, tx, clock)
+	return authuc.NewResetPasswordCommand(ur, tr, sr, cr, tx, clock)
+}
+
+func newConfirmEmailChangeExecutor(
+	ur user.Repository,
+	cr emailchangerequest.Repository,
+	tr passwordresettoken.Repository,
+	lr ssolinkrequest.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+) handler.ConfirmEmailChangeExecutor {
+	return authuc.NewConfirmEmailChangeCommand(ur, cr, tr, lr, nr, tx, clock, templates)
 }
 
 func newReauthenticatePasswordExecutor(
@@ -309,6 +330,44 @@ func newReauthenticatePasswordExecutor(
 	origin authuc.WebAppOrigin,
 ) handler.ReauthenticatePasswordExecutor {
 	return authuc.NewReauthenticatePasswordCommand(ur, sr, nr, tx, clock, templates, origin)
+}
+
+func newChangePasswordExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	cr emailchangerequest.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+) handler.ChangePasswordExecutor {
+	return authuc.NewChangePasswordCommand(ur, sr, cr, nr, tx, clock, templates, origin)
+}
+
+func newSetupPasswordExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	cr emailchangerequest.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.SetupPasswordExecutor {
+	return authuc.NewSetupPasswordCommand(ur, sr, cr, tx, clock)
+}
+
+func newRequestEmailChangeExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	cr emailchangerequest.Repository,
+	nr emailnotification.Repository,
+	limiter ratelimit.Limiter,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+	logger *slog.Logger,
+) handler.RequestEmailChangeExecutor {
+	return authuc.NewRequestEmailChangeCommand(ur, sr, cr, nr, limiter, tx, clock, templates, origin, logger)
 }
 
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
@@ -380,32 +439,34 @@ func newSubscribeToShareExecutor(
 	vs *validshare.Finder,
 	qs eventuc.QueryService,
 	s eventsubscription.Repository,
+	tx usecase.TransactionManager,
 ) handler.SubscribeToShareExecutor {
-	return eventsubscriptionuc.NewSubscribeToShareCommand(vs, qs, s)
+	return eventsubscriptionuc.NewSubscribeToShareCommand(vs, qs, s, tx)
 }
 
 func newDeleteSubscriptionExecutor(
-	s eventsubscription.Repository, logger *slog.Logger,
+	s eventsubscription.Repository, tx usecase.TransactionManager, logger *slog.Logger,
 ) handler.DeleteSubscriptionExecutor {
-	return eventsubscriptionuc.NewDeleteSubscriptionCommand(s, logger)
+	return eventsubscriptionuc.NewDeleteSubscriptionCommand(s, tx, logger)
 }
 
 func newGetCurrentLinkExecutor(r ssolinkrequest.Repository, clock usecase.Clock) handler.GetCurrentLinkExecutor {
 	return sso.NewGetCurrentLinkQuery(r, clock)
 }
 
-func newCancelLinkExecutor(r ssolinkrequest.Repository) handler.CancelLinkExecutor {
-	return sso.NewCancelLinkCommand(r)
+func newCancelLinkExecutor(r ssolinkrequest.Repository, tx usecase.TransactionManager) handler.CancelLinkExecutor {
+	return sso.NewCancelLinkCommand(r, tx)
 }
 
 func newCreateAuthorizationExecutor(
 	registry *sso.IdentityProviderRegistry,
 	r ssoauthorization.Repository,
+	tx usecase.TransactionManager,
 	limiter ratelimit.Limiter,
 	clock usecase.Clock,
 	logger *slog.Logger,
 ) handler.CreateAuthorizationExecutor {
-	return sso.NewCreateAuthorizationCommand(registry, r, limiter, clock, logger)
+	return sso.NewCreateAuthorizationCommand(registry, r, tx, limiter, clock, logger)
 }
 
 func newIdentityProviderLookup(r *sso.IdentityProviderRegistry) handler.IdentityProviderLookup {
@@ -497,6 +558,8 @@ func newRouter(
 	ssoAuthz *handler.SSOAuthorizationHandler,
 	ssoCallback *handler.SSOCallbackHandler,
 	reauth *handler.ReauthenticationHandler,
+	password *handler.PasswordHandler,
+	emailChange *handler.EmailChangeHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -515,6 +578,7 @@ func newRouter(
 		Handle("/metrics", telemetry.NewMetricsHandler(metricsReader))
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
+	r.Post("/auth/email-change", emailChange.ConfirmEmailChange)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	// OptionalAuth: login stays public, but reauth needs the session user (SPEC-014).
@@ -529,6 +593,10 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me/account", account.GetAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Post("/auth/me/reauthentications", reauth.ReauthenticateWithPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password", password.ChangePassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password-setup", password.SetupPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Post("/auth/me/email-change-requests", emailChange.RequestEmailChange)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events/search", evSearch.SearchEvents)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)

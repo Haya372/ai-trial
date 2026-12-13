@@ -143,7 +143,9 @@ func TestSSOLinkRequestRepository_ReplaceForUser_FailedReplacement_KeepsExisting
 		t.Fatalf("restore: %v", err)
 	}
 
-	err = repo.ReplaceForUser(context.Background(), replacement)
+	err = runTx(func(ctx context.Context) error {
+		return repo.ReplaceForUser(ctx, replacement)
+	})
 
 	assertUniqueViolation(t, err, "sso_link_requests_pkey")
 	if n := countSSOLinkRequestsByTokenHash(t, existing.TokenHash().String()); n != 1 {
@@ -177,7 +179,9 @@ func TestSSOLinkRequestRepository_ReplaceForUser_UsersRowLocked_DoesNotWaitForIt
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if err := repo.ReplaceForUser(ctx, replacement); err != nil {
+	if err := db.NewPgxTxManager(testPool).RunInTx(ctx, func(ctx context.Context) error {
+		return repo.ReplaceForUser(ctx, replacement)
+	}); err != nil {
 		t.Fatalf("expected the replacement not to wait for the users row lock, got %v", err)
 	}
 
@@ -296,7 +300,9 @@ func TestSSOLinkRequestRepository_DeleteByTokenHash_DeletesOnlyThatRequest(t *te
 	target := createSSOLinkRequest(t, repo, createResetTokenTestUser(t), time.Now())
 	kept := createSSOLinkRequest(t, repo, createResetTokenTestUser(t), time.Now())
 
-	if err := repo.DeleteByTokenHash(context.Background(), target.TokenHash()); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.DeleteByTokenHash(ctx, target.TokenHash())
+	}); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 
@@ -313,7 +319,9 @@ func TestSSOLinkRequestRepository_DeleteByTokenHash_NoMatch_Succeeds(t *testing.
 	setupTest(t)
 	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
 
-	if err := repo.DeleteByTokenHash(context.Background(), ssolinkrequest.NewToken("missing").Hash()); err != nil {
+	if err := runTx(func(ctx context.Context) error {
+		return repo.DeleteByTokenHash(ctx, ssolinkrequest.NewToken("missing").Hash())
+	}); err != nil {
 		t.Errorf("expected deleting a missing request to succeed, got %v", err)
 	}
 }
@@ -400,5 +408,53 @@ func TestSSOLinkRequestRepository_FindByTokenHash_InvalidStoredEmail_ReturnsPlai
 	// error code that handlers map to a client error.
 	if de, ok := errors.AsType[*domain.DomainError](err); ok {
 		t.Errorf("error must not wrap a domain error, got code %s", de.Code())
+	}
+}
+
+func TestSSOLinkRequestRepository_DeleteByUserID_DeletesOnlyThatUsersRequest(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
+	target := createSSOLinkRequest(t, repo, createResetTokenTestUser(t), time.Now())
+	kept := createSSOLinkRequest(t, repo, createResetTokenTestUser(t), time.Now())
+
+	// Committed (unlike runInTestTx) so the counts below see the deletion.
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.DeleteByUserID(ctx, target.UserID())
+	})
+	if err != nil {
+		t.Fatalf("delete by user: %v", err)
+	}
+
+	if n := countSSOLinkRequestsByTokenHash(t, target.TokenHash().String()); n != 0 {
+		t.Errorf("expected the target user's request deleted, %d remain", n)
+	}
+	if n := countSSOLinkRequestsByTokenHash(t, kept.TokenHash().String()); n != 1 {
+		t.Errorf("expected the other user's request kept, got %d", n)
+	}
+}
+
+func TestSSOLinkRequestRepository_DeleteByUserID_NoRequest_Succeeds(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
+	u := createResetTokenTestUser(t)
+
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.DeleteByUserID(ctx, u.ID())
+	})
+	if err != nil {
+		t.Errorf("expected deleting a missing request to succeed, got %v", err)
+	}
+}
+
+func TestSSOLinkRequestRepository_DeleteByUserID_OutsideTx_ReturnsError(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
+	r := createSSOLinkRequest(t, repo, createResetTokenTestUser(t), time.Now())
+
+	if err := repo.DeleteByUserID(context.Background(), r.UserID()); err == nil {
+		t.Error("expected an error outside a transaction")
+	}
+	if n := countSSOLinkRequestsByTokenHash(t, r.TokenHash().String()); n != 1 {
+		t.Errorf("expected the request kept, got %d", n)
 	}
 }

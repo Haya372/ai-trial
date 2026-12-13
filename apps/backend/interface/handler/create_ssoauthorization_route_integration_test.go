@@ -9,13 +9,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
 	mw "github.com/Haya372/ai-trial/backend/interface/middleware"
@@ -50,44 +50,6 @@ func (stubRouteIdP) ExchangeCode(context.Context, string, string, string) (ssouc
 	return ssouc.IdPClaims{}, errStubIdPNotUsed
 }
 
-// memoryLimiter is a sliding-window ratelimit.Limiter kept in memory; the
-// Redis implementation has its own integration test.
-type memoryLimiter struct {
-	mu     sync.Mutex
-	events map[string][]time.Time
-}
-
-func (l *memoryLimiter) Check(
-	_ context.Context, p ratelimit.Policy, key string, now time.Time,
-) (ratelimit.Decision, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	k := p.Name + ":" + key
-	kept := l.events[k][:0]
-	for _, e := range l.events[k] {
-		if e.After(now.Add(-p.Window)) {
-			kept = append(kept, e)
-		}
-	}
-	l.events[k] = kept
-	if len(kept) < p.Limit {
-		return ratelimit.Decision{Allowed: true}, nil
-	}
-	return ratelimit.Decision{RetryAfter: kept[0].Add(p.Window).Sub(now)}, nil
-}
-
-func (l *memoryLimiter) Record(_ context.Context, p ratelimit.Policy, key string, now time.Time) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	k := p.Name + ":" + key
-	l.events[k] = append(l.events[k], now)
-	return nil
-}
-
-func newMemoryLimiter() *memoryLimiter {
-	return &memoryLimiter{events: map[string][]time.Time{}}
-}
-
 func buildSSOAuthorizationTestRouter(idpErr error, limiter ratelimit.Limiter) *chi.Mux {
 	registry := ssouc.NewIdentityProviderRegistry(map[string]ssouc.IdentityProvider{
 		testSSOProvider: stubRouteIdP{err: idpErr},
@@ -95,6 +57,7 @@ func buildSSOAuthorizationTestRouter(idpErr error, limiter ratelimit.Limiter) *c
 	create := ssouc.NewCreateAuthorizationCommand(
 		registry,
 		repository.NewSSOAuthorizationRepository(routeTestPool, testTracerProvider),
+		db.NewPgxTxManager(routeTestPool),
 		limiter,
 		usecase.RealClock{},
 		testLogger,

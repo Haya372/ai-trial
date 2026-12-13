@@ -31,3 +31,6 @@ UPDATE sessions SET reauthenticated_at = $2 WHERE id = $1;
 
 -- name: DeleteOtherSessionsByUserID :exec
 DELETE FROM sessions WHERE user_id = @user_id AND id <> @keep_id;
+
+-- name: SessionExistsByID :one
+SELECT EXISTS (SELECT 1 FROM sessions WHERE id = $1);

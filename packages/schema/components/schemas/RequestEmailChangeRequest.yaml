@@ -1,0 +1,8 @@
+type: object
+required:
+  - newEmail
+properties:
+  newEmail:
+    type: string
+    format: email
+    example: "new@example.com"

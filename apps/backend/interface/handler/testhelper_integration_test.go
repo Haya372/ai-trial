@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,6 +46,7 @@ import (
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
+	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 	ssouc "github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
 )
@@ -114,11 +116,12 @@ func buildRouteTestRouter() *chi.Mux {
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
-	logout := authuc.NewLogoutCommand(sessRepo)
+	logout := authuc.NewLogoutCommand(sessRepo, txMgr)
 	requestReset := newRouteTestRequestPasswordResetCommand(userRepo, txMgr)
+	changeRepo := repository.NewEmailChangeRequestRepository(routeTestPool, testTracerProvider)
 	resetPassword := authuc.NewResetPasswordCommand(
-		userRepo, repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider), sessRepo, txMgr,
-		usecase.RealClock{},
+		userRepo, repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider), sessRepo,
+		changeRepo, txMgr, usecase.RealClock{},
 	)
 
 	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
@@ -128,7 +131,7 @@ func buildRouteTestRouter() *chi.Mux {
 	linkIdentity := newRouteTestLinkIdentityCommand(userRepo, sessRepo, linkRepo, idRepo, txMgr)
 	ssoLink := handler.NewSSOLinkHandler(
 		ssouc.NewGetCurrentLinkQuery(linkRepo, usecase.RealClock{}),
-		ssouc.NewCancelLinkCommand(linkRepo),
+		ssouc.NewCancelLinkCommand(linkRepo, txMgr),
 		linkIdentity,
 		testMeterProvider,
 		testLogger,
@@ -137,10 +140,31 @@ func buildRouteTestRouter() *chi.Mux {
 	reauth := handler.NewReauthenticationHandler(
 		newRouteTestReauthenticatePasswordCommand(userRepo, sessRepo, txMgr), testMeterProvider, testLogger,
 	)
+	templates, origin := newRouteTestEmailDeps()
+	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
+	password := handler.NewPasswordHandler(
+		authuc.NewChangePasswordCommand(
+			userRepo, sessRepo, changeRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
+		),
+		authuc.NewSetupPasswordCommand(userRepo, sessRepo, changeRepo, txMgr, usecase.RealClock{}),
+		testMeterProvider, testLogger,
+	)
+	emailChange := handler.NewEmailChangeHandler(
+		authuc.NewRequestEmailChangeCommand(
+			userRepo, sessRepo, changeRepo, notifRepo, newMemoryLimiter(), txMgr, usecase.RealClock{}, templates, origin,
+			testLogger,
+		),
+		authuc.NewConfirmEmailChangeCommand(
+			userRepo, changeRepo, repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider),
+			linkRepo, notifRepo, txMgr, usecase.RealClock{}, templates,
+		),
+		testMeterProvider, testLogger,
+	)
 
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
+	r.Post("/auth/email-change", emailChange.ConfirmEmailChange)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
@@ -149,6 +173,10 @@ func buildRouteTestRouter() *chi.Mux {
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post("/auth/logout", auth.Logout)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Get("/auth/me", auth.GetMe)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(reauthPath, reauth.ReauthenticateWithPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(changePasswordPath, password.ChangePassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(setupPasswordPath, password.SetupPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
+		Post(emailChangeRequestsPath, emailChange.RequestEmailChange)
 	return r
 }
 
@@ -284,7 +312,9 @@ func insertRouteTestLinkRequest(t *testing.T, userID, email string, issuedAt tim
 		t.Fatalf("issue link request: %v", err)
 	}
 	repo := repository.NewSSOLinkRequestRepository(routeTestPool, testTracerProvider)
-	if err := repo.ReplaceForUser(context.Background(), req); err != nil {
+	if err := db.NewPgxTxManager(routeTestPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.ReplaceForUser(ctx, req)
+	}); err != nil {
 		t.Fatalf("store link request: %v", err)
 	}
 	return token
@@ -377,6 +407,24 @@ func postResetRequest(t *testing.T, router *chi.Mux, email string) resetRequestR
 	return resetRequestResult{code: rec.Code, body: rec.Body.String()}
 }
 
+// requestResetToken signs up email, requests a reset and returns the
+// plaintext token from the queued email.
+func requestResetToken(t *testing.T, router *chi.Mux, email string) string {
+	t.Helper()
+	if res := postResetRequest(t, router, email); res.code != http.StatusAccepted {
+		t.Fatalf("reset request: %d %s", res.code, res.body)
+	}
+	urls := resetEmailURLs(t, email)
+	if len(urls) == 0 {
+		t.Fatal("no password_reset email queued")
+	}
+	plain, ok := strings.CutPrefix(urls[len(urls)-1], routeTestResetURLPrefix)
+	if !ok || plain == "" {
+		t.Fatalf("resetUrl = %q, want a token after %q", urls[len(urls)-1], routeTestResetURLPrefix)
+	}
+	return plain
+}
+
 func storedResetTokenHashes(t *testing.T, email string) []string {
 	t.Helper()
 	return queryStrings(t, `
@@ -426,7 +474,7 @@ func buildEventTestRouter() *chi.Mux {
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
-	logout := authuc.NewLogoutCommand(sessRepo)
+	logout := authuc.NewLogoutCommand(sessRepo, txMgr)
 	listEvents := eventuc.NewListEventsQuery(eventQueryRepo)
 	createEvent := eventuc.NewCreateEventCommand(eventRepo, seriesRepo, tagRepo, txMgr)
 	target := occurrencetarget.NewLocker(ownedevent.NewFinder(eventRepo, logger), seriesRepo)
@@ -646,12 +694,12 @@ func buildEventSubscriptionTestRouter() eventSubscriptionTestDeps {
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	subscribeToShare := eventsubscriptionuc.NewSubscribeToShareCommand(
-		validshare.NewFinder(eventShareRepo), eventQueryRepo, subsRepo,
+		validshare.NewFinder(eventShareRepo), eventQueryRepo, subsRepo, txMgr,
 	)
-	deleteSubscription := eventsubscriptionuc.NewDeleteSubscriptionCommand(subsRepo, logger)
+	deleteSubscription := eventsubscriptionuc.NewDeleteSubscriptionCommand(subsRepo, txMgr, logger)
 
 	auth := handler.NewAuthHandler(
-		signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr), authuc.NewLogoutCommand(sessRepo), logger,
+		signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr), authuc.NewLogoutCommand(sessRepo, txMgr), logger,
 	)
 	sub := handler.NewEventSubscriptionHandler(subscribeToShare, deleteSubscription, logger)
 
@@ -678,7 +726,10 @@ func insertRouteTestShare(
 	if err != nil {
 		t.Fatalf("build event share: %v", err)
 	}
-	if _, err := repo.Create(context.Background(), share); err != nil {
+	if err := db.NewPgxTxManager(routeTestPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		_, err := repo.Create(ctx, share)
+		return err
+	}); err != nil {
 		t.Fatalf("insert event share: %v", err)
 	}
 	return token.String()
@@ -712,7 +763,7 @@ func buildTagTestRouter() *chi.Mux {
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
-	logout := authuc.NewLogoutCommand(sessRepo)
+	logout := authuc.NewLogoutCommand(sessRepo, txMgr)
 
 	auth := handler.NewAuthHandler(signup, login, logout, logger)
 	tg := handler.NewTagHandler(
@@ -824,4 +875,106 @@ func execRouteTestSQL(t *testing.T, sql string, args ...any) {
 	if _, err := routeTestPool.Exec(t.Context(), sql, args...); err != nil {
 		t.Fatalf("exec %q: %v", sql, err)
 	}
+}
+
+// insertRouteTestEmailChangeRequest stores an unused, unexpired email change
+// link for the user registered with email.
+func insertRouteTestEmailChangeRequest(t *testing.T, email string) {
+	t.Helper()
+	execRouteTestSQL(t, `
+		INSERT INTO email_change_requests (user_id, token_hash, new_email, expires_at)
+		SELECT id, gen_random_uuid()::text, 'new-' || email, NOW() + INTERVAL '24 hours'
+		FROM users WHERE email = $1`, email)
+}
+
+func emailChangeRequestCount(t *testing.T, email string) int {
+	t.Helper()
+	var n int
+	if err := routeTestPool.QueryRow(context.Background(), `
+		SELECT COUNT(*) FROM email_change_requests r JOIN users u ON u.id = r.user_id
+		WHERE u.email = $1`, email).Scan(&n); err != nil {
+		t.Fatalf("count email change requests: %v", err)
+	}
+	return n
+}
+
+func sessionReauthenticatedAt(t *testing.T, cookie *http.Cookie) *time.Time {
+	t.Helper()
+	var at *time.Time
+	if err := routeTestPool.QueryRow(context.Background(),
+		"SELECT reauthenticated_at FROM sessions WHERE token_hash = $1",
+		session.NewToken(cookie.Value).Hash().String()).Scan(&at); err != nil {
+		t.Fatalf("query reauthenticated_at: %v", err)
+	}
+	return at
+}
+
+type passwordRouteResult struct {
+	code int
+	body string
+}
+
+func postPasswordRoute(
+	t *testing.T, router *chi.Mux, path string, cookie *http.Cookie, body map[string]string,
+) passwordRouteResult {
+	t.Helper()
+	req := postJSON(t, path, body)
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return passwordRouteResult{code: rec.Code, body: strings.TrimSpace(rec.Body.String())}
+}
+
+// loginAndGetCookie signs in an existing user, creating another session.
+func loginAndGetCookie(t *testing.T, router *chi.Mux, email string) *http.Cookie {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, loginRequest(t, email))
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == testSessionCookieName {
+			return c
+		}
+	}
+	t.Fatalf("no session cookie in login response: %d %s", rec.Code, rec.Body.String())
+	return nil
+}
+
+// memoryLimiter is a sliding-window ratelimit.Limiter kept in memory; the
+// Redis implementation has its own integration test.
+type memoryLimiter struct {
+	mu     sync.Mutex
+	events map[string][]time.Time
+}
+
+func (l *memoryLimiter) Check(
+	_ context.Context, p ratelimit.Policy, key string, now time.Time,
+) (ratelimit.Decision, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	k := p.Name + ":" + key
+	kept := l.events[k][:0]
+	for _, e := range l.events[k] {
+		if e.After(now.Add(-p.Window)) {
+			kept = append(kept, e)
+		}
+	}
+	l.events[k] = kept
+	if len(kept) < p.Limit {
+		return ratelimit.Decision{Allowed: true}, nil
+	}
+	return ratelimit.Decision{RetryAfter: kept[0].Add(p.Window).Sub(now)}, nil
+}
+
+func (l *memoryLimiter) Record(_ context.Context, p ratelimit.Policy, key string, now time.Time) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	k := p.Name + ":" + key
+	l.events[k] = append(l.events[k], now)
+	return nil
+}
+
+func newMemoryLimiter() *memoryLimiter {
+	return &memoryLimiter{events: map[string][]time.Time{}}
 }

@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -15,7 +14,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	api "github.com/Haya372/ai-trial/backend/interface/api/generated"
-	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/handler/response"
 	"github.com/Haya372/ai-trial/backend/interface/route"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
@@ -56,18 +54,9 @@ func NewReauthenticationHandler(
 // ReauthenticateWithPassword handles POST /auth/me/reauthentications. It does
 // not count a 401, like one RequireAuth answers before the handler runs.
 func (h *ReauthenticationHandler) ReauthenticateWithPassword(w http.ResponseWriter, r *http.Request) {
-	u, okUser := r.Context().Value(ctxkey.User).(user.User)
-	sess, okSession := r.Context().Value(ctxkey.Session).(session.Session)
-	if !okUser || !okSession {
-		h.logger.Warn("unauthorized reauthentication", "path", route.Pattern(r))
-		writeReauthUnauthorized(w)
-		return
-	}
-
 	var body api.ReauthenticateWithPasswordJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		h.count(r.Context(), "error_validation")
-		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
+	u, sess, ok := readSessionRequest(w, r, h.logger, "reauthentication", &body, h.count)
+	if !ok {
 		return
 	}
 
@@ -96,9 +85,9 @@ func (h *ReauthenticationHandler) writePasswordError(
 		h.count(r.Context(), "password_mismatch")
 		h.writePasswordMismatch(w, r, u, user.CodePasswordMismatch)
 
-	case errors.Is(err, authuc.ErrReauthenticationLocked):
+	case errors.Is(err, authuc.ErrAccountLocked):
 		h.count(r.Context(), "locked")
-		h.writePasswordMismatch(w, r, u, authuc.CodeReauthenticationLocked)
+		h.writePasswordMismatch(w, r, u, authuc.CodeAccountLocked)
 
 	case errors.Is(err, user.ErrPasswordNotSet):
 		h.count(r.Context(), "password_not_set")

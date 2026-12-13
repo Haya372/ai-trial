@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
 
@@ -48,10 +49,9 @@ func TestUserRepository_Create_WithoutPassword_StoresNull(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
 
-	u, err := repo.Create(context.Background(), mustEmail(t, "sso@example.com"), "SSO User", user.Password{})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	u := inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return repo.Create(ctx, mustEmail(t, "sso@example.com"), "SSO User", user.Password{})
+	})
 	if u.HasPassword() {
 		t.Error("expected the created user to have no password")
 	}
@@ -82,9 +82,9 @@ func TestUserRepository_Update_WithoutPassword_StoresNull(t *testing.T) {
 		t.Fatalf("user.Restore: %v", err)
 	}
 
-	if err := repo.Update(context.Background(), passwordless); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	inTx(t, func(ctx context.Context) error {
+		return repo.Update(ctx, passwordless)
+	})
 	if !passwordHashIsNull(t, u.ID()) {
 		t.Error("expected password_hash to be NULL")
 	}
@@ -145,24 +145,21 @@ func TestUserRepository_EmptyPasswordHash_RejectedByCheckConstraint(t *testing.T
 func TestUserRepository_FindAllByEmailIgnoringCase_ReturnsAllCaseInsensitiveMatchesInCreationOrder(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
-	ctx := context.Background()
 	password, err := user.NewPassword("SecurePass1!")
 	if err != nil {
 		t.Fatalf("user.NewPassword: %v", err)
 	}
-	first, err := repo.Create(ctx, mustEmail(t, "Mixed@Example.com"), "First", password)
-	if err != nil {
-		t.Fatalf("create first: %v", err)
-	}
-	second, err := repo.Create(ctx, mustEmail(t, "mixed@example.com"), "Second", user.Password{})
-	if err != nil {
-		t.Fatalf("create second: %v", err)
-	}
-	if _, err := repo.Create(ctx, mustEmail(t, "other@example.com"), "Other", password); err != nil {
-		t.Fatalf("create other: %v", err)
-	}
+	first := inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return repo.Create(ctx, mustEmail(t, "Mixed@Example.com"), "First", password)
+	})
+	second := inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return repo.Create(ctx, mustEmail(t, "mixed@example.com"), "Second", user.Password{})
+	})
+	inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return repo.Create(ctx, mustEmail(t, "other@example.com"), "Other", password)
+	})
 
-	got, err := repo.FindAllByEmailIgnoringCase(ctx, mustEmail(t, "MIXED@example.COM"))
+	got, err := repo.FindAllByEmailIgnoringCase(context.Background(), mustEmail(t, "MIXED@example.COM"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -288,10 +285,9 @@ func TestUserRepository_CreateWithoutPassword_StoresNullAndReturnsPasswordlessUs
 	setupTest(t)
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
 
-	u, err := repo.CreateWithoutPassword(context.Background(), mustEmail(t, "Sso@Example.com"), "SSO User")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	u := inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return repo.CreateWithoutPassword(ctx, mustEmail(t, "Sso@Example.com"), "SSO User")
+	})
 	if u.HasPassword() {
 		t.Error("expected the created user to have no password")
 	}
@@ -307,11 +303,14 @@ func TestUserRepository_CreateWithoutPassword_DuplicateEmail_ReturnsErrEmailTake
 	setupTest(t)
 	repo := repository.NewUserRepository(testPool, testTracerProvider)
 	email := mustEmail(t, "taken@example.com")
-	if _, err := repo.CreateWithoutPassword(context.Background(), email, "First"); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	inTxValue(t, func(ctx context.Context) (user.User, error) {
+		return repo.CreateWithoutPassword(ctx, email, "First")
+	})
 
-	_, err := repo.CreateWithoutPassword(context.Background(), email, "Second")
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		_, err := repo.CreateWithoutPassword(ctx, email, "Second")
+		return err
+	})
 	if !errors.Is(err, user.ErrEmailTaken) {
 		t.Errorf("expected ErrEmailTaken, got %v", err)
 	}

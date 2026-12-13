@@ -1,0 +1,12 @@
+type: object
+required:
+  - code
+  - message
+properties:
+  code:
+    type: string
+    enum: ["REAUTH_REQUIRED"]
+    example: "REAUTH_REQUIRED"
+  message:
+    type: string
+    example: "Reauthentication required"
