@@ -278,9 +278,9 @@ func TestRoute_CompleteSSOAuthorization_stateReuse_returns400(t *testing.T) {
 	}
 }
 
-// --- reauth request → SSO_STATE_INVALID ---
+// --- reauth request without a session → 401 (SPEC-014) ---
 
-func TestRoute_CompleteSSOAuthorization_reauthRequest_returns400WithoutLogin(t *testing.T) {
+func TestRoute_CompleteSSOAuthorization_reauthWithoutSession_returns401(t *testing.T) {
 	setupSSORouteTest(t)
 	signupAndGetCookie(t, buildRouteTestRouter(), testAliceEmail)
 	var userID uuid.UUID
@@ -302,8 +302,8 @@ func TestRoute_CompleteSSOAuthorization_reauthRequest_returns400WithoutLogin(t *
 	rec := httptest.NewRecorder()
 	deps.router.ServeHTTP(rec, ssoCallbackReq(t, "code", state.String(), state.String()))
 
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "SSO_STATE_INVALID") {
-		t.Errorf("response = %d %s, want 400 with SSO_STATE_INVALID", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "UNAUTHORIZED") {
+		t.Errorf("response = %d %s, want 401 with UNAUTHORIZED", rec.Code, rec.Body.String())
 	}
 	assertSSOStateCookieClearedInResponse(t, rec)
 	for _, c := range rec.Result().Cookies() {
