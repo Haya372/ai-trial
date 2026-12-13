@@ -1,22 +1,44 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountResponse } from '../../../api/generated'
-import { getAccount } from '../../../api/generated'
+import {
+  createSSOAuthorization,
+  getAccount,
+  reauthenticateWithPassword,
+} from '../../../api/generated'
 import { useAuthStore } from '../../../stores/auth'
+import type { OperationDialogsProps } from '../components/OperationDialogs'
 import AccountSettingsPage from './AccountSettingsPage'
 
 vi.mock('../../../api/generated', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/generated')>()
-  return { ...actual, getAccount: vi.fn() }
+  return {
+    ...actual,
+    getAccount: vi.fn(),
+    reauthenticateWithPassword: vi.fn(),
+    createSSOAuthorization: vi.fn(),
+  }
 })
+
+// 操作ごとのダイアログは後続Issueで作るため、受け取ったpropsだけを記録する
+const operationDialogs = vi.hoisted(() => ({
+  props: null as OperationDialogsProps | null,
+}))
+vi.mock('../components/OperationDialogs', () => ({
+  default: (props: OperationDialogsProps) => {
+    operationDialogs.props = props
+    return null
+  },
+}))
 
 // ルーターを用意せずに描画するため、Link はリンク先だけを持つ a 要素に置き換える
 vi.mock('@tanstack/react-router', async (importOriginal) => {
@@ -49,10 +71,13 @@ function response(status: number, data?: unknown) {
   return { status, data, headers: new Headers() } as never
 }
 
-function renderPage(queryClient = new QueryClient()) {
+function renderPage(
+  queryClient = new QueryClient(),
+  props: Partial<ComponentProps<typeof AccountSettingsPage>> = {},
+) {
   const onUnauthorized = vi.fn()
   const { unmount } = render(
-    <AccountSettingsPage onUnauthorized={onUnauthorized} />,
+    <AccountSettingsPage onUnauthorized={onUnauthorized} {...props} />,
     {
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={queryClient}>
@@ -77,6 +102,8 @@ function section(name: string) {
 afterEach(() => {
   useAuthStore.setState({ user: null })
   vi.unstubAllEnvs()
+  vi.clearAllMocks()
+  operationDialogs.props = null
 })
 
 describe('AccountSettingsPage', () => {
@@ -289,5 +316,227 @@ describe('AccountSettingsPage', () => {
     })
     expect(useAuthStore.getState().user).toBeNull()
     expect(screen.queryByText(FETCH_ERROR)).not.toBeInTheDocument()
+  })
+})
+
+describe('AccountSettingsPage（本人確認）', () => {
+  const REAUTH_TITLE = '本人確認'
+  const EXPIRED =
+    '本人確認の有効期限が切れました。もう一度本人確認をしてください。'
+  const future = () => new Date(Date.now() + 5 * 60 * 1000).toISOString()
+  const past = () => new Date(Date.now() - 1000).toISOString()
+
+  function reauthDialog() {
+    return screen.queryByRole('dialog')
+  }
+
+  async function renderWith(
+    data: AccountResponse,
+    props: Partial<ComponentProps<typeof AccountSettingsPage>> = {},
+  ) {
+    vi.mocked(getAccount).mockResolvedValue(response(200, data))
+    const result = renderPage(new QueryClient(), props)
+    await screen.findByRole('region', { name: 'メールアドレス' })
+    return result
+  }
+
+  it.each([
+    ['メールアドレス', '変更', 'emailChange'],
+    ['IdP連携', '連携を解除', 'unlinkIdentity'],
+    ['退会', '退会する', 'withdrawal'],
+  ])(
+    '「%s」の「%s」を押すと、本人確認をしていなければ本人確認ダイアログを開く',
+    async (sectionName, buttonName) => {
+      await renderWith(account)
+      fireEvent.click(
+        section(sectionName).getByRole('button', { name: buttonName }),
+      )
+      expect(
+        await screen.findByRole('heading', { name: REAUTH_TITLE }),
+      ).toBeInTheDocument()
+      expect(operationDialogs.props?.operation).toBeNull()
+    },
+  )
+
+  it('「パスワードを設定」を押すと、本人確認をしていなければ本人確認ダイアログを開く', async () => {
+    await renderWith({ ...account, hasPassword: false })
+    fireEvent.click(
+      section('パスワード').getByRole('button', { name: 'パスワードを設定' }),
+    )
+    expect(
+      await screen.findByRole('heading', { name: REAUTH_TITLE }),
+    ).toBeInTheDocument()
+  })
+
+  it('本人確認が有効期限切れなら、本人確認ダイアログを開く', async () => {
+    await renderWith({ ...account, reauthenticatedUntil: past() })
+    fireEvent.click(section('退会').getByRole('button', { name: '退会する' }))
+    expect(
+      await screen.findByRole('heading', { name: REAUTH_TITLE }),
+    ).toBeInTheDocument()
+  })
+
+  it('本人確認が有効期限内なら、本人確認ダイアログを開かずに操作のダイアログへ進む', async () => {
+    await renderWith({ ...account, reauthenticatedUntil: future() })
+    fireEvent.click(section('退会').getByRole('button', { name: '退会する' }))
+    await waitFor(() =>
+      expect(operationDialogs.props?.operation).toBe('withdrawal'),
+    )
+    expect(reauthDialog()).not.toBeInTheDocument()
+  })
+
+  it('本人確認に成功したら、本人確認ダイアログを閉じて操作のダイアログへ進み、アカウント情報を取得し直す', async () => {
+    vi.mocked(reauthenticateWithPassword).mockResolvedValueOnce(response(204))
+    await renderWith(account)
+    fireEvent.click(
+      section('メールアドレス').getByRole('button', { name: '変更' }),
+    )
+    fireEvent.change(
+      await screen.findByLabelText('パスワード', { selector: 'input' }),
+      {
+        target: { value: 'secret-pass' },
+      },
+    )
+    fireEvent.click(screen.getByRole('button', { name: '確認' }))
+    await waitFor(() =>
+      expect(operationDialogs.props?.operation).toBe('emailChange'),
+    )
+    await waitFor(() => expect(reauthDialog()).not.toBeInTheDocument())
+    expect(getAccount).toHaveBeenCalledTimes(2)
+  })
+
+  it('「キャンセル」で本人確認ダイアログを閉じ、操作のダイアログへは進まない', async () => {
+    await renderWith(account)
+    fireEvent.click(section('退会').getByRole('button', { name: '退会する' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'キャンセル' }))
+    await waitFor(() => expect(reauthDialog()).not.toBeInTheDocument())
+    expect(operationDialogs.props?.operation).toBeNull()
+  })
+
+  it('PASSWORD_NOT_SETなら、アカウント情報を取得し直してIdPの表示に切り替える', async () => {
+    vi.mocked(reauthenticateWithPassword).mockResolvedValueOnce(
+      response(409, {
+        code: 'CONFLICT',
+        message: '',
+        details: [{ field: '', code: 'PASSWORD_NOT_SET', message: '' }],
+      }),
+    )
+    await renderWith(account)
+    vi.mocked(getAccount).mockResolvedValue(
+      response(200, { ...account, hasPassword: false }),
+    )
+    fireEvent.click(section('退会').getByRole('button', { name: '退会する' }))
+    fireEvent.change(
+      await screen.findByLabelText('パスワード', { selector: 'input' }),
+      {
+        target: { value: 'secret-pass' },
+      },
+    )
+    fireEvent.click(screen.getByRole('button', { name: '確認' }))
+    expect(
+      await screen.findByRole('button', { name: 'IdPで本人確認' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByLabelText('パスワード', { selector: 'input' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('PASSWORD_SETなら、アカウント情報を取得し直してパスワードの表示に切り替える', async () => {
+    vi.mocked(createSSOAuthorization).mockResolvedValueOnce(
+      response(409, {
+        code: 'CONFLICT',
+        message: '',
+        details: [{ field: '', code: 'PASSWORD_SET', message: '' }],
+      }),
+    )
+    await renderWith({ ...account, hasPassword: false })
+    vi.mocked(getAccount).mockResolvedValue(response(200, account))
+    fireEvent.click(section('退会').getByRole('button', { name: '退会する' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'IdPで本人確認' }),
+    )
+    expect(
+      await screen.findByLabelText('パスワード', { selector: 'input' }),
+    ).toBeInTheDocument()
+  })
+
+  it('本人確認の送信で401なら、onUnauthorizedを呼ぶ', async () => {
+    vi.mocked(reauthenticateWithPassword).mockResolvedValueOnce(
+      response(401, { code: 'UNAUTHORIZED', message: '' }),
+    )
+    const { onUnauthorized } = await renderWith(account)
+    fireEvent.click(section('退会').getByRole('button', { name: '退会する' }))
+    fireEvent.change(
+      await screen.findByLabelText('パスワード', { selector: 'input' }),
+      {
+        target: { value: 'secret-pass' },
+      },
+    )
+    fireEvent.click(screen.getByRole('button', { name: '確認' }))
+    await waitFor(() => expect(onUnauthorized).toHaveBeenCalled())
+  })
+
+  it('操作のダイアログからREAUTH_REQUIREDを受けたら、操作のダイアログを閉じて期限切れの表示で本人確認ダイアログを開く', async () => {
+    await renderWith({ ...account, reauthenticatedUntil: future() })
+    fireEvent.click(section('退会').getByRole('button', { name: '退会する' }))
+    await waitFor(() =>
+      expect(operationDialogs.props?.operation).toBe('withdrawal'),
+    )
+    act(() => operationDialogs.props?.onReauthRequired('withdrawal'))
+    expect(await screen.findByText(EXPIRED)).toBeInTheDocument()
+    expect(operationDialogs.props?.operation).toBeNull()
+  })
+
+  it('操作のダイアログを閉じたら、操作をなしに戻す', async () => {
+    await renderWith({ ...account, reauthenticatedUntil: future() })
+    fireEvent.click(section('退会').getByRole('button', { name: '退会する' }))
+    await waitFor(() =>
+      expect(operationDialogs.props?.operation).toBe('withdrawal'),
+    )
+    act(() => operationDialogs.props?.onClose())
+    expect(operationDialogs.props?.operation).toBeNull()
+  })
+
+  it('IdPでの本人確認から戻ったときの操作があれば、操作のダイアログを開いた状態で表示する', async () => {
+    await renderWith(
+      { ...account, hasPassword: false },
+      { initialOperation: 'passwordSetup' },
+    )
+    expect(operationDialogs.props?.operation).toBe('passwordSetup')
+    expect(reauthDialog()).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['expired', EXPIRED],
+    [
+      'identityMismatch',
+      'ログイン中のアカウントに連携しているIdPアカウントで本人確認してください。',
+    ],
+    [
+      'stale',
+      'IdPでログインし直したことを確認できませんでした。もう一度お試しください。',
+    ],
+    [
+      'passwordSet',
+      'パスワードが設定されているため、パスワードで本人確認してください。',
+    ],
+    ['failed', '本人確認に失敗しました。もう一度お試しください。'],
+  ] as const)(
+    'IdPでの本人確認のエラー%sを見出しの下に表示する',
+    async (reauthError, message) => {
+      await renderWith(account, { initialReauthError: reauthError })
+      expect(screen.getByRole('alert')).toHaveTextContent(message)
+    },
+  )
+
+  it('アカウント情報の取得に失敗しても、IdPでの本人確認のエラーを表示する', async () => {
+    vi.mocked(getAccount).mockResolvedValueOnce(response(500))
+    renderPage(new QueryClient(), { initialReauthError: 'stale' })
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2))
+    expect(
+      screen.getByText(
+        'IdPでログインし直したことを確認できませんでした。もう一度お試しください。',
+      ),
+    ).toBeInTheDocument()
   })
 })

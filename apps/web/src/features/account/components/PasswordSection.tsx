@@ -4,9 +4,13 @@ import AccountSection from './AccountSection'
 
 interface PasswordSectionProps {
   hasPassword: boolean
+  onSetup: () => void
 }
 
-export default function PasswordSection({ hasPassword }: PasswordSectionProps) {
+export default function PasswordSection({
+  hasPassword,
+  onSetup,
+}: PasswordSectionProps) {
   const { t } = useTranslation('account')
   return (
     <AccountSection title={t('password.title')}>
@@ -15,7 +19,9 @@ export default function PasswordSection({ hasPassword }: PasswordSectionProps) {
       ) : (
         <>
           <Text>{t('password.notSet')}</Text>
-          <Button variant="outline">{t('password.setupButton')}</Button>
+          <Button variant="outline" onClick={onSetup}>
+            {t('password.setupButton')}
+          </Button>
         </>
       )}
     </AccountSection>
