@@ -23,6 +23,8 @@ paths:
     $ref: "./paths/auth/me-password-setup.yaml"
   /auth/me/email-change-requests:
     $ref: "./paths/auth/me-email-change-requests.yaml"
+  /auth/me/identities/{provider}:
+    $ref: "./paths/auth/me-identities-provider.yaml"
   /auth/email-change:
     $ref: "./paths/auth/email-change.yaml"
   /auth/password-reset:

@@ -1,0 +1,50 @@
+delete:
+  operationId: unlinkIdentity
+  summary: Unlink an IdP account from the current account
+  description: >-
+    Requires the current session to be reauthenticated within the last 10
+    minutes. Returns 204 also when the account has no identity at the
+    provider, so a repeated unlink succeeds.
+  tags:
+    - auth
+  parameters:
+    - name: provider
+      in: path
+      required: true
+      description: Identifier of the IdP. Only registered providers are accepted.
+      schema:
+        type: string
+        example: mock
+  responses:
+    "204":
+      description: The identity is unlinked, or the account had none at the provider
+    "400":
+      description: The provider is not registered
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "403":
+      description: The current session is not reauthenticated or its reauthentication expired
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ReauthRequiredErrorResponse.yaml"
+    "409":
+      description: The account has no password, so unlinking would leave it no way to sign in
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/PasswordRequiredErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"

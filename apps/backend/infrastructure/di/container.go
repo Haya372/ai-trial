@@ -158,6 +158,7 @@ func providers(ctx context.Context) []any {
 		newCreateAuthorizationExecutor,
 		newLinkIdentityExecutor,
 		newCompleteAuthorizationExecutor,
+		newUnlinkIdentityExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
 		handler.NewAccountHandler,
@@ -174,6 +175,7 @@ func providers(ctx context.Context) []any {
 		handler.NewReauthenticationHandler,
 		handler.NewPasswordHandler,
 		handler.NewEmailChangeHandler,
+		handler.NewIdentityHandler,
 		newRouter,
 	}
 }
@@ -370,6 +372,16 @@ func newRequestEmailChangeExecutor(
 	return authuc.NewRequestEmailChangeCommand(ur, sr, cr, nr, limiter, tx, clock, templates, origin, logger)
 }
 
+func newUnlinkIdentityExecutor(
+	registry *sso.IdentityProviderRegistry,
+	ur user.Repository,
+	ir useridentity.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.UnlinkIdentityExecutor {
+	return sso.NewUnlinkIdentityCommand(registry, ur, ir, tx, clock)
+}
+
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
 	return eventuc.NewListEventsQuery(s)
 }
@@ -558,6 +570,7 @@ func newRouter(
 	reauth *handler.ReauthenticationHandler,
 	password *handler.PasswordHandler,
 	emailChange *handler.EmailChangeHandler,
+	identity *handler.IdentityHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -593,6 +606,8 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password-setup", password.SetupPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Post("/auth/me/email-change-requests", emailChange.RequestEmailChange)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events/search", evSearch.SearchEvents)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)

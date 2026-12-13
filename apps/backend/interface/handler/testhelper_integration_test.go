@@ -160,6 +160,11 @@ func buildRouteTestRouter() *chi.Mux {
 		),
 		testMeterProvider, testLogger,
 	)
+	providers := ssouc.NewIdentityProviderRegistry(map[string]ssouc.IdentityProvider{routeTestIdentityProvider: nil})
+	identity := handler.NewIdentityHandler(
+		ssouc.NewUnlinkIdentityCommand(providers, userRepo, idRepo, txMgr, usecase.RealClock{}),
+		providers, testMeterProvider, testLogger,
+	)
 
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
@@ -177,8 +182,14 @@ func buildRouteTestRouter() *chi.Mux {
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(setupPasswordPath, password.SetupPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
 		Post(emailChangeRequestsPath, emailChange.RequestEmailChange)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
+		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
 	return r
 }
+
+// routeTestIdentityProvider is the only provider registered in the route test
+// router. Its IdentityProvider is nil: unlinking only checks registration.
+const routeTestIdentityProvider = "mock"
 
 const routeTestWebAppOrigin = "http://localhost:5173"
 
