@@ -147,10 +147,18 @@ func buildRouteTestRouter() *chi.Mux {
 		authuc.NewSetupPasswordCommand(userRepo, sessRepo, changeRepo, txMgr, usecase.RealClock{}),
 		testMeterProvider, testLogger,
 	)
+	emailChange := handler.NewEmailChangeHandler(
+		authuc.NewConfirmEmailChangeCommand(
+			userRepo, changeRepo, repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider),
+			linkRepo, notifRepo, txMgr, usecase.RealClock{}, templates,
+		),
+		testMeterProvider, testLogger,
+	)
 
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
+	r.Post("/auth/email-change", emailChange.ConfirmEmailChange)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)
@@ -389,6 +397,24 @@ func postResetRequest(t *testing.T, router *chi.Mux, email string) resetRequestR
 		fieldEmail: email,
 	}))
 	return resetRequestResult{code: rec.Code, body: rec.Body.String()}
+}
+
+// requestResetToken signs up email, requests a reset and returns the
+// plaintext token from the queued email.
+func requestResetToken(t *testing.T, router *chi.Mux, email string) string {
+	t.Helper()
+	if res := postResetRequest(t, router, email); res.code != http.StatusAccepted {
+		t.Fatalf("reset request: %d %s", res.code, res.body)
+	}
+	urls := resetEmailURLs(t, email)
+	if len(urls) == 0 {
+		t.Fatal("no password_reset email queued")
+	}
+	plain, ok := strings.CutPrefix(urls[len(urls)-1], routeTestResetURLPrefix)
+	if !ok || plain == "" {
+		t.Fatalf("resetUrl = %q, want a token after %q", urls[len(urls)-1], routeTestResetURLPrefix)
+	}
+	return plain
 }
 
 func storedResetTokenHashes(t *testing.T, email string) []string {

@@ -410,3 +410,51 @@ func TestSSOLinkRequestRepository_FindByTokenHash_InvalidStoredEmail_ReturnsPlai
 		t.Errorf("error must not wrap a domain error, got code %s", de.Code())
 	}
 }
+
+func TestSSOLinkRequestRepository_DeleteByUserID_DeletesOnlyThatUsersRequest(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
+	target := createSSOLinkRequest(t, repo, createResetTokenTestUser(t), time.Now())
+	kept := createSSOLinkRequest(t, repo, createResetTokenTestUser(t), time.Now())
+
+	// Committed (unlike runInTestTx) so the counts below see the deletion.
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.DeleteByUserID(ctx, target.UserID())
+	})
+	if err != nil {
+		t.Fatalf("delete by user: %v", err)
+	}
+
+	if n := countSSOLinkRequestsByTokenHash(t, target.TokenHash().String()); n != 0 {
+		t.Errorf("expected the target user's request deleted, %d remain", n)
+	}
+	if n := countSSOLinkRequestsByTokenHash(t, kept.TokenHash().String()); n != 1 {
+		t.Errorf("expected the other user's request kept, got %d", n)
+	}
+}
+
+func TestSSOLinkRequestRepository_DeleteByUserID_NoRequest_Succeeds(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
+	u := createResetTokenTestUser(t)
+
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return repo.DeleteByUserID(ctx, u.ID())
+	})
+	if err != nil {
+		t.Errorf("expected deleting a missing request to succeed, got %v", err)
+	}
+}
+
+func TestSSOLinkRequestRepository_DeleteByUserID_OutsideTx_ReturnsError(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
+	r := createSSOLinkRequest(t, repo, createResetTokenTestUser(t), time.Now())
+
+	if err := repo.DeleteByUserID(context.Background(), r.UserID()); err == nil {
+		t.Error("expected an error outside a transaction")
+	}
+	if n := countSSOLinkRequestsByTokenHash(t, r.TokenHash().String()); n != 1 {
+		t.Errorf("expected the request kept, got %d", n)
+	}
+}

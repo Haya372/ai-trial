@@ -84,7 +84,9 @@ const (
 	resultErrorInternal     = "error_internal"
 	reasonUserNotFound      = "USER_NOT_FOUND"
 	reasonSessionNotFound   = "SESSION_NOT_FOUND"
-	levelWarn               = "WARN"
-	levelError              = "ERROR"
-	fieldNewPassword        = "newPassword"
+	// validationFailedBody is a 400 whose ValidationError has no details.
+	validationFailedBody = `{"code":"VALIDATION_ERROR","message":"Validation failed"}`
+	levelWarn            = "WARN"
+	levelError           = "ERROR"
+	fieldNewPassword     = "newPassword"
 )
