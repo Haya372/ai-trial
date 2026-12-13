@@ -19,7 +19,7 @@ func main() {
 
 	// A fresh key per start keeps no secret on disk; the RFC 7638 kid changes
 	// with it, so relying parties refetch the JWKS after a restart.
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
 	if err != nil {
 		slog.Error("generate signing key", "error", err)
 		os.Exit(1)
