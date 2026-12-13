@@ -19,6 +19,16 @@ function SSOCallbackRoute() {
         case 'link':
           void navigate({ to: '/sso/link', replace: true })
           return
+        case 'account':
+          void navigate({
+            to: '/settings/account',
+            replace: true,
+            state: {
+              reauthError: destination.reauthError,
+              reauthOperation: destination.reauthOperation,
+            },
+          })
+          return
         case 'login':
           void navigate({
             to: '/login',

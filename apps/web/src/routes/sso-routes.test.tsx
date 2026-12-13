@@ -10,9 +10,11 @@ import {
   cancelSSOLink,
   completeSSOAuthorization,
   completeSSOLink,
+  getAccount,
   getCurrentSSOLink,
 } from '../api/generated'
 import { routeTree } from '../routeTree.gen'
+import { useAuthStore } from '../stores/auth'
 
 vi.mock('../api/generated', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/generated')>()
@@ -22,6 +24,7 @@ vi.mock('../api/generated', async (importOriginal) => {
     getCurrentSSOLink: vi.fn(),
     completeSSOLink: vi.fn(),
     cancelSSOLink: vi.fn(),
+    getAccount: vi.fn(),
   }
 })
 
@@ -91,6 +94,86 @@ describe('SSO routes', () => {
       expect(window.location.pathname).toBe('/login')
     })
     expect(window.history.length).toBe(lengthBefore)
+  })
+
+  describe('本人確認から戻ったとき', () => {
+    beforeEach(() => {
+      useAuthStore.setState({
+        user: {
+          id: '00000000-0000-4000-8000-000000000001',
+          email: 'a@example.com',
+          displayName: 'Alice',
+        },
+      })
+      vi.mocked(getAccount).mockResolvedValue({
+        status: 200,
+        data: {
+          id: '00000000-0000-4000-8000-000000000001',
+          email: 'a@example.com',
+          displayName: 'Alice',
+          hasPassword: false,
+          identities: [],
+        },
+        headers: new Headers(),
+      })
+      window.sessionStorage.setItem('reauth.purpose', 'reauth')
+      window.sessionStorage.setItem('reauth.operation', 'withdrawal')
+    })
+
+    afterEach(() => {
+      useAuthStore.setState({ user: null })
+      window.sessionStorage.clear()
+    })
+
+    it('エラーならアカウント設定画面でエラーを表示し、遷移時の状態からは消す', async () => {
+      vi.mocked(completeSSOAuthorization).mockResolvedValueOnce({
+        status: 400,
+        data: {
+          code: 'VALIDATION_ERROR',
+          message: 'x',
+          details: [{ field: '', code: 'REAUTH_STALE', message: 'x' }],
+        },
+        headers: new Headers(),
+      } as never)
+      const router = renderAt('/sso/callback?code=c&state=s')
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'IdPでログインし直したことを確認できませんでした。もう一度お試しください。',
+      )
+      expect(window.location.pathname).toBe('/settings/account')
+      // 再読み込みでメッセージを出さないよう、履歴の状態には残さない
+      await waitFor(() => {
+        expect(router.state.location.state.reauthError).toBeUndefined()
+      })
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
+
+    it('成功したら操作の種類を渡してアカウント設定画面へ遷移し、遷移時の状態からは消す', async () => {
+      vi.mocked(completeSSOAuthorization).mockResolvedValueOnce({
+        status: 200,
+        data: { status: 'reauthenticated' },
+        headers: new Headers(),
+      })
+      const router = renderAt('/sso/callback?code=c&state=s')
+      expect(
+        await screen.findByRole('region', { name: '退会' }),
+      ).toBeInTheDocument()
+      expect(window.location.pathname).toBe('/settings/account')
+      // 再読み込みで操作のダイアログを開き直さないよう、履歴の状態には残さない
+      await waitFor(() => {
+        expect(router.state.location.state.reauthOperation).toBeUndefined()
+      })
+    })
+
+    it('callback画面は履歴に残さない', async () => {
+      window.history.replaceState(null, '', '/settings/account')
+      window.history.pushState(null, '', '/sso/callback?error=access_denied')
+      const lengthBefore = window.history.length
+      renderAt('/sso/callback?error=access_denied')
+      await waitFor(() => {
+        expect(window.location.pathname).toBe('/settings/account')
+      })
+      expect(window.history.length).toBe(lengthBefore)
+    })
   })
 
   describe('連携画面', () => {
