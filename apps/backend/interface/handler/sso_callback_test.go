@@ -9,7 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric/noop"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata/metricdatatest"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
@@ -734,6 +738,132 @@ func TestSSOCallback_Reauth_ErrorMapping(t *testing.T) {
 			if len(details) == 0 || details[0]["code"] != tc.wantDetail {
 				t.Errorf("details[0].code = %v, want %q", details, tc.wantDetail)
 			}
+		})
+	}
+}
+
+// collectSSOCallbackMetrics returns the reauthentications_total data points
+// and whether either SSO login callback metric recorded anything.
+func collectSSOCallbackMetrics(
+	t *testing.T, reader *sdkmetric.ManualReader,
+) ([]metricdata.DataPoint[int64], bool) {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	var reauth []metricdata.DataPoint[int64]
+	loginCounted := false
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			switch m.Name {
+			case "reauthentications_total":
+				if sum, ok := m.Data.(metricdata.Sum[int64]); ok {
+					reauth = append(reauth, sum.DataPoints...)
+				}
+			case "sso_callbacks_total":
+				if sum, ok := m.Data.(metricdata.Sum[int64]); ok && len(sum.DataPoints) > 0 {
+					loginCounted = true
+				}
+			case "sso_callback_duration_seconds":
+				if h, ok := m.Data.(metricdata.Histogram[float64]); ok && len(h.DataPoints) > 0 {
+					loginCounted = true
+				}
+			}
+		}
+	}
+	return reauth, loginCounted
+}
+
+// --- metric routing: reauth callbacks count only in reauthentications_total ---
+//
+// SPEC-014: once the authorization row shows a reauth purpose, the response is
+// counted in reauthentications_total{method="sso"} only. A callback whose row
+// is not found has no known purpose and stays in the SSO login metrics.
+
+func TestSSOCallback_Reauth_MetricRouting(t *testing.T) {
+	cases := []struct {
+		name        string
+		out         ssouc.CompleteAuthorizationOutput
+		err         error
+		wantStatus  int
+		wantCode    string
+		wantResult  string // reauthentications_total result; empty when not counted there
+		wantLoginMx bool   // counted in sso_callbacks_total / sso_callback_duration_seconds
+	}{
+		{
+			name: "Success_UsesReauthMetric",
+			out: ssouc.CompleteAuthorizationOutput{
+				Status: ssouc.StatusReauthenticated, Purpose: ssoauthorization.PurposeReauth,
+			},
+			wantStatus: http.StatusOK,
+			wantResult: "success",
+		},
+		{
+			name:       "IdPError_Returns502",
+			out:        ssouc.CompleteAuthorizationOutput{Purpose: ssoauthorization.PurposeReauth},
+			err:        ssouc.ErrIdentityProviderFailed,
+			wantStatus: http.StatusBadGateway,
+			wantCode:   codeIDPError,
+			wantResult: "error_idp",
+		},
+		{
+			name:       "AuthzExpired_UsesReauthMetric",
+			out:        ssouc.CompleteAuthorizationOutput{Purpose: ssoauthorization.PurposeReauth},
+			err:        ssoauthorization.ErrSSOAuthorizationExpired,
+			wantStatus: http.StatusBadRequest,
+			wantCode:   codeValidationError,
+			wantResult: "state_invalid",
+		},
+		{
+			name:        "AuthzNotFound_UsesSSOMetric",
+			err:         ssoauthorization.ErrSSOAuthorizationNotFound,
+			wantStatus:  http.StatusBadRequest,
+			wantCode:    codeValidationError,
+			wantLoginMx: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := sdkmetric.NewManualReader()
+			mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+			exec := &stubCompleteAuthorizationExec{
+				fn: func(context.Context, ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
+					return tc.out, tc.err
+				},
+			}
+			h, err := handler.NewSSOCallbackHandler(exec, &stubProviderLookup{has: true}, mp, testLogger)
+			if err != nil {
+				t.Fatalf("NewSSOCallbackHandler: %v", err)
+			}
+			rec := httptest.NewRecorder()
+			h.Callback(rec, ssoCallbackRequestWithSession(t, goodBody(), "some-session-token"))
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			if tc.wantCode != "" {
+				if code, _ := decodeErrorBody(t, rec); code != tc.wantCode {
+					t.Errorf("code = %q, want %q", code, tc.wantCode)
+				}
+			}
+			reauth, loginCounted := collectSSOCallbackMetrics(t, reader)
+			if loginCounted != tc.wantLoginMx {
+				t.Errorf("counted in SSO login metrics = %v, want %v", loginCounted, tc.wantLoginMx)
+			}
+			if tc.wantResult == "" {
+				if len(reauth) != 0 {
+					t.Errorf("reauthentications_total = %+v, want none", reauth)
+				}
+				return
+			}
+			if len(reauth) != 1 {
+				t.Fatalf("reauthentications_total = %+v, want one data point", reauth)
+			}
+			metricdatatest.AssertEqual(t, metricdata.DataPoint[int64]{
+				Attributes: attribute.NewSet(attribute.String("method", "sso"), attribute.String("result", tc.wantResult)),
+				Value:      1,
+			}, reauth[0], metricdatatest.IgnoreTimestamp())
 		})
 	}
 }
