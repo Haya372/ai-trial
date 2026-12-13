@@ -75,6 +75,15 @@ WHERE id = $1;
 -- name: UpdateThingAliased :exec
 UPDATE things AS t SET name = $2 WHERE t.id = $1;
 
+-- name: UpdateQuotedThing :exec
+UPDATE "things" SET name = $2 WHERE id = $1;
+
+-- name: UpdateQualifiedQuotedThing :exec
+UPDATE public."things" AS "t" SET name = $2 WHERE "t".id = $1;
+
+-- name: UpdateOnlyThing :exec
+UPDATE ONLY things t SET name = $2 WHERE t.id = $1;
+
 -- name: DeleteThing :exec
 DELETE
 FROM things WHERE id = $1;
@@ -133,7 +142,8 @@ SELECT id FROM matched;
 	got := txRequiredQueries(map[string]string{"things.sql": src})
 
 	want := []string{
-		"InsertThing", "UpdateThing", "UpdateThingAliased", "DeleteThing", "UpsertThing", "DeleteViaCTE",
+		"InsertThing", "UpdateThing", "UpdateThingAliased",
+		"UpdateQuotedThing", "UpdateQualifiedQuotedThing", "UpdateOnlyThing", "DeleteThing", "UpsertThing", "DeleteViaCTE",
 		"FindThingForUpdate", "FindThingForUpdateOf", "FindThingForNoKeyUpdate",
 		"FindThingForShare", "FindThingForKeyShare", "LockName",
 		"LockNameShared", "TryLockName", "TryLockNameShared", "LockThingsTable", "LockThingsTableShort",
@@ -344,13 +354,17 @@ func (r *baseRepository) txQuerier(ctx context.Context) (*query.Queries, error) 
 	}
 }
 
+// sqlIdent matches a plain or double-quoted SQL identifier.
+const sqlIdent = `("[^"]+"|\w+)`
+
 var (
 	sqlNameRe    = regexp.MustCompile(`(?m)^--\s*name:\s*(\w+)\s+:\w+`)
 	sqlCommentRe = regexp.MustCompile(`--[^\n]*`)
 	// A data-modifying statement anywhere in the query, including one inside
 	// a CTE; "UPDATE ... SET" keeps "FOR UPDATE" out of the match.
 	sqlWriteRe = regexp.MustCompile(
-		`(?i)\b(INSERT\s+INTO|DELETE\s+FROM|MERGE\s+INTO)\b|\bUPDATE\s+[\w.]+(\s+(AS\s+)?\w+)?\s+SET\b`)
+		`(?i)\b(INSERT\s+INTO|DELETE\s+FROM|MERGE\s+INTO)\b|` +
+			`\bUPDATE\s+(ONLY\s+)?` + sqlIdent + `(\.` + sqlIdent + `)*(\s+(AS\s+)?` + sqlIdent + `)?\s+SET\b`)
 	// Locks released only when the transaction ends: outside one, they are
 	// released as soon as the statement finishes and protect nothing.
 	sqlTxLockRe = regexp.MustCompile(
