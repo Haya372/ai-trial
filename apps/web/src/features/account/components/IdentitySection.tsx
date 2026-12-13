@@ -6,9 +6,13 @@ import AccountSection from './AccountSection'
 
 interface IdentitySectionProps {
   identities: AccountIdentityResponse[]
+  onUnlink: () => void
 }
 
-export default function IdentitySection({ identities }: IdentitySectionProps) {
+export default function IdentitySection({
+  identities,
+  onUnlink,
+}: IdentitySectionProps) {
   const { t } = useTranslation('account')
   return (
     <AccountSection title={t('identity.title')}>
@@ -25,7 +29,9 @@ export default function IdentitySection({ identities }: IdentitySectionProps) {
               <Text variant="caption">
                 {t('identity.linkedAt', linkedDateParts(identity.linkedAt))}
               </Text>
-              <Button variant="outline">{t('identity.unlinkButton')}</Button>
+              <Button variant="outline" onClick={onUnlink}>
+                {t('identity.unlinkButton')}
+              </Button>
             </li>
           ))}
         </ul>

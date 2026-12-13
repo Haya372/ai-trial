@@ -1,13 +1,15 @@
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { completeSSOAuthorization, getMe } from '../../../api/generated'
+import { takeReauthState } from '../../../lib/reauthStorage'
+import { SSO_PROVIDER } from '../../../lib/ssoProvider'
 import { useAuthStore } from '../../../stores/auth'
 import {
   readSSOCallbackParams,
-  SSO_PROVIDER,
   type SSOCallbackDestination,
   type SSOCallbackParams,
   toSSOCallbackOutcome,
+  toSSOReauthCallbackOutcome,
 } from '../sso'
 
 const failed: SSOCallbackDestination = { to: 'login', ssoError: 'failed' }
@@ -35,30 +37,55 @@ export function useSSOCallback(
       window.location.pathname,
     )
 
+    // Taken before any early return so that every outcome, including
+    // a cancel or an error, leaves no purpose or operation behind (SPEC-014).
+    const reauth = takeReauthState()
+    const reauthFailed: SSOCallbackDestination = {
+      to: 'account',
+      reauthError: 'failed',
+    }
+
     const finish = async (
       p: SSOCallbackParams,
     ): Promise<SSOCallbackDestination> => {
       switch (p.kind) {
         case 'none':
-          return { to: 'login' }
+          return reauth ? { to: 'account' } : { to: 'login' }
         case 'error':
-          return p.error === 'access_denied' ? { to: 'login' } : failed
+          if (p.error === 'access_denied') {
+            return reauth ? { to: 'account' } : { to: 'login' }
+          }
+          return reauth ? reauthFailed : failed
         case 'code':
           break
       }
+      let res: Awaited<ReturnType<typeof completeSSOAuthorization>>
       try {
-        const outcome = toSSOCallbackOutcome(
-          await completeSSOAuthorization(SSO_PROVIDER, {
-            code: p.code,
-            state: p.state,
-          }),
-        )
-        switch (outcome.kind) {
-          case 'link':
-            return { to: 'link' }
-          case 'login':
-            return { to: 'login', ssoError: outcome.ssoError }
-          case 'session': {
+        res = await completeSSOAuthorization(SSO_PROVIDER, {
+          code: p.code,
+          state: p.state,
+        })
+      } catch {
+        return reauth ? reauthFailed : failed
+      }
+      const outcome = reauth
+        ? toSSOReauthCallbackOutcome(res)
+        : toSSOCallbackOutcome(res)
+      switch (outcome.kind) {
+        case 'link':
+          return { to: 'link' }
+        case 'login':
+          return outcome.ssoError
+            ? { to: 'login', ssoError: outcome.ssoError }
+            : { to: 'login' }
+        case 'account':
+          return { to: 'account', reauthError: outcome.reauthError }
+        case 'reauthenticated':
+          return reauth?.operation
+            ? { to: 'account', reauthOperation: reauth.operation }
+            : { to: 'account' }
+        case 'session':
+          try {
             // The callback response has no user, but the authenticated routes
             // read the user from the store.
             const me = await getMe()
@@ -69,10 +96,9 @@ export function useSSOCallback(
             queryClient.clear()
             setUser(me.data)
             return { to: 'calendar' }
+          } catch {
+            return failed
           }
-        }
-      } catch {
-        return failed
       }
     }
 

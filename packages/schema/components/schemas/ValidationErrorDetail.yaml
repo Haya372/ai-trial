@@ -29,6 +29,8 @@ properties:
       - SSO_EMAIL_UNVERIFIED
       - SSO_EMAIL_ANOTHER_METHOD
       - PASSWORD_MISMATCH
+      - REAUTH_IDENTITY_MISMATCH
+      - REAUTH_STALE
     example: "INVALID_FORMAT"
   message:
     type: string

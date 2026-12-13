@@ -6,6 +6,7 @@ import type {
 import {
   readSSOCallbackParams,
   toSSOCallbackOutcome,
+  toSSOReauthCallbackOutcome,
   toSSOLinkSubmitOutcome,
 } from './sso'
 
@@ -121,6 +122,82 @@ describe('toSSOCallbackOutcome', () => {
     expect(toSSOCallbackOutcome(response(status, data))).toEqual({
       kind: 'login',
       ssoError: 'failed',
+    })
+  })
+})
+
+describe('toSSOCallbackOutcome (reauthenticated)', () => {
+  it('returns reauthenticated for 200 reauthenticated', () => {
+    expect(
+      toSSOCallbackOutcome(response(200, { status: 'reauthenticated' })),
+    ).toEqual({ kind: 'reauthenticated' })
+  })
+})
+
+describe('toSSOReauthCallbackOutcome', () => {
+  function detail(status: number, code: string) {
+    return response(status, {
+      code: status === 409 ? 'CONFLICT' : 'VALIDATION_ERROR',
+      message: 'x',
+      details: [{ field: '', code, message: 'x' }],
+    })
+  }
+
+  it('returns reauthenticated for 200 reauthenticated', () => {
+    expect(
+      toSSOReauthCallbackOutcome(response(200, { status: 'reauthenticated' })),
+    ).toEqual({ kind: 'reauthenticated' })
+  })
+
+  it.each([
+    ['logged_in', { kind: 'session' }],
+    ['registered', { kind: 'session' }],
+    ['link_required', { kind: 'link' }],
+  ])(
+    'prefers the server status %s over the reauth purpose',
+    (status, outcome) => {
+      expect(toSSOReauthCallbackOutcome(response(200, { status }))).toEqual(
+        outcome,
+      )
+    },
+  )
+
+  it('maps an unknown 200 status to failed on the account page', () => {
+    expect(
+      toSSOReauthCallbackOutcome(response(200, { status: 'other' })),
+    ).toEqual({ kind: 'account', reauthError: 'failed' })
+  })
+
+  it.each([
+    [400, 'SSO_STATE_INVALID', 'expired'],
+    [400, 'REAUTH_IDENTITY_MISMATCH', 'identityMismatch'],
+    [400, 'REAUTH_STALE', 'stale'],
+    [409, 'PASSWORD_SET', 'passwordSet'],
+    [400, 'SSO_EMAIL_UNVERIFIED', 'failed'],
+    [409, 'SSO_EMAIL_ANOTHER_METHOD', 'failed'],
+  ])('maps %i %s to %s on the account page', (status, code, reauthError) => {
+    expect(toSSOReauthCallbackOutcome(detail(status, code))).toEqual({
+      kind: 'account',
+      reauthError,
+    })
+  })
+
+  it('maps 401 to the login page without a message', () => {
+    expect(
+      toSSOReauthCallbackOutcome(
+        response(401, { code: 'UNAUTHORIZED', message: 'x' }),
+      ),
+    ).toEqual({ kind: 'login' })
+  })
+
+  it.each([
+    [502, { code: 'IDP_ERROR', message: 'x' }],
+    [500, { code: 'INTERNAL_ERROR', message: 'x' }],
+    [400, { code: 'VALIDATION_ERROR', message: 'x', details: [] }],
+  ])('maps %i to failed on the account page', (status, data) => {
+    expect(toSSOReauthCallbackOutcome(response(status, data))).toEqual({
+      kind: 'account',
+      reauthError: 'failed',
     })
   })
 })
