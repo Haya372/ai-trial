@@ -17,6 +17,7 @@ import (
 	subscriptionmock "github.com/Haya372/ai-trial/backend/domain/eventsubscription/generated"
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
+	"github.com/Haya372/ai-trial/backend/usecase/testutil"
 )
 
 var testToken = domaineventshare.NewToken("tok")
@@ -112,7 +113,9 @@ func buildCommand(
 		subsRepoFn(subsRepo)
 	}
 
-	return eventsubscriptionuc.NewSubscribeToShareCommand(validshare.NewFinder(shareRepo), eventQuery, subsRepo)
+	return eventsubscriptionuc.NewSubscribeToShareCommand(
+		validshare.NewFinder(shareRepo), eventQuery, subsRepo, &testutil.MarkingTxManager{},
+	)
 }
 
 func TestSubscribeToShareCommand_Execute_tokenNotFound_returns404error(t *testing.T) {
@@ -228,7 +231,7 @@ func TestSubscribeToShareCommand_Execute_notSubscribed_createsAndReturnsCreated(
 		func(r *subscriptionmock.MockRepository) {
 			r.EXPECT().FindByEventAndUserID(gomock.Any(), ev.ID, viewerID).
 				Return(nil, eventsubscription.ErrEventSubscriptionNotFound)
-			r.EXPECT().Create(gomock.Any(), subMatcher{eventID: ev.ID, userID: viewerID}).Return(created, nil)
+			r.EXPECT().Create(testutil.InTx{}, subMatcher{eventID: ev.ID, userID: viewerID}).Return(created, nil)
 		},
 	)
 
@@ -262,7 +265,10 @@ func TestSubscribeToShareCommand_Execute_createRaceAlreadyExists_returnsExisting
 		},
 		findByIDReturning(ev),
 		func(r *subscriptionmock.MockRepository) {
-			r.EXPECT().FindByEventAndUserID(gomock.Any(), ev.ID, viewerID).DoAndReturn(
+			// The re-read runs after the failed transaction has rolled back:
+			// PostgreSQL rejects further queries in a transaction that hit an
+			// error.
+			r.EXPECT().FindByEventAndUserID(gomock.Not(testutil.InTx{}), ev.ID, viewerID).DoAndReturn(
 				func(context.Context, uuid.UUID, uuid.UUID) (eventsubscription.EventSubscription, error) {
 					calls++
 					if calls == 1 {
@@ -271,7 +277,7 @@ func TestSubscribeToShareCommand_Execute_createRaceAlreadyExists_returnsExisting
 					return existing, nil
 				},
 			).Times(2)
-			r.EXPECT().Create(gomock.Any(), subMatcher{eventID: ev.ID, userID: viewerID}).
+			r.EXPECT().Create(testutil.InTx{}, subMatcher{eventID: ev.ID, userID: viewerID}).
 				Return(nil, eventsubscription.ErrAlreadySubscribed)
 		},
 	)

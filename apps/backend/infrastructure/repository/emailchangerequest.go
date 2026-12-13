@@ -10,7 +10,6 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/emailchangerequest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
-	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	query "github.com/Haya372/ai-trial/backend/infrastructure/db/generated"
 )
 
@@ -40,11 +39,12 @@ func (r *emailChangeRequestRepository) DeleteByUserID(ctx context.Context, userI
 	// The users-row lock that serializes reissues is held only until the
 	// transaction ends; outside one, concurrent requests for the same user
 	// would race between this delete and Create and hit the unique user_id.
-	if _, ok := db.GetTx(ctx); !ok {
-		return fmt.Errorf("delete email change requests by user: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete email change requests by user: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", emailChangeRequestsTable)
-	err := r.querier(spanCtx).DeleteEmailChangeRequestsByUserID(spanCtx, toPgUUID(userID))
+	err = q.DeleteEmailChangeRequestsByUserID(spanCtx, toPgUUID(userID))
 	endDBSpan(span, err)
 	if err != nil {
 		return fmt.Errorf("delete email change requests by user: %w", err)
@@ -53,8 +53,12 @@ func (r *emailChangeRequestRepository) DeleteByUserID(ctx context.Context, userI
 }
 
 func (r *emailChangeRequestRepository) Create(ctx context.Context, req emailchangerequest.EmailChangeRequest) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("create email change request: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", emailChangeRequestsTable)
-	err := r.querier(spanCtx).InsertEmailChangeRequest(spanCtx, query.InsertEmailChangeRequestParams{
+	err = q.InsertEmailChangeRequest(spanCtx, query.InsertEmailChangeRequestParams{
 		ID:        toPgUUID(req.ID()),
 		UserID:    toPgUUID(req.UserID()),
 		TokenHash: req.TokenHash().String(),
@@ -87,13 +91,12 @@ func (r *emailChangeRequestRepository) FindByTokenHash(
 func (r *emailChangeRequestRepository) FindByTokenHashForUpdate(
 	ctx context.Context, tokenHash emailchangerequest.TokenHash,
 ) (emailchangerequest.EmailChangeRequest, error) {
-	// Without a transaction the row lock would be released as soon as the
-	// statement finished, silently defeating the serialization callers rely on.
-	if _, ok := db.GetTx(ctx); !ok {
-		return nil, fmt.Errorf("find email change request for update: %w", errNoTransaction)
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find email change request for update: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", emailChangeRequestsTable)
-	row, err := r.querier(spanCtx).FindEmailChangeRequestByTokenHashForUpdate(spanCtx, tokenHash.String())
+	row, err := q.FindEmailChangeRequestByTokenHashForUpdate(spanCtx, tokenHash.String())
 	endDBSpanNotFound(span, err)
 	if notFound, wasNoRows, mappedErr := checkNotFound(err, emailchangerequest.ErrEmailChangeRequestNotFound); notFound {
 		if wasNoRows {
@@ -105,8 +108,12 @@ func (r *emailChangeRequestRepository) FindByTokenHashForUpdate(
 }
 
 func (r *emailChangeRequestRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return fmt.Errorf("delete email change request: %w", err)
+	}
 	spanCtx, span := r.startDBSpan(ctx, "DELETE", emailChangeRequestsTable)
-	err := r.querier(spanCtx).DeleteEmailChangeRequest(spanCtx, toPgUUID(id))
+	err = q.DeleteEmailChangeRequest(spanCtx, toPgUUID(id))
 	endDBSpan(span, err)
 	if err != nil {
 		return fmt.Errorf("delete email change request: %w", err)
