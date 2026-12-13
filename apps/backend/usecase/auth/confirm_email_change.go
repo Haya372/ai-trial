@@ -64,9 +64,9 @@ func (c *ConfirmEmailChangeCommand) Execute(ctx context.Context, in ConfirmEmail
 	}
 
 	hash := emailchangerequest.NewToken(in.Token).Hash()
-	// The lookup happens before BEGIN only to learn the user and the new
-	// address: the advisory lock and the users row must be locked before the
-	// link row (SPEC-014).
+	// Looked up before BEGIN to learn the user and the new address: the
+	// advisory lock and the users row must be locked before the link row
+	// (SPEC-014).
 	found, err := c.changeRepo.FindByTokenHash(ctx, hash)
 	if err != nil {
 		return fmt.Errorf("find email change request: %w", err)
@@ -107,8 +107,9 @@ func (c *ConfirmEmailChangeCommand) Execute(ctx context.Context, in ConfirmEmail
 func (c *ConfirmEmailChangeCommand) confirm(
 	ctx context.Context, found emailchangerequest.EmailChangeRequest, hash emailchangerequest.TokenHash,
 ) (bool, error) {
-	// The link row's new address never changes, so the value read before
-	// BEGIN is the one to lock: a newer request replaces the row instead.
+	// A row's new address never changes: a newer request inserts a row with
+	// another token, so the locked lookup below finds none. The value read
+	// before BEGIN is therefore the one to lock.
 	if err := c.userRepo.LockEmailIgnoringCase(ctx, found.NewEmail()); err != nil {
 		return false, fmt.Errorf("lock new email: %w", err)
 	}
@@ -160,7 +161,7 @@ func (c *ConfirmEmailChangeCommand) ownedByAnotherAccount(
 }
 
 func (c *ConfirmEmailChangeCommand) change(ctx context.Context, u user.User, email user.Email, now time.Time) error {
-	// Requested before the update, so the notification goes to the previous
+	// u is the pre-change snapshot, so the notification goes to the previous
 	// address (SPEC-014).
 	if err := requestEmail(ctx, c.notificationRepo, c.templates, u, emailnotification.EmailKindEmailChangeNotification,
 		map[string]string{emailnotification.ParamChangedAt: now.In(jst).Format(changedAtLayout)}, now); err != nil {

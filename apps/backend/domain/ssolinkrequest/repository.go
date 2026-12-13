@@ -32,7 +32,8 @@ type Repository interface {
 	// idempotent (SPEC-012).
 	DeleteByTokenHash(ctx context.Context, tokenHash TokenHash) error
 	// DeleteByUserID deletes the user's pending request, if any, when the
-	// account's email changes (SPEC-014). Call it in the same transaction,
-	// after locking the users row; it fails outside a transaction.
+	// account's email changes (SPEC-014). Call it in the transaction that
+	// changes the email, after locking the users row; it fails outside a
+	// transaction.
 	DeleteByUserID(ctx context.Context, userID uuid.UUID) error
 }
