@@ -132,6 +132,15 @@ LOCK things;
 -- name: SessionLockName :exec
 SELECT pg_advisory_lock(hashtext($1::text));
 
+-- name: ClearThings :exec
+TRUNCATE things;
+
+-- name: FindThingWithDashesForUpdate :one
+SELECT id FROM things WHERE note <> '--' AND name <> 'it''s' FOR UPDATE;
+
+-- name: FindThingNamedDelete :many
+SELECT id FROM things WHERE note = 'DELETE FROM things';
+
 -- name: CountThings :one
 SELECT COUNT(*) FROM things WHERE updated_at > $1;
 
@@ -147,6 +156,7 @@ SELECT id FROM matched;
 		"FindThingForUpdate", "FindThingForUpdateOf", "FindThingForNoKeyUpdate",
 		"FindThingForShare", "FindThingForKeyShare", "LockName",
 		"LockNameShared", "TryLockName", "TryLockNameShared", "LockThingsTable", "LockThingsTableShort",
+		"ClearThings", "FindThingWithDashesForUpdate",
 	}
 	for _, name := range want {
 		if !got[name] {
@@ -155,7 +165,7 @@ SELECT id FROM matched;
 	}
 	// A session-level advisory lock outlives the transaction, so it does not
 	// need one.
-	for _, name := range []string{"FindThing", "CountThings", "SearchThings", "SessionLockName"} {
+	for _, name := range []string{"FindThing", "CountThings", "SearchThings", "SessionLockName", "FindThingNamedDelete"} {
 		if got[name] {
 			t.Errorf("%s: expected not to require a transaction", name)
 		}
@@ -404,12 +414,15 @@ func (r *baseRepository) txQuerier(ctx context.Context) (*query.Queries, error) 
 const sqlIdent = `("[^"]+"|\w+)`
 
 var (
-	sqlNameRe    = regexp.MustCompile(`(?m)^--\s*name:\s*(\w+)\s+:\w+`)
-	sqlCommentRe = regexp.MustCompile(`--[^\n]*`)
+	sqlNameRe = regexp.MustCompile(`(?m)^--\s*name:\s*(\w+)\s+:\w+`)
+	// String literals and comments in one alternation, so that whichever
+	// starts first wins: "--" inside a literal is not a comment, and an
+	// apostrophe inside a comment does not start a literal.
+	sqlLiteralOrCommentRe = regexp.MustCompile(`'(?:[^']|'')*'|--[^\n]*`)
 	// A data-modifying statement anywhere in the query, including one inside
 	// a CTE; "UPDATE ... SET" keeps "FOR UPDATE" out of the match.
 	sqlWriteRe = regexp.MustCompile(
-		`(?i)\b(INSERT\s+INTO|DELETE\s+FROM|MERGE\s+INTO)\b|` +
+		`(?i)\b(INSERT\s+INTO|DELETE\s+FROM|MERGE\s+INTO|TRUNCATE)\b|` +
 			`\bUPDATE\s+(ONLY\s+)?` + sqlIdent + `(\.` + sqlIdent + `)*(\s+(AS\s+)?` + sqlIdent + `)?\s+SET\b`)
 	// Locks released only when the transaction ends: outside one, they are
 	// released as soon as the statement finishes and protect nothing.
@@ -429,7 +442,12 @@ func txRequiredQueries(sources map[string]string) map[string]bool {
 			if i+1 < len(matches) {
 				end = matches[i+1][0]
 			}
-			body := sqlCommentRe.ReplaceAllString(src[m[1]:end], "")
+			body := sqlLiteralOrCommentRe.ReplaceAllStringFunc(src[m[1]:end], func(tok string) string {
+				if strings.HasPrefix(tok, "'") {
+					return "''"
+				}
+				return ""
+			})
 			if sqlWriteRe.MatchString(body) || sqlTxLockRe.MatchString(body) {
 				names[src[m[2]:m[3]]] = true
 			}
