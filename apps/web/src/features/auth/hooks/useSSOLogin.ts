@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createSSOAuthorization } from '../../../api/generated'
 import { redirectTo } from '../../../lib/redirect'
-import { SSO_PROVIDER, type SSOErrorKind } from '../sso'
+import { SSO_PROVIDER } from '../../../lib/ssoProvider'
+import type { SSOErrorKind } from '../sso'
 
 export function useSSOLogin(initialError?: SSOErrorKind) {
   const [isRedirecting, setIsRedirecting] = useState(false)

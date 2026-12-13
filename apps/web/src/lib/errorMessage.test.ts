@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasErrorCode, mapErrorToMessage } from './errorMessage'
+import { hasDetailCode, hasErrorCode, mapErrorToMessage } from './errorMessage'
 
 describe('hasErrorCode', () => {
   it('code プロパティを持つオブジェクトの場合 true を返す', () => {
@@ -40,5 +40,32 @@ describe('mapErrorToMessage', () => {
     expect(mapErrorToMessage(new Error('boom'), t, codeToKey, 'fallback')).toBe(
       'fallback message',
     )
+  })
+})
+
+describe('hasDetailCode', () => {
+  it('details に指定した code があれば true を返す', () => {
+    expect(
+      hasDetailCode(
+        { details: [{ code: 'OTHER' }, { code: 'PASSWORD_SET' }] },
+        'PASSWORD_SET',
+      ),
+    ).toBe(true)
+  })
+
+  it('details に指定した code がなければ false を返す', () => {
+    expect(
+      hasDetailCode({ details: [{ code: 'OTHER' }] }, 'PASSWORD_SET'),
+    ).toBe(false)
+  })
+
+  it('details が配列でなければ false を返す', () => {
+    expect(hasDetailCode({ details: 'PASSWORD_SET' }, 'PASSWORD_SET')).toBe(
+      false,
+    )
+  })
+
+  it('null の場合 false を返す', () => {
+    expect(hasDetailCode(null, 'PASSWORD_SET')).toBe(false)
   })
 })

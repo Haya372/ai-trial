@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { completeSSOAuthorization, getMe } from '../../../api/generated'
+import { SSO_PROVIDER } from '../../../lib/ssoProvider'
 import { useAuthStore } from '../../../stores/auth'
 import {
   readSSOCallbackParams,
-  SSO_PROVIDER,
   type SSOCallbackDestination,
   type SSOCallbackParams,
   toSSOCallbackOutcome,

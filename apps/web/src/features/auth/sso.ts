@@ -6,10 +6,7 @@ import {
   type UserResponse,
   ValidationErrorDetailCode,
 } from '../../api/generated'
-
-// The redirect URI registered with the IdP (/sso/callback) carries no
-// provider, and only the mock IdP is supported for now (SPEC-012).
-export const SSO_PROVIDER = 'mock'
+import { hasDetailCode } from '../../lib/errorMessage'
 
 export type SSOErrorKind =
   | 'failed'
@@ -41,11 +38,6 @@ export function readSSOCallbackParams(search: string): SSOCallbackParams {
     return { kind: 'none' }
   }
   return { kind: 'code', code, state }
-}
-
-function hasDetailCode(data: unknown, code: string): boolean {
-  const details = (data as { details?: { code?: unknown }[] } | null)?.details
-  return Array.isArray(details) && details.some((d) => d?.code === code)
 }
 
 const failed: SSOCallbackOutcome = { kind: 'login', ssoError: 'failed' }
