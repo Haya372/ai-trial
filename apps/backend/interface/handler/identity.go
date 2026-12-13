@@ -13,6 +13,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/handler/response"
 	"github.com/Haya372/ai-trial/backend/interface/route"
@@ -83,10 +84,10 @@ func (h *IdentityHandler) writeUnlinkError(
 		h.count(r.Context(), provider, "error_validation")
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Unknown identity provider")
 
-	case errors.Is(err, ssouc.ErrPasswordRequired):
+	case errors.Is(err, useridentity.ErrPasswordRequiredForUnlink):
 		h.count(r.Context(), provider, "password_required")
 		response.WriteErrorWithDetails(w, http.StatusConflict, errCodeConflict, msgPasswordRequired,
-			[]response.ErrorDetail{{Code: ssouc.CodePasswordRequired, Message: msgPasswordRequired}})
+			[]response.ErrorDetail{{Code: useridentity.CodePasswordRequired, Message: msgPasswordRequired}})
 
 	case errors.Is(err, user.ErrUserNotFound), errors.Is(err, session.ErrSessionNotFound):
 		writeSignedOut(w, r, h.logger, u, opUnlinkIdentity, err)

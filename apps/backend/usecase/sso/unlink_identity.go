@@ -66,7 +66,7 @@ func (c *UnlinkIdentityCommand) Execute(ctx context.Context, in UnlinkIdentityIn
 			return fmt.Errorf("check session %s: %w", in.Session.ID(), session.ErrSessionNotFound)
 		}
 		if !current.HasPassword() {
-			return fmt.Errorf("unlink %q from user %s: %w", in.Provider, current.ID(), ErrPasswordRequired)
+			return fmt.Errorf("unlink %q from user %s: %w", in.Provider, current.ID(), useridentity.ErrPasswordRequiredForUnlink)
 		}
 		if err := c.identityRepo.DeleteByUserIDAndProvider(ctx, current.ID(), in.Provider); err != nil {
 			return fmt.Errorf("delete identity: %w", err)

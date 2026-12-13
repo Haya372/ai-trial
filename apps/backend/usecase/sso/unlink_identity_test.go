@@ -13,6 +13,7 @@ import (
 	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
+	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	useridentitymock "github.com/Haya372/ai-trial/backend/domain/useridentity/generated"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	"github.com/Haya372/ai-trial/backend/usecase/sso"
@@ -158,7 +159,7 @@ func TestUnlinkIdentityCommand_Execute_LockedUserWithoutPassword_ReturnsPassword
 
 	err := f.execute(unlinkTestProvider)
 
-	if !errors.Is(err, sso.ErrPasswordRequired) {
+	if !errors.Is(err, useridentity.ErrPasswordRequiredForUnlink) {
 		t.Errorf("err = %v, want ErrPasswordRequired", err)
 	}
 	if f.tx.result == nil {

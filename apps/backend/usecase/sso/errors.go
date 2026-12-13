@@ -33,10 +33,3 @@ const CodeLinkAccountLocked = "SSO_LINK_ACCOUNT_LOCKED"
 // the account is locked. Its HTTP mapping (401 UNAUTHORIZED) intentionally
 // matches ErrPasswordMismatch so callers cannot tell the two apart (SPEC-012).
 var ErrLinkAccountLocked = domain.NewDomainError(CodeLinkAccountLocked, "account is locked")
-
-const CodePasswordRequired = "PASSWORD_REQUIRED"
-
-// ErrPasswordRequired refuses to unlink an IdP from an account without a
-// password, which would leave it no way to sign in. The screen normally does
-// not send such a request; this guards a direct API call (SPEC-014).
-var ErrPasswordRequired = domain.NewDomainError(CodePasswordRequired, "password required to unlink identity")

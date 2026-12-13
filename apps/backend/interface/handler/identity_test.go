@@ -18,6 +18,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
+	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
@@ -135,7 +136,7 @@ func TestIdentityHandler_UnlinkIdentity_errors(t *testing.T) {
 	}{
 		{caseReauthExpired, fmt.Errorf("check: %w", authuc.ErrReauthRequired), http.StatusForbidden,
 			reauthRequiredBody, resultReauthRequired},
-		{caseNoPassword, fmt.Errorf("unlink: %w", ssouc.ErrPasswordRequired), http.StatusConflict,
+		{caseNoPassword, fmt.Errorf("unlink: %w", useridentity.ErrPasswordRequiredForUnlink), http.StatusConflict,
 			`{"code":"CONFLICT","message":"Set a password before unlinking the identity","details":[` +
 				`{"field":"","code":"PASSWORD_REQUIRED","message":"Set a password before unlinking the identity"}]}`,
 			"password_required"},
