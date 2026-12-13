@@ -282,6 +282,31 @@ func (r *thingRepository) Create(ctx context.Context) error {
 			want: []string{"thing.go:8: InsertThing"},
 		},
 		{
+			name: "write through a function parameter shadowed by a txQuerier variable",
+			src: `func (r *thingRepository) save(ctx context.Context, q *query.Queries, tx bool) error {
+	if tx {
+		q, err := r.txQuerier(ctx)
+		if err != nil {
+			return err
+		}
+		_ = q
+	}
+	return q.InsertThing(ctx)
+}`,
+			want: []string{"thing.go:9: InsertThing"},
+		},
+		{
+			name: "write through a named result shadowed by a txQuerier variable",
+			src: `func (r *thingRepository) pick(ctx context.Context) (q *query.Queries, err error) {
+	{
+		q, err := r.txQuerier(ctx)
+		_, _ = q, err
+	}
+	return q, q.InsertThing(ctx)
+}`,
+			want: []string{"thing.go:6: InsertThing"},
+		},
+		{
 			name: "queries built outside querier and txQuerier",
 			src: `func (r *thingRepository) Create(ctx context.Context) error {
 	return query.New(r.pool).InsertThing(ctx)
@@ -373,7 +398,7 @@ func txQueryViolations(fset *token.FileSet, files []*ast.File, txQueries map[str
 			if !ok || fn.Body == nil {
 				continue
 			}
-			bound := txQuerierVariables(fn.Body)
+			bound := txQuerierVariables(fn)
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				call, ok := n.(*ast.CallExpr)
 				if !ok {
@@ -407,13 +432,27 @@ func txQueryViolations(fset *token.FileSet, files []*ast.File, txQueries map[str
 	return msgs
 }
 
-// txQuerierVariables returns the variables in body that are bound only from
-// txQuerier: a name also bound anything else (an assignment, a var
-// declaration, a function parameter or a range variable, possibly shadowing
-// in another scope) may hold a pool-backed querier.
-func txQuerierVariables(body *ast.BlockStmt) map[string]bool {
+// txQuerierVariables returns the variables in fn that are bound only from
+// txQuerier: a name also bound by anything else (an assignment, a var
+// declaration, a parameter or named result of fn or of a function literal,
+// or a range variable, possibly shadowing in another scope) may hold a
+// pool-backed querier.
+func txQuerierVariables(fn *ast.FuncDecl) map[string]bool {
 	fromTx := make(map[string]bool)
 	fromOther := make(map[string]bool)
+	bindFields := func(ft *ast.FuncType) {
+		for _, list := range []*ast.FieldList{ft.Params, ft.Results} {
+			if list == nil {
+				continue
+			}
+			for _, field := range list.List {
+				for _, id := range field.Names {
+					fromOther[id.Name] = true
+				}
+			}
+		}
+	}
+	bindFields(fn.Type)
 	bind := func(names []ast.Expr, values []ast.Expr) {
 		isTx := len(values) == 1 && isTxQuerierCall(values[0])
 		for i, name := range names {
@@ -428,7 +467,7 @@ func txQuerierVariables(body *ast.BlockStmt) map[string]bool {
 			}
 		}
 	}
-	ast.Inspect(body, func(n ast.Node) bool {
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.AssignStmt:
 			bind(n.Lhs, n.Rhs)
@@ -441,11 +480,7 @@ func txQuerierVariables(body *ast.BlockStmt) map[string]bool {
 		case *ast.RangeStmt:
 			bind([]ast.Expr{n.Key, n.Value}, nil)
 		case *ast.FuncLit:
-			for _, field := range n.Type.Params.List {
-				for _, id := range field.Names {
-					fromOther[id.Name] = true
-				}
-			}
+			bindFields(n.Type)
 		}
 		return true
 	})
