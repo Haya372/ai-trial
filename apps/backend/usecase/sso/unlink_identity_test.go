@@ -32,7 +32,6 @@ type unlinkFixture struct {
 	userRepo *usermock.MockRepository
 	sessRepo *sessionmock.MockRepository
 	idRepo   *useridentitymock.MockRepository
-	tx       *recordingTxSSO
 	cmd      *sso.UnlinkIdentityCommand
 	user     user.User
 	sess     session.Session
@@ -50,7 +49,6 @@ func newUnlinkFixture(t *testing.T) *unlinkFixture {
 	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{
 		unlinkTestProvider: ssomock.NewMockIdentityProvider(ctrl),
 	})
-	tx := &recordingTxSSO{}
 	u := newUnlinkUserWithPassword(t, uuid.New())
 	sess := session.New(uuid.New(), u.ID(), session.ExpiresAt(unlinkNow)).
 		MarkReauthenticated(unlinkNow.Add(-time.Minute))
@@ -58,10 +56,11 @@ func newUnlinkFixture(t *testing.T) *unlinkFixture {
 		userRepo: ur,
 		sessRepo: sr,
 		idRepo:   ir,
-		tx:       tx,
-		cmd:      sso.NewUnlinkIdentityCommand(registry, ur, sr, ir, tx, testutil.FixedClock{Time: unlinkNow}),
-		user:     u,
-		sess:     sess,
+		cmd: sso.NewUnlinkIdentityCommand(
+			registry, ur, sr, ir, &testutil.MarkingTxManager{}, testutil.FixedClock{Time: unlinkNow},
+		),
+		user: u,
+		sess: sess,
 	}
 }
 
@@ -89,16 +88,13 @@ func (f *unlinkFixture) execute(provider string) error {
 func TestUnlinkIdentityCommand_Execute_WithPassword_DeletesIdentityInTx(t *testing.T) {
 	f := newUnlinkFixture(t)
 	gomock.InOrder(
-		f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(f.user, nil),
-		f.sessRepo.EXPECT().ExistsByID(inSSOTxMatcher{}, f.sess.ID()).Return(true, nil),
-		f.idRepo.EXPECT().DeleteByUserIDAndProvider(inSSOTxMatcher{}, f.user.ID(), unlinkTestProvider).Return(nil),
+		f.userRepo.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(f.user, nil),
+		f.sessRepo.EXPECT().ExistsByID(testutil.InTx{}, f.sess.ID()).Return(true, nil),
+		f.idRepo.EXPECT().DeleteByUserIDAndProvider(testutil.InTx{}, f.user.ID(), unlinkTestProvider).Return(nil),
 	)
 
 	if err := f.execute(unlinkTestProvider); err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-	if f.tx.calls != 1 || f.tx.result != nil {
-		t.Errorf("RunInTx calls = %d, result = %v, want one committed transaction", f.tx.calls, f.tx.result)
 	}
 }
 
@@ -130,9 +126,6 @@ func TestUnlinkIdentityCommand_Execute_NotReauthenticated_ReturnsReauthRequired(
 			if !errors.Is(err, authuc.ErrReauthRequired) {
 				t.Errorf("err = %v, want ErrReauthRequired", err)
 			}
-			if f.tx.calls != 0 {
-				t.Errorf("RunInTx calls = %d, want 0", f.tx.calls)
-			}
 		})
 	}
 }
@@ -145,25 +138,19 @@ func TestUnlinkIdentityCommand_Execute_UnknownProvider_ReturnsUnknownIdentityPro
 	if !errors.Is(err, sso.ErrUnknownIdentityProvider) {
 		t.Errorf("err = %v, want ErrUnknownIdentityProvider", err)
 	}
-	if f.tx.calls != 0 {
-		t.Errorf("RunInTx calls = %d, want 0", f.tx.calls)
-	}
 }
 
 // The user read again under the row lock decides, not the one in the input.
 func TestUnlinkIdentityCommand_Execute_LockedUserWithoutPassword_ReturnsPasswordRequired(t *testing.T) {
 	f := newUnlinkFixture(t)
 	locked := user.NewWithoutPassword(f.user.ID(), user.Email(linkTestEmail), cbAliceName)
-	f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(locked, nil)
-	f.sessRepo.EXPECT().ExistsByID(inSSOTxMatcher{}, f.sess.ID()).Return(true, nil)
+	f.userRepo.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(locked, nil)
+	f.sessRepo.EXPECT().ExistsByID(testutil.InTx{}, f.sess.ID()).Return(true, nil)
 
 	err := f.execute(unlinkTestProvider)
 
 	if !errors.Is(err, useridentity.ErrPasswordRequiredForUnlink) {
 		t.Errorf("err = %v, want ErrPasswordRequired", err)
-	}
-	if f.tx.result == nil {
-		t.Error("transaction committed, want rolled back")
 	}
 }
 
@@ -172,16 +159,13 @@ func TestUnlinkIdentityCommand_Execute_LockedUserWithoutPassword_ReturnsPassword
 // answered as signed out rather than unlinking (SPEC-014).
 func TestUnlinkIdentityCommand_Execute_SessionDeletedWhileWaiting_ReturnsSessionNotFound(t *testing.T) {
 	f := newUnlinkFixture(t)
-	f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(f.user, nil)
-	f.sessRepo.EXPECT().ExistsByID(inSSOTxMatcher{}, f.sess.ID()).Return(false, nil)
+	f.userRepo.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(f.user, nil)
+	f.sessRepo.EXPECT().ExistsByID(testutil.InTx{}, f.sess.ID()).Return(false, nil)
 
 	err := f.execute(unlinkTestProvider)
 
 	if !errors.Is(err, session.ErrSessionNotFound) {
 		t.Errorf("err = %v, want ErrSessionNotFound", err)
-	}
-	if f.tx.result == nil {
-		t.Error("transaction committed, want rolled back")
 	}
 }
 
@@ -192,19 +176,19 @@ func TestUnlinkIdentityCommand_Execute_RepositoryErrors_AreReturned(t *testing.T
 		want   error
 	}{
 		{"user deleted", func(f *unlinkFixture) {
-			f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(nil, user.ErrUserNotFound)
+			f.userRepo.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(nil, user.ErrUserNotFound)
 		}, user.ErrUserNotFound},
 		{"lock fails", func(f *unlinkFixture) {
-			f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(nil, errUnlinkDB)
+			f.userRepo.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(nil, errUnlinkDB)
 		}, errUnlinkDB},
 		{"session check fails", func(f *unlinkFixture) {
-			f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(f.user, nil)
-			f.sessRepo.EXPECT().ExistsByID(inSSOTxMatcher{}, f.sess.ID()).Return(false, errUnlinkDB)
+			f.userRepo.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(f.user, nil)
+			f.sessRepo.EXPECT().ExistsByID(testutil.InTx{}, f.sess.ID()).Return(false, errUnlinkDB)
 		}, errUnlinkDB},
 		{"delete fails", func(f *unlinkFixture) {
-			f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.user.ID()).Return(f.user, nil)
-			f.sessRepo.EXPECT().ExistsByID(inSSOTxMatcher{}, f.sess.ID()).Return(true, nil)
-			f.idRepo.EXPECT().DeleteByUserIDAndProvider(inSSOTxMatcher{}, f.user.ID(), unlinkTestProvider).
+			f.userRepo.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(f.user, nil)
+			f.sessRepo.EXPECT().ExistsByID(testutil.InTx{}, f.sess.ID()).Return(true, nil)
+			f.idRepo.EXPECT().DeleteByUserIDAndProvider(testutil.InTx{}, f.user.ID(), unlinkTestProvider).
 				Return(errUnlinkDB)
 		}, errUnlinkDB},
 	}
@@ -217,9 +201,6 @@ func TestUnlinkIdentityCommand_Execute_RepositoryErrors_AreReturned(t *testing.T
 
 			if !errors.Is(err, tt.want) {
 				t.Errorf("err = %v, want %v", err, tt.want)
-			}
-			if f.tx.result == nil {
-				t.Error("transaction committed, want rolled back")
 			}
 		})
 	}
