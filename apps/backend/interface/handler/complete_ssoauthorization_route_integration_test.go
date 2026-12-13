@@ -280,9 +280,9 @@ func TestRoute_CompleteSSOAuthorization_stateReuse_returns400(t *testing.T) {
 	}
 }
 
-// --- reauth request → SSO_STATE_INVALID ---
+// --- reauth request without a session → 401 (SPEC-014) ---
 
-func TestRoute_CompleteSSOAuthorization_reauthRequest_returns400WithoutLogin(t *testing.T) {
+func TestRoute_CompleteSSOAuthorization_reauthWithoutSession_returns401(t *testing.T) {
 	setupSSORouteTest(t)
 	signupAndGetCookie(t, buildRouteTestRouter(), testAliceEmail)
 	var userID uuid.UUID
@@ -306,8 +306,8 @@ func TestRoute_CompleteSSOAuthorization_reauthRequest_returns400WithoutLogin(t *
 	rec := httptest.NewRecorder()
 	deps.router.ServeHTTP(rec, ssoCallbackReq(t, "code", state.String(), state.String()))
 
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "SSO_STATE_INVALID") {
-		t.Errorf("response = %d %s, want 400 with SSO_STATE_INVALID", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "UNAUTHORIZED") {
+		t.Errorf("response = %d %s, want 401 with UNAUTHORIZED", rec.Code, rec.Body.String())
 	}
 	assertSSOStateCookieClearedInResponse(t, rec)
 	for _, c := range rec.Result().Cookies() {
@@ -501,4 +501,87 @@ func ssoCallbackReqForProvider(t *testing.T, provider, code, state, cookieState 
 	rctx.URLParams.Add("provider", provider)
 	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
 	return req
+}
+
+// registerSSOUser signs up a passwordless user through the SSO callback
+// (registered) and returns the session cookie it issued.
+func registerSSOUser(t *testing.T, deps ssoCallbackTestDeps, subject, email string) *http.Cookie {
+	t.Helper()
+	deps.idp.setClaims(ssouc.IdPClaims{Subject: subject, Email: email, EmailVerified: true, Name: "SSO User"})
+	state := insertSSOAuthorization(t, deps.authRepo)
+	rec := httptest.NewRecorder()
+	deps.router.ServeHTTP(rec, ssoCallbackReq(t, "auth-code", state.String(), state.String()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("register via SSO: status %d: %s", rec.Code, rec.Body.String())
+	}
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == testSessionCookieName && c.Value != "" {
+			return c
+		}
+	}
+	t.Fatal("register via SSO: no session cookie")
+	return nil
+}
+
+// --- reauth success → 200 reauthenticated, sessions.reauthenticated_at set (SPEC-014) ---
+
+// Runs the reauth write path against the real database, so a write outside a
+// transaction would fail here (ADR-047).
+func TestRoute_CompleteSSOAuthorization_reauthSuccess_returns200AndMarksSession(t *testing.T) {
+	setupSSORouteTest(t)
+	deps := buildSSOCallbackTestRouter()
+	const (
+		subject = "sub-reauth-ok"
+		email   = "reauth-ok@example.com"
+	)
+	sessionCookie := registerSSOUser(t, deps, subject, email)
+	var userID uuid.UUID
+	if err := routeTestPool.QueryRow(context.Background(),
+		"SELECT id FROM users WHERE email = $1", email).Scan(&userID); err != nil {
+		t.Fatalf("query user id: %v", err)
+	}
+
+	auth, state, err := ssoauthorization.IssueForReauth(callbackProvider, codeVerifier, userID, time.Now())
+	if err != nil {
+		t.Fatalf("issue reauth authorization: %v", err)
+	}
+	if err := db.NewPgxTxManager(routeTestPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		return deps.authRepo.Create(ctx, auth)
+	}); err != nil {
+		t.Fatalf("store reauth authorization: %v", err)
+	}
+	authTime := time.Now()
+	deps.idp.setClaims(ssouc.IdPClaims{Subject: subject, Email: email, EmailVerified: true, AuthTime: &authTime})
+
+	req := ssoCallbackReq(t, "auth-code", state.String(), state.String())
+	req.AddCookie(sessionCookie)
+	rec := httptest.NewRecorder()
+	deps.router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]string
+	json.NewDecoder(rec.Body).Decode(&body) //nolint:errcheck,gosec // test decode; body shape known
+	if body["status"] != "reauthenticated" {
+		t.Errorf("status = %q, want reauthenticated", body["status"])
+	}
+	assertSSOStateCookieClearedInResponse(t, rec)
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == testSessionCookieName || c.Name == ssoLinkCookieName {
+			t.Errorf("cookie %s must not be set for reauth", c.Name)
+		}
+	}
+
+	var marked bool
+	if err := routeTestPool.QueryRow(context.Background(),
+		"SELECT reauthenticated_at IS NOT NULL FROM sessions WHERE user_id = $1", userID).Scan(&marked); err != nil {
+		t.Fatalf("query session: %v", err)
+	}
+	if !marked {
+		t.Error("sessions.reauthenticated_at was not set")
+	}
+	if n := authorizationCount(t); n != 0 {
+		t.Errorf("authorization count = %d, want 0 (record should be deleted)", n)
+	}
 }

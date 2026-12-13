@@ -8,6 +8,7 @@ properties:
       - logged_in
       - registered
       - link_required
+      - reauthenticated
     description: Outcome of the SSO callback
   email:
     type: string

@@ -1,0 +1,13 @@
+type: object
+properties:
+  purpose:
+    type: string
+    enum:
+      - login
+      - reauth
+    default: login
+    description: |
+      Purpose of the authorization request. "login" (default) covers SSO
+      login, registration and linking (SPEC-012). "reauth" is for confirming
+      a passwordless user's identity (SPEC-014); it requires the session_id
+      cookie and 409 PASSWORD_SET is returned when the user has a password.

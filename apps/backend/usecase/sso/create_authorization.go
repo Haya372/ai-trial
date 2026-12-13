@@ -10,6 +10,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
+	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/usecase"
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 )
@@ -21,6 +22,8 @@ const persistTimeout = 5 * time.Second
 type CreateAuthorizationInput struct {
 	Provider string
 	ClientIP netip.Addr
+	Purpose  ssoauthorization.Purpose // defaults to PurposeLogin when zero
+	User     user.User                // required when Purpose == PurposeReauth
 }
 
 // CreateAuthorizationOutput carries the plaintext State for the sso_state
@@ -72,14 +75,15 @@ func (c *CreateAuthorizationCommand) Execute(
 		return CreateAuthorizationOutput{}, &ratelimit.LimitExceededError{RetryAfter: decision.RetryAfter}
 	}
 
-	authz, state, err := ssoauthorization.Issue(in.Provider, oauth2.GenerateVerifier(), now)
+	purpose, authz, state, err := issueAuthorization(in, now)
 	if err != nil {
-		return CreateAuthorizationOutput{}, fmt.Errorf("issue sso authorization: %w", err)
+		return CreateAuthorizationOutput{}, err
 	}
 
 	idpCtx, cancel := context.WithTimeout(ctx, idpTimeout)
 	defer cancel()
-	url, err := idp.BuildAuthorizationURL(idpCtx, state, authz.Nonce(), authz.CodeVerifier(), AuthorizationURLOptions{})
+	opts := AuthorizationURLOptions{RequireFreshLogin: purpose == ssoauthorization.PurposeReauth}
+	url, err := idp.BuildAuthorizationURL(idpCtx, state, authz.Nonce(), authz.CodeVerifier(), opts)
 	if err != nil {
 		// The handler maps this to 502 without logging it, so the IdP failure
 		// is recorded here (observability-guidelines: external API failures).
@@ -109,4 +113,36 @@ func (c *CreateAuthorizationCommand) Execute(
 	}
 
 	return CreateAuthorizationOutput{AuthorizationURL: url, State: state}, nil
+}
+
+// issueAuthorization resolves the purpose (login when omitted), rejects a
+// reauth without a passwordless session user (SPEC-014), and issues the
+// authorization for that purpose.
+func issueAuthorization(
+	in CreateAuthorizationInput, now time.Time,
+) (ssoauthorization.Purpose, ssoauthorization.SSOAuthorization, ssoauthorization.State, error) {
+	purpose := in.Purpose
+	if purpose == "" {
+		purpose = ssoauthorization.PurposeLogin
+	}
+	var (
+		authz ssoauthorization.SSOAuthorization
+		state ssoauthorization.State
+		err   error
+	)
+	if purpose == ssoauthorization.PurposeReauth {
+		if in.User == nil {
+			return "", nil, ssoauthorization.State{}, ErrReauthRequiresSession
+		}
+		if in.User.HasPassword() {
+			return "", nil, ssoauthorization.State{}, ErrReauthPasswordSet
+		}
+		authz, state, err = ssoauthorization.IssueForReauth(in.Provider, oauth2.GenerateVerifier(), in.User.ID(), now)
+	} else {
+		authz, state, err = ssoauthorization.Issue(in.Provider, oauth2.GenerateVerifier(), now)
+	}
+	if err != nil {
+		return "", nil, ssoauthorization.State{}, fmt.Errorf("issue sso authorization: %w", err)
+	}
+	return purpose, authz, state, nil
 }

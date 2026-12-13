@@ -14,6 +14,18 @@ post:
       schema:
         type: string
         example: mock
+    - name: session_id
+      in: cookie
+      required: false
+      description: Session cookie; required when purpose=reauth
+      schema:
+        type: string
+  requestBody:
+    required: false
+    content:
+      application/json:
+        schema:
+          $ref: "../../components/schemas/SSOAuthorizationRequest.yaml"
   responses:
     "200":
       description: The authorization request is saved
@@ -32,6 +44,18 @@ post:
         application/json:
           schema:
             $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+    "401":
+      description: purpose=reauth で session_id が未送信・無効
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "409":
+      description: purpose=reauth で、ログイン中のユーザーが既にパスワードを持つ
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/SSOAuthorizationReauthConflictErrorResponse.yaml"
     "429":
       description: 30 authorization requests have already been saved from the same IP address in the last 10 minutes
       headers:

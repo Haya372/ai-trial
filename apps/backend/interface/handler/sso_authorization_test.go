@@ -8,12 +8,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
+	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
@@ -100,7 +103,7 @@ func TestSSOAuthorizationHandler_CreateAuthorization_Success_Returns200WithCooki
 		t.Fatalf("cookies = %v, want exactly sso_state", cookies)
 	}
 	c := cookies[0]
-	if c.Name != "sso_state" || c.Value != ssoStateValue || c.Path != "/" || c.MaxAge != 600 ||
+	if c.Name != ssoStateCookieName || c.Value != ssoStateValue || c.Path != "/" || c.MaxAge != 600 ||
 		!c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
 		t.Errorf("cookie = %+v, want sso_state=%s; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax", c, ssoStateValue)
 	}
@@ -191,5 +194,186 @@ func TestSSOAuthorizationHandler_CreateAuthorization_IdPFailed_UsesCallbackMessa
 	}
 	if body.Message != "Identity provider failed" {
 		t.Errorf("message = %q, want %q", body.Message, "Identity provider failed")
+	}
+}
+
+// --- reauth tests ---
+
+// serveCreateAuthorizationWithBody serves a CreateAuthorization request with a JSON body,
+// optional ctxkey.User, and the client IP set.
+func serveCreateAuthorizationWithBody(
+	t *testing.T,
+	exec handler.CreateAuthorizationExecutor,
+	body string,
+	ctxUser user.User,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	h := handler.NewSSOAuthorizationHandler(exec, testLogger)
+	r := chi.NewRouter()
+	r.Post(ssoAuthzRoute, h.CreateAuthorization)
+
+	var req *http.Request
+	if body != "" {
+		req = httptest.NewRequestWithContext(t.Context(), http.MethodPost, ssoAuthzMockPath,
+			strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+	} else {
+		req = httptest.NewRequestWithContext(t.Context(), http.MethodPost, ssoAuthzMockPath, nil)
+	}
+	ctx := context.WithValue(req.Context(), ctxkey.ClientIP, ssoAuthzClientIP)
+	if ctxUser != nil {
+		ctx = context.WithValue(ctx, ctxkey.User, ctxUser)
+	}
+	req = req.WithContext(ctx)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	return rec
+}
+
+// buildPasswordlessUserForHandler builds a passwordless user for handler tests.
+func buildPasswordlessUserForHandler(t *testing.T) user.User {
+	t.Helper()
+	email, err := user.NewEmail("reauth@example.com")
+	if err != nil {
+		t.Fatalf("user.NewEmail: %v", err)
+	}
+	return user.NewWithoutPassword(uuid.New(), email, "Reauth User")
+}
+
+func TestSSOAuthorizationHandler_Reauth_PasswordlessUser_Returns200(t *testing.T) {
+	u := buildPasswordlessUserForHandler(t)
+	var gotInput ssouc.CreateAuthorizationInput
+	exec := &stubCreateAuthorizationExec{fn: func(
+		_ context.Context, in ssouc.CreateAuthorizationInput,
+	) (ssouc.CreateAuthorizationOutput, error) {
+		gotInput = in
+		return ssouc.CreateAuthorizationOutput{
+			AuthorizationURL: ssoAuthzURL,
+			State:            ssoauthorization.NewState(ssoStateValue),
+		}, nil
+	}}
+
+	rec := serveCreateAuthorizationWithBody(t, exec, `{"purpose":"reauth"}`, u)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if gotInput.Purpose != ssoauthorization.PurposeReauth {
+		t.Errorf("Purpose = %q, want reauth", gotInput.Purpose)
+	}
+	if gotInput.User == nil || gotInput.User.ID() != u.ID() {
+		t.Errorf("User = %v, want %v", gotInput.User, u.ID())
+	}
+	cookies := rec.Result().Cookies()
+	hasSSOState := false
+	for _, c := range cookies {
+		if c.Name == ssoStateCookieName {
+			hasSSOState = true
+		}
+	}
+	if !hasSSOState {
+		t.Errorf("expected sso_state cookie, cookies: %v", cookies)
+	}
+}
+
+func TestSSOAuthorizationHandler_Reauth_NoSession_Returns401(t *testing.T) {
+	exec := &stubCreateAuthorizationExec{fn: func(
+		context.Context, ssouc.CreateAuthorizationInput,
+	) (ssouc.CreateAuthorizationOutput, error) {
+		t.Fatal("Execute must not be called without a user")
+		return ssouc.CreateAuthorizationOutput{}, nil
+	}}
+
+	// No ctxkey.User set → 401
+	rec := serveCreateAuthorizationWithBody(t, exec, `{"purpose":"reauth"}`, nil)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401: %s", rec.Code, rec.Body.String())
+	}
+	if code, _ := decodeErrorBody(t, rec); code != codeUnauthorized {
+		t.Errorf("code = %q, want UNAUTHORIZED", code)
+	}
+}
+
+func TestSSOAuthorizationHandler_Reauth_PasswordUser_Returns409PasswordSet(t *testing.T) {
+	u := buildPasswordlessUserForHandler(t)
+	exec := &stubCreateAuthorizationExec{fn: func(
+		_ context.Context, _ ssouc.CreateAuthorizationInput,
+	) (ssouc.CreateAuthorizationOutput, error) {
+		return ssouc.CreateAuthorizationOutput{}, ssouc.ErrReauthPasswordSet
+	}}
+
+	rec := serveCreateAuthorizationWithBody(t, exec, `{"purpose":"reauth"}`, u)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409: %s", rec.Code, rec.Body.String())
+	}
+	code, details := decodeErrorBody(t, rec)
+	if code != codeConflict {
+		t.Errorf("code = %q, want CONFLICT", code)
+	}
+	if len(details) == 0 || details[0]["code"] != "PASSWORD_SET" {
+		t.Errorf("details = %v, want [{code:PASSWORD_SET}]", details)
+	}
+}
+
+func TestSSOAuthorizationHandler_Login_Branch_DefaultsToLogin(t *testing.T) {
+	var gotPurpose ssoauthorization.Purpose
+	exec := &stubCreateAuthorizationExec{fn: func(
+		_ context.Context, in ssouc.CreateAuthorizationInput,
+	) (ssouc.CreateAuthorizationOutput, error) {
+		gotPurpose = in.Purpose
+		return ssouc.CreateAuthorizationOutput{
+			AuthorizationURL: ssoAuthzURL,
+			State:            ssoauthorization.NewState(ssoStateValue),
+		}, nil
+	}}
+
+	// Empty body → defaults to login
+	rec := serveCreateAuthorizationWithBody(t, exec, "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if gotPurpose != ssoauthorization.PurposeLogin && gotPurpose != "" {
+		t.Errorf("Purpose = %q, want login or empty", gotPurpose)
+	}
+}
+
+func TestSSOAuthorizationHandler_LoginExplicit_DefaultsToLogin(t *testing.T) {
+	var gotPurpose ssoauthorization.Purpose
+	exec := &stubCreateAuthorizationExec{fn: func(
+		_ context.Context, in ssouc.CreateAuthorizationInput,
+	) (ssouc.CreateAuthorizationOutput, error) {
+		gotPurpose = in.Purpose
+		return ssouc.CreateAuthorizationOutput{
+			AuthorizationURL: ssoAuthzURL,
+			State:            ssoauthorization.NewState(ssoStateValue),
+		}, nil
+	}}
+
+	rec := serveCreateAuthorizationWithBody(t, exec, `{"purpose":"login"}`, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if gotPurpose != ssoauthorization.PurposeLogin {
+		t.Errorf("Purpose = %q, want login", gotPurpose)
+	}
+}
+
+func TestSSOAuthorizationHandler_InvalidPurposeValue_Returns400(t *testing.T) {
+	exec := &stubCreateAuthorizationExec{fn: func(
+		context.Context, ssouc.CreateAuthorizationInput,
+	) (ssouc.CreateAuthorizationOutput, error) {
+		t.Fatal("Execute must not be called for invalid purpose")
+		return ssouc.CreateAuthorizationOutput{}, nil
+	}}
+
+	rec := serveCreateAuthorizationWithBody(t, exec, `{"purpose":"xxx"}`, nil)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	if code, _ := decodeErrorBody(t, rec); code != codeValidationError {
+		t.Errorf("code = %q, want VALIDATION_ERROR", code)
 	}
 }
