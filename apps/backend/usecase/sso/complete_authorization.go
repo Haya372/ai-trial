@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
@@ -109,6 +111,8 @@ func (c *CompleteAuthorizationCommand) Execute(
 	switch auth.Purpose() {
 	case ssoauthorization.PurposeReauth:
 		return c.handleReauth(ctx, in, idp, auth, now)
+	case ssoauthorization.PurposeLogin:
+		fallthrough
 	default:
 		// PurposeLogin: existing SSO login/register/link flow.
 		return c.handleLogin(ctx, in, idp, auth, now)
@@ -159,42 +163,18 @@ func (c *CompleteAuthorizationCommand) handleLogin(
 	return c.handleUnlinked(ctx, in.Provider, claims.Subject, email, claims.Name, now)
 }
 
-// handleReauth processes the IdP callback for a reauth authorization (SPEC-014).
+// handleReauth processes the IdP callback for a reauth authorization
+// (SPEC-014). The steps run in the order the spec defines.
 func (c *CompleteAuthorizationCommand) handleReauth(
 	ctx context.Context, in CompleteAuthorizationInput, idp IdentityProvider,
 	auth ssoauthorization.SSOAuthorization, now time.Time,
 ) (CompleteAuthorizationOutput, error) {
 	out := CompleteAuthorizationOutput{Purpose: ssoauthorization.PurposeReauth}
 
-	userID, _ := auth.UserID() // PurposeReauth guarantees a value
-
-	// Step 1: resolve session (outside transaction).
-	if in.SessionToken == "" {
-		return out, ErrReauthUnauthorized
-	}
-	sess, err := c.sessionRepo.FindActiveByTokenHash(ctx, session.NewToken(in.SessionToken).Hash())
+	// Steps 1-3: session, session user and password checks before the IdP round-trip.
+	sess, u, err := c.resolveReauthSession(ctx, in.SessionToken, auth)
 	if err != nil {
-		return out, fmt.Errorf("find session for reauth: %w", err)
-	}
-	if sess == nil {
-		return out, ErrReauthUnauthorized
-	}
-	u, err := c.userRepo.FindByID(ctx, sess.UserID())
-	if err != nil {
-		return out, fmt.Errorf("find user for reauth: %w", err)
-	}
-	if u == nil {
-		return out, ErrReauthUnauthorized
-	}
-
-	// Step 2: session user must match the authorization's recorded user.
-	if sess.UserID() != userID {
-		return out, ErrReauthSessionUserMismatch
-	}
-
-	// Step 3: user must not have a password (early check before IdP round-trip).
-	if u.HasPassword() {
-		return out, ErrReauthPasswordSet
+		return out, err
 	}
 
 	// Step 4: exchange the code with the IdP.
@@ -203,31 +183,86 @@ func (c *CompleteAuthorizationCommand) handleReauth(
 		return out, err
 	}
 
-	// Step 5: verify the linked identity subject matches.
-	identity, err := c.identityRepo.FindByUserIDAndProvider(ctx, u.ID(), in.Provider)
+	// Steps 5-6: linked identity and auth_time checks.
+	if err := c.verifyReauthClaims(ctx, u.ID(), in.Provider, claims, auth); err != nil {
+		return out, err
+	}
+
+	// Step 7: re-check the password under a users row lock and mark the session.
+	if err := c.markReauthenticated(ctx, u.ID(), sess, now); err != nil {
+		return out, err
+	}
+
+	out.Status = StatusReauthenticated
+	return out, nil
+}
+
+// resolveReauthSession resolves the caller's session and user (step 1),
+// checks the session user against the authorization's user (step 2) and
+// rejects users with a password (step 3).
+func (c *CompleteAuthorizationCommand) resolveReauthSession(
+	ctx context.Context, token string, auth ssoauthorization.SSOAuthorization,
+) (session.Session, user.User, error) {
+	if token == "" {
+		return nil, nil, ErrReauthUnauthorized
+	}
+	sess, err := c.sessionRepo.FindActiveByTokenHash(ctx, session.NewToken(token).Hash())
+	if err != nil {
+		return nil, nil, fmt.Errorf("find session for reauth: %w", err)
+	}
+	if sess == nil {
+		return nil, nil, ErrReauthUnauthorized
+	}
+	u, err := c.userRepo.FindByID(ctx, sess.UserID())
+	if err != nil {
+		return nil, nil, fmt.Errorf("find user for reauth: %w", err)
+	}
+	if u == nil {
+		return nil, nil, ErrReauthUnauthorized
+	}
+
+	userID, _ := auth.UserID() // PurposeReauth guarantees a value
+	if sess.UserID() != userID {
+		return nil, nil, ErrReauthSessionUserMismatch
+	}
+	if u.HasPassword() {
+		return nil, nil, ErrReauthPasswordSet
+	}
+	return sess, u, nil
+}
+
+// verifyReauthClaims checks that the ID token belongs to the identity linked
+// to the user (step 5) and that auth_time shows a fresh login (step 6).
+func (c *CompleteAuthorizationCommand) verifyReauthClaims(
+	ctx context.Context, userID uuid.UUID, provider string, claims IdPClaims,
+	auth ssoauthorization.SSOAuthorization,
+) error {
+	identity, err := c.identityRepo.FindByUserIDAndProvider(ctx, userID, provider)
 	if errors.Is(err, useridentity.ErrUserIdentityNotFound) {
-		return out, ErrReauthIdentityMismatch
+		return ErrReauthIdentityMismatch
 	}
 	if err != nil {
-		return out, fmt.Errorf("find identity for reauth: %w", err)
+		return fmt.Errorf("find identity for reauth: %w", err)
 	}
 	if identity.Subject() != claims.Subject {
-		return out, ErrReauthIdentityMismatch
+		return ErrReauthIdentityMismatch
 	}
 
-	// Step 6: auth_time must exist and be fresh enough (SPEC-014).
-	if claims.AuthTime == nil {
-		return out, ErrReauthStale
-	}
 	threshold := auth.CreatedAt().Add(-1 * time.Minute)
-	if claims.AuthTime.Before(threshold) {
-		return out, ErrReauthStale
+	if claims.AuthTime == nil || claims.AuthTime.Before(threshold) {
+		return ErrReauthStale
 	}
+	return nil
+}
 
-	// Step 7: confirm and mark the session in a transaction with a users row lock
-	// to guard against concurrent password-set or account deletion (ADR-024).
-	if err := c.tx.RunInTx(ctx, func(ctx context.Context) error {
-		locked, err := c.userRepo.FindByIDForUpdate(ctx, u.ID())
+// markReauthenticated locks the users row, re-checks that the user still has
+// no password, and sets the session's reauthenticated_at (step 7). The lock
+// guards against a password set or account deletion during the IdP round-trip.
+func (c *CompleteAuthorizationCommand) markReauthenticated(
+	ctx context.Context, userID uuid.UUID, sess session.Session, now time.Time,
+) error {
+	return c.tx.RunInTx(ctx, func(ctx context.Context) error {
+		locked, err := c.userRepo.FindByIDForUpdate(ctx, userID)
 		if errors.Is(err, user.ErrUserNotFound) {
 			return ErrReauthUnauthorized
 		}
@@ -244,12 +279,7 @@ func (c *CompleteAuthorizationCommand) handleReauth(
 			return fmt.Errorf("update session for reauth: %w", err)
 		}
 		return nil
-	}); err != nil {
-		return out, err
-	}
-
-	out.Status = StatusReauthenticated
-	return out, nil
+	})
 }
 
 // exchangeCode exchanges the authorization code within idpTimeout and

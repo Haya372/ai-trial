@@ -15,6 +15,7 @@ const (
 	fieldPassword         = "password"
 	codeValidationError   = "VALIDATION_ERROR"
 	codeInternalError     = "INTERNAL_ERROR"
+	codeUnauthorized      = "UNAUTHORIZED"
 	testSSOProvider       = "mock"
 	codeGone              = "GONE"
 	// codeSSOEmailAnotherMethod is the detail code of the SSO 409 responses.

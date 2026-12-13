@@ -1115,7 +1115,8 @@ func TestCompleteAuthorizationCommand_Reauth_SessionMissing_Returns401(t *testin
 		SessionToken: "", // empty = not sent
 	}
 	cmd := buildCmd(t, usermock.NewMockRepository(ctrl), useridentitymock.NewMockRepository(ctrl),
-		sessionmock.NewMockRepository(ctrl), ssolinkrequestmock.NewMockRepository(ctrl), authRepo, ssomock.NewMockIdentityProvider(ctrl))
+		sessionmock.NewMockRepository(ctrl), ssolinkrequestmock.NewMockRepository(ctrl),
+		authRepo, ssomock.NewMockIdentityProvider(ctrl))
 	_, err := cmd.Execute(context.Background(), in)
 	if !errors.Is(err, sso.ErrReauthUnauthorized) {
 		t.Errorf("expected ErrReauthUnauthorized, got %v", err)
@@ -1489,7 +1490,8 @@ func TestCompleteAuthorizationCommand_Reauth_AuthzExpired_UCKeepsPurpose(t *test
 
 	// Use an expired time
 	expiredNow := cbNow.Add(ssoauthorization.ExpiryDuration + time.Second)
-	registry := sso.NewIdentityProviderRegistry(map[string]sso.IdentityProvider{cbProvider: ssomock.NewMockIdentityProvider(ctrl)})
+	registry := sso.NewIdentityProviderRegistry(
+		map[string]sso.IdentityProvider{cbProvider: ssomock.NewMockIdentityProvider(ctrl)})
 	expiredCmd := sso.NewCompleteAuthorizationCommand(
 		registry, authRepo, useridentitymock.NewMockRepository(ctrl),
 		usermock.NewMockRepository(ctrl), sessionmock.NewMockRepository(ctrl),

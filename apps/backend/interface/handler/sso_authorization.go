@@ -95,11 +95,10 @@ func (h *SSOAuthorizationHandler) CreateAuthorization(w http.ResponseWriter, r *
 // handler has already written the response.
 func (h *SSOAuthorizationHandler) parsePurpose(
 	w http.ResponseWriter, r *http.Request,
-) (purpose ssoauthorization.Purpose, u user.User, done bool) {
+) (ssoauthorization.Purpose, user.User, bool) {
 	// Body is optional; an absent or empty body defaults to login.
-	purpose = ssoauthorization.PurposeLogin
 	if r.Body == nil || r.ContentLength == 0 {
-		return purpose, nil, false
+		return ssoauthorization.PurposeLogin, nil, false
 	}
 
 	var body struct {
@@ -110,6 +109,7 @@ func (h *SSOAuthorizationHandler) parsePurpose(
 		return "", nil, true
 	}
 
+	var purpose ssoauthorization.Purpose
 	switch body.Purpose {
 	case "", string(ssoauthorization.PurposeLogin):
 		purpose = ssoauthorization.PurposeLogin
@@ -128,10 +128,10 @@ func (h *SSOAuthorizationHandler) parsePurpose(
 			response.WriteError(w, http.StatusUnauthorized, errCodeUnauthorized, "Authentication required")
 			return "", nil, true
 		}
-		u = ctxUser
+		return purpose, ctxUser, false
 	}
 
-	return purpose, u, false
+	return purpose, nil, false
 }
 
 // isReauthPasswordSet reports whether err wraps ErrReauthPasswordSet, used to

@@ -427,8 +427,7 @@ func TestCreateAuthorizationCommand_Reauth_RateLimitAppliesEqually(t *testing.T)
 
 	u := buildPasswordlessUser(t)
 	_, err := d.cmd.Execute(context.Background(), reauthInput(u))
-	var le *ratelimit.LimitExceededError
-	if !errors.As(err, &le) {
+	if _, ok := errors.AsType[*ratelimit.LimitExceededError](err); !ok {
 		t.Errorf("expected LimitExceededError, got %v", err)
 	}
 }
@@ -440,7 +439,9 @@ func TestCreateAuthorizationCommand_Reauth_RequireFreshLoginOptSetToTrue(t *test
 	u := buildPasswordlessUser(t)
 	var capturedOpts sso.AuthorizationURLOptions
 	d.idp.EXPECT().BuildAuthorizationURL(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ ssoauthorization.State, _, _ string, opts sso.AuthorizationURLOptions) (string, error) {
+		DoAndReturn(func(
+			_ context.Context, _ ssoauthorization.State, _, _ string, opts sso.AuthorizationURLOptions,
+		) (string, error) {
 			capturedOpts = opts
 			return authzURL, nil
 		})

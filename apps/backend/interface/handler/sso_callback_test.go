@@ -572,13 +572,14 @@ func TestSSOCallback_UserIdentityNotFound_Returns500(t *testing.T) {
 
 // --- reauth callback tests ---
 
-// ssoCallbackRequestWithSession builds a callback request with both an
-// sso_state cookie and a session_id cookie, for reauth tests.
+// ssoCallbackRequestWithSession builds a callback request with an sso_state
+// cookie (always testSSOCookieState) and an optional session_id cookie, for
+// reauth tests.
 func ssoCallbackRequestWithSession(
-	t *testing.T, body map[string]string, cookieState, sessionToken string,
+	t *testing.T, body map[string]string, sessionToken string,
 ) *http.Request {
 	t.Helper()
-	req := ssoCallbackRequest(t, body, cookieState)
+	req := ssoCallbackRequest(t, body, testSSOCookieState)
 	if sessionToken != "" {
 		//nolint:gosec // request cookie in test
 		req.AddCookie(&http.Cookie{Name: testSessionCookieName, Value: sessionToken})
@@ -610,7 +611,7 @@ func TestSSOCallback_SessionTokenForwardedToExecute(t *testing.T) {
 	}
 	h := newSSOCallbackHandler(t, exec, true)
 	rec := httptest.NewRecorder()
-	req := ssoCallbackRequestWithSession(t, goodBody(), testSSOCookieState, testSessionToken)
+	req := ssoCallbackRequestWithSession(t, goodBody(), testSessionToken)
 	h.Callback(rec, req)
 
 	if got.SessionToken != testSessionToken {
@@ -631,7 +632,7 @@ func TestSSOCallback_Reauth_Success_Returns200(t *testing.T) {
 	}
 	h := newSSOCallbackHandler(t, exec, true)
 	rec := httptest.NewRecorder()
-	req := ssoCallbackRequestWithSession(t, goodBody(), testSSOCookieState, "some-session-token")
+	req := ssoCallbackRequestWithSession(t, goodBody(), "some-session-token")
 	h.Callback(rec, req)
 
 	if rec.Code != http.StatusOK {
@@ -656,118 +657,83 @@ func TestSSOCallback_Reauth_Unauthorized_Returns401(t *testing.T) {
 	}
 	h := newSSOCallbackHandler(t, exec, true)
 	rec := httptest.NewRecorder()
-	req := ssoCallbackRequestWithSession(t, goodBody(), testSSOCookieState, "")
+	req := ssoCallbackRequestWithSession(t, goodBody(), "")
 	h.Callback(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401: %s", rec.Code, rec.Body.String())
 	}
 	assertSSOStateCookieCleared(t, rec)
-	if code, _ := decodeErrorBody(t, rec); code != "UNAUTHORIZED" {
+	if code, _ := decodeErrorBody(t, rec); code != codeUnauthorized {
 		t.Errorf("code = %q, want UNAUTHORIZED", code)
 	}
 }
 
-// --- ErrReauthPasswordSet → 409 CONFLICT / PASSWORD_SET ---
+// --- reauth error responses: table-driven ---
+//
+// Each case verifies that the callback handler maps a reauth error to the
+// correct HTTP status, top-level code and details[0].code.
 
-func TestSSOCallback_Reauth_PasswordSet_Returns409(t *testing.T) {
-	exec := &stubCompleteAuthorizationExec{
-		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
-			return ssouc.CompleteAuthorizationOutput{Purpose: ssoauthorization.PurposeReauth}, ssouc.ErrReauthPasswordSet
+func TestSSOCallback_Reauth_ErrorMapping(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantCode   string
+		wantDetail string
+	}{
+		{
+			name:       "PasswordSet_Returns409",
+			err:        ssouc.ErrReauthPasswordSet,
+			wantStatus: http.StatusConflict,
+			wantCode:   codeConflict,
+			wantDetail: ssouc.CodeReauthPasswordSet,
+		},
+		{
+			name:       "IdentityMismatch_Returns400",
+			err:        ssouc.ErrReauthIdentityMismatch,
+			wantStatus: http.StatusBadRequest,
+			wantCode:   codeValidationError,
+			wantDetail: ssouc.CodeReauthIdentityMismatch,
+		},
+		{
+			name:       "Stale_Returns400",
+			err:        ssouc.ErrReauthStale,
+			wantStatus: http.StatusBadRequest,
+			wantCode:   codeValidationError,
+			wantDetail: ssouc.CodeReauthStale,
+		},
+		{
+			name:       "SessionUserMismatch_Returns400",
+			err:        ssouc.ErrReauthSessionUserMismatch,
+			wantStatus: http.StatusBadRequest,
+			wantCode:   codeValidationError,
+			wantDetail: "SSO_STATE_INVALID",
 		},
 	}
-	h := newSSOCallbackHandler(t, exec, true)
-	rec := httptest.NewRecorder()
-	req := ssoCallbackRequestWithSession(t, goodBody(), testSSOCookieState, "some-session-token")
-	h.Callback(rec, req)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			exec := &stubCompleteAuthorizationExec{
+				fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
+					return ssouc.CompleteAuthorizationOutput{Purpose: ssoauthorization.PurposeReauth}, tc.err
+				},
+			}
+			h := newSSOCallbackHandler(t, exec, true)
+			rec := httptest.NewRecorder()
+			req := ssoCallbackRequestWithSession(t, goodBody(), "some-session-token")
+			h.Callback(rec, req)
 
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("status = %d, want 409: %s", rec.Code, rec.Body.String())
-	}
-	assertSSOStateCookieCleared(t, rec)
-	code, details := decodeErrorBody(t, rec)
-	if code != codeConflict {
-		t.Errorf("code = %q, want CONFLICT", code)
-	}
-	if len(details) == 0 || details[0]["code"] != "PASSWORD_SET" {
-		t.Errorf("details = %v, want [{code:PASSWORD_SET}]", details)
-	}
-}
-
-// --- ErrReauthIdentityMismatch → 400 VALIDATION_ERROR / REAUTH_IDENTITY_MISMATCH ---
-
-func TestSSOCallback_Reauth_IdentityMismatch_Returns400(t *testing.T) {
-	exec := &stubCompleteAuthorizationExec{
-		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
-			return ssouc.CompleteAuthorizationOutput{Purpose: ssoauthorization.PurposeReauth}, ssouc.ErrReauthIdentityMismatch
-		},
-	}
-	h := newSSOCallbackHandler(t, exec, true)
-	rec := httptest.NewRecorder()
-	req := ssoCallbackRequestWithSession(t, goodBody(), testSSOCookieState, "some-session-token")
-	h.Callback(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
-	}
-	assertSSOStateCookieCleared(t, rec)
-	code, details := decodeErrorBody(t, rec)
-	if code != codeValidationError {
-		t.Errorf("code = %q, want VALIDATION_ERROR", code)
-	}
-	if len(details) == 0 || details[0]["code"] != ssouc.CodeReauthIdentityMismatch {
-		t.Errorf("details = %v, want [{code:REAUTH_IDENTITY_MISMATCH}]", details)
-	}
-}
-
-// --- ErrReauthStale → 400 VALIDATION_ERROR / REAUTH_STALE ---
-
-func TestSSOCallback_Reauth_Stale_Returns400(t *testing.T) {
-	exec := &stubCompleteAuthorizationExec{
-		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
-			return ssouc.CompleteAuthorizationOutput{Purpose: ssoauthorization.PurposeReauth}, ssouc.ErrReauthStale
-		},
-	}
-	h := newSSOCallbackHandler(t, exec, true)
-	rec := httptest.NewRecorder()
-	req := ssoCallbackRequestWithSession(t, goodBody(), testSSOCookieState, "some-session-token")
-	h.Callback(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
-	}
-	assertSSOStateCookieCleared(t, rec)
-	code, details := decodeErrorBody(t, rec)
-	if code != codeValidationError {
-		t.Errorf("code = %q, want VALIDATION_ERROR", code)
-	}
-	if len(details) == 0 || details[0]["code"] != ssouc.CodeReauthStale {
-		t.Errorf("details = %v, want [{code:REAUTH_STALE}]", details)
-	}
-}
-
-// --- ErrReauthSessionUserMismatch → 400 VALIDATION_ERROR / SSO_STATE_INVALID ---
-
-func TestSSOCallback_Reauth_SessionUserMismatch_Returns400(t *testing.T) {
-	exec := &stubCompleteAuthorizationExec{
-		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
-			return ssouc.CompleteAuthorizationOutput{Purpose: ssoauthorization.PurposeReauth}, ssouc.ErrReauthSessionUserMismatch
-		},
-	}
-	h := newSSOCallbackHandler(t, exec, true)
-	rec := httptest.NewRecorder()
-	req := ssoCallbackRequestWithSession(t, goodBody(), testSSOCookieState, "some-session-token")
-	h.Callback(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
-	}
-	assertSSOStateCookieCleared(t, rec)
-	code, details := decodeErrorBody(t, rec)
-	if code != codeValidationError {
-		t.Errorf("code = %q, want VALIDATION_ERROR", code)
-	}
-	if len(details) == 0 || details[0]["code"] != "SSO_STATE_INVALID" {
-		t.Errorf("details = %v, want [{code:SSO_STATE_INVALID}]", details)
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			assertSSOStateCookieCleared(t, rec)
+			code, details := decodeErrorBody(t, rec)
+			if code != tc.wantCode {
+				t.Errorf("code = %q, want %q", code, tc.wantCode)
+			}
+			if len(details) == 0 || details[0]["code"] != tc.wantDetail {
+				t.Errorf("details[0].code = %v, want %q", details, tc.wantDetail)
+			}
+		})
 	}
 }

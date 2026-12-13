@@ -64,7 +64,8 @@ var (
 
 	// ErrReauthSessionUserMismatch is returned when the session user does not
 	// match the user recorded in the authorization (SPEC-014).
-	ErrReauthSessionUserMismatch = domain.NewDomainError(CodeReauthSessionUserMismatch, "session user does not match authorization user")
+	ErrReauthSessionUserMismatch = domain.NewDomainError(
+		CodeReauthSessionUserMismatch, "session user does not match authorization user")
 
 	// ErrReauthUnauthorized is returned when the session cannot be resolved
 	// during the callback reauth flow (SPEC-014).

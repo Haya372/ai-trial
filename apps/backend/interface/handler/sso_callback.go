@@ -19,12 +19,15 @@ import (
 )
 
 const (
-	ssoStateCookieName   = "sso_state"
-	ssoLinkCookieMaxAge  = 600 // 10 minutes (SPEC-012)
-	ssoCallbackMeterName = "github.com/Haya372/ai-trial/backend/interface/handler"
-	ssoReauthMeterName   = "sso_reauth"
-	errCodeIDPError      = "IDP_ERROR"
-	ssoResultValidation  = "error_validation"
+	ssoStateCookieName    = "sso_state"
+	ssoLinkCookieMaxAge   = 600 // 10 minutes (SPEC-012)
+	ssoCallbackMeterName  = "github.com/Haya372/ai-trial/backend/interface/handler"
+	ssoReauthMeterName    = "sso_reauth"
+	errCodeIDPError       = "IDP_ERROR"
+	ssoResultValidation   = "error_validation"
+	codeDetailSSOState    = "SSO_STATE_INVALID"
+	ssoResultStateInvalid = "state_invalid"
+	ssoStateField         = "state"
 )
 
 // CompleteAuthorizationExecutor processes the IdP callback.
@@ -172,12 +175,22 @@ func (h *SSOCallbackHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	h.writeCallbackSuccess(w, out, &result)
 }
 
+// writeCallbackError routes to the reauth or login error handler (SPEC-014).
 func (h *SSOCallbackHandler) writeCallbackError(
 	w http.ResponseWriter, err error, result *string, purpose ssoauthorization.Purpose,
 ) {
-	switch {
-	// --- reauth-specific errors (SPEC-014) ---
+	if purpose == ssoauthorization.PurposeReauth {
+		h.writeReauthError(w, err, result)
+		return
+	}
+	h.writeLoginError(w, err, result, purpose)
+}
 
+// writeReauthError handles errors from the reauth callback flow (SPEC-014).
+// It covers the reauth-specific codes and delegates shared IdP/internal errors
+// to writeLoginError.
+func (h *SSOCallbackHandler) writeReauthError(w http.ResponseWriter, err error, result *string) {
+	switch {
 	case errors.Is(err, ssouc.ErrReauthUnauthorized):
 		*result = "unauthorized"
 		clearSSOStateCookie(w)
@@ -206,13 +219,40 @@ func (h *SSOCallbackHandler) writeCallbackError(
 				Message: "The identity provider did not perform a fresh authentication"}})
 
 	case errors.Is(err, ssouc.ErrReauthSessionUserMismatch):
-		*result = "state_invalid"
+		*result = ssoResultStateInvalid
 		clearSSOStateCookie(w)
 		response.WriteErrorWithDetails(w, http.StatusBadRequest, errCodeValidation, "Invalid SSO state",
-			[]response.ErrorDetail{{Code: "SSO_STATE_INVALID", Message: "Session user does not match the authorization"}})
+			[]response.ErrorDetail{{Code: codeDetailSSOState,
+				Message: "Session user does not match the authorization"}})
 
-	// --- login errors (SPEC-012) and shared errors ---
+	case errors.Is(err, ssoauthorization.ErrSSOAuthorizationExpired),
+		errors.Is(err, ssoauthorization.ErrSSOAuthorizationProviderMismatch):
+		*result = ssoResultStateInvalid
+		clearSSOStateCookie(w)
+		response.WriteErrorWithDetails(w, http.StatusBadRequest, errCodeValidation, "Invalid SSO state",
+			[]response.ErrorDetail{{Field: ssoStateField, Code: codeDetailSSOState,
+				Message: "SSO state is invalid or expired"}})
 
+	case errors.Is(err, ssouc.ErrIdentityProviderFailed):
+		*result = "error_idp"
+		clearSSOStateCookie(w)
+		h.logger.Warn("identity provider error in SSO reauth callback", "error", err)
+		response.WriteError(w, http.StatusBadGateway, errCodeIDPError, "Identity provider failed")
+
+	default:
+		*result = "error_internal"
+		clearSSOStateCookie(w)
+		h.logger.Error("internal error in SSO reauth callback", "error", err)
+		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
+	}
+}
+
+// writeLoginError handles errors from the login callback flow (SPEC-012) plus
+// shared state errors whose metric label depends on the resolved purpose.
+func (h *SSOCallbackHandler) writeLoginError(
+	w http.ResponseWriter, err error, result *string, purpose ssoauthorization.Purpose,
+) {
+	switch {
 	case errors.Is(err, ssouc.ErrUnknownIdentityProvider):
 		*result = ssoResultValidation
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Unknown identity provider")
@@ -220,19 +260,20 @@ func (h *SSOCallbackHandler) writeCallbackError(
 	case errors.Is(err, ssouc.ErrSSOStateMismatch):
 		*result = "error_state_invalid"
 		response.WriteErrorWithDetails(w, http.StatusBadRequest, errCodeValidation, "Invalid SSO state",
-			[]response.ErrorDetail{{Field: "state", Code: "SSO_STATE_INVALID", Message: "SSO state is invalid"}})
+			[]response.ErrorDetail{{Field: ssoStateField, Code: codeDetailSSOState, Message: "SSO state is invalid"}})
 
 	case errors.Is(err, ssoauthorization.ErrSSOAuthorizationNotFound),
 		errors.Is(err, ssoauthorization.ErrSSOAuthorizationExpired),
 		errors.Is(err, ssoauthorization.ErrSSOAuthorizationProviderMismatch):
 		if purpose == ssoauthorization.PurposeReauth {
-			*result = "state_invalid"
+			*result = ssoResultStateInvalid
 		} else {
 			*result = "error_state_invalid"
 		}
 		clearSSOStateCookie(w)
 		response.WriteErrorWithDetails(w, http.StatusBadRequest, errCodeValidation, "Invalid SSO state",
-			[]response.ErrorDetail{{Field: "state", Code: "SSO_STATE_INVALID", Message: "SSO state is invalid or expired"}})
+			[]response.ErrorDetail{{Field: ssoStateField, Code: codeDetailSSOState,
+				Message: "SSO state is invalid or expired"}})
 
 	case errors.Is(err, ssouc.ErrSSOEmailUnverified):
 		*result = "error_email_unverified"

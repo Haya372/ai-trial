@@ -290,7 +290,7 @@ func TestSSOAuthorizationHandler_Reauth_NoSession_Returns401(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401: %s", rec.Code, rec.Body.String())
 	}
-	if code, _ := decodeErrorBody(t, rec); code != "UNAUTHORIZED" {
+	if code, _ := decodeErrorBody(t, rec); code != codeUnauthorized {
 		t.Errorf("code = %q, want UNAUTHORIZED", code)
 	}
 }
@@ -309,7 +309,7 @@ func TestSSOAuthorizationHandler_Reauth_PasswordUser_Returns409PasswordSet(t *te
 		t.Fatalf("status = %d, want 409: %s", rec.Code, rec.Body.String())
 	}
 	code, details := decodeErrorBody(t, rec)
-	if code != "CONFLICT" {
+	if code != codeConflict {
 		t.Errorf("code = %q, want CONFLICT", code)
 	}
 	if len(details) == 0 || details[0]["code"] != "PASSWORD_SET" {
