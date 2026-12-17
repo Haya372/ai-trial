@@ -90,6 +90,7 @@ const passwordDetailCodeToKey = {
 export function getPasswordResetFieldError(
   error: unknown,
   t: AuthTFunction,
+  field = 'password',
 ): string | null {
   if (
     !hasErrorCode(error) ||
@@ -99,7 +100,7 @@ export function getPasswordResetFieldError(
   }
   const details = (error as Partial<ValidationErrorResponse>).details ?? []
   for (const detail of details) {
-    if (detail.field === 'password' && detail.code in passwordDetailCodeToKey) {
+    if (detail.field === field && detail.code in passwordDetailCodeToKey) {
       return t(
         passwordDetailCodeToKey[
           detail.code as keyof typeof passwordDetailCodeToKey
