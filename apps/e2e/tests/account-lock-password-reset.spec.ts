@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../fixtures'
 import { submitLogin } from '../support/auth'
-import { readPasswordResetPath } from '../support/mail'
+import { readPasswordResetUrl } from '../support/mail'
 
 const NEW_PASSWORD = 'NewPassw0rd!5678'
 const WRONG_PASSWORD = 'Wr0ngPassword!'
@@ -46,7 +46,7 @@ async function resetPasswordFromLoginPage(
     ),
   ).toBeVisible()
 
-  await page.goto(await readPasswordResetPath(email))
+  await page.goto(await readPasswordResetUrl(email))
   await page.getByLabel('新しいパスワード').fill(newPassword)
   await page.getByRole('button', { name: '再設定する' }).click()
 
