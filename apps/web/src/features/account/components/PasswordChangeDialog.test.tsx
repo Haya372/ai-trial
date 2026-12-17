@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { changePassword } from '../../../api/generated'
 import { useAuthStore } from '../../../stores/auth'
@@ -180,6 +180,56 @@ describe('PasswordChangeDialog', () => {
     await screen.findByText(MISMATCH)
     fireEvent.change(currentInput(), { target: { value: 'x' } })
     expect(screen.queryByText(MISMATCH)).not.toBeInTheDocument()
+  })
+
+  describe('PASSWORD_MISMATCHの表示の後', () => {
+    function mockMismatch() {
+      vi.mocked(changePassword).mockResolvedValueOnce(
+        response(400, {
+          code: 'VALIDATION_ERROR',
+          message: '',
+          details: [
+            {
+              field: 'currentPassword',
+              code: 'PASSWORD_MISMATCH',
+              message: '',
+            },
+          ],
+        }),
+      )
+    }
+
+    it('空になった現在のパスワードの欄からフォーカスを外しても「パスワードが正しくありません」を表示し続ける', async () => {
+      mockMismatch()
+      renderDialog()
+      // 入力して次の欄へ移ったときのblurで、欄はtouchedになっている
+      fill('wrong-pass', VALID_NEW_PASSWORD)
+      fireEvent.blur(currentInput())
+      submit()
+      await screen.findByText(MISMATCH)
+      // blurの検証は非同期のため、終わるまで待ってから確かめる
+      await act(async () => {
+        fireEvent.blur(currentInput())
+        await new Promise((r) => setTimeout(r, 0))
+      })
+      expect(screen.queryByText(REQUIRED)).not.toBeInTheDocument()
+      expect(screen.getByText(MISMATCH)).toBeInTheDocument()
+    })
+
+    it('空のまま送信し直すと「パスワードを入力してください」に切り替える', async () => {
+      mockMismatch()
+      renderDialog()
+      // 入力して次の欄へ移ったときのblurで、欄はtouchedになっている
+      fill('wrong-pass', VALID_NEW_PASSWORD)
+      fireEvent.blur(currentInput())
+      submit()
+      await screen.findByText(MISMATCH)
+      fireEvent.blur(currentInput())
+      submit()
+      expect(await screen.findByText(REQUIRED)).toBeInTheDocument()
+      expect(screen.queryByText(MISMATCH)).not.toBeInTheDocument()
+      expect(changePassword).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('サーバーが新しいパスワードの条件エラーを返したら、新しいパスワードの欄の下に表示する', async () => {
