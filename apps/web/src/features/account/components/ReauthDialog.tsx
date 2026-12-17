@@ -15,8 +15,9 @@ import {
   Input,
   Text,
 } from '@repo/ui'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useBusyReport } from '../hooks/useBusyReport'
 import { useIdpReauth } from '../hooks/useIdpReauth'
 import { useReauthPasswordForm } from '../hooks/useReauthPasswordForm'
 import type { ReauthOperation } from '../reauth'
@@ -214,15 +215,4 @@ function IdpReauthPanel({
       </DialogFooter>
     </div>
   )
-}
-
-// The busy flags live in the bodies' hooks, while the Dialog that must ignore
-// close requests is the parent. isRedirecting stays true after a successful
-// start and turns false on a bfcache restore, which a wrapper around the click
-// handler could not follow.
-function useBusyReport(busy: boolean, onBusyChange: (busy: boolean) => void) {
-  useEffect(() => {
-    onBusyChange(busy)
-    return () => onBusyChange(false)
-  }, [busy, onBusyChange])
 }
