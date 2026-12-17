@@ -13,19 +13,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func insertRouteTestEventSubscription(t *testing.T, eventID, userID string) string {
-	t.Helper()
-	var id string
-	err := routeTestPool.QueryRow(context.Background(),
-		"INSERT INTO event_subscriptions (event_id, user_id) VALUES ($1, $2) RETURNING id",
-		eventID, userID,
-	).Scan(&id)
-	if err != nil {
-		t.Fatalf("insert event subscription: %v", err)
-	}
-	return id
-}
-
 func getEventTitles(t *testing.T, router *chi.Mux, cookie *http.Cookie, path string) []string {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)

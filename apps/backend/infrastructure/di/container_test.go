@@ -39,7 +39,7 @@ func newNilHandlerTestRouter(t *testing.T, token string) http.Handler {
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	return newRouter(
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil,
 		slog.New(slog.DiscardHandler),
 		tracenoop.NewTracerProvider(),
 		mp,
@@ -96,7 +96,7 @@ func TestNewRouter_ssoLinkRoutesArePublic(t *testing.T) {
 			r := newRouter(
 				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 				handler.NewSSOLinkHandler(nil, nil, nil, mp, slog.New(slog.DiscardHandler)),
-				nil, nil, nil, nil, nil, nil,
+				nil, nil, nil, nil, nil, nil, nil,
 				nil, nil,
 				slog.New(slog.DiscardHandler),
 				tracenoop.NewTracerProvider(),
@@ -129,7 +129,7 @@ func TestNewRouter_ssoAuthorizationRouteIsPublic(t *testing.T) {
 	r := newRouter(
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		handler.NewSSOAuthorizationHandler(create, logger),
-		nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil,
 		nil, nil,
 		logger,
 		tracenoop.NewTracerProvider(),
@@ -201,7 +201,7 @@ func TestNewRouter_ssoAuthorizationRouteResolvesSessionForReauth(t *testing.T) {
 	r := newRouter(
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		handler.NewSSOAuthorizationHandler(exec, logger),
-		nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil,
 		sessRepo, userRepo,
 		logger,
 		tracenoop.NewTracerProvider(),
@@ -250,6 +250,20 @@ func TestNewRouter_emailChangeRequestRouteRequiresAuth(t *testing.T) {
 	r := newNilHandlerTestRouter(t, routerTestToken)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/auth/me/email-change-requests", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
+	}
+}
+
+// RequireAuth rejects a request without a cookie before it reaches the nil
+// handler and repositories.
+func TestNewRouter_withdrawalRouteRequiresAuth(t *testing.T) {
+	r := newNilHandlerTestRouter(t, routerTestToken)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/auth/me", nil)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 

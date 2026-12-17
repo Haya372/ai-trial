@@ -67,6 +67,24 @@ describe('LoginPage SSO', () => {
     expect(createSSOAuthorization).toHaveBeenCalledWith('mock')
   })
 
+  it('認可リクエストの作成を要求する前に、本人確認の用途と操作の種類を削除する', async () => {
+    window.sessionStorage.setItem('reauth.purpose', 'reauth')
+    window.sessionStorage.setItem('reauth.operation', 'withdrawal')
+    const pending = deferred<never>()
+    let storedAtRequest: (string | null)[] = []
+    vi.mocked(createSSOAuthorization).mockImplementationOnce(() => {
+      storedAtRequest = [
+        window.sessionStorage.getItem('reauth.purpose'),
+        window.sessionStorage.getItem('reauth.operation'),
+      ]
+      return pending.promise
+    })
+    renderPage(<LoginPage />)
+    fireEvent.click(ssoButton())
+    await waitFor(() => expect(createSSOAuthorization).toHaveBeenCalled())
+    expect(storedAtRequest).toEqual([null, null])
+  })
+
   it('成功したら認可エンドポイントのURLへ遷移し、ボタンは無効のままにする', async () => {
     vi.mocked(createSSOAuthorization).mockResolvedValueOnce({
       status: 200,

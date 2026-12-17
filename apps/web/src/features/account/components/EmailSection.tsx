@@ -4,14 +4,17 @@ import AccountSection from './AccountSection'
 
 interface EmailSectionProps {
   email: string
+  onChange: () => void
 }
 
-export default function EmailSection({ email }: EmailSectionProps) {
+export default function EmailSection({ email, onChange }: EmailSectionProps) {
   const { t } = useTranslation('account')
   return (
     <AccountSection title={t('email.title')}>
       <Text>{email}</Text>
-      <Button variant="outline">{t('email.changeButton')}</Button>
+      <Button variant="outline" onClick={onChange}>
+        {t('email.changeButton')}
+      </Button>
     </AccountSection>
   )
 }

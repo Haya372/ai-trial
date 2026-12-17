@@ -182,6 +182,9 @@ func buildRouteTestRouter() *chi.Mux {
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(setupPasswordPath, password.SetupPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
 		Post(emailChangeRequestsPath, emailChange.RequestEmailChange)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Delete("/auth/me", handler.NewWithdrawalHandler(
+		authuc.NewWithdrawAccountCommand(userRepo, sessRepo, txMgr, usecase.RealClock{}), testMeterProvider, testLogger,
+	).WithdrawAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
 		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
 	return r
@@ -988,6 +991,19 @@ func (l *memoryLimiter) Record(_ context.Context, p ratelimit.Policy, key string
 
 func newMemoryLimiter() *memoryLimiter {
 	return &memoryLimiter{events: map[string][]time.Time{}}
+}
+
+func insertRouteTestEventSubscription(t *testing.T, eventID, userID string) string {
+	t.Helper()
+	var id string
+	err := routeTestPool.QueryRow(context.Background(),
+		"INSERT INTO event_subscriptions (event_id, user_id) VALUES ($1, $2) RETURNING id",
+		eventID, userID,
+	).Scan(&id)
+	if err != nil {
+		t.Fatalf("insert event subscription: %v", err)
+	}
+	return id
 }
 
 // signupReauthenticated signs up a user whose session was reauthenticated a

@@ -106,10 +106,10 @@ func TestSetupPasswordCommand_Execute_NotReauthenticated_ReturnsReauthRequired(t
 		sess     func(f *setupPasswordFixture) session.Session
 		password string
 	}{
-		{"never reauthenticated", func(f *setupPasswordFixture) session.Session {
+		{caseNeverReauthenticated, func(f *setupPasswordFixture) session.Session {
 			return session.New(f.sess.ID(), f.user.ID(), session.ExpiresAt(fixedNow))
 		}, newPassword},
-		{"expired exactly now", func(f *setupPasswordFixture) session.Session {
+		{caseExpiredExactlyNow, func(f *setupPasswordFixture) session.Session {
 			return f.sess.MarkReauthenticated(fixedNow.Add(-session.ReauthenticationWindow))
 		}, newPassword},
 		{"expired with malformed password", func(f *setupPasswordFixture) session.Session {

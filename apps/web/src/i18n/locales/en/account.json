@@ -29,5 +29,33 @@
     "title": "Delete account",
     "description": "Deleting your account deletes all your events, tags and share links.",
     "button": "Delete account"
+  },
+  "reauth": {
+    "title": "Confirm it's you",
+    "expired": "Your identity confirmation has expired. Please confirm your identity again.",
+    "cancel": "Cancel",
+    "password": {
+      "description": "To continue, enter your current password.",
+      "label": "Password",
+      "required": "Password is required",
+      "submit": "Confirm",
+      "errors": {
+        "passwordMismatch": "The password is incorrect",
+        "network": "Communication failed. Please try again."
+      }
+    },
+    "idp": {
+      "description": "To continue, sign in again with your linked IdP.",
+      "button": "Confirm with IdP",
+      "redirecting": "Redirecting to the identity provider…",
+      "startFailed": "Could not start confirming your identity with the IdP. Please try again."
+    },
+    "callbackErrors": {
+      "expired": "Your identity confirmation has expired. Please confirm your identity again.",
+      "identityMismatch": "Confirm your identity with the IdP account linked to the signed-in account.",
+      "stale": "We could not confirm that you signed in to the IdP again. Please try again.",
+      "passwordSet": "Your account has a password. Confirm your identity with your password.",
+      "failed": "Could not confirm your identity. Please try again."
+    }
   }
 }

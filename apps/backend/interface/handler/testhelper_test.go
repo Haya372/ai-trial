@@ -2,10 +2,17 @@ package handler_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
+
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata/metricdatatest"
 )
 
 const (
@@ -95,3 +102,46 @@ const (
 	resultReauthRequired = "reauth_required"
 	caseNoPassword       = "no password"
 )
+
+// assertCountedOnce checks that the counter named metric was counted once
+// with result, or not at all when result is empty.
+func assertCountedOnce(t *testing.T, reader *sdkmetric.ManualReader, metric, result string) {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	var got []metricdata.DataPoint[int64]
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if sum, ok := m.Data.(metricdata.Sum[int64]); ok && m.Name == metric {
+				got = append(got, sum.DataPoints...)
+			}
+		}
+	}
+	if result == "" {
+		if len(got) != 0 {
+			t.Errorf("%s data points = %+v, want none", metric, got)
+		}
+		return
+	}
+	if len(got) != 1 {
+		t.Fatalf("%s data points = %+v, want one", metric, got)
+	}
+	metricdatatest.AssertEqual(t, metricdata.DataPoint[int64]{
+		Attributes: attribute.NewSet(attribute.String("result", result)),
+		Value:      1,
+	}, got[0], metricdatatest.IgnoreTimestamp())
+}
+
+func assertExpiredSessionCookie(t *testing.T, cookies []*http.Cookie) {
+	t.Helper()
+	if len(cookies) != 1 {
+		t.Fatalf("cookies = %+v, want one", cookies)
+	}
+	c := cookies[0]
+	if c.Name != testSessionCookieName || c.Value != "" || c.MaxAge >= 0 || c.Path != "/" ||
+		!c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode {
+		t.Errorf("cookie = %+v, want an expired HttpOnly Secure SameSite=Strict session_id on /", c)
+	}
+}
