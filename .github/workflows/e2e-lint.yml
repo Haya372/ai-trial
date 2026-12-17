@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - apps/e2e/**
+      # Imported by apps/e2e/support/ports.ts
+      - apps/web/env-port.ts
       - packages/schema/**
       - pnpm-lock.yaml
       - biome.jsonc
