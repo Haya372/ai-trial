@@ -44,8 +44,7 @@ export function PasswordDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        {/* Rendered only while open so that reopening starts empty. */}
-        {open && children}
+        {children}
       </DialogContent>
     </Dialog>
   )
