@@ -60,7 +60,7 @@
 3. ポートから決まる接続先（バックエンドの `WEB_APP_ORIGIN`・`SSO_MOCK_ISSUER`・`SSO_MOCK_REDIRECT_URI`）は、`.env.example` に書かず、`mise.toml` の `[env]` でポートの環境変数から組み立てる。ポートの環境変数も `.env.example` に書かず、`mise.toml` で `get_env` の既定値として書く。これにより、シェルで設定したポートがmiseに上書きされない
 4. サーバー自体の設定項目（バックエンドの `PORT`、mock IdPの `PORT`・`ISSUER`・`REDIRECT_URIS`）は変えない。上の環境変数からこれらへ値を渡すのは、起動する側（Viteの設定、Playwrightの設定、`docker-compose.yml`、#652の起動コマンド）が行う
 5. 指定したポートが使用中の場合は、エラーで止める。別のポートへの切り替えと、起動済みのサーバーの使い回しはしない
-   - Viteは、開発サーバーとプレビューのどちらも `strictPort` を有効にする
+   - Viteは、`server.strictPort` を有効にする。プレビュー（`vite preview`）の `preview.strictPort` は、この値を引き継ぐ
    - Playwrightの `webServer` は、ローカルでも `reuseExistingServer` を無効にする。Playwrightは、起動前にURLへ接続できるとエラーで止まる
    - バックエンドとmock IdPは、ポートが使用中だと待ち受けに失敗して終了する（現在の挙動のまま）
    - `docker compose` で起動するmock IdPは、公開するポートが使用中だとDockerが起動に失敗する

@@ -66,7 +66,7 @@ export default defineConfig({
       reuseExistingServer,
     },
     {
-      command: `pnpm --filter web exec vite preview --port ${webPort} --strictPort`,
+      command: `pnpm --filter web exec vite preview --port ${webPort}`,
       url: `http://localhost:${webPort}`,
       // vite preview は vite.config.ts の server.proxy を使うため、プロキシ先を E2E 用のバックエンドにする
       env: { BACKEND_PORT: String(backendPort) },
