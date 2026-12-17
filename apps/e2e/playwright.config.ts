@@ -36,7 +36,7 @@ export default defineConfig({
   webServer: [
     {
       // go が mise の shim 経由で動くと（CI では make migrate-up の mise exec が go もインストールする）、
-      // shim が .env.example の値で環境変数を上書きし、下の env がサーバーに届かない。
+      // shim が mise.toml の [env]（.env.example を含む）の値で環境変数を上書きし、下の env がサーバーに届かない。
       // shim を通るのはビルドだけにして、サーバーはビルドしたバイナリを直接起動する
       command: `go build -o "${backendBinary}" ./cmd/server && "${backendBinary}"`,
       cwd: '../backend',
