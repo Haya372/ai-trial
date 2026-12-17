@@ -66,6 +66,30 @@ mise exec -- pnpm <command>
 pnpm <command>
 ```
 
+### 複数のworktreeで同時に動かす
+
+ポートは環境変数で指定する（ADR-048）。1つ目のworktreeは既定値のまま使う。2つ目以降のworktreeでは、他のworktreeと重ならない値をシェルで設定してからサーバーを起動する。
+
+| 環境変数 | 既定値 | 設定が必要な場面 |
+|---|---|---|
+| `WEB_PORT`・`BACKEND_PORT`・`MOCK_IDP_PORT` | `5173`・`8080`・`9400` | 開発サーバー（フロントエンド・バックエンド・mock IdP）を起動する |
+| `E2E_WEB_PORT`・`E2E_BACKEND_PORT`・`E2E_MOCK_IDP_PORT` | `4173`・`8081`・`9401` | E2Eテストを実行する |
+
+バックエンドが使うフロントエンドとmock IdPのURLは、`mise.toml` が `WEB_PORT`・`MOCK_IDP_PORT` から組み立てる。開発サーバーの3つは、起動するサーバーにかかわらず3つとも設定する。
+
+```bash
+export WEB_PORT=5273 BACKEND_PORT=8180 MOCK_IDP_PORT=9500
+export E2E_WEB_PORT=4273 E2E_BACKEND_PORT=8181 E2E_MOCK_IDP_PORT=9501
+
+# 以降はそれぞれ別のターミナルで、同じ環境変数を設定して実行する
+docker compose up -d mock-idp
+(cd apps/backend && mise exec -- sh -c 'PORT=$BACKEND_PORT go run ./cmd/server/')
+mise exec -- pnpm --filter web dev
+mise exec -- pnpm --filter e2e test
+```
+
+指定したポートが使用中の場合、サーバーは別のポートに切り替えずにエラーで止まる。
+
 ## 他のAIエージェントでの開発
 
 このプロジェクトはClaude Code以外のAIコーディングエージェントでも開発できる。

@@ -54,7 +54,7 @@
    | `E2E_BACKEND_PORT` | `8081` | E2Eテストのバックエンド |
    | `E2E_MOCK_IDP_PORT` | `9401` | E2Eテストのmock IdP |
 
-   1つ目のworktreeは既定値のまま使う。2つ目以降のworktreeでは、他のworktreeと重ならない値を、サーバーを起動するときにシェルで設定する。開発サーバーには開発用の3つ、E2Eテストには `E2E_` で始まる3つを設定する。両方を動かす場合は6つとも設定する（例: `WEB_PORT=5273 BACKEND_PORT=8180 MOCK_IDP_PORT=9500 E2E_WEB_PORT=4273 E2E_BACKEND_PORT=8181 E2E_MOCK_IDP_PORT=9501`）。worktreeごとに値を自動で割り当てる方法は、#652の起動コマンドで決める
+   2つ目以降のworktreeでは、他のworktreeと重ならない値を設定する。設定の手順はルートの `README.md`（「複数のworktreeで同時に動かす」）に書く。worktreeごとに値を自動で割り当てる方法は、#652の起動コマンドで決める
 
 3. ポートから決まる接続先（バックエンドの `WEB_APP_ORIGIN`・`SSO_MOCK_ISSUER`・`SSO_MOCK_REDIRECT_URI`）は、`.env.example` に書かず、`mise.toml` の `[env]` でポートの環境変数から組み立てる。ポートの環境変数も `.env.example` に書かず、`mise.toml` で `get_env` の既定値として書く。これにより、シェルで設定したポートがmiseに上書きされない
 4. サーバー自体の設定項目（バックエンドの `PORT`、mock IdPの `PORT`・`ISSUER`・`REDIRECT_URIS`）は変えない。上の環境変数からこれらへ値を渡すのは、起動する側（Viteの設定、Playwrightの設定、`docker-compose.yml`、#652の起動コマンド）が行う
