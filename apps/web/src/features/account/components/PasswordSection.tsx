@@ -4,18 +4,22 @@ import AccountSection from './AccountSection'
 
 interface PasswordSectionProps {
   hasPassword: boolean
+  onChange: () => void
   onSetup: () => void
 }
 
 export default function PasswordSection({
   hasPassword,
+  onChange,
   onSetup,
 }: PasswordSectionProps) {
   const { t } = useTranslation('account')
   return (
     <AccountSection title={t('password.title')}>
       {hasPassword ? (
-        <Button variant="outline">{t('password.changeButton')}</Button>
+        <Button variant="outline" onClick={onChange}>
+          {t('password.changeButton')}
+        </Button>
       ) : (
         <>
           <Text>{t('password.notSet')}</Text>
