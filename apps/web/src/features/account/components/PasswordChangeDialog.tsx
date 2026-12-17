@@ -73,7 +73,9 @@ function PasswordChangeForm({
           control={form.control}
           name="currentPassword"
           render={({ field, fieldState }) => {
+            const showMismatch = passwordMismatch && !fieldState.error
             const hasError = !!fieldState.error || passwordMismatch
+            const mismatchId = `${field.name}-mismatch`
             return (
               <FormItem>
                 <FormLabel>{t('password.change.currentPassword')}</FormLabel>
@@ -83,14 +85,19 @@ function PasswordChangeForm({
                   autoComplete="current-password"
                   state={hasError ? 'error' : 'default'}
                   aria-invalid={hasError}
+                  aria-describedby={showMismatch ? mismatchId : undefined}
                   {...field}
                   onChange={(e) => {
                     clearPasswordMismatch()
                     field.onChange(e)
                   }}
                 />
-                {passwordMismatch && !fieldState.error ? (
-                  <span className="text-destructive text-sm block min-h-5">
+                {showMismatch ? (
+                  <span
+                    id={mismatchId}
+                    role="alert"
+                    className="text-destructive text-sm block min-h-5"
+                  >
                     {t('password.errors.passwordMismatch')}
                   </span>
                 ) : (
