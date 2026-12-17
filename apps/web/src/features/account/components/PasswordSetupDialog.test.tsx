@@ -217,6 +217,21 @@ describe('PasswordSetupDialog', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('通信エラーの後、入力のエラーで送信が止まったら通信エラーを消す', async () => {
+    vi.mocked(setupPassword).mockResolvedValueOnce(
+      response(500, { code: 'INTERNAL_ERROR', message: '' }),
+    )
+    renderDialog()
+    fill(VALID_NEW_PASSWORD)
+    submit()
+    await screen.findByText(NETWORK)
+    fill('')
+    submit()
+    expect(await screen.findByText(REQUIRED)).toBeInTheDocument()
+    expect(screen.queryByText(NETWORK)).not.toBeInTheDocument()
+    expect(setupPassword).toHaveBeenCalledTimes(1)
+  })
+
   it('送信中はEscapeでも閉じない', async () => {
     const pending = deferred<never>()
     vi.mocked(setupPassword).mockReturnValueOnce(pending.promise)

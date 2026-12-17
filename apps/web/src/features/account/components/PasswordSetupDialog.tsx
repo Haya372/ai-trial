@@ -43,7 +43,8 @@ function PasswordSetupForm({
   onBusyChange: (busy: boolean) => void
 }) {
   const { t } = useTranslation('account')
-  const { form, onSubmit, networkError } = useSetupPasswordForm(callbacks)
+  const { form, onSubmit, onInvalid, networkError } =
+    useSetupPasswordForm(callbacks)
   const isSubmitting = form.formState.isSubmitting
 
   useBusyReport(isSubmitting, onBusyChange)
@@ -51,7 +52,7 @@ function PasswordSetupForm({
   return (
     <Form {...form}>
       <form
-        onSubmit={form.handleSubmit(onSubmit)}
+        onSubmit={form.handleSubmit(onSubmit, onInvalid)}
         className="flex flex-col gap-4"
       >
         <NewPasswordFormField

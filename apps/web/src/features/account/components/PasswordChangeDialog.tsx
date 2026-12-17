@@ -55,6 +55,7 @@ function PasswordChangeForm({
   const {
     form,
     onSubmit,
+    onInvalid,
     passwordMismatch,
     clearPasswordMismatch,
     networkError,
@@ -66,7 +67,7 @@ function PasswordChangeForm({
   return (
     <Form {...form}>
       <form
-        onSubmit={form.handleSubmit(onSubmit)}
+        onSubmit={form.handleSubmit(onSubmit, onInvalid)}
         className="flex flex-col gap-4"
       >
         <FormField

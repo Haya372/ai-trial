@@ -107,5 +107,9 @@ export function useSetupPasswordForm({
     setNetworkError(true)
   }
 
-  return { form, onSubmit, networkError }
+  // A submit stopped by the client-side checks must not leave the previous
+  // network error next to the new input errors.
+  const onInvalid = () => setNetworkError(false)
+
+  return { form, onSubmit, onInvalid, networkError }
 }

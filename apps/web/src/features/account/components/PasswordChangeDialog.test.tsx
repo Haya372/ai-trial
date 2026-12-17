@@ -301,6 +301,21 @@ describe('PasswordChangeDialog', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('通信エラーの後、入力のエラーで送信が止まったら通信エラーを消す', async () => {
+    vi.mocked(changePassword).mockResolvedValueOnce(
+      response(500, { code: 'INTERNAL_ERROR', message: '' }),
+    )
+    renderDialog()
+    fill('current-pass', VALID_NEW_PASSWORD)
+    submit()
+    await screen.findByText(NETWORK)
+    fireEvent.change(newInput(), { target: { value: '' } })
+    submit()
+    expect(await screen.findByText(REQUIRED)).toBeInTheDocument()
+    expect(screen.queryByText(NETWORK)).not.toBeInTheDocument()
+    expect(changePassword).toHaveBeenCalledTimes(1)
+  })
+
   it('送信中はEscapeでも閉じない', async () => {
     const pending = deferred<never>()
     vi.mocked(changePassword).mockReturnValueOnce(pending.promise)

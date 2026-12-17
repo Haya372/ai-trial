@@ -114,11 +114,16 @@ export function useChangePasswordForm({
     setNetworkError(true)
   }
 
+  // A submit stopped by the client-side checks must not leave the previous
+  // network error next to the new input errors.
+  const onInvalid = () => setNetworkError(false)
+
   const clearPasswordMismatch = () => setPasswordMismatch(false)
 
   return {
     form,
     onSubmit,
+    onInvalid,
     passwordMismatch,
     clearPasswordMismatch,
     networkError,
