@@ -34,7 +34,7 @@
 - `FreeBusyLinkWindow` は次を満たす
   - 1件の `FreeBusyLink` あたり 1〜60 件
   - `Date` 昇順、`Date` の重複なし
-  - 各要素で `StartAt < EndAt`、`EndAt - StartAt <= 24 時間`
+  - 各要素で `StartAt < EndAt`、`EndAt - StartAt <= 25 時間`（サマータイムが終わる日は1日が25時間になり、0:00〜24:00 の時間帯が25時間になるため）
   - 各要素の `StartAt`・`EndAt` が、親リンクの `PeriodStartAt`（期間の開始日 0:00 を UTC に変換した値）と `PeriodEndAt` の範囲内
   - `Date` は親リンクの `StartDate` と `EndDate` の範囲内
 - クライアントが展開するときに、ローカル時刻に存在しない時刻（サマータイムの切り替えでとばされる時刻）に当たった場合は直後の存在する時刻として、重複する時刻（切り替えで2回現れる時刻）に当たった場合は早いほうの時刻として扱う
@@ -54,7 +54,7 @@
 | `ErrFreeBusyLinkNotFound` | 指定したトークンハッシュまたは ID に一致する FreeBusyLink が存在しない、または ID で指定した FreeBusyLink が呼び出しユーザーの発行ではない |
 | `ErrFreeBusyLinkExpired` | トークンに一致する FreeBusyLink は見つかったが、`ExpiresAt` を過ぎており失効している |
 | `ErrFreeBusyLinkTimezoneInvalid` | `Timezone` が空、または 100 文字を超える（長さ・空の形式チェックのみ） |
-| `ErrFreeBusyLinkWindowsInvalid` | `FreeBusyLinkWindow` の配列が空・61 件以上、要素の `StartAt >= EndAt`、`EndAt - StartAt > 24 時間`、`StartAt`・`EndAt` が `PeriodStartAt`〜`PeriodEndAt` の範囲外、`Date` が `StartDate`〜`EndDate` の範囲外、または `Date` が昇順でない・重複 |
+| `ErrFreeBusyLinkWindowsInvalid` | `FreeBusyLinkWindow` の配列が空・61 件以上、要素の `StartAt >= EndAt`、`EndAt - StartAt > 25 時間`、`StartAt`・`EndAt` が `PeriodStartAt`〜`PeriodEndAt` の範囲外、`Date` が `StartDate`〜`EndDate` の範囲外、または `Date` が昇順でない・重複 |
 
 ## 関連ドキュメント
 
