@@ -18,6 +18,17 @@ _.file = ".env.example"
 DATABASE_URL = "postgres://{{env.DB_USER}}:{{env.DB_PASSWORD}}@{{env.DB_HOST}}:{{env.DB_PORT}}/{{env.DB_NAME}}?sslmode=disable"
 # Matches the redis service in docker-compose.yml (ADR-045).
 REDIS_URL = "redis://localhost:{{ get_env(name='REDIS_PORT', default='6379') }}/0"
+# Ports for running several worktrees at once (ADR-048). They live here, not in
+# .env.example, because mise lets .env.example override the shell's values.
+WEB_PORT = "{{ get_env(name='WEB_PORT', default='5173') }}"
+BACKEND_PORT = "{{ get_env(name='BACKEND_PORT', default='8080') }}"
+MOCK_IDP_PORT = "{{ get_env(name='MOCK_IDP_PORT', default='9400') }}"
+E2E_WEB_PORT = "{{ get_env(name='E2E_WEB_PORT', default='4173') }}"
+E2E_BACKEND_PORT = "{{ get_env(name='E2E_BACKEND_PORT', default='8081') }}"
+E2E_MOCK_IDP_PORT = "{{ get_env(name='E2E_MOCK_IDP_PORT', default='9401') }}"
+WEB_APP_ORIGIN = "http://localhost:{{ env.WEB_PORT }}"
+SSO_MOCK_ISSUER = "http://localhost:{{ env.MOCK_IDP_PORT }}"
+SSO_MOCK_REDIRECT_URI = "http://localhost:{{ env.WEB_PORT }}/sso/callback"
 TURBO_TELEMETRY_DISABLED = "1"
 SEMGREP_ENABLE_VERSION_CHECK = "0"
 SEMGREP_SEND_METRICS = "off"

@@ -10,8 +10,8 @@ const SELECT_RESET_URL = `
   LIMIT 1
 `
 
-/** 宛先のメールアドレスに送信待ちの再設定メールがあれば、その再設定リンクの「パス + フラグメント」を返す */
-export async function readPasswordResetPath(email: string): Promise<string> {
+/** 宛先のメールアドレスに送信待ちの再設定メールがあれば、その再設定リンクを返す */
+export async function readPasswordResetUrl(email: string): Promise<string> {
   const connectionString = process.env.DATABASE_URL
   if (!connectionString) {
     throw new Error(
@@ -30,9 +30,7 @@ export async function readPasswordResetPath(email: string): Promise<string> {
     if (!resetUrl) {
       throw new Error(`no pending password reset email for ${email}`)
     }
-    // WEB_APP_ORIGIN と baseURL が異なるサーバーを再利用した場合でも、テストの baseURL で開くため
-    const url = new URL(resetUrl)
-    return url.pathname + url.hash
+    return resetUrl
   } finally {
     await client.end()
   }

@@ -29,6 +29,13 @@ make migrate-up
 go run ./cmd/server/
 ```
 
+別のworktreeと同時に動かすときは、ポートの環境変数（ADR-048）を設定し、`PORT` に `BACKEND_PORT` と同じ値を渡して起動する。
+バックエンドが使うフロントエンドとmock IdPのURLは `WEB_PORT`・`MOCK_IDP_PORT` から決まるため、`BACKEND_PORT` だけでなく3つとも設定する。設定しないと、既定のポートで動いている別のworktreeのフロントエンドとmock IdPを指す。
+
+```bash
+WEB_PORT=5273 BACKEND_PORT=8180 MOCK_IDP_PORT=9500 mise exec -- sh -c 'PORT=$BACKEND_PORT go run ./cmd/server/'
+```
+
 ## その他のコマンド
 
 ```bash
