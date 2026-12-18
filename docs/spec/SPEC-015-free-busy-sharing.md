@@ -220,7 +220,7 @@
 | free_busy_link_windows | （チェック制約） | - | CHECK (`end_at - start_at <= interval '25 hours'`) | 1時間帯は25時間以内（サマータイムが終わる日は1日が25時間になり、0:00〜24:00 の時間帯が25時間になるため） |
 | free_busy_link_windows | （インデックス） | - | `idx_free_busy_link_windows_link_id_start_at` on (`free_busy_link_id`, `start_at`) | リンク単位の時間帯取得（`ORDER BY start_at` で `days` の昇順を得る）と、CASCADE 削除時のインデックスに使う |
 
-- 無効化は `DELETE FROM free_busy_links WHERE id = ? AND user_id = ?` による物理削除とし、論理削除フラグは持たない（PRDの非目標「無効化の取り消し」）。子テーブルは CASCADE で同時に削除される
+- 無効化は `DELETE FROM free_busy_links WHERE id = ? AND user_id = ?` による物理削除とし、論理削除フラグは持たない（無効化は元に戻せないため。基本フロー「空き時間のリンクの無効化」）。子テーブルは CASCADE で同時に削除される
 - 期限切れの `free_busy_links` の削除バッチは本仕様ではスコープ外とし、別Issueで扱う（レコードは有効期限で自然に無効化されるため、当面は蓄積量が運用上問題になる規模にはならない）
 - Command系（発行・無効化）は [ADR-022](../adr/ADR-022-cqrs.md) の論理CQRS方針に沿って Query系（一覧・閲覧）と分離する。書き込みは [ADR-024](../adr/ADR-024-transaction-management.md)・[ADR-047](../adr/ADR-047-repository-writes-require-transaction.md) の方針どおり `TransactionManager.RunInTx` の中で親行の INSERT と子行の一括 INSERT を同一トランザクションで行う
 - `weekday_mask` のビットは、ドメイン層の `Weekday` 値オブジェクトで月（`bit 0`）〜日（`bit 6`）にマッピングする。API の `weekdays` は1（月）〜7（日）の整数配列で表し、ドメインと DB の境界で変換する
@@ -236,7 +236,7 @@
 | DELETE | /free-busy-links/{id} | セッションCookie（必須） | なし | 204 | 400 `VALIDATION_ERROR` / 401 `UNAUTHORIZED` / 404 `NOT_FOUND` / 500 `INTERNAL_ERROR` |
 | GET | /free-busy/{token} | セッションCookie（必須。`RequireAuth`） | なし | 200 `FreeBusyAvailability` | 401 `UNAUTHORIZED` / 404 `NOT_FOUND` / 410 `GONE` / 500 `INTERNAL_ERROR` |
 
-発行者用のエンドポイントは `/free-busy-links`、閲覧用のエンドポイントは `/free-busy/{token}` に分ける（SPEC-004 の `/events/{id}/shares`（発行者）と `/shares/{token}`（閲覧者）を分けるスタイルに合わせる）。SPA の閲覧ルート `/free-busy/{token}` と同じパスだが、閲覧 API は JSON を返し、SPA ルーティングはフロント側（APIのレスポンスが JSON であること・ `Accept` ヘッダ・サーバーのルーティング定義で区別する）。
+発行者用のエンドポイントは `/free-busy-links`、閲覧用のエンドポイントは `/free-busy/{token}` に分ける（SPEC-004 の `/events/{id}/shares`（発行者）と `/shares/{token}`（閲覧者）を分けるスタイルに合わせる）。画面からは他のAPIと同じく `/api` の接頭辞を付けて呼ぶ（`/api/free-busy/{token}`）ため、SPAの閲覧ルート `/free-busy/{token}` とは衝突しない
 
 #### POST /free-busy-links
 
@@ -540,13 +540,15 @@ sequenceDiagram
     API-->>UI: 401 UNAUTHORIZED
     UI->>Login: /login?redirect=/free-busy/{token} へ遷移
     alt メールアドレス・パスワードでログイン成功
-        Login->>API: POST /auth/sessions（SPEC-001）
+        Login->>API: POST /auth/login（SPEC-001）
         API-->>Login: 200 セッション発行
         Login->>UI: redirect が /free-busy/ で始まるためそのパスへ遷移
         UI->>API: GET /free-busy/{token}（上の「空き時間の閲覧」へ）
     else SSOでログイン
         Note over Login: sessionStorage に redirect を保存して IdP へ遷移（SPEC-012）
-        Login->>API: /sso/callback で status = "logged_in"
+        Note over Login: IdPから /sso/callback 画面に戻る
+        Login->>API: POST /auth/sso/{provider}/callback（SPEC-012）
+        API-->>Login: 200 { status: "logged_in" }
         Login->>UI: 保存した redirect のパスへ遷移
         UI->>API: GET /free-busy/{token}（上の「空き時間の閲覧」へ）
     end
