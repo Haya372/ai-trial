@@ -1,7 +1,7 @@
 # アカウント管理 仕様書
 
 - 作成日: 2026-12-06
-- 更新日: 2026-12-07
+- 更新日: 2026-12-19（退会で削除するデータに「空き時間のリンク」を追加。SPEC-015）
 - ステータス: 承認済
 
 ## PRD参照
@@ -25,7 +25,7 @@
    - 「メールアドレス」: 現在の登録メールアドレスと「変更」ボタン
    - 「パスワード」: パスワードを持つ場合は「パスワードを変更」ボタン。持たない場合は「パスワードが設定されていません。設定すると、メールアドレスとパスワードでもログインできます。」と「パスワードを設定」ボタン
    - 「IdP連携」: 連携しているIdPアカウントがある場合は、IdPの表示名（`mock` は「mock IdP」）と「{YYYY年M月D日}に連携」（連携日時をブラウザのタイムゾーンで表示）と「連携を解除」ボタン。ない場合は「連携しているIdPアカウントはありません。」
-   - 「退会」: 「退会すると、予定・タグ・共有リンクがすべて削除されます。」と「退会する」ボタン
+   - 「退会」: 「退会すると、予定・タグ・共有リンク・空き時間のリンクがすべて削除されます。」と「退会する」ボタン
 3. 取得に失敗した場合は、見出しの下に「アカウント情報を取得できませんでした。」と「再読み込み」ボタンを表示し、セクションは表示しない。「再読み込み」で取得し直す
 
 #### 本人確認
@@ -86,8 +86,8 @@
 
 #### 退会
 
-1. 「退会する」をクリックし、本人確認が有効期限内であれば、見出し「退会しますか？」、本文「退会すると、予定・タグ・共有リンクがすべて削除され、元に戻せません。あなたが共有した予定を自分のカレンダーに追加している人のカレンダーからも、その予定が消えます。」、「退会する」ボタン（破壊的な操作の色）、「キャンセル」ボタンのダイアログを開く
-2. 「退会する」をクリックすると、そのユーザーのアカウントと、予定・繰り返し予定・タグ・共有リンク・共有から追加した予定・ログインセッション・IdP連携・パスワード再設定リンク・メールアドレス変更の確認リンク・連携待ちの状態・送信履歴（SPEC-010）を1つのトランザクションで削除する
+1. 「退会する」をクリックし、本人確認が有効期限内であれば、見出し「退会しますか？」、本文「退会すると、予定・タグ・共有リンク・空き時間のリンクがすべて削除され、元に戻せません。あなたが共有した予定を自分のカレンダーに追加している人のカレンダーからも、その予定が消えます。」、「退会する」ボタン（破壊的な操作の色）、「キャンセル」ボタンのダイアログを開く
+2. 「退会する」をクリックすると、そのユーザーのアカウントと、予定・繰り返し予定・タグ・共有リンク・空き時間のリンク（SPEC-015）・共有から追加した予定・ログインセッション・IdP連携・パスワード再設定リンク・メールアドレス変更の確認リンク・連携待ちの状態・送信履歴（SPEC-010）を1つのトランザクションで削除する
 3. ユーザーが共有した予定を自分のカレンダーに追加していた他のユーザーの追加も、予定の削除と同時に削除する（SPEC-004 の「共有元の予定が削除された場合」と同じ扱い）
 4. 操作した端末のセッションCookieを失効させ、ログイン画面（`/login`）へ遷移してトースト「退会しました」を表示する
 5. 退会後は、同じメールアドレス・パスワードでのログイン、同じIdPアカウントでの連携済みとしてのSSOログインはできない。同じメールアドレスで、新しくアカウントを登録できる（SPEC-001 のサインアップ、SPEC-012 のSSOでのアカウント登録）
@@ -298,7 +298,7 @@
 | email_change_requests | （チェック制約） | - | CHECK (`expires_at > created_at`) | 有効期限が発行時刻より後 |
 | email_change_requests | （インデックス） | - | `idx_email_change_requests_user_id` UNIQUE on (`user_id`) | 1アカウントにつき確認リンクを1件に保つ（制約条件「確認リンクは1つのアカウントにつき1件だけ保持する」）。新規申請時は既存行を削除してから INSERT する |
 
-- 退会では `users` 行を物理削除する。既存の外部キー（`sessions.user_id`・`events.user_id`・`event_subscriptions.user_id`・`tags.user_id`・`recurring_event_series.user_id`・`email_notifications.user_id`・`password_reset_tokens.user_id`・`user_identities.user_id`・`sso_link_requests.user_id` ほか本仕様で追加する `sso_authorizations.user_id`・`email_change_requests.user_id`）が `ON DELETE CASCADE` のため、アカウントに属するデータは CASCADE で同時に削除される。`events` の削除は `event_shares`・`event_subscriptions`・`event_tags` へさらに CASCADE し、ユーザーが共有した予定を自分のカレンダーに追加していた他ユーザーの追加（`event_subscriptions`）も削除する（SPEC-004 の「共有元の予定が削除された場合」）
+- 退会では `users` 行を物理削除する。既存の外部キー（`sessions.user_id`・`events.user_id`・`event_subscriptions.user_id`・`tags.user_id`・`recurring_event_series.user_id`・`email_notifications.user_id`・`password_reset_tokens.user_id`・`user_identities.user_id`・`sso_link_requests.user_id` ほか本仕様で追加する `sso_authorizations.user_id`・`email_change_requests.user_id`、[SPEC-015](./SPEC-015-free-busy-sharing.md) で追加する `free_busy_links.user_id`）が `ON DELETE CASCADE` のため、アカウントに属するデータは CASCADE で同時に削除される。`events` の削除は `event_shares`・`event_subscriptions`・`event_tags` へさらに CASCADE し、ユーザーが共有した予定を自分のカレンダーに追加していた他ユーザーの追加（`event_subscriptions`）も削除する（SPEC-004 の「共有元の予定が削除された場合」）
 - メールアドレス変更の確定で、同じアカウントの未使用のパスワード再設定リンクと連携待ちの状態を削除するため、`password_reset_tokens(user_id)`・`sso_link_requests(user_id)` を使う（どちらも既存の UNIQUE インデックスが張られている）
 - `sso_authorizations.purpose` には DB の CHECK 制約を付けない（[ADR-019](../adr/ADR-019-enum-management.md)、既存の `provider` カラムと同じ方針）
 - 期限切れの `email_change_requests` の削除バッチは本仕様ではスコープ外とし、別Issueで扱う（レコード数は24時間で自然に無効化されるため、当面は蓄積量が運用上問題になる規模にならない）
@@ -636,7 +636,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 
 ##### レスポンス（204 No Content）
 
-ボディなし。`Set-Cookie: session_id=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0` を付けて現在のセッションCookieを失効させる。成功時に `users` 行を物理削除し、CASCADE でアカウントに属するデータ（セッション・予定・繰り返し予定・タグ・共有リンク・共有から追加した予定・IdP連携・パスワード再設定リンク・メールアドレス変更の確認リンク・連携待ちの状態・送信履歴）を同一トランザクションで削除する。
+ボディなし。`Set-Cookie: session_id=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0` を付けて現在のセッションCookieを失効させる。成功時に `users` 行を物理削除し、CASCADE でアカウントに属するデータ（セッション・予定・繰り返し予定・タグ・共有リンク・空き時間のリンク（[SPEC-015](./SPEC-015-free-busy-sharing.md)）・共有から追加した予定・IdP連携・パスワード再設定リンク・メールアドレス変更の確認リンク・連携待ちの状態・送信履歴）を同一トランザクションで削除する。
 
 ##### エラー
 
