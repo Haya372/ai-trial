@@ -20,7 +20,6 @@ func completeSSOLinkRouteRequest(
 	body := map[string]string{fieldPassword: password}
 	req := postJSON(t, ssoLinkPath, body)
 	if withCookie {
-		//nolint:gosec // test cookie; Secure/HttpOnly are irrelevant here
 		req.AddCookie(&http.Cookie{Name: ssoLinkCookieName, Value: token})
 	}
 	return req

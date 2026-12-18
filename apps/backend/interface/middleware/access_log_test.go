@@ -191,7 +191,6 @@ func TestAccessLog_shareRoutes_doNotLogShareToken(t *testing.T) {
 
 			req := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 			if tc.sessionID != "" {
-				//nolint:gosec // a request cookie in a test; Secure/HttpOnly do not apply
 				req.AddCookie(&http.Cookie{Name: testSessionCookieName, Value: tc.sessionID})
 			}
 			router.ServeHTTP(httptest.NewRecorder(), req)

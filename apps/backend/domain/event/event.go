@@ -11,8 +11,6 @@ import (
 
 // Event is the aggregate root, so its interface grows with the aggregate's
 // fields; splitting it would not let any caller depend on less.
-//
-//nolint:interfacebloat // one accessor per field of the aggregate
 type Event interface {
 	ID() uuid.UUID
 	UserID() uuid.UUID

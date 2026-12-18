@@ -1,4 +1,3 @@
-//nolint:testpackage // newRecurringSeriesReadModelFromListRow is unexported row mapping
 package repository
 
 import (

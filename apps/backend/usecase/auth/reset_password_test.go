@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	resetPlainToken = "plain-reset-token" //nolint:gosec // a fake token in a test, not a credential
+	resetPlainToken = "plain-reset-token"
 	newPassword     = "NewSecure2@"
 )
 

@@ -44,8 +44,6 @@ var (
 // EmailNotification is the aggregate root for the delivery record of one
 // email. Transition methods return a new value and leave the receiver as
 // is. See docs/domain/emailnotification.md for the state machine.
-//
-//nolint:interfacebloat // one accessor per field of the aggregate plus its transitions
 type EmailNotification interface {
 	ID() uuid.UUID
 	UserID() uuid.UUID

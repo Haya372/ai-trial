@@ -1,4 +1,3 @@
-//nolint:testpackage // tests the unexported providers list
 package di
 
 import (

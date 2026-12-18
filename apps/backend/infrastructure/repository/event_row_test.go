@@ -1,4 +1,3 @@
-//nolint:testpackage // eventFromRow is unexported row mapping
 package repository
 
 import (

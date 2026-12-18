@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from '@repo/ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { SubmitHandler, UseFormReturn } from 'react-hook-form'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -89,9 +89,12 @@ export function useShareLinkForm(
     }
   }
 
+  // open のたびにリセットする。event は Effect Event で読み、依存にしない。
+  const resetForm = useEffectEvent(() => {
+    form.reset(defaultFormValues(event))
+  })
   useEffect(() => {
-    if (open) form.reset(defaultFormValues(event))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (open) resetForm()
   }, [open])
 
   useRevalidateOnLanguageChange(form)

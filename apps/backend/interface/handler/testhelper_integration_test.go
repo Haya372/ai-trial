@@ -350,7 +350,6 @@ func ssoLinkRouteRequest(t *testing.T, method string, token *ssolinkrequest.Toke
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), method, ssoLinkPath, nil)
 	if token != nil {
-		//nolint:gosec // a request cookie in a test; Secure/HttpOnly do not apply
 		req.AddCookie(&http.Cookie{Name: ssoLinkCookieName, Value: token.String()})
 	}
 	return req

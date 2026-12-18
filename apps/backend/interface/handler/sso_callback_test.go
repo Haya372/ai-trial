@@ -77,7 +77,6 @@ func ssoCallbackRequest(t *testing.T, body map[string]string, cookieState string
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, ssoCallbackPath, strings.NewReader(string(b)))
 	req.Header.Set("Content-Type", "application/json")
 	if cookieState != "" {
-		//nolint:gosec // request cookie in test; Secure/HttpOnly do not apply
 		req.AddCookie(&http.Cookie{Name: ssoStateCookieName, Value: cookieState})
 	}
 	return req
@@ -585,7 +584,6 @@ func ssoCallbackRequestWithSession(
 	t.Helper()
 	req := ssoCallbackRequest(t, body, testSSOCookieState)
 	if sessionToken != "" {
-		//nolint:gosec // request cookie in test
 		req.AddCookie(&http.Cookie{Name: testSessionCookieName, Value: sessionToken})
 	}
 	return req

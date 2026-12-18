@@ -1,4 +1,3 @@
-//nolint:testpackage // seriesRow mapping is unexported
 package repository
 
 import (

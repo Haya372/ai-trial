@@ -152,10 +152,9 @@ func (r *userRepository) Update(ctx context.Context, u user.User) error {
 	lockedUntil := u.LockedUntil()
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", usersTable)
 	rows, err := q.UpdateUser(spanCtx, query.UpdateUserParams{
-		ID:           toPgUUID(u.ID()),
-		Email:        string(u.Email()),
-		PasswordHash: toPgPasswordHash(u.PasswordHash()),
-		//nolint:gosec // the domain keeps the count within 0..4
+		ID:               toPgUUID(u.ID()),
+		Email:            string(u.Email()),
+		PasswordHash:     toPgPasswordHash(u.PasswordHash()),
 		FailedLoginCount: int32(u.FailedLoginCount()),
 		LockedUntil:      toPgTimestamptz(derefTime(lockedUntil), lockedUntil != nil),
 	})

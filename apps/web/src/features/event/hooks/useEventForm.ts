@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast } from '@repo/ui'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -150,12 +150,14 @@ export function useEventForm(
     defaultValues: toFormValues(event, initialStart),
   })
 
+  // open のたびにリセットする。event/mode が前回と同じ組み合わせで
+  // 再オープンされた場合でも入力途中の値を破棄するため、
+  // event/mode ではなく open のみを依存にし、値は Effect Event で読む。
+  const resetForm = useEffectEvent(() => {
+    form.reset(toFormValues(event, initialStart))
+  })
   useEffect(() => {
-    // open のたびにリセットする。event/mode が前回と同じ組み合わせで
-    // 再オープンされた場合でも入力途中の値を破棄するため、
-    // event/mode ではなく open のみを依存にする。
-    if (open) form.reset(toFormValues(event, initialStart))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (open) resetForm()
   }, [open])
 
   useRevalidateOnLanguageChange(form)
@@ -196,23 +198,27 @@ export function useEventForm(
     t,
   )
 
+  const keepRepeatOnStart = useEffectEvent(
+    (startTime: number, timezone: string) => {
+      // Replacing the series' own pattern would count as a recurrence change
+      // and rule out "this event only", which is how an occurrence is moved.
+      if (keepsSeriesRule(form.getValues())) return
+      const parts = toZonedDateParts(
+        new Date(startTime).toISOString(),
+        timezone,
+      )
+      if (getRepeatOptions(parts).includes(form.getValues('repeat'))) return
+      // Only a monthly_nth_* option can drop out; move to the nth the new
+      // start date falls on so the pattern stays "monthly by weekday".
+      const [nth] = monthlyNthCandidates(parts)
+      form.setValue('repeat', nthRepeatOption(nth))
+    },
+  )
+  // Keyed on the time, not the Date, so it runs only when the start moves.
+  const recurrenceStartTime = recurrenceStartAt.getTime()
   useEffect(() => {
-    // Replacing the series' own pattern would count as a recurrence change and
-    // rule out "this event only", which is how an occurrence is moved.
-    if (keepsSeriesRule(form.getValues())) return
-    const parts = toZonedDateParts(
-      recurrenceStartAt.toISOString(),
-      recurrenceTimezone,
-    )
-    if (getRepeatOptions(parts).includes(form.getValues('repeat'))) return
-    // Only a monthly_nth_* option can drop out; move to the nth the new start
-    // date falls on so the pattern stays "monthly by weekday".
-    const [nth] = monthlyNthCandidates(parts)
-    form.setValue('repeat', nthRepeatOption(nth))
-    // Keyed on the time, not the Date, so it runs only when the start moves;
-    // form is left out because useForm returns the same object every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recurrenceStartAt.getTime(), recurrenceTimezone])
+    keepRepeatOnStart(recurrenceStartTime, recurrenceTimezone)
+  }, [recurrenceStartTime, recurrenceTimezone])
 
   const [recurrenceErrorKey, setRecurrenceErrorKey] =
     useState<RecurrenceErrorKey | null>(null)

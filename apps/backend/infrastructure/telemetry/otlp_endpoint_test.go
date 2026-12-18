@@ -1,8 +1,6 @@
 // package telemetry (not telemetry_test): normalizeOTLPEndpointURL is
 // unexported plumbing with no public API surface worth exporting solely
 // for tests.
-//
-//nolint:testpackage // tests unexported functions, see above
 package telemetry
 
 import "testing"

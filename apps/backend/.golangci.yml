@@ -26,6 +26,9 @@ linters:
     - gomodguard
     - nlreturn
     - mnd
+    # White-box tests of unexported row mapping and DI wiring are deliberate:
+    # exporting those only for tests would widen the package API (#661).
+    - testpackage
   settings:
     errcheck:
       # A discarded error (`v, _ := f()`) hides the cause when a precondition
@@ -35,7 +38,10 @@ linters:
         # Once the status is written there is nothing left to do with a
         # failed body write: the client has gone away.
         - (net/http.ResponseWriter).Write
-    # ADR-040: a suppression must name the linter and say why it is safe.
+    # //nolint is forbidden altogether (scripts/check-lint-suppression.sh,
+    # #661): exceptions live in `exclusions` below, with the reason beside
+    # them. These settings stay so a directive that slips through is still
+    # specific and explained.
     nolintlint:
       require-explanation: true
       require-specific: true
@@ -98,6 +104,8 @@ linters:
     paths:
       - vendor
       - infrastructure/db/generated
+    # Every rule here is an exception that a //nolint would otherwise carry.
+    # Keep each one as narrow as the reason allows (#661).
     rules:
       - path: _test\.go
         linters:
@@ -105,6 +113,62 @@ linters:
           - cyclop
           - gocognit
           - gocyclo
+      # Tests that pin a scenario each read alike on purpose.
+      - path: usecase/sso/complete_authorization_test\.go
+        linters:
+          - dupl
+      # Tests pin the shipped Japanese copy of the email templates.
+      - path: domain/emailnotification/default_templates_test\.go
+        linters:
+          - gosmopolitan
+      # Test helpers that check locks run outside the caller's transaction,
+      # which the caller's ctx carries.
+      - path: infrastructure/repository/.*_test\.go
+        linters:
+          - contextcheck
+      # Domain aggregates are interfaces with one accessor per field, and the
+      # series repository bundles the bulk operations on its occurrences.
+      - path: domain/(user/user|event/event|emailnotification/emailnotification|recurringeventseries/repository)\.go
+        linters:
+          - interfacebloat
+      # One port per usecase: two ports can share a shape by coincidence.
+      - path: interface/handler/
+        text: "identical"
+        linters:
+          - iface
+      # G101: fixtures (fake tokens, route paths) are not credentials.
+      # G124: request cookies built by tests; Secure/HttpOnly do not apply.
+      # G304: tests read files the test itself globbed from the repository.
+      - path: _test\.go
+        text: "G101|G124|G304"
+        linters:
+          - gosec
+      # G101: error codes and messages that name the password, not secrets.
+      - path: (domain/user/password|interface/handler/reauthentication)\.go
+        text: "G101"
+        linters:
+          - gosec
+      # G705: GetMe writes the marshaled user as application/json, not HTML.
+      - path: interface/handler/auth\.go
+        text: "G705"
+        linters:
+          - gosec
+      # G115: every narrowed value (tag position, attempt and failed-login
+      # counts, recurrence count, page size) is bounded by the domain far
+      # below the column type's range.
+      - path: infrastructure/repository/
+        text: "G115"
+        linters:
+          - gosec
+      # startDBSpan returns the span; its callers end it via endDBSpan.
+      - path: infrastructure/repository/base\.go
+        text: "span is unassigned"
+        linters:
+          - spancheck
+      # OpenID Connect defines its claim names in snake_case.
+      - path: infrastructure/idp/
+        linters:
+          - tagliatelle
       # route.Pattern is the single place allowed to fall back to the raw path.
       - path: interface/route/
         text: "use of `.+\\.URL\\.Path` forbidden"

@@ -22,11 +22,12 @@
 - `.claude/settings.json` で、次の制限を外していないか
   - `permissions.deny` の項目の削除
   - `sandbox.allowUnsandboxedCommands` を `true` にする変更
-  - `hooks.PreToolUse` の `.claude/hooks/sandbox-command-guard.sh` の削除
+  - `hooks.PreToolUse` の `.claude/hooks/sandbox-command-guard.sh`・`.claude/hooks/forbid-lint-suppression.sh` の削除
 - `pnpm-workspace.yaml` の `allowBuilds` に `true` で追加するパッケージが、ビルドスクリプトの実行が必要なものに限られているか
 - 公開から一定期間経っていない依存を入れないための設定（`pnpm-workspace.yaml` の `minimumReleaseAge`・`.github/dependabot.yml` の `cooldown`・`scripts/check-go-release-age.sh` の `MIN_RELEASE_AGE_DAYS` と、それを実行する `lefthook.yml` の `go-release-age`）を削除・短縮していないか
 - 待機期間の除外（`pnpm-workspace.yaml` の `minimumReleaseAgeExclude`・`apps/backend/.go-release-age-exclude`・`.github/dependabot.yml` の `cooldown.exclude`）に追加する項目が、待機期間を待てない理由を確認できたものに限られているか
 - SAST（`.github/workflows/sast.yml` の Semgrep のルールセット・`--error`）と、`apps/backend/.golangci.yml` の nolintlint の `require-explanation`・`require-specific` を削除・緩和していないか
+- 抑制コメントの検出（`scripts/check-lint-suppression.sh` と、それを実行する `lefthook.yml` の `lint-suppression`・`.github/workflows/lint-suppression.yml`）の対象パス・パターンを狭めていないか。生成コード以外を除外していないか
 - `.gitleaks.toml` の allowlist・`.gitleaksignore` に追加する項目が、誤検知と確認できたものに限られているか
 - `.gitleaks.toml` で、検出を止める変更（`[extend]` の `useDefault = false`・`[[rules]]` の削除）をしていないか
 - スキャナー（gitleaks・zizmor・`go-release-age` など）を実行するステップを、`lefthook.yml`・`.githooks/`・`.github/workflows/` から削除していないか

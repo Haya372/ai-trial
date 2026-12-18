@@ -1,8 +1,6 @@
 // package repository (not repository_test): startDBSpan/endDBSpan are
 // unexported plumbing with no public API surface worth exporting solely
 // for tests.
-//
-//nolint:testpackage // tests unexported functions, see above
 package repository
 
 import (

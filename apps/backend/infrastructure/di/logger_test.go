@@ -1,4 +1,3 @@
-//nolint:testpackage // tests the unexported newLoggerTo wiring
 package di
 
 import (

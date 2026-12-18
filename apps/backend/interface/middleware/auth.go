@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -24,9 +25,12 @@ func resolveSessionUser(
 	logger *slog.Logger,
 ) (session.Session, user.User, error) {
 	cookie, err := r.Cookie("session_id")
-	if err != nil {
+	if errors.Is(err, http.ErrNoCookie) {
 		logger.Warn("session cookie not found", "path", route.Pattern(r))
-		return nil, nil, nil //nolint:nilerr // no cookie means anonymous, not a failure
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
 	}
 	if cookie.Value == "" {
 		logger.Warn("empty session cookie", "path", route.Pattern(r))

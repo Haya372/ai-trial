@@ -28,6 +28,8 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
         - 'pnpm/action-setup@v6.1.1'
+    '.github/workflows/lint-suppression.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/markdown-lint.yml':
         - 'actions/checkout@v7.0.1'
         - 'jdx/mise-action@v5.5.0'

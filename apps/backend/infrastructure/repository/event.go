@@ -234,8 +234,7 @@ func (r *eventQueryRepository) Search(ctx context.Context, filter eventuc.Search
 		UserID:       toPgUUID(filter.UserID),
 		Pattern:      escapeLikePattern(filter.Keyword),
 		TodayStartAt: pgtype.Timestamptz{Time: filter.TodayStartAt, Valid: true},
-		//nolint:gosec // SearchFilter.Limit is a small page size by contract, far below MaxInt32
-		RowLimit: int32(filter.Limit + 1),
+		RowLimit:     int32(filter.Limit + 1),
 	})
 	endDBSpan(span, err)
 	if err != nil {
@@ -490,9 +489,8 @@ func (r *eventRepository) saveTags(ctx context.Context, e domainevent.Event) err
 	for _, t := range e.Tags() {
 		spanCtx, span := r.startDBSpan(ctx, "INSERT", eventTagsTable)
 		err := q.InsertEventTag(spanCtx, query.InsertEventTagParams{
-			EventID: toPgUUID(e.ID()),
-			TagID:   toPgUUID(t.TagID()),
-			//nolint:gosec // position is validated to be 1..MaxTagsPerEvent by the domain
+			EventID:  toPgUUID(e.ID()),
+			TagID:    toPgUUID(t.TagID()),
 			Position: int16(t.Position()),
 		})
 		endDBSpan(span, err)
