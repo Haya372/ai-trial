@@ -29,12 +29,6 @@ linters:
     # White-box tests of unexported row mapping and DI wiring are deliberate:
     # exporting those only for tests would widen the package API (#661).
     - testpackage
-    # Domain aggregates are interfaces with one accessor per field, so their
-    # method count follows the aggregate's fields, not a design smell (#661).
-    - interfacebloat
-    # Its only enabled check, `identical`, rejects the one-port-per-usecase
-    # rule in interface/handler, where two ports can share a shape (#661).
-    - iface
   settings:
     errcheck:
       # A discarded error (`v, _ := f()`) hides the cause when a precondition
@@ -119,13 +113,29 @@ linters:
           - cyclop
           - gocognit
           - gocyclo
-          # Tests that pin a scenario each read alike on purpose.
+      # Tests that pin a scenario each read alike on purpose.
+      - path: usecase/sso/complete_authorization_test\.go
+        linters:
           - dupl
-          # Tests pin the shipped Japanese copy of the email templates.
+      # Tests pin the shipped Japanese copy of the email templates.
+      - path: domain/emailnotification/default_templates_test\.go
+        linters:
           - gosmopolitan
-          # Test helpers that check locks run outside the caller's
-          # transaction, which the caller's ctx carries.
+      # Test helpers that check locks run outside the caller's transaction,
+      # which the caller's ctx carries.
+      - path: infrastructure/repository/.*_test\.go
+        linters:
           - contextcheck
+      # Domain aggregates are interfaces with one accessor per field, and the
+      # series repository bundles the bulk operations on its occurrences.
+      - path: domain/(user/user|event/event|emailnotification/emailnotification|recurringeventseries/repository)\.go
+        linters:
+          - interfacebloat
+      # One port per usecase: two ports can share a shape by coincidence.
+      - path: interface/handler/
+        text: "identical"
+        linters:
+          - iface
       # G101: fixtures (fake tokens, route paths) are not credentials.
       # G124: request cookies built by tests; Secure/HttpOnly do not apply.
       # G304: tests read files the test itself globbed from the repository.
