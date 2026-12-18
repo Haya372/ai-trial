@@ -14,7 +14,27 @@
     "title": "Password",
     "changeButton": "Change password",
     "notSet": "No password is set. Once set, you can also log in with your email address and password.",
-    "setupButton": "Set password"
+    "setupButton": "Set password",
+    "change": {
+      "title": "Change password",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "submit": "Change",
+      "success": "Your password has been changed"
+    },
+    "setup": {
+      "title": "Set password",
+      "newPassword": "New password",
+      "submit": "Set",
+      "success": "Your password has been set",
+      "alreadySet": "A password is already set."
+    },
+    "hint": "Use 8 to 72 characters, including at least one uppercase letter, lowercase letter, number and symbol",
+    "cancel": "Cancel",
+    "errors": {
+      "passwordMismatch": "The password is incorrect",
+      "network": "Communication failed. Please try again."
+    }
   },
   "identity": {
     "title": "Linked IdP accounts",

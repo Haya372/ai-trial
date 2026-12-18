@@ -169,4 +169,12 @@ describe('getPasswordResetFieldError', () => {
   ])('returns null for $name', ({ error }) => {
     expect(getPasswordResetFieldError(error, t)).toBeNull()
   })
+
+  it('reads the details of the given field', () => {
+    const error = validationError('newPassword', 'TOO_SHORT')
+    expect(getPasswordResetFieldError(error, t, 'newPassword')).toBe(
+      'パスワードは8文字以上で入力してください',
+    )
+    expect(getPasswordResetFieldError(error, t)).toBeNull()
+  })
 })
