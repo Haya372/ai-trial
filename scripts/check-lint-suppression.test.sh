@@ -50,6 +50,8 @@ reset_repo() {
   mkdir -p "$WORK_DIR/repo/apps/backend" "$WORK_DIR/repo/apps/web/src" "$WORK_DIR/repo/packages/ui/src"
   cd "$WORK_DIR/repo"
   git init -q -b main
+  # 生成コードはgitignoreで判定する
+  printf '%s\n' apps/web/src/routeTree.gen.ts apps/backend/infrastructure/db/generated/ apps/web/src/api/ > .gitignore
   printf 'package main\n\nfunc main() {}\n' > apps/backend/main.go
   printf 'export const a = 1\n' > apps/web/src/a.ts
   git add .
@@ -92,10 +94,8 @@ add_file apps/web/src/d.ts $'export const d = 1\n// oxlint-disable-next-line no-
 assert_rejected "oxlint-disable-next-line is rejected" apps/web/src/d.ts:2
 
 reset_repo
-add_file apps/web/src/routeTree.gen.ts '/* eslint-disable */'
-add_file apps/backend/infrastructure/db/generated/q.go '//nolint:all'
-add_file apps/web/src/api/client.ts '/* eslint-disable */'
-assert_allowed "generated code is not checked"
+add_file apps/web/src/mock/handlers.ts $'// eslint-disable-next-line no-console\nexport const h = 1'
+assert_rejected "hand-written code in a directory named mock is checked" apps/web/src/mock/handlers.ts:1
 
 reset_repo
 add_file scripts/x.sh '# eslint-disable'
@@ -120,8 +120,22 @@ reset_repo
 assert_allowed "a given file that no longer exists is skipped" apps/backend/deleted.go
 
 reset_repo
-add_file apps/web/src/routeTree.gen.ts '/* eslint-disable */'
-assert_allowed "a given generated file is skipped" apps/web/src/routeTree.gen.ts
+mkdir -p apps/backend/infrastructure/db/generated apps/web/src/api
+printf '/* eslint-disable */\n' > apps/web/src/routeTree.gen.ts
+printf '//nolint:all\n' > apps/backend/infrastructure/db/generated/q.go
+printf '/* eslint-disable */\n' > apps/web/src/api/client.ts
+assert_allowed "given gitignored (generated) files are skipped" \
+  apps/web/src/routeTree.gen.ts apps/backend/infrastructure/db/generated/q.go apps/web/src/api/client.ts
+
+reset_repo
+add_file apps/backend/x.go $'package main\n\n//nolint:gosec'
+printf 'package main\n' > apps/backend/x.go
+assert_rejected "the staged content is checked, not the working tree" apps/backend/x.go:3 apps/backend/x.go
+
+reset_repo
+add_file apps/backend/x.go 'package main'
+printf 'package main\n//nolint:gosec\n' > apps/backend/x.go
+assert_allowed "an unstaged change in the working tree is not checked" apps/backend/x.go
 
 # --- 標準入力の内容（Claude Code の hook） ---
 
@@ -133,7 +147,11 @@ reset_repo
 assert_allowed "--stdin allows clean content" --stdin apps/backend/new.go <<< 'package main'
 
 reset_repo
-assert_allowed "--stdin skips a generated path" --stdin apps/web/src/routeTree.gen.ts <<< '/* eslint-disable */'
+assert_allowed "--stdin skips a gitignored (generated) path" --stdin apps/web/src/routeTree.gen.ts <<< '/* eslint-disable */'
+
+reset_repo
+assert_rejected "--stdin checks a path under a directory named mock" apps/web/src/mock/h.ts:1 \
+  --stdin apps/web/src/mock/h.ts <<< '// eslint-disable-next-line no-console'
 
 reset_repo
 out=$(bash "$CHECK" --stdin 2>&1 < /dev/null) && got=0 || got=$?

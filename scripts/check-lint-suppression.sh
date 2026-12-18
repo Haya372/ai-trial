@@ -8,6 +8,7 @@
 # Usage:
 #   bash scripts/check-lint-suppression.sh              git管理下の対象ファイルをすべて検査する
 #   bash scripts/check-lint-suppression.sh <file>...    指定したファイルのうち対象のものを検査する
+#                                                       （ステージした内容を読む。インデックスにない場合は作業ツリー）
 #   bash scripts/check-lint-suppression.sh --stdin <path>
 #                                                       標準入力の内容を <path> のファイルとして検査する
 # 終了コード: 0 違反なし / 1 違反あり / 2 使い方の誤り
@@ -24,14 +25,12 @@ is_target() {
     *) return 1 ;;
   esac
   case "$1" in
-    # 生成コード: TanStack Router・sqlc・orval・mockgen
-    *.gen.ts | */generated/* | apps/web/src/api/* | */mock/* | *_mock.go) return 1 ;;
-    */node_modules/* | */dist/*) return 1 ;;
+    *.go | *.ts | *.tsx | *.mts | *.cts | *.js | *.jsx | *.mjs | *.cjs) ;;
+    *) return 1 ;;
   esac
-  case "$1" in
-    *.go | *.ts | *.tsx | *.mts | *.cts | *.js | *.jsx | *.mjs | *.cjs) return 0 ;;
-  esac
-  return 1
+  # 生成コード（oapi-codegen・mockgen・sqlc・orval・TanStack Router）とビルド成果物は
+  # gitignore対象なので、パスを列挙せずgitignoreで判定する
+  ! git check-ignore -q --no-index -- "$1"
 }
 
 violations=()
@@ -54,6 +53,8 @@ report() {
   exit 1
 }
 
+cd "$(git rev-parse --show-toplevel)"
+
 if [[ "${1:-}" == "--stdin" ]]; then
   if [[ -z "${2:-}" ]]; then
     echo "usage: $0 --stdin <path>" >&2
@@ -65,8 +66,6 @@ if [[ "${1:-}" == "--stdin" ]]; then
   report
 fi
 
-cd "$(git rev-parse --show-toplevel)"
-
 files=()
 if (( $# > 0 )); then
   files=("$@")
@@ -77,10 +76,14 @@ else
 fi
 
 for file in "${files[@]}"; do
-  # 削除をステージしたファイルは lefthook の staged_files に残るが、検査する内容がない
-  [[ -f "$file" ]] || continue
   is_target "$file" || continue
-  check_content "$file" "$file"
+  # コミットされるのはステージした内容なので、インデックスから読む
+  if git cat-file -e ":$file" 2> /dev/null; then
+    check_content "$file" < <(git show ":$file")
+  elif [[ -f "$file" ]]; then
+    check_content "$file" "$file"
+  fi
+  # どちらにもないファイル（削除をステージしたもの）は、検査する内容がない
 done
 
 report
