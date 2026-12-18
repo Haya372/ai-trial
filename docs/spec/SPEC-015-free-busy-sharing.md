@@ -129,7 +129,7 @@
 - 別のタブ・端末で発行してから、この画面で発行した → 発行自体は成功する。一覧には、再読み込みするまで別のタブ・端末で発行したリンクは表示されない
 - 画面を開いたまま日付が変わってから発行した → クライアントが発行時点のローカル日付で開始日を判定し、今日より前ならエラーを表示する（開始日が今日以降かどうかの判定はクライアントで行う。サーバーは期間のUTC終了が現在より後であれば受け付け、過去分は閲覧時に自動で除外する）
 - 端末のタイムゾーンを `Intl.DateTimeFormat().resolvedOptions().timeZone` で取得できなかった、またはクライアントが期間・曜日・時間帯のUTC展開に失敗した → ダイアログ内に「タイムゾーンを判別できなかったため、発行できませんでした。」を表示し、発行しない（サーバーへは送らない）
-- 発行APIが400を返し、`details[].code` に入力欄に対応しないもの（`INVALID_WINDOWS`・`INVALID_TIMEZONE`、または `INVALID_PERIOD`・`INVALID_EXPIRES_AT` のうち画面の判定では通ったもの。端末の時計がずれている場合など）を含む → 入力欄に対応する `details` はその入力欄の下に表示し、それ以外はダイアログ内に「リンクを発行できませんでした。入力内容と端末の日時を確認して、再度お試しください。」を表示する。ダイアログは開いたまま入力値を保持する
+- 発行APIが400を返し、`details[].code` に入力欄に対応しないもの（`INVALID_WINDOWS`・`INVALID_TIMEZONE`・`INVALID_WEEKDAYS`、または `INVALID_PERIOD`・`INVALID_EXPIRES_AT` のうち画面の判定では通ったもの。端末の時計がずれている場合など）を含む → 入力欄に対応する `details` はその入力欄の下に表示し、それ以外はダイアログ内に「リンクを発行できませんでした。入力内容と端末の日時を確認して、再度お試しください。」を表示する。ダイアログは開いたまま入力値を保持する
 - 発行APIがサーバーエラー（5xx）・ネットワークエラーで失敗した → ダイアログ内に「リンクを発行できませんでした。時間をおいて再度お試しください。」を表示し、ダイアログは開いたまま入力値を保持する
 - 発行APIが401を返した（別の端末でログアウトした・退会した）→ SPEC-001の「未ログイン時のアクセス」と同じくログイン画面へ遷移する
 - クリップボードへのコピーに失敗した → 「コピー」ボタンの下に「コピーできませんでした。URLを選択してコピーしてください。」を表示する。URLの入力欄はそのまま表示する
@@ -288,7 +288,8 @@
 | 400 | VALIDATION_ERROR | NOTE_TOO_LONG | `recipientNote` が前後の空白を除去した後に 50 文字を超える |
 | 400 | VALIDATION_ERROR | INVALID_PERIOD | `endDate` が `startDate` より前、期間が 60 日を超える、`periodStartAt >= periodEndAt`、または `periodEndAt` が現在時刻以前（期間が全部過去） |
 | 400 | VALIDATION_ERROR | INVALID_TIMEZONE | `timezone` が空、または 100 文字を超える（長さ・空の形式チェックのみ） |
-| 400 | VALIDATION_ERROR | NO_WEEKDAY_SELECTED | `weekdays` が空、または 1〜7 以外の値・重複を含む |
+| 400 | VALIDATION_ERROR | NO_WEEKDAY_SELECTED | `weekdays` が空 |
+| 400 | VALIDATION_ERROR | INVALID_WEEKDAYS | `weekdays` が 1〜7 以外の値・重複を含む（画面の操作では起きないため、入力欄に対応しないエラーとして扱う） |
 | 400 | VALIDATION_ERROR | INVALID_TIME_WINDOW | `startMinute`・`endMinute` が 0〜1440 の 30 分刻みでない、または `startMinute >= endMinute` |
 | 400 | VALIDATION_ERROR | INVALID_WINDOWS | `windows` が空・61 件以上、`date` が `startDate`〜`endDate` の範囲外、`date` が昇順でない・重複、要素の `startAt >= endAt`、`endAt - startAt > 25時間`、または `startAt`・`endAt` が `periodStartAt`〜`periodEndAt` の範囲外 |
 | 400 | VALIDATION_ERROR | INVALID_EXPIRES_AT | `expiresAt` が現在時刻以前、または `expiresAt > periodEndAt` |

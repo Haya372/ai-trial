@@ -53,6 +53,12 @@
 |---|---|
 | `ErrFreeBusyLinkNotFound` | 指定したトークンハッシュまたは ID に一致する FreeBusyLink が存在しない、または ID で指定した FreeBusyLink が呼び出しユーザーの発行ではない |
 | `ErrFreeBusyLinkExpired` | トークンに一致する FreeBusyLink は見つかったが、`ExpiresAt` を過ぎており失効している |
+| `ErrFreeBusyLinkNoteTooLong` | `RecipientNote` が前後の空白を除去した後に 50 文字を超える |
+| `ErrFreeBusyLinkPeriodInvalid` | `EndDate` が `StartDate` より前、期間が 60 日を超える、`PeriodStartAt >= PeriodEndAt`、または `PeriodEndAt` が発行時点以前 |
+| `ErrFreeBusyLinkNoWeekdaySelected` | `Weekdays` が空 |
+| `ErrFreeBusyLinkWeekdaysInvalid` | `Weekdays` が月〜日以外の値・重複を含む |
+| `ErrFreeBusyLinkTimeWindowInvalid` | `StartMinute`・`EndMinute` が 0〜1440 の 30 分刻みでない、または `StartMinute >= EndMinute` |
+| `ErrFreeBusyLinkExpiresAtInvalid` | `ExpiresAt` が発行時点以前、または `PeriodEndAt` より後 |
 | `ErrFreeBusyLinkTimezoneInvalid` | `Timezone` が空、または 100 文字を超える（長さ・空の形式チェックのみ） |
 | `ErrFreeBusyLinkWindowsInvalid` | `FreeBusyLinkWindow` の配列が空・61 件以上、要素の `StartAt >= EndAt`、`EndAt - StartAt > 25 時間`、`StartAt`・`EndAt` が `PeriodStartAt`〜`PeriodEndAt` の範囲外、`Date` が `StartDate`〜`EndDate` の範囲外、または `Date` が昇順でない・重複 |
 
