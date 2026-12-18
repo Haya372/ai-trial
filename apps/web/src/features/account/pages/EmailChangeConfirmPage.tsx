@@ -4,6 +4,17 @@ import { useTranslation } from 'react-i18next'
 import { useUrlFragmentToken } from '../../../hooks/useUrlFragmentToken'
 import { useConfirmEmailChange } from '../hooks/useConfirmEmailChange'
 
+const LINK_CLASS = 'text-sm text-primary underline-offset-4 hover:underline'
+
+function BackToTopLink() {
+  const { t } = useTranslation('account')
+  return (
+    <Link to="/" className={LINK_CLASS}>
+      {t('email.confirm.backToTop')}
+    </Link>
+  )
+}
+
 export default function EmailChangeConfirmPage() {
   const { t } = useTranslation('account')
   const token = useUrlFragmentToken()
@@ -17,17 +28,17 @@ export default function EmailChangeConfirmPage() {
       ) : state === 'succeeded' ? (
         <>
           <Text>{t('email.confirm.success')}</Text>
-          <Link to="/">{t('email.confirm.backToTop')}</Link>
+          <BackToTopLink />
         </>
       ) : state === 'gone' ? (
         <>
           <Text>{t('email.confirm.gone')}</Text>
-          <Link to="/">{t('email.confirm.backToTop')}</Link>
+          <BackToTopLink />
         </>
       ) : state === 'taken' ? (
         <>
           <Text>{t('email.confirm.emailTaken')}</Text>
-          <Link to="/">{t('email.confirm.backToTop')}</Link>
+          <BackToTopLink />
         </>
       ) : (
         <>
