@@ -39,6 +39,11 @@ pre-commit:
       glob: "apps/mock-idp/**/*.go"
       root: "apps/mock-idp"
       run: mise exec -- golangci-lint run ./...
+    - name: lint-suppression
+      # Targets and patterns live in the script, shared with CI and the
+      # Claude Code hook; it skips the files it does not cover.
+      glob: "{apps,packages}/**/*"
+      run: bash scripts/check-lint-suppression.sh {staged_files}
     - name: go-release-age
       glob: "apps/backend/go.{mod,sum}"
       run: bash scripts/check-go-release-age.sh
