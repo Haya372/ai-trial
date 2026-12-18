@@ -1,7 +1,7 @@
 # SSOログイン 仕様書
 
 - 作成日: 2026-11-30
-- 更新日: 2026-12-07（[SPEC-014](./SPEC-014-account-management.md) により、本人確認用（`purpose = reauth`）の認可リクエストと、callback の本人確認の分岐、`IdentityProvider` ポートの `auth_time` と認可URLのオプションを追加。計測の `provider` ラベルに入る値を明記）
+- 更新日: 2026-12-19（[SPEC-015](./SPEC-015-free-busy-sharing.md) により、`status = "logged_in"` の遷移先を `redirect` に従う場合を参照として追記）
 - ステータス: 承認済
 
 ## PRD参照
@@ -37,7 +37,7 @@
 #### 連携済みのアカウントでのSSOログイン
 
 1. IdPとIdPアカウントIDの組が連携済みの場合、そのアカウントのセッションを発行してHTTP-Only Cookieに保存する
-2. カレンダー画面（`/`）へ遷移する
+2. カレンダー画面（`/`）へ遷移する。ログイン画面の `redirect` を `sessionStorage` に保存してSSOでのログインを始めた場合の遷移先と、保存した値の削除は [SPEC-015](./SPEC-015-free-busy-sharing.md) の「未ログインでの閲覧」に従う
 
 #### SSOでのアカウント登録
 
