@@ -35,23 +35,25 @@ export function createPasswordResetRequestSchema(t: TFunction<'auth'>) {
 
 // Same order as the backend's password validation, so the first unmet
 // condition shown here matches the one a 400 response would report.
+export function newPasswordField(t: TFunction<'auth'>) {
+  return z
+    .string()
+    .min(1, t('validation.passwordRequired'))
+    .regex(/^[\x20-\x7E]*$/, t('validation.passwordInvalidCharacter'))
+    .min(8, t('validation.passwordMinLength'))
+    .max(72, t('validation.passwordResetMaxLength'))
+    .refine(
+      (v) =>
+        /[A-Z]/.test(v) &&
+        /[a-z]/.test(v) &&
+        /[0-9]/.test(v) &&
+        /[^A-Za-z0-9]/.test(v),
+      t('validation.passwordInsufficientComplexity'),
+    )
+}
+
 export function createPasswordResetSchema(t: TFunction<'auth'>) {
-  return z.object({
-    password: z
-      .string()
-      .min(1, t('validation.passwordRequired'))
-      .regex(/^[\x20-\x7E]*$/, t('validation.passwordInvalidCharacter'))
-      .min(8, t('validation.passwordMinLength'))
-      .max(72, t('validation.passwordResetMaxLength'))
-      .refine(
-        (v) =>
-          /[A-Z]/.test(v) &&
-          /[a-z]/.test(v) &&
-          /[0-9]/.test(v) &&
-          /[^A-Za-z0-9]/.test(v),
-        t('validation.passwordInsufficientComplexity'),
-      ),
-  })
+  return z.object({ password: newPasswordField(t) })
 }
 
 export function createSSOLinkSchema(t: TFunction<'auth'>) {

@@ -6,6 +6,7 @@ import type { AccountResponse } from '../../../api/generated'
 import EmailSection from '../components/EmailSection'
 import IdentitySection from '../components/IdentitySection'
 import OperationDialogs from '../components/OperationDialogs'
+import PasswordChangeDialog from '../components/PasswordChangeDialog'
 import PasswordSection from '../components/PasswordSection'
 import ReauthDialog from '../components/ReauthDialog'
 import WithdrawalSection from '../components/WithdrawalSection'
@@ -95,6 +96,9 @@ function AccountSections({
   // an operation, so its dialog opens without asking again.
   const [activeOperation, setActiveOperation] =
     useState<ReauthOperation | null>(initialOperation ?? null)
+  // Not a ReauthOperation: the current password entered in the dialog is the
+  // reauthentication (SPEC-014).
+  const [passwordChangeOpen, setPasswordChangeOpen] = useState(false)
   const gate = useReauthGate({
     reauthenticatedUntil: account.reauthenticatedUntil,
     onProceed: setActiveOperation,
@@ -123,6 +127,7 @@ function AccountSections({
       />
       <PasswordSection
         hasPassword={account.hasPassword}
+        onChange={() => setPasswordChangeOpen(true)}
         onSetup={() => gate.request('passwordSetup')}
       />
       <IdentitySection
@@ -143,6 +148,14 @@ function AccountSections({
         operation={activeOperation}
         onClose={() => setActiveOperation(null)}
         onReauthRequired={handleReauthRequired}
+        onAccountStale={onAccountStale}
+        onUnauthorized={onUnauthorized}
+      />
+      <PasswordChangeDialog
+        open={passwordChangeOpen}
+        onClose={() => setPasswordChangeOpen(false)}
+        onAccountStale={onAccountStale}
+        onUnauthorized={onUnauthorized}
       />
     </>
   )

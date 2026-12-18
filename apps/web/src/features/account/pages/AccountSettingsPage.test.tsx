@@ -487,6 +487,53 @@ describe('AccountSettingsPage（本人確認）', () => {
     expect(operationDialogs.props?.operation).toBeNull()
   })
 
+  it('「パスワードを変更」を押すと、本人確認をしていなくても本人確認ダイアログを開かずに「パスワードを変更」ダイアログを開く', async () => {
+    await renderWith(account)
+    fireEvent.click(
+      section('パスワード').getByRole('button', { name: 'パスワードを変更' }),
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'パスワードを変更' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: REAUTH_TITLE }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('「パスワードを変更」ダイアログの「キャンセル」で閉じる', async () => {
+    await renderWith(account)
+    fireEvent.click(
+      section('パスワード').getByRole('button', { name: 'パスワードを変更' }),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'キャンセル' }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('heading', { name: 'パスワードを変更' }),
+      ).not.toBeInTheDocument(),
+    )
+  })
+
+  it('操作のダイアログがアカウント情報が古いと伝えたら、取得し直して表示を切り替える', async () => {
+    await renderWith({
+      ...account,
+      hasPassword: false,
+      reauthenticatedUntil: future(),
+    })
+    vi.mocked(getAccount).mockResolvedValue(response(200, account))
+    act(() => operationDialogs.props?.onAccountStale())
+    expect(
+      await section('パスワード').findByRole('button', {
+        name: 'パスワードを変更',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('操作のダイアログが401を伝えたら、onUnauthorizedを呼ぶ', async () => {
+    const { onUnauthorized } = await renderWith(account)
+    act(() => operationDialogs.props?.onUnauthorized())
+    expect(onUnauthorized).toHaveBeenCalled()
+  })
+
   it('操作のダイアログを閉じたら、操作をなしに戻す', async () => {
     await renderWith({ ...account, reauthenticatedUntil: future() })
     fireEvent.click(section('退会').getByRole('button', { name: '退会する' }))

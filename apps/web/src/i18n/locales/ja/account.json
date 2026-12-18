@@ -14,7 +14,27 @@
     "title": "パスワード",
     "changeButton": "パスワードを変更",
     "notSet": "パスワードが設定されていません。設定すると、メールアドレスとパスワードでもログインできます。",
-    "setupButton": "パスワードを設定"
+    "setupButton": "パスワードを設定",
+    "change": {
+      "title": "パスワードを変更",
+      "currentPassword": "現在のパスワード",
+      "newPassword": "新しいパスワード",
+      "submit": "変更する",
+      "success": "パスワードを変更しました"
+    },
+    "setup": {
+      "title": "パスワードを設定",
+      "newPassword": "新しいパスワード",
+      "submit": "設定する",
+      "success": "パスワードを設定しました",
+      "alreadySet": "パスワードはすでに設定されています。"
+    },
+    "hint": "8〜72文字で、英大文字・英小文字・数字・記号をそれぞれ1文字以上含めてください",
+    "cancel": "キャンセル",
+    "errors": {
+      "passwordMismatch": "パスワードが正しくありません",
+      "network": "通信に失敗しました。もう一度お試しください。"
+    }
   },
   "identity": {
     "title": "IdP連携",
