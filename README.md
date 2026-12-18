@@ -105,5 +105,6 @@ Claude Code固有のSubagent/Skillの使い方は `CLAUDE.md` に記載してい
 
 ## ドキュメント
 
+- [システム構成](docs/knowledge/architecture.md)
 - [開発ガイドライン](docs/guidelines/guidelines.md)
 - [ADR](docs/adr/)
