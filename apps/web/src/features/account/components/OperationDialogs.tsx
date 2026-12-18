@@ -1,4 +1,5 @@
 import type { ReauthOperation } from '../reauth'
+import EmailChangeDialog from './EmailChangeDialog'
 import PasswordSetupDialog from './PasswordSetupDialog'
 
 export interface OperationDialogsProps {
@@ -11,7 +12,7 @@ export interface OperationDialogsProps {
   onUnauthorized: () => void
 }
 
-// #619 and #620 add the dialogs of the other operations.
+// #620 adds the dialogs of the remaining operations.
 export default function OperationDialogs({
   operation,
   onClose,
@@ -20,12 +21,21 @@ export default function OperationDialogs({
   onUnauthorized,
 }: OperationDialogsProps) {
   return (
-    <PasswordSetupDialog
-      open={operation === 'passwordSetup'}
-      onClose={onClose}
-      onReauthRequired={() => onReauthRequired('passwordSetup')}
-      onAccountStale={onAccountStale}
-      onUnauthorized={onUnauthorized}
-    />
+    <>
+      <PasswordSetupDialog
+        open={operation === 'passwordSetup'}
+        onClose={onClose}
+        onReauthRequired={() => onReauthRequired('passwordSetup')}
+        onAccountStale={onAccountStale}
+        onUnauthorized={onUnauthorized}
+      />
+      <EmailChangeDialog
+        open={operation === 'emailChange'}
+        onClose={onClose}
+        onReauthRequired={() => onReauthRequired('emailChange')}
+        onAccountStale={onAccountStale}
+        onUnauthorized={onUnauthorized}
+      />
+    </>
   )
 }
