@@ -13,6 +13,8 @@ docker compose up -d mock-idp
 go run .
 ```
 
+docker compose では、ホストに公開するポートと発行者を `MOCK_IDP_PORT`、受け付けるリダイレクトURIを `WEB_PORT` から決める（ADR-048）。
+
 E2Eテストでは Playwright の `webServer`（`apps/e2e/playwright.config.ts`）が起動する。
 
 ## 設定

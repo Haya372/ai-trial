@@ -3,7 +3,11 @@
   "extends": ["//"],
   "tasks": {
     "lint": {
-      "inputs": ["$TURBO_EXTENDS$", "support/generated/**"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "support/generated/**",
+        "$TURBO_ROOT$/apps/web/env-port.ts"
+      ]
     }
   }
 }
