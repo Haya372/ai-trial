@@ -33,7 +33,6 @@ export function useUnlinkIdentity({
       res = await unlinkIdentity(provider)
     } catch {
       setFailed(true)
-      setIsSubmitting(false)
       return
     } finally {
       setIsSubmitting(false)

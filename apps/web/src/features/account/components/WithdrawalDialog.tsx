@@ -1,8 +1,8 @@
-import { Alert, AlertDescription, Button, DialogFooter, Text } from '@repo/ui'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBusyReport } from '../hooks/useBusyReport'
 import { useWithdrawAccount } from '../hooks/useWithdrawAccount'
+import ConfirmOperationContent from './ConfirmOperationContent'
 import { PasswordDialog } from './PasswordFormParts'
 
 interface WithdrawalDialogProps {
@@ -45,31 +45,15 @@ function WithdrawalForm({
   useBusyReport(isSubmitting, onBusyChange)
 
   return (
-    <div className="flex flex-col gap-4">
-      <Text>{t('withdrawal.confirm.description')}</Text>
-      {failed && (
-        <Alert variant="destructive">
-          <AlertDescription>{t('withdrawal.confirm.failed')}</AlertDescription>
-        </Alert>
-      )}
-      <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={callbacks.onClose}
-          disabled={isSubmitting}
-        >
-          {t('withdrawal.confirm.cancel')}
-        </Button>
-        <Button
-          type="button"
-          variant="destructive"
-          onClick={() => void submit()}
-          loading={isSubmitting}
-        >
-          {t('withdrawal.confirm.submit')}
-        </Button>
-      </DialogFooter>
-    </div>
+    <ConfirmOperationContent
+      description={t('withdrawal.confirm.description')}
+      confirmLabel={t('withdrawal.confirm.submit')}
+      confirmVariant="destructive"
+      cancelLabel={t('withdrawal.confirm.cancel')}
+      errorMessage={failed ? t('withdrawal.confirm.failed') : null}
+      busy={isSubmitting}
+      onConfirm={() => void submit()}
+      onClose={callbacks.onClose}
+    />
   )
 }

@@ -33,7 +33,6 @@ export function useWithdrawAccount({
       res = await withdrawAccount()
     } catch {
       setFailed(true)
-      setIsSubmitting(false)
       return
     } finally {
       setIsSubmitting(false)

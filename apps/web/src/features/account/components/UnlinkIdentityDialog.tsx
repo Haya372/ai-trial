@@ -1,8 +1,8 @@
-import { Alert, AlertDescription, Button, DialogFooter, Text } from '@repo/ui'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBusyReport } from '../hooks/useBusyReport'
 import { useUnlinkIdentity } from '../hooks/useUnlinkIdentity'
+import ConfirmOperationContent from './ConfirmOperationContent'
 import { PasswordDialog } from './PasswordFormParts'
 
 interface UnlinkIdentityDialogProps {
@@ -45,31 +45,15 @@ function UnlinkIdentityForm({
   useBusyReport(isSubmitting, onBusyChange)
 
   return (
-    <div className="flex flex-col gap-4">
-      <Text>{t('identity.unlink.description')}</Text>
-      {failed && (
-        <Alert variant="destructive">
-          <AlertDescription>{t('identity.unlink.network')}</AlertDescription>
-        </Alert>
-      )}
-      <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={callbacks.onClose}
-          disabled={isSubmitting}
-        >
-          {t('identity.unlink.cancel')}
-        </Button>
-        <Button
-          type="button"
-          variant="primary"
-          onClick={() => void submit()}
-          loading={isSubmitting}
-        >
-          {t('identity.unlink.submit')}
-        </Button>
-      </DialogFooter>
-    </div>
+    <ConfirmOperationContent
+      description={t('identity.unlink.description')}
+      confirmLabel={t('identity.unlink.submit')}
+      confirmVariant="primary"
+      cancelLabel={t('identity.unlink.cancel')}
+      errorMessage={failed ? t('identity.unlink.network') : null}
+      busy={isSubmitting}
+      onConfirm={() => void submit()}
+      onClose={callbacks.onClose}
+    />
   )
 }
