@@ -138,8 +138,8 @@ linters:
         text: "G101"
         linters:
           - gosec
-      # G705: handlers write marshaled JSON as application/json, never HTML.
-      - path: interface/handler/
+      # G705: GetMe writes the marshaled user as application/json, not HTML.
+      - path: interface/handler/auth\.go
         text: "G705"
         linters:
           - gosec

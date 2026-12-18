@@ -49,7 +49,8 @@ linters:
         linters:
           - gosec
       # G710: callers redirect only to a URI matched against cfg.RedirectURIs.
-      - path: internal/idp/server\.go
+      # redirect.go holds only that redirect, so no other call is excluded.
+      - path: internal/idp/redirect\.go
         text: "G710"
         linters:
           - gosec
