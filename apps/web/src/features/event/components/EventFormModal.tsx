@@ -50,10 +50,10 @@ export default function EventFormModal({
     scopeDialog,
   } = useEventForm(open, mode, event, initialStart, onClose)
 
+  // useForm returns the same object every render, so this runs on open only.
   useEffect(() => {
     if (open) form.setFocus('title')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  }, [open, form])
 
   return (
     <>
