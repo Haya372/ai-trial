@@ -374,9 +374,11 @@ func TestRoute_CompleteSSOAuthorization_concurrentSameSub_oneRegisteredOneLogged
 	results := make(chan result, 2)
 
 	for _, st := range []ssoauthorization.State{state1, state2} {
+		// Built here: the helper calls t.Fatalf, which must run on the test goroutine.
+		req := ssoCallbackReq(t, fmt.Sprintf("code-%s", st), st.String(), st.String())
 		go func() {
 			rec := httptest.NewRecorder()
-			deps.router.ServeHTTP(rec, ssoCallbackReq(t, fmt.Sprintf("code-%s", st), st.String(), st.String()))
+			deps.router.ServeHTTP(rec, req)
 			results <- result{code: rec.Code, body: rec.Body.String()}
 		}()
 	}
@@ -462,16 +464,17 @@ func TestRoute_CompleteSSOAuthorization_concurrentDifferentSubs_oneRegisteredOne
 	}
 	results := make(chan result, 2)
 
+	// Built here: the helper calls t.Fatalf, which must run on the test goroutine.
+	reqA := ssoCallbackReqForProvider(t, "stubA", "codeA", stateA.String(), stateA.String())
+	reqB := ssoCallbackReqForProvider(t, "stubB", "codeB", stateB.String(), stateB.String())
 	go func() {
 		rec := httptest.NewRecorder()
-		req := ssoCallbackReqForProvider(t, "stubA", "codeA", stateA.String(), stateA.String())
-		r.ServeHTTP(rec, req)
+		r.ServeHTTP(rec, reqA)
 		results <- result{code: rec.Code, body: rec.Body.String()}
 	}()
 	go func() {
 		rec := httptest.NewRecorder()
-		req := ssoCallbackReqForProvider(t, "stubB", "codeB", stateB.String(), stateB.String())
-		r.ServeHTTP(rec, req)
+		r.ServeHTTP(rec, reqB)
 		results <- result{code: rec.Code, body: rec.Body.String()}
 	}()
 
