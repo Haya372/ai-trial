@@ -70,7 +70,7 @@
 
 1. 未ログインのユーザーが空き時間のリンクを開くと、ログイン画面（`/login?redirect=/free-busy/{token}`）へ遷移する
 2. ログイン画面でメールアドレス・パスワードでログインに成功すると、カレンダー画面ではなく `redirect` のパスへ遷移し、空き時間を表示する
-3. ログイン画面で「SSOでログイン」を選んだ場合は、IdPへ遷移する前に、`sessionStorage` に残っている遷移先のパスを削除してから、ログイン画面の `redirect`（下の4で従う値のときだけ）を保存する。`/sso/callback` 画面は、表示時に保存したパスを読み出して、サーバーの結果・`error` の有無にかかわらず削除する。SPEC-012 の `status = "logged_in"` でログインが完了したときだけ、読み出したパスへ遷移する。それ以外の結果は SPEC-012 のとおりに遷移する
+3. ログイン画面で「SSOでログイン」を選んだ場合は、IdPへ遷移する前に、`sessionStorage` に残っている遷移先のパスを削除してから、ログイン画面の `redirect`（下の4で従う値のときだけ）を保存する。`/sso/callback` 画面は、表示時に保存したパスを読み出して、サーバーの結果・`error` の有無にかかわらず削除する。SPEC-012 の `status = "logged_in"` でログインが完了したときだけ、読み出したパスがあればそのパスへ遷移する。パスがなければ SPEC-012 のとおりカレンダー画面（`/`）へ遷移する。それ以外の結果は SPEC-012 のとおりに遷移する
 4. `redirect` に従うのは、`/free-busy/` で始まるパスだけとする。それ以外の値（外部URL・`//` で始まる値・ほかのパス）は無視し、SPEC-001・SPEC-012 のとおりカレンダー画面へ遷移する
 5. ログイン画面の「アカウントを作成」リンクから登録した場合・SSOでアカウントを登録した場合（`status = "registered"`）は、`redirect` に従わず、SPEC-001・SPEC-012 のとおりカレンダー画面へ遷移する
 
@@ -545,8 +545,8 @@ sequenceDiagram
         Login->>UI: redirect が /free-busy/ で始まるためそのパスへ遷移
         UI->>API: GET /free-busy/{token}（上の「空き時間の閲覧」へ）
     else SSOでログイン
-        Note over Login: sessionStorage に redirect を保存して IdP へ遷移（SPEC-012）
-        Note over Login: IdPから /sso/callback 画面に戻る
+        Note over Login: sessionStorage に残っている遷移先のパスを削除し、redirect を保存して IdP へ遷移（SPEC-012）
+        Note over Login: IdPから /sso/callback 画面に戻り、保存したパスを読み出して削除する
         Login->>API: POST /auth/sso/{provider}/callback（SPEC-012）
         API-->>Login: 200 { status: "logged_in" }
         Login->>UI: 保存した redirect のパスへ遷移
