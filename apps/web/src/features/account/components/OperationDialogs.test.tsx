@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setupPassword } from '../../../api/generated'
+import { requestEmailChange, setupPassword } from '../../../api/generated'
 import type { ReauthOperation } from '../reauth'
 import OperationDialogs from './OperationDialogs'
 
 vi.mock('../../../api/generated', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/generated')>()
-  return { ...actual, setupPassword: vi.fn() }
+  return { ...actual, setupPassword: vi.fn(), requestEmailChange: vi.fn() }
 })
 
 function renderDialogs(operation: ReauthOperation | null) {
@@ -62,5 +62,38 @@ describe('OperationDialogs', () => {
     const { onClose } = renderDialogs('passwordSetup')
     fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('操作がemailChangeなら「メールアドレスを変更」ダイアログを開く', () => {
+    renderDialogs('emailChange')
+    expect(
+      screen.getByRole('heading', { name: 'メールアドレスを変更' }),
+    ).toBeInTheDocument()
+  })
+
+  it.each([null, 'passwordSetup'] as const)(
+    '操作が%sなら「メールアドレスを変更」ダイアログを開かない',
+    (operation) => {
+      renderDialogs(operation)
+      expect(
+        screen.queryByRole('heading', { name: 'メールアドレスを変更' }),
+      ).not.toBeInTheDocument()
+    },
+  )
+
+  it('「メールアドレスを変更」ダイアログでREAUTH_REQUIREDを受けたら、操作emailChangeを渡す', async () => {
+    vi.mocked(requestEmailChange).mockResolvedValueOnce({
+      status: 403,
+      data: { code: 'REAUTH_REQUIRED', message: '' },
+      headers: new Headers(),
+    } as never)
+    const { onReauthRequired } = renderDialogs('emailChange')
+    fireEvent.change(screen.getByLabelText('新しいメールアドレス'), {
+      target: { value: 'new@example.com' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '確認メールを送信' }))
+    await waitFor(() =>
+      expect(onReauthRequired).toHaveBeenCalledWith('emailChange'),
+    )
   })
 })

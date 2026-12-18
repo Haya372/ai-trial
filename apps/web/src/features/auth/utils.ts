@@ -58,9 +58,7 @@ export function getPasswordResetRequestErrorMessage(
   )
 }
 
-export function readPasswordResetToken(hash: string): string | null {
-  return new URLSearchParams(hash.slice(1)).get('token') || null
-}
+export { readFragmentToken as readPasswordResetToken } from '../../hooks/useUrlFragmentToken'
 
 export function getPasswordResetErrorMessage(
   error: unknown,
