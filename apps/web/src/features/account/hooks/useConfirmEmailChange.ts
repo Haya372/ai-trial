@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { confirmEmailChange } from '../../../api/generated'
+import {
+  EmailTakenErrorResponseDetailsItemCode,
+  confirmEmailChange,
+} from '../../../api/generated'
 import { hasDetailCode } from '../../../lib/errorMessage'
 
 export type ConfirmEmailChangeState =
@@ -35,7 +38,12 @@ export function useConfirmEmailChange(token: string | null) {
         setState('gone')
         return
       case 409:
-        if (hasDetailCode(res.data, 'EMAIL_TAKEN')) {
+        if (
+          hasDetailCode(
+            res.data,
+            EmailTakenErrorResponseDetailsItemCode.EMAIL_TAKEN,
+          )
+        ) {
           setState('taken')
           return
         }
