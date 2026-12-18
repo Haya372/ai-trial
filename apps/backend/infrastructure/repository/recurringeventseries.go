@@ -359,9 +359,8 @@ func appendOccurrenceTags(
 ) []query.InsertOccurrenceTagsParams {
 	for _, t := range e.Tags() {
 		tags = append(tags, query.InsertOccurrenceTagsParams{
-			EventID: toPgUUID(e.ID()),
-			TagID:   toPgUUID(t.TagID()),
-			//nolint:gosec // position is validated to be 1..MaxTagsPerEvent by the domain
+			EventID:  toPgUUID(e.ID()),
+			TagID:    toPgUUID(t.TagID()),
 			Position: int16(t.Position()),
 		})
 	}
@@ -463,7 +462,6 @@ func seriesRowOf(s rs.RecurringEventSeries) (seriesRow, []pgtype.Date) {
 		row.EndUntilDate = dateOf(d)
 	}
 	if n, ok := rule.End.Count(); ok {
-		//nolint:gosec // a count fits 2 years of daily occurrences (about 730)
 		row.EndCount = pgtype.Int2{Int16: int16(n), Valid: true}
 	}
 

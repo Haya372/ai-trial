@@ -57,7 +57,7 @@ func (r *emailNotificationRepository) Create(ctx context.Context, n en.EmailNoti
 		Kind:           string(n.Kind()),
 		Status:         string(n.Status()),
 		TemplateParams: params,
-		AttemptCount:   int16(n.AttemptCount()), //nolint:gosec // bounded by MaxAttempts
+		AttemptCount:   int16(n.AttemptCount()),
 		RequestedAt:    pgtype.Timestamptz{Time: n.RequestedAt(), Valid: true},
 		NextAttemptAt:  toPgTimestamptz(n.NextAttemptAt()),
 	})
@@ -114,7 +114,7 @@ func (r *emailNotificationRepository) SaveClaim(ctx context.Context, n en.EmailN
 	updated, err := q.UpdateEmailNotificationClaim(spanCtx, query.UpdateEmailNotificationClaimParams{
 		ID:              toPgUUID(n.ID()),
 		Status:          string(n.Status()),
-		AttemptCount:    int16(n.AttemptCount()), //nolint:gosec // bounded by MaxAttempts
+		AttemptCount:    int16(n.AttemptCount()),
 		NextAttemptAt:   toPgTimestamptz(n.NextAttemptAt()),
 		LastFailureCode: toPgFailureCode(n.LastFailureCode()),
 		TemplateParams:  params,
@@ -142,7 +142,7 @@ func (r *emailNotificationRepository) RecordResult(ctx context.Context, n en.Ema
 	spanCtx, span := r.startDBSpan(ctx, "UPDATE", emailNotificationsTable)
 	updated, err := q.UpdateEmailNotificationResult(spanCtx, query.UpdateEmailNotificationResultParams{
 		ID:              toPgUUID(n.ID()),
-		AttemptCount:    int16(n.AttemptCount()), //nolint:gosec // bounded by MaxAttempts
+		AttemptCount:    int16(n.AttemptCount()),
 		Status:          string(n.Status()),
 		NextAttemptAt:   toPgTimestamptz(n.NextAttemptAt()),
 		SentAt:          toPgTimestamptz(n.SentAt()),

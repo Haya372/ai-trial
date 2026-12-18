@@ -341,7 +341,6 @@ func redirectWithParams(w http.ResponseWriter, r *http.Request, params, extra ur
 	}
 
 	target.RawQuery = q.Encode()
-	//nolint:gosec // G710: callers redirect only to a URI matched against cfg.RedirectURIs.
 	http.Redirect(w, r, target.String(), http.StatusFound)
 }
 

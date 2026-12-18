@@ -20,7 +20,7 @@ const (
 	testIssuer   = "http://localhost:9400"
 	testClientID = "ai-trial"
 	// Characters that RFC 6749 section 2.3.1 form-encodes in HTTP Basic credentials.
-	testClientSecret = "s3cr+t/%x y" //nolint:gosec // G101: a fixture for the test server, not a real credential.
+	testClientSecret = "s3cr+t/%x y"
 	testRedirectURI  = "http://localhost:4173/sso/callback"
 	testVerifier     = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 	testState        = "state-123"

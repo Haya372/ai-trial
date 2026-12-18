@@ -110,11 +110,12 @@ func insertSSOAuthorization(t *testing.T, authRepo ssoauthorization.Repository) 
 // state, and sso_state cookie.
 func ssoCallbackReq(t *testing.T, code, state, cookieState string) *http.Request {
 	t.Helper()
-	//nolint:errcheck,errchkjson // encoding a fixed string map cannot fail
-	body, _ := json.Marshal(map[string]string{fieldCode: code, fieldState: state})
+	body, err := json.Marshal(map[string]string{fieldCode: code, fieldState: state})
+	if err != nil {
+		t.Fatalf("marshal callback body: %v", err)
+	}
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, callbackPath, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	//nolint:gosec // request cookie in test; Secure/HttpOnly do not apply
 	req.AddCookie(&http.Cookie{Name: ssoStateCookieName, Value: cookieState})
 	return req
 }
@@ -155,7 +156,9 @@ func TestRoute_CompleteSSOAuthorization_linkedIdentity_returns200LoggedIn(t *tes
 		t.Fatalf("first callback expected 200, got %d: %s", rec1.Code, rec1.Body.String())
 	}
 	var body1 map[string]string
-	json.NewDecoder(rec1.Body).Decode(&body1) //nolint:errcheck,gosec // test decode; body shape known
+	if err := json.NewDecoder(rec1.Body).Decode(&body1); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
 	if body1["status"] != statusRegistered {
 		t.Fatalf("expected registered, got %q", body1["status"])
 	}
@@ -168,7 +171,9 @@ func TestRoute_CompleteSSOAuthorization_linkedIdentity_returns200LoggedIn(t *tes
 		t.Fatalf("second callback expected 200, got %d: %s", rec2.Code, rec2.Body.String())
 	}
 	var body2 map[string]string
-	json.NewDecoder(rec2.Body).Decode(&body2) //nolint:errcheck,gosec // test decode; body shape known
+	if err := json.NewDecoder(rec2.Body).Decode(&body2); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
 	if body2["status"] != "logged_in" {
 		t.Errorf("expected logged_in, got %q", body2["status"])
 	}
@@ -198,7 +203,9 @@ func TestRoute_CompleteSSOAuthorization_newAccount_returns200RegisteredWithSessi
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 	var body map[string]string
-	json.NewDecoder(rec.Body).Decode(&body) //nolint:errcheck,gosec // test decode; body shape known
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
 	if body["status"] != statusRegistered {
 		t.Errorf("status = %q, want registered", body["status"])
 	}
@@ -236,7 +243,9 @@ func TestRoute_CompleteSSOAuthorization_emailMatchesPasswordAccount_returns200Li
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 	var body map[string]string
-	json.NewDecoder(rec.Body).Decode(&body) //nolint:errcheck,gosec // test decode; body shape known
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
 	if body["status"] != statusLinkRequired {
 		t.Errorf("status = %q, want link_required", body["status"])
 	}
@@ -340,7 +349,9 @@ func TestRoute_CompleteSSOAuthorization_emailDifferentCase_linkRequired(t *testi
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 	var body map[string]string
-	json.NewDecoder(rec.Body).Decode(&body) //nolint:errcheck,gosec // test decode; body shape known
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
 	if body["status"] != statusLinkRequired {
 		t.Errorf("status = %q, want link_required", body["status"])
 	}
@@ -379,7 +390,9 @@ func TestRoute_CompleteSSOAuthorization_concurrentSameSub_oneRegisteredOneLogged
 			continue
 		}
 		var b map[string]string
-		json.Unmarshal([]byte(r.body), &b) //nolint:errcheck,gosec // test decode; body shape known
+		if err := json.Unmarshal([]byte(r.body), &b); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
 		statuses[b["status"]]++
 	}
 	if statuses[statusRegistered] != 1 || statuses["logged_in"] != 1 {
@@ -469,7 +482,9 @@ func TestRoute_CompleteSSOAuthorization_concurrentDifferentSubs_oneRegisteredOne
 		switch res.code {
 		case http.StatusOK:
 			var b map[string]string
-			json.Unmarshal([]byte(res.body), &b) //nolint:errcheck,gosec // test decode; body shape known
+			if err := json.Unmarshal([]byte(res.body), &b); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
 			statuses[b["status"]]++
 		case http.StatusConflict:
 			statuses["conflict"]++
@@ -489,12 +504,13 @@ func TestRoute_CompleteSSOAuthorization_concurrentDifferentSubs_oneRegisteredOne
 // ssoCallbackReqForProvider builds a callback request with an explicit provider path.
 func ssoCallbackReqForProvider(t *testing.T, provider, code, state, cookieState string) *http.Request {
 	t.Helper()
-	//nolint:errcheck,errchkjson // encoding a fixed string map cannot fail
-	body, _ := json.Marshal(map[string]string{fieldCode: code, fieldState: state})
+	body, err := json.Marshal(map[string]string{fieldCode: code, fieldState: state})
+	if err != nil {
+		t.Fatalf("marshal callback body: %v", err)
+	}
 	path := fmt.Sprintf("/auth/sso/%s/callback", provider)
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	//nolint:gosec // request cookie in test; Secure/HttpOnly do not apply
 	req.AddCookie(&http.Cookie{Name: ssoStateCookieName, Value: cookieState})
 	// Set chi routing context so chi.URLParam works
 	rctx := chi.NewRouteContext()
@@ -562,7 +578,9 @@ func TestRoute_CompleteSSOAuthorization_reauthSuccess_returns200AndMarksSession(
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 	var body map[string]string
-	json.NewDecoder(rec.Body).Decode(&body) //nolint:errcheck,gosec // test decode; body shape known
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
 	if body["status"] != "reauthenticated" {
 		t.Errorf("status = %q, want reauthenticated", body["status"])
 	}

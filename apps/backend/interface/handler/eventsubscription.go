@@ -32,8 +32,6 @@ type SubscribeToShareExecutor interface {
 // DeleteSubscriptionExecutor is satisfied by eventsubscriptionuc.DeleteSubscriptionCommand.
 // Deliberately separate port from DeleteEventExecutor: different usecase,
 // coincidentally same shape.
-//
-//nolint:iface // separate ports for separate usecases, see above
 type DeleteSubscriptionExecutor interface {
 	Execute(ctx context.Context, userID, id uuid.UUID) error
 }

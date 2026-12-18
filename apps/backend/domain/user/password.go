@@ -25,7 +25,7 @@ type LoginPassword struct {
 const (
 	CodePasswordTooShort               = "TOO_SHORT"
 	CodePasswordTooLong                = "TOO_LONG"
-	CodePasswordNotASCII               = "INVALID_CHARACTER" //nolint:gosec // an error code, not a credential
+	CodePasswordNotASCII               = "INVALID_CHARACTER"
 	CodePasswordInsufficientComplexity = "INSUFFICIENT_COMPLEXITY"
 )
 
@@ -108,7 +108,10 @@ func CompareDummyPassword(password LoginPassword) error {
 // Spending the bcrypt cost keeps a malformed password from answering faster
 // than a wrong one (#240).
 func RejectMalformedPassword(plain string) error {
-	_ = compareHash(dummyHash, plain) //nolint:errcheck // the dummy hash never matches; only the bcrypt cost matters
+	if err := compareHash(dummyHash, plain); err != nil {
+		return err
+	}
+	// Unreachable: no plain text matches the dummy hash.
 	return fmt.Errorf("%w", ErrPasswordMismatch)
 }
 

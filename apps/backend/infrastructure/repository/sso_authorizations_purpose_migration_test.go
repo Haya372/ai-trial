@@ -134,7 +134,9 @@ func downDuringTx(t *testing.T, before txStep, waitTable string, after txStep) e
 		t.Fatalf("begin: %v", err)
 	}
 	if err := before(ctx, tx, userID); err != nil {
-		_ = tx.Rollback(ctx) //nolint:errcheck // the test has already failed
+		if rbErr := tx.Rollback(ctx); rbErr != nil {
+			t.Errorf("rollback: %v", rbErr)
+		}
 		t.Fatalf("before the rollback: %v", err)
 	}
 
@@ -144,7 +146,10 @@ func downDuringTx(t *testing.T, before txStep, waitTable string, after txStep) e
 	// Registered after newRestoredMigrate, so this runs before its migrate up,
 	// which would otherwise race the rollback still in progress.
 	t.Cleanup(func() {
-		_ = tx.Rollback(ctx) //nolint:errcheck // fails only after the commit below
+		// After the commit below the transaction is already closed.
+		if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			t.Errorf("rollback: %v", err)
+		}
 		if err := waitDown(); err != nil {
 			// The down file runs as one implicit transaction (LOCK TABLE in it
 			// would fail otherwise), so a failed rollback leaves the schema at

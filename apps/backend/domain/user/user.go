@@ -20,7 +20,6 @@ const (
 
 var errBrokenInvariant = errors.New("user invariant broken")
 
-//nolint:interfacebloat // one accessor per field of the aggregate plus its transitions
 type User interface {
 	ID() uuid.UUID
 	Email() Email

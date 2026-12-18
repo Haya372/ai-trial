@@ -66,11 +66,8 @@ var errRollback = errors.New("rollback")
 // pool connection outside the caller's transaction, so a caller holding the
 // row lock in runInTestTx sees isLockNotAvailable.
 //
-// contextcheck reports its callers for not passing their ctx, but the check
-// must not join the transaction that ctx carries. nolintlint is listed because
-// it sees no contextcheck issue on this line and calls the directive unused.
-//
-//nolint:contextcheck,nolintlint // see above: the lock check runs outside the caller's transaction
+// It takes no ctx on purpose: the check must not join the transaction that
+// the caller's ctx carries.
 func lockOutsideTx(query string, id any) error {
 	_, err := testPool.Exec(context.Background(), query, id)
 	return err
@@ -473,9 +470,7 @@ func TestTagRepository_FindByIDsForShare_EmptyIDs_ReturnsEmpty(t *testing.T) {
 }
 
 // deleteTagOutsideTx deletes the tag in a transaction of its own, giving up
-// after 200ms if the row is locked. See lockOutsideTx for the directive.
-//
-//nolint:contextcheck,nolintlint // the delete runs outside the caller's transaction
+// after 200ms if the row is locked. Like lockOutsideTx, it takes no ctx.
 func deleteTagOutsideTx(id uuid.UUID) error {
 	return pgx.BeginFunc(context.Background(), testPool, func(other pgx.Tx) error {
 		if _, err := other.Exec(context.Background(), "SET LOCAL lock_timeout = '200ms'"); err != nil {

@@ -25,7 +25,7 @@ const (
 	reauthMethodPassword    = "password"
 
 	msgPasswordIncorrect = "Password is incorrect"
-	msgNoPasswordSet     = "Account has no password" //nolint:gosec // an error message, not a credential
+	msgNoPasswordSet     = "Account has no password"
 )
 
 // ReauthenticatePasswordExecutor is satisfied by

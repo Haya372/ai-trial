@@ -1,4 +1,3 @@
-//nolint:testpackage // escapeLikePattern is unexported
 package repository
 
 import "testing"

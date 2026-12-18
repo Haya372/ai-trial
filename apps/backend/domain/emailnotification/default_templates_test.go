@@ -15,7 +15,6 @@ import (
 const (
 	testAccountLockedURL = "https://app.example.com/password-reset/request?foo=1&bar=2"
 	// The fragment key follows SPEC-011's reset link format; the value is a dummy.
-	//nolint:gosec // G101: dummy reset link for a test, not a credential
 	testPasswordResetURL = "https://app.example.com/password-reset#token=abc&x=1"
 	// The fragment key follows SPEC-014's confirmation link format; the value is a dummy.
 	testEmailChangeURL = "https://app.example.com/email-change#token=abc&x=1"
@@ -59,7 +58,6 @@ func TestNewDefaultTemplateRegistry_passwordResetKeys(t *testing.T) {
 	}
 }
 
-//nolint:gosmopolitan // pins the shipped Japanese copy independently of the template files
 func TestNewDefaultTemplateRegistry_accountLockedRender(t *testing.T) {
 	registry, err := emailnotification.NewDefaultTemplateRegistry()
 	if err != nil {
@@ -94,7 +92,6 @@ func TestNewDefaultTemplateRegistry_accountLockedRender(t *testing.T) {
 	}
 }
 
-//nolint:gosmopolitan // pins the shipped Japanese copy independently of the template files
 func TestNewDefaultTemplateRegistry_passwordResetRender(t *testing.T) {
 	registry, err := emailnotification.NewDefaultTemplateRegistry()
 	if err != nil {
@@ -130,8 +127,6 @@ func TestNewDefaultTemplateRegistry_passwordResetRender(t *testing.T) {
 
 // The copy states the lock and expiry durations in minutes, so it must
 // change whenever the domain constants do.
-//
-//nolint:gosmopolitan // the minute unit is part of the shipped Japanese copy
 func TestNewDefaultTemplateRegistry_durationsMatchDomainConstants(t *testing.T) {
 	registry, err := emailnotification.NewDefaultTemplateRegistry()
 	if err != nil {
@@ -196,7 +191,6 @@ func TestNewDefaultTemplateRegistry_emailChangeKeys(t *testing.T) {
 	}
 }
 
-//nolint:gosmopolitan // pins the shipped Japanese copy independently of the template files
 func TestNewDefaultTemplateRegistry_emailChangeConfirmationRender(t *testing.T) {
 	registry, err := emailnotification.NewDefaultTemplateRegistry()
 	if err != nil {
@@ -230,7 +224,6 @@ func TestNewDefaultTemplateRegistry_emailChangeConfirmationRender(t *testing.T) 
 	}
 }
 
-//nolint:gosmopolitan // pins the shipped Japanese copy independently of the template files
 func TestNewDefaultTemplateRegistry_emailChangeNotificationRender(t *testing.T) {
 	registry, err := emailnotification.NewDefaultTemplateRegistry()
 	if err != nil {
@@ -263,8 +256,6 @@ func TestNewDefaultTemplateRegistry_emailChangeNotificationRender(t *testing.T) 
 
 // The copy states the expiry in hours, so it must change whenever the
 // domain constant does.
-//
-//nolint:gosmopolitan // the hour unit is part of the shipped Japanese copy
 func TestNewDefaultTemplateRegistry_emailChangeExpiryMatchesDomainConstant(t *testing.T) {
 	registry, err := emailnotification.NewDefaultTemplateRegistry()
 	if err != nil {

@@ -82,8 +82,6 @@ func (r *baseRepository) txQuerier(ctx context.Context) (*query.Queries, error) 
 // startDBSpan starts a "db.query" span per the observability guidelines'
 // naming and attribute rules (db.system/db.operation/db.table; SQL text is
 // never attached). The caller must end the span via endDBSpan.
-//
-//nolint:spancheck // ended by the caller via endDBSpan, not here
 func (r *baseRepository) startDBSpan(ctx context.Context, operation, table string) (context.Context, trace.Span) {
 	return r.tracer.Start(ctx, "db.query", trace.WithAttributes(
 		attribute.String("db.system", "postgresql"),
