@@ -15,6 +15,7 @@ import {
   getCreateEventUrl,
   getCreateTagUrl,
   getGetEventsUrl,
+  getGetMeUrl,
   getListTagsUrl,
   getSubscribeToShareUrl,
   type TagResponse,
@@ -24,6 +25,11 @@ import {
 /** ログイン済みユーザーのセッション Cookie を持つ APIRequestContext で、UI を経ずにテストデータを用意する */
 export class UserApi {
   constructor(private readonly request: APIRequestContext) {}
+
+  /** このクライアントのセッションで認証できるかを、GET /api/auth/me のステータスで返す */
+  async meStatus(): Promise<number> {
+    return (await this.request.get(getGetMeUrl())).status()
+  }
 
   async createEvent(input: CreateEventRequest): Promise<EventResponse> {
     const res = await this.request.post(getCreateEventUrl(), { data: input })

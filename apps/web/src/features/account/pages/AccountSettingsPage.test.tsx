@@ -586,4 +586,51 @@ describe('AccountSettingsPage（本人確認）', () => {
       ),
     ).toBeInTheDocument()
   })
+
+  it('パスワードありで「連携を解除」→ 本人確認後に解除ダイアログへ進む際、unlinkProviderにproviderを渡す', async () => {
+    await renderWith({ ...account, reauthenticatedUntil: future() })
+    fireEvent.click(
+      section('IdP連携').getByRole('button', { name: '連携を解除' }),
+    )
+    await waitFor(() =>
+      expect(operationDialogs.props?.operation).toBe('unlinkIdentity'),
+    )
+    expect(operationDialogs.props?.unlinkProvider).toBe('mock')
+  })
+
+  it('パスワードなしで「連携を解除」→ 本人確認なしで「先にパスワードを設定してください」ダイアログを開く', async () => {
+    await renderWith({ ...account, hasPassword: false })
+    fireEvent.click(
+      section('IdP連携').getByRole('button', { name: '連携を解除' }),
+    )
+    expect(
+      await screen.findByRole('heading', {
+        name: '先にパスワードを設定してください',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: REAUTH_TITLE }),
+    ).not.toBeInTheDocument()
+    expect(operationDialogs.props?.operation).toBeNull()
+  })
+
+  it('「先にパスワードを設定してください」ダイアログの「パスワードを設定」→ 本人確認へ進む', async () => {
+    await renderWith({ ...account, hasPassword: false })
+    fireEvent.click(
+      section('IdP連携').getByRole('button', { name: '連携を解除' }),
+    )
+    await screen.findByRole('heading', {
+      name: '先にパスワードを設定してください',
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'パスワードを設定' }))
+    expect(
+      await screen.findByRole('heading', { name: REAUTH_TITLE }),
+    ).toBeInTheDocument()
+  })
+
+  it('操作のダイアログのonWithdrawnにはonUnauthorizedと同じ動作をするコールバックを渡す', async () => {
+    const { onUnauthorized } = await renderWith(account)
+    act(() => operationDialogs.props?.onWithdrawn())
+    expect(onUnauthorized).toHaveBeenCalled()
+  })
 })
