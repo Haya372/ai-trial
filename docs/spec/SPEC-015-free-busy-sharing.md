@@ -92,6 +92,7 @@
 - 曜日は1つ以上選ぶ
 - 時間帯は1つの開始時刻・終了時刻で、選んだすべての曜日に共通とする。0:00〜24:00の30分刻みで、開始時刻は終了時刻より前とする
 - 時間帯の時刻は、発行時の端末のタイムゾーンの壁時計時刻として扱う。クライアントが発行時に期間・曜日・時間帯を展開してUTC時間帯の配列（最大60件）に変換してからサーバーに送る（[ADR-036](../adr/ADR-036-api-datetime-utc.md) 決定3「ローカルの区切りはクライアントで計算してUTCで送る」の範囲内）。展開でローカル時刻に存在しない時刻（サマータイムの切り替えでとばされる時刻）に当たった場合は直後の存在する時刻として、重複する時刻（切り替えで2回現れる時刻）に当たった場合は早いほうの時刻として扱う
+- サーバーは、展開した時間帯（`windows`）が表示用の値（期間・曜日・時間帯）を正しく展開したものかを検証しない（タイムゾーン名を解釈しないため）。展開はクライアントの責任とし、両者がずれた場合も閲覧時は保存した時間帯で判定する（PDM判断。展開の処理はクライアントのテストで担保する）
 - サーバーはタイムゾーン名の意味を解釈しない（一覧表示用に保存するだけで、閲覧時の判定には使わない）。発行後にタイムゾーン規則が変わっても、保存済みのUTC時間帯でそのまま判定する
 - 有効期限は必須で、発行時点より後、かつ期間の終了日の翌日0:00（リンクのタイムゾーン）以前とする。有効期限ちょうどの時刻は失効扱いとする（有効期限を含まない）。サーバー側は、期間のUTC終了が現在より後であること・有効期限が現在より後かつ期間のUTC終了以下であることで判定する
 - タイムゾーンは、発行時の端末のタイムゾーンのIANA名（`Intl.DateTimeFormat().resolvedOptions().timeZone`）とし、1〜100文字の文字列として受け付ける（サーバーは内容を解釈しない）
@@ -197,12 +198,12 @@
 | free_busy_links | id | UUID | PRIMARY KEY, DEFAULT `uuid_generate_v4()` | リンクID。`DELETE /free-busy-links/{id}` のパスパラメータに使う |
 | free_busy_links | user_id | UUID | NOT NULL, REFERENCES `users(id)` ON DELETE CASCADE | 発行者。退会でリンクも削除（[SPEC-014](./SPEC-014-account-management.md) 退会） |
 | free_busy_links | token_hash | TEXT | NOT NULL, UNIQUE | 平文トークンの SHA-256（[ADR-028](../adr/ADR-028-event-share-token.md) と同じパターン）。平文トークンは保存しない |
-| free_busy_links | recipient_note | VARCHAR(50) | NOT NULL, DEFAULT `''` | 宛先メモ。前後の空白を除去した値。未入力は空文字列。一覧表示専用（サーバーの判定には使わない） |
-| free_busy_links | start_date | DATE | NOT NULL | 期間の開始日（発行者のタイムゾーンのローカル日付）。一覧表示専用 |
-| free_busy_links | end_date | DATE | NOT NULL | 期間の終了日（同上）。一覧表示専用 |
-| free_busy_links | weekday_mask | SMALLINT | NOT NULL | 選択した曜日のビットマスク。`bit 0 = 月`〜`bit 6 = 日`。1件以上選択する制約条件を満たすため1〜127。一覧表示専用 |
-| free_busy_links | start_minute | SMALLINT | NOT NULL | 時間帯の開始（0:00 を基準にした分）。0〜1410、30 の倍数。一覧表示専用 |
-| free_busy_links | end_minute | SMALLINT | NOT NULL | 時間帯の終了（分）。30〜1440、30 の倍数。一覧表示専用 |
+| free_busy_links | recipient_note | VARCHAR(50) | NOT NULL, DEFAULT `''` | 宛先メモ。前後の空白を除去した値。未入力は空文字列。表示用（閲覧時の埋まり判定には使わない） |
+| free_busy_links | start_date | DATE | NOT NULL | 期間の開始日（発行者のタイムゾーンのローカル日付）。表示用（形式・範囲はサーバーが検証するが、閲覧時の埋まり判定には使わない） |
+| free_busy_links | end_date | DATE | NOT NULL | 期間の終了日（同上）。表示用（形式・範囲はサーバーが検証するが、閲覧時の埋まり判定には使わない） |
+| free_busy_links | weekday_mask | SMALLINT | NOT NULL | 選択した曜日のビットマスク。`bit 0 = 月`〜`bit 6 = 日`。1件以上選択する制約条件を満たすため1〜127。表示用（形式・範囲はサーバーが検証するが、閲覧時の埋まり判定には使わない） |
+| free_busy_links | start_minute | SMALLINT | NOT NULL | 時間帯の開始（0:00 を基準にした分）。0〜1410、30 の倍数。表示用（形式・範囲はサーバーが検証するが、閲覧時の埋まり判定には使わない） |
+| free_busy_links | end_minute | SMALLINT | NOT NULL | 時間帯の終了（分）。30〜1440、30 の倍数。表示用（形式・範囲はサーバーが検証するが、閲覧時の埋まり判定には使わない） |
 | free_busy_links | timezone | TEXT | NOT NULL | 発行時の端末のIANAタイムゾーン名。1〜100文字。サーバーは意味を解釈せず、一覧・閲覧の表示にそのまま返す（[ADR-019](../adr/ADR-019-enum-management.md) の方針に合わせDBには値域の制約を置かない） |
 | free_busy_links | period_end_at | TIMESTAMPTZ | NOT NULL | 期間の終了日の翌日 0:00（発行者のタイムゾーン）をUTCに変換した値。発行時にクライアントが計算して送る。有効期限の上限判定、全期間が過去になったかの判定に使う |
 | free_busy_links | expires_at | TIMESTAMPTZ | NOT NULL | 有効期限（UTC、[ADR-036](../adr/ADR-036-api-datetime-utc.md)）。`expires_at` ちょうどの時刻は失効扱い |
@@ -250,11 +251,11 @@
 |---|---|---|---|---|---|
 | cookie | session_id | string | 必須 | 平文のセッショントークン | `RequireAuth` ミドルウェアが検証する |
 | body | recipientNote | string | 任意 | 前後の空白を除去したうえで 0〜50 文字 | 宛先メモ。省略・空・空白のみは空文字列として保存する |
-| body | startDate | string(date) | 必須 | `YYYY-MM-DD` | 期間の開始日（発行者のタイムゾーンのローカル日付）。一覧表示専用（サーバーは判定に使わず保存するだけ） |
-| body | endDate | string(date) | 必須 | `YYYY-MM-DD`。`startDate` 以降、かつ `startDate` と `endDate` を含めて最大 60 日 | 期間の終了日。一覧表示専用 |
-| body | weekdays | integer[] | 必須 | 1〜7（1 = 月〜7 = 日）の整数の配列、1 件以上、重複なし | 対象とする曜日。一覧表示専用 |
-| body | startMinute | integer | 必須 | 0〜1410、30 の倍数、`endMinute` より小さい | 時間帯の開始（0:00 を基準にした分）。一覧表示専用 |
-| body | endMinute | integer | 必須 | 30〜1440、30 の倍数、`startMinute` より大きい | 時間帯の終了（0:00 を基準にした分）。一覧表示専用 |
+| body | startDate | string(date) | 必須 | `YYYY-MM-DD` | 期間の開始日（発行者のタイムゾーンのローカル日付）。表示用（形式・範囲はサーバーが検証するが、閲覧時の埋まり判定には使わない）。「今日以降か」の判定はクライアントだけが行う |
+| body | endDate | string(date) | 必須 | `YYYY-MM-DD`。`startDate` 以降、かつ `startDate` と `endDate` を含めて最大 60 日 | 期間の終了日。表示用（形式・範囲はサーバーが検証するが、閲覧時の埋まり判定には使わない） |
+| body | weekdays | integer[] | 必須 | 1〜7（1 = 月〜7 = 日）の整数の配列、1 件以上、重複なし | 対象とする曜日。表示用（形式・範囲はサーバーが検証するが、閲覧時の埋まり判定には使わない） |
+| body | startMinute | integer | 必須 | 0〜1410、30 の倍数、`endMinute` より小さい | 時間帯の開始（0:00 を基準にした分）。表示用（形式・範囲はサーバーが検証するが、閲覧時の埋まり判定には使わない） |
+| body | endMinute | integer | 必須 | 30〜1440、30 の倍数、`startMinute` より大きい | 時間帯の終了（0:00 を基準にした分）。表示用（形式・範囲はサーバーが検証するが、閲覧時の埋まり判定には使わない） |
 | body | timezone | string | 必須 | 1〜100 文字の非空文字列（サーバーは意味を解釈しない） | 発行時の端末のIANAタイムゾーン名。一覧・閲覧の表示にそのまま使う |
 | body | windows | array | 必須 | 1〜60 件、`date` 昇順・重複なし、各要素は以下の制約を満たす | クライアントが期間 × 曜日を展開した各該当日のUTC時間帯 |
 | body | windows[].date | string(date) | 必須 | `YYYY-MM-DD`。発行者のタイムゾーンのローカル日付。`startDate` 以上 `endDate` 以下 | その窓の発行者ローカル日付。閲覧レスポンスにそのまま返す |
