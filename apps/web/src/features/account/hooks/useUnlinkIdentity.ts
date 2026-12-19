@@ -33,16 +33,18 @@ export function useUnlinkIdentity({
       res = await unlinkIdentity(provider)
     } catch {
       setFailed(true)
-      return
-    } finally {
       setIsSubmitting(false)
+      return
     }
+    // 401 keeps isSubmitting set, so that the dialog cannot be sent again
+    // before the navigation to /login completes. A success closes the dialog.
     if (res.status === 401) {
       clearUser()
       onUnauthorized()
       return
     }
     if (isReauthRequired(res)) {
+      setIsSubmitting(false)
       onReauthRequired()
       return
     }
@@ -55,6 +57,7 @@ export function useUnlinkIdentity({
       return
     }
     setFailed(true)
+    setIsSubmitting(false)
   }
 
   return { submit, isSubmitting, failed }

@@ -33,16 +33,18 @@ export function useWithdrawAccount({
       res = await withdrawAccount()
     } catch {
       setFailed(true)
-      return
-    } finally {
       setIsSubmitting(false)
+      return
     }
+    // 401 and the success that navigates to /login keep isSubmitting set, so
+    // that the dialog cannot be sent again before the navigation completes.
     if (res.status === 401) {
       clearUser()
       onUnauthorized()
       return
     }
     if (isReauthRequired(res)) {
+      setIsSubmitting(false)
       onReauthRequired()
       return
     }
@@ -56,6 +58,7 @@ export function useWithdrawAccount({
     // The account was not deleted; refetch to get the current state.
     onAccountStale()
     setFailed(true)
+    setIsSubmitting(false)
   }
 
   return { submit, isSubmitting, failed }

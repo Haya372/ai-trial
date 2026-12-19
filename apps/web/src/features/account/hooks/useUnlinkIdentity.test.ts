@@ -185,4 +185,33 @@ describe('useUnlinkIdentity', () => {
     await waitFor(() => expect(result.current.isSubmitting).toBe(true))
     resolve({ status: 204, data: null, headers: new Headers() } as never)
   })
+
+  // 401 の後は /login へ遷移するので、遷移までのあいだにもう一度送信させない
+  it('401のとき、遷移するまでisSubmitting=trueのままにする', async () => {
+    vi.mocked(unlinkIdentity).mockResolvedValueOnce({
+      status: 401,
+      data: null,
+      headers: new Headers(),
+    } as never)
+    const { result, onUnauthorized } = renderHookWithCallbacks()
+
+    act(() => {
+      void result.current.submit()
+    })
+
+    await waitFor(() => expect(onUnauthorized).toHaveBeenCalled())
+    expect(result.current.isSubmitting).toBe(true)
+  })
+
+  it('通信失敗のとき、isSubmitting=falseに戻す', async () => {
+    vi.mocked(unlinkIdentity).mockRejectedValueOnce(new Error('network'))
+    const { result } = renderHookWithCallbacks()
+
+    act(() => {
+      void result.current.submit()
+    })
+
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    expect(result.current.isSubmitting).toBe(false)
+  })
 })

@@ -166,4 +166,48 @@ describe('useWithdrawAccount', () => {
     await waitFor(() => expect(result.current.isSubmitting).toBe(true))
     resolve({ status: 204, data: null, headers: new Headers() } as never)
   })
+
+  // 204・401 の後は /login へ遷移するので、遷移までのあいだにもう一度送信させない
+  it.each([204, 401])(
+    '%iのとき、遷移するまでisSubmitting=trueのままにする',
+    async (status) => {
+      vi.mocked(withdrawAccount).mockResolvedValueOnce(response(status))
+      const { result, onWithdrawn, onUnauthorized } = renderHookWithCallbacks()
+
+      act(() => {
+        void result.current.submit()
+      })
+
+      await waitFor(() =>
+        expect(
+          status === 204 ? onWithdrawn : onUnauthorized,
+        ).toHaveBeenCalled(),
+      )
+      expect(result.current.isSubmitting).toBe(true)
+    },
+  )
+
+  it('通信失敗のとき、isSubmitting=falseに戻す', async () => {
+    vi.mocked(withdrawAccount).mockRejectedValueOnce(new Error('network'))
+    const { result } = renderHookWithCallbacks()
+
+    act(() => {
+      void result.current.submit()
+    })
+
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    expect(result.current.isSubmitting).toBe(false)
+  })
+
+  it('500のとき、isSubmitting=falseに戻す', async () => {
+    vi.mocked(withdrawAccount).mockResolvedValueOnce(response(500))
+    const { result } = renderHookWithCallbacks()
+
+    act(() => {
+      void result.current.submit()
+    })
+
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    expect(result.current.isSubmitting).toBe(false)
+  })
 })
