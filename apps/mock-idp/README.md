@@ -6,16 +6,16 @@ SSOログイン（SPEC-012）をローカル開発とE2Eテストで動かすた
 ## 起動
 
 ```bash
-# docker compose で起動（プロジェクトルートで実行）
-docker compose up -d mock-idp
+# docker compose で起動（プロジェクトルートで実行。make dev/up でも起動する）
+mise exec -- docker compose up -d mock-idp
 
 # またはこのディレクトリで直接起動
 go run .
 ```
 
-docker compose では、ホストに公開するポートと発行者を `MOCK_IDP_PORT`、受け付けるリダイレクトURIを `WEB_PORT` から決める（ADR-048）。
+docker compose では、ホストに公開するポートと発行者を `MOCK_IDP_PORT`、受け付けるリダイレクトURIを `WEB_PORT` から決める。`mise exec` を通すと、worktreeに割り当てたポートを使う（ADR-049）。
 
-E2Eテストでは Playwright の `webServer`（`apps/e2e/playwright.config.ts`）が起動する。
+E2Eテストでは、起動済みのmock IdPがなければ Playwright の `webServer`（`apps/e2e/playwright.config.ts`）が起動する。
 
 ## 設定
 

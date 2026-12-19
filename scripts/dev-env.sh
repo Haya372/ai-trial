@@ -105,6 +105,11 @@ ensure_ports() {
     read -r name default offset <<< "$entry"
     grep -q "^$name=" "$PORTS_FILE" || echo "$name=$(port_for_slot "$slot" "$default" "$offset")" >> "$PORTS_FILE"
   done
+  # docker compose のプロジェクト名の既定はディレクトリ名のため、別のリポジトリに同じ名前のディレクトリが
+  # あるとコンテナとデータを共有してしまう。番号0は既存のコンテナとデータを使い続けるため既定のままにする
+  if [[ "$slot" != 0 ]] && ! grep -q '^COMPOSE_PROJECT_NAME=' "$PORTS_FILE"; then
+    echo "COMPOSE_PROJECT_NAME=ai-trial-$slot" >> "$PORTS_FILE"
+  fi
 }
 
 in_env() {

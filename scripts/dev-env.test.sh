@@ -60,7 +60,14 @@ add_worktree wt1
 assert_ports "番号1のworktreeには20100から始まるポートのブロックを割り当てる" "$WORK_DIR/wt1" \
   DEV_ENV_SLOT=1 WEB_PORT=20100 BACKEND_PORT=20101 MOCK_IDP_PORT=20102 \
   E2E_WEB_PORT=20103 E2E_BACKEND_PORT=20104 E2E_MOCK_IDP_PORT=20105 \
-  DB_PORT=20106 REDIS_PORT=20107
+  DB_PORT=20106 REDIS_PORT=20107 COMPOSE_PROJECT_NAME=ai-trial-1
+
+# 番号0は、既存のコンテナとデータを使い続けられるよう、docker compose の既定（ディレクトリ名）のままにする
+if ! run_ports "$MAIN" | grep -q '^COMPOSE_PROJECT_NAME='; then
+  echo "ok: メインのworktreeには COMPOSE_PROJECT_NAME を設定しない"
+else
+  ng "メインのworktreeには COMPOSE_PROJECT_NAME を設定しない"
+fi
 
 if [[ -f "$WORK_DIR/wt1/.dev-env/ports.env" ]] && grep -qxF DEV_ENV_SLOT=1 "$WORK_DIR/wt1/.dev-env/ports.env"; then
   echo "ok: 割り当てたポートをworktreeの .dev-env/ports.env に保存する"
@@ -125,11 +132,14 @@ else
   echo "  output: $out"
 fi
 
-# 番号4〜99を埋める
-for ((i = 5; i <= 100; i++)); do
+# 番号4〜98を埋める。割り当ての判定は ports.env の番号だけを見るため、時間のかかる割り当てを
+# 繰り返さず、番号だけを書いた ports.env を置く
+for ((i = 5; i <= 99; i++)); do
   add_worktree "wt$i"
-  run_ports "$WORK_DIR/wt$i" >/dev/null
+  mkdir -p "$WORK_DIR/wt$i/.dev-env"
+  echo "DEV_ENV_SLOT=$((i - 1))" > "$WORK_DIR/wt$i/.dev-env/ports.env"
 done
+add_worktree wt100
 assert_ports "最大の番号は99" "$WORK_DIR/wt100" DEV_ENV_SLOT=99 WEB_PORT=29900
 add_worktree wt102
 out=$(run_ports "$WORK_DIR/wt102" 2>&1) && got=0 || got=$?
@@ -199,7 +209,7 @@ fi
 
 # mise.toml の既定値が dev-env.sh の番号0のポートと一致していないと、
 # ports.env がないworktreeで別のポートを使ってしまう
-main_ports=$(run_ports "$MAIN" | grep -v '^DEV_ENV_SLOT=')
+main_ports=$(run_ports "$MAIN" | grep -v -e '^DEV_ENV_SLOT=' -e '^COMPOSE_PROJECT_NAME=')
 mismatch=""
 while IFS='=' read -r name value; do
   grep -qxF "$name = \"{{ env.$name | default(value='$value') }}\"" "$SCRIPT_DIR/../mise.toml" || mismatch="$mismatch $name"
@@ -210,15 +220,22 @@ else
   ng "mise.toml の既定値が番号0のポートと一致する (mismatch:$mismatch)"
 fi
 
-# 番号1〜99のポートが、どの番号の他のポートとも重ならない
-all_ports=$(for d in "$MAIN" "$WORK_DIR"/wt*; do
-  [[ -f "$d/.dev-env/ports.env" ]] && grep -v -e '^#' -e '^DEV_ENV_SLOT=' "$d/.dev-env/ports.env" | cut -d= -f2
-done)
+# 番号0〜99のすべてのポートを計算し、どの番号の他のポートとも重ならないか確かめる
+all_ports=$(cd "$MAIN" && bash -s "$DEV_ENV" <<'EOF'
+source "$1"
+for ((slot = 0; slot <= MAX_SLOT; slot++)); do
+  for entry in "${PORTS[@]}"; do
+    read -r name default offset <<< "$entry"
+    port_for_slot "$slot" "$default" "$offset"
+  done
+done
+EOF
+)
 dup=$(sort <<< "$all_ports" | uniq -d)
-if [[ -z "$dup" ]]; then
-  echo "ok: すべてのworktreeのポートが重ならない"
+if [[ -n "$all_ports" && -z "$dup" ]]; then
+  echo "ok: すべての番号のポートが重ならない"
 else
-  ng "すべてのworktreeのポートが重ならない (duplicated: $(tr '\n' ' ' <<< "$dup"))"
+  ng "すべての番号のポートが重ならない (duplicated: $(tr '\n' ' ' <<< "$dup"))"
 fi
 
 if [[ "$failures" -gt 0 ]]; then
