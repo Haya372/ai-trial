@@ -82,30 +82,40 @@ port_for_slot() {
 }
 
 # 番号を割り当て、ports.env にない変数を補う。アプリを追加する前に作られた ports.env にも
-# 新しいポートを書き足すため、割り当て済みでも毎回確かめる。編集済みの値は変えない
+# 新しいポートを書き足すため、割り当て済みでも毎回確かめる。編集済みの値は変えない。
+# miseのコマンドのたびに並列に呼ばれるため、一時ファイルで内容を作ってから置き換え、
+# 読む側が書き込み途中の内容を見ないようにする
 ensure_ports() {
-  local slot entry name default offset
+  local slot entry name default offset tmp
   slot=$(read_slot "$PORTS_FILE")
-  if [[ -z "$slot" ]]; then
-    slot=$(allocate_slot)
-    mkdir -p "$STATE_DIR"
+  mkdir -p "$STATE_DIR"
+  tmp=$(mktemp "$STATE_DIR/ports.env.XXXXXX")
+  if [[ -n "$slot" ]]; then
+    cat "$PORTS_FILE" > "$tmp"
+  else
+    slot=$(allocate_slot) || { rm -f "$tmp"; exit 1; }
     {
       echo "# scripts/dev-env.sh が生成した、このworktreeのポート（ADR-049）"
       echo "DEV_ENV_SLOT=$slot"
-    } > "$PORTS_FILE"
+    } > "$tmp"
   fi
   # 手で編集して最終行の改行がなくなっていると、追記した行がつながるため改行を足す
-  if [[ -s "$PORTS_FILE" && -n "$(tail -c 1 "$PORTS_FILE")" ]]; then
-    echo >> "$PORTS_FILE"
+  if [[ -s "$tmp" && -n "$(tail -c 1 "$tmp")" ]]; then
+    echo >> "$tmp"
   fi
   for entry in "${PORTS[@]}"; do
     read -r name default offset <<< "$entry"
-    grep -q "^$name=" "$PORTS_FILE" || echo "$name=$(port_for_slot "$slot" "$default" "$offset")" >> "$PORTS_FILE"
+    grep -q "^$name=" "$tmp" || echo "$name=$(port_for_slot "$slot" "$default" "$offset")" >> "$tmp"
   done
   # docker compose のプロジェクト名の既定はディレクトリ名のため、別のリポジトリに同じ名前のディレクトリが
   # あるとコンテナとデータを共有してしまう。番号0は既存のコンテナとデータを使い続けるため既定のままにする
-  if [[ "$slot" != 0 ]] && ! grep -q '^COMPOSE_PROJECT_NAME=' "$PORTS_FILE"; then
-    echo "COMPOSE_PROJECT_NAME=ai-trial-$slot" >> "$PORTS_FILE"
+  if [[ "$slot" != 0 ]] && ! grep -q '^COMPOSE_PROJECT_NAME=' "$tmp"; then
+    echo "COMPOSE_PROJECT_NAME=ai-trial-$slot" >> "$tmp"
+  fi
+  if cmp -s "$tmp" "$PORTS_FILE"; then
+    rm -f "$tmp"
+  else
+    mv -f "$tmp" "$PORTS_FILE"
   fi
 }
 

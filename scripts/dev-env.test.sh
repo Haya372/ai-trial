@@ -128,6 +128,26 @@ else
   echo "  output: $out"
 fi
 
+# miseのコマンドを並列に実行しても、書き込み途中の ports.env を読まない
+add_worktree wt-parallel
+for ((i = 0; i < 20; i++)); do
+  web_port_after_source "$WORK_DIR/wt-parallel" > "$WORK_DIR/parallel-$i.out" 2>&1 &
+done
+wait
+bad=$(grep -L -x 20400 "$WORK_DIR"/parallel-*.out || true)
+if [[ -z "$bad" ]]; then
+  echo "ok: 並列に読み込んでも、すべてのプロセスが割り当てたポートを読む"
+else
+  ng "並列に読み込んでも、すべてのプロセスが割り当てたポートを読む ($(wc -l <<< "$bad") 件が別の値)"
+  cat "$(head -n 1 <<< "$bad")"
+fi
+if [[ "$(grep -c '^WEB_PORT=' "$WORK_DIR/wt-parallel/.dev-env/ports.env")" == 1 ]]; then
+  echo "ok: 並列に割り当てても、ports.env に同じ変数を重ねて書かない"
+else
+  ng "並列に割り当てても、ports.env に同じ変数を重ねて書かない"
+  cat "$WORK_DIR/wt-parallel/.dev-env/ports.env"
+fi
+
 mkdir -p "$WORK_DIR/not-git"
 out=$(web_port_after_source "$WORK_DIR/not-git" 2>&1) && got=0 || got=$?
 if [[ "$got" == 0 && "$out" == unset ]]; then
