@@ -7,6 +7,7 @@ import EmailSection from '../components/EmailSection'
 import IdentitySection from '../components/IdentitySection'
 import OperationDialogs from '../components/OperationDialogs'
 import PasswordChangeDialog from '../components/PasswordChangeDialog'
+import PasswordRequiredDialog from '../components/PasswordRequiredDialog'
 import PasswordSection from '../components/PasswordSection'
 import ReauthDialog from '../components/ReauthDialog'
 import WithdrawalSection from '../components/WithdrawalSection'
@@ -99,6 +100,14 @@ function AccountSections({
   // Not a ReauthOperation: the current password entered in the dialog is the
   // reauthentication (SPEC-014).
   const [passwordChangeOpen, setPasswordChangeOpen] = useState(false)
+  const [passwordRequiredOpen, setPasswordRequiredOpen] = useState(false)
+  const [unlinkProvider, setUnlinkProvider] = useState<string | null>(
+    // When /sso/callback passes unlinkIdentity, infer the provider from the
+    // account since the page doesn't carry it through the SSO redirect.
+    initialOperation === 'unlinkIdentity'
+      ? (account.identities[0]?.provider ?? null)
+      : null,
+  )
   const gate = useReauthGate({
     reauthenticatedUntil: account.reauthenticatedUntil,
     onProceed: setActiveOperation,
@@ -119,6 +128,16 @@ function AccountSections({
     gate.handleReauthRequired(operation)
   }
 
+  const handleUnlink = (provider: string) => {
+    if (!account.hasPassword) {
+      // Without a password, unlinking would leave the user unable to log in.
+      setPasswordRequiredOpen(true)
+      return
+    }
+    setUnlinkProvider(provider)
+    gate.request('unlinkIdentity')
+  }
+
   return (
     <>
       <EmailSection
@@ -132,7 +151,7 @@ function AccountSections({
       />
       <IdentitySection
         identities={account.identities}
-        onUnlink={() => gate.request('unlinkIdentity')}
+        onUnlink={handleUnlink}
       />
       <WithdrawalSection onWithdraw={() => gate.request('withdrawal')} />
       <ReauthDialog
@@ -146,16 +165,26 @@ function AccountSections({
       />
       <OperationDialogs
         operation={activeOperation}
+        unlinkProvider={unlinkProvider}
         onClose={() => setActiveOperation(null)}
         onReauthRequired={handleReauthRequired}
         onAccountStale={onAccountStale}
         onUnauthorized={onUnauthorized}
+        onWithdrawn={onUnauthorized}
       />
       <PasswordChangeDialog
         open={passwordChangeOpen}
         onClose={() => setPasswordChangeOpen(false)}
         onAccountStale={onAccountStale}
         onUnauthorized={onUnauthorized}
+      />
+      <PasswordRequiredDialog
+        open={passwordRequiredOpen}
+        onClose={() => setPasswordRequiredOpen(false)}
+        onSetupPassword={() => {
+          setPasswordRequiredOpen(false)
+          gate.request('passwordSetup')
+        }}
       />
     </>
   )

@@ -67,12 +67,34 @@
     },
     "linkedAt": "Linked on {{month}}/{{day}}/{{year}}",
     "unlinkButton": "Unlink",
-    "none": "No IdP account is linked."
+    "none": "No IdP account is linked.",
+    "unlink": {
+      "title": "Unlink IdP account?",
+      "description": "Once unlinked, you will no longer be able to log in with this IdP account via \"Sign in with SSO\". You can still log in with your email address and password.",
+      "submit": "Unlink",
+      "cancel": "Cancel",
+      "success": "IdP account unlinked",
+      "network": "Communication failed. Please try again."
+    },
+    "passwordRequired": {
+      "title": "Set a password first",
+      "description": "No password is set. Unlinking the IdP account would leave you unable to log in. Please set a password before unlinking.",
+      "setup": "Set password",
+      "cancel": "Cancel"
+    }
   },
   "withdrawal": {
     "title": "Delete account",
     "description": "Deleting your account deletes all your events, tags and share links.",
-    "button": "Delete account"
+    "button": "Delete account",
+    "confirm": {
+      "title": "Delete your account?",
+      "description": "Deleting your account permanently removes all your events, tags and share links. Events you have shared will also disappear from the calendars of anyone who added them.",
+      "submit": "Delete account",
+      "cancel": "Cancel",
+      "success": "Your account has been deleted",
+      "failed": "Could not delete account. Please try again."
+    }
   },
   "reauth": {
     "title": "Confirm it's you",
