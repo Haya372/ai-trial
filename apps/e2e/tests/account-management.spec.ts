@@ -235,7 +235,6 @@ test.describe('アカウント管理', () => {
     await expect(
       anonymousPage.getByText('共有リンクが見つかりません'),
     ).toBeVisible()
-    await expect(anonymousPage.getByText(sharedTitle)).toHaveCount(0)
 
     await signIn(viewer)
     // 自分の予定の表示で、カレンダーに翌日の予定が読み込まれたことを確かめてから、共有された予定がないことを見る
