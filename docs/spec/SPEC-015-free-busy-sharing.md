@@ -73,7 +73,7 @@
 1. 未ログインのユーザーが空き時間のリンクを開くと、ログイン画面（`/login?redirect=/free-busy/{token}`）へ遷移する。閲覧画面（`/free-busy/{token}`）は、ログイン中だけ表示できる画面の共通の確認（SPEC-001 の「未ログイン時のアクセス」。`redirect` を付けずにログイン画面へ遷移する）の対象にしない。SPEC-004 の共有ページ（`/share/{token}`）と同じく共通の確認の外に置き、閲覧APIが401を返したときに、画面が `redirect` を付けてログイン画面へ遷移する
 2. ログイン画面でメールアドレス・パスワードでログインに成功すると、カレンダー画面ではなく `redirect` のパスへ遷移し、空き時間を表示する
 3. ログイン画面で「SSOでログイン」を選んだ場合は、IdPへ遷移する前に、`sessionStorage` に残っている遷移先のパスを削除してから、ログイン画面の `redirect`（下の4で従う値のときだけ）を保存する。`/sso/callback` 画面は、表示時に保存したパスを読み出して、サーバーの結果・`error` の有無にかかわらず削除する。SPEC-012 の `status = "logged_in"` でログインが完了したときだけ、読み出したパスがあればそのパスへ遷移する。パスがなければ SPEC-012 のとおりカレンダー画面（`/`）へ遷移する。それ以外の結果は SPEC-012 のとおりに遷移する
-4. `redirect` に従うのは、`/free-busy/` で始まるパスだけとする。それ以外の値（外部URL・`//` で始まる値・ほかのパス）は無視し、SPEC-001・SPEC-012 のとおりカレンダー画面へ遷移する
+4. `redirect` に従うのは、値の全体が `^/free-busy/[A-Za-z0-9_-]+$`（トークンは base64url の文字だけ）に一致するときだけとする。前方一致では判定しない（`/free-busy/../settings/account` のような値を、ルーターがパスを解決して別の画面へ遷移させないため）。それ以外の値（外部URL・`//` で始まる値・ほかのパス・`..`・`?`・`#` を含む値）は無視し、SPEC-001・SPEC-012 のとおりカレンダー画面へ遷移する
 5. ログイン画面の「アカウントを作成」リンクから登録した場合・SSOでアカウントを登録した場合（`status = "registered"`）は、`redirect` に従わず、SPEC-001・SPEC-012 のとおりカレンダー画面へ遷移する
 
 #### 無効なリンクの閲覧
@@ -180,7 +180,7 @@
 
 #### 未ログインでの閲覧
 
-- ログイン画面の `redirect` が `/free-busy/` で始まらない（`https://example.com`・`//example.com`・`/settings/account` など）→ `redirect` を無視し、ログイン後はカレンダー画面へ遷移する
+- ログイン画面の `redirect` が `^/free-busy/[A-Za-z0-9_-]+$` に一致しない（`https://example.com`・`//example.com`・`/settings/account`・`/free-busy/../settings/account`・`/free-busy/abc?x=1` など）→ `redirect` を無視し、ログイン後はカレンダー画面へ遷移する
 - ログイン後に開いたリンクが無効だった（ログイン中に有効期限を過ぎた・無効にされた）→ 無効なリンクとして表示する
 - ログイン画面でログインに失敗した → SPEC-001・SPEC-011 のとおりエラーを表示し、`redirect` はURLに残したままにする
 - SSOでIdPへ遷移した後、IdPでキャンセルした（`error=access_denied`）→ SPEC-012 のとおりログイン画面へ遷移する。保存した遷移先のパスは `/sso/callback` の表示時に削除済みのため、次のログインには使わない
@@ -557,7 +557,7 @@ sequenceDiagram
     alt メールアドレス・パスワードでログイン成功
         Login->>API: POST /auth/login（SPEC-001）
         API-->>Login: 200 セッション発行
-        Login->>UI: redirect が /free-busy/ で始まるためそのパスへ遷移
+        Login->>UI: redirect の全体が ^/free-busy/[A-Za-z0-9_-]+$ に一致するためそのパスへ遷移
         UI->>API: GET /free-busy/{token}（上の「空き時間の閲覧」へ）
     else SSOでログイン
         Note over Login: sessionStorage に残っている遷移先のパスを削除し、redirect を保存して IdP へ遷移（SPEC-012）
