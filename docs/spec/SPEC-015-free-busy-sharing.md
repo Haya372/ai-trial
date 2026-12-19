@@ -143,7 +143,7 @@
 - 画面を開いたまま日付が変わってから発行した → 画面・サーバーのどちらも発行時点のリンクのタイムゾーンの現在日付で判定し、開始日が今日より前ならエラーを表示する
 - 端末のタイムゾーンを `Intl.DateTimeFormat().resolvedOptions().timeZone` で取得できなかった → ダイアログ内に「タイムゾーンを判別できなかったため、発行できませんでした。」を表示し、発行しない（サーバーへは送らない）
 - 端末のタイムゾーン名をサーバーが `time.LoadLocation` で解釈できない（埋め込み `time/tzdata` にない名前）→ 400 `VALIDATION_ERROR`（`details[].code = INVALID_TIMEZONE`）。入力欄に対応しないエラーのため、ダイアログ内に「リンクを発行できませんでした。入力内容と端末の日時を確認して、再度お試しください。」を表示する
-- 発行APIが400を返し、`details[].code` に入力欄に対応しないもの（`INVALID_TIMEZONE`・`INVALID_WEEKDAYS`、または `INVALID_PERIOD`・`INVALID_EXPIRES_AT` のうち画面の判定では通ったもの。端末の時計がずれている場合など）を含む、または `details` のない 400 → 入力欄に対応する `details` はその入力欄の下に表示し、それ以外（`details` のない 400 を含む）はダイアログ内に「リンクを発行できませんでした。入力内容と端末の日時を確認して、再度お試しください。」を表示する。ダイアログは開いたまま入力値を保持する
+- 発行APIが400を返し、`details[].code` に入力欄に対応しないもの（`INVALID_TIMEZONE`・`INVALID_WEEKDAYS`）を含む、または `details` のない 400 → 入力欄に対応する `details` は、画面の判定では通った場合（端末の時計がずれている場合など）も、API設計の対応表のとおりその入力欄の下に表示し、それ以外（`details` のない 400 を含む）はダイアログ内に「リンクを発行できませんでした。入力内容と端末の日時を確認して、再度お試しください。」を表示する。ダイアログは開いたまま入力値を保持する
 - 発行APIがサーバーエラー（5xx）・ネットワークエラーで失敗した → ダイアログ内に「リンクを発行できませんでした。時間をおいて再度お試しください。」を表示し、ダイアログは開いたまま入力値を保持する
 - 発行APIが401を返した（別の端末でログアウトした・退会した）→ SPEC-001の「未ログイン時のアクセス」と同じくログイン画面へ遷移する
 - クリップボードへのコピーに失敗した → 「コピー」ボタンの下に「コピーできませんでした。URLを選択してコピーしてください。」を表示する。URLの入力欄はそのまま表示する
@@ -287,16 +287,22 @@
 |---|---|---|---|
 | 400 | VALIDATION_ERROR | - | リクエストボディが JSON としてデコードできない、または必須フィールドが欠落している、または `expiresAt` が RFC 3339・末尾 `Z` でない |
 | 400 | VALIDATION_ERROR | NOTE_TOO_LONG | `recipientNote` が前後の空白を除去した後に Unicode のコードポイント数で 50 を超える |
-| 400 | VALIDATION_ERROR | INVALID_PERIOD | `startDate` が `timezone` の今日より前、`endDate` が `startDate` より前、期間が 60 日を超える、または展開した時間帯で「終了が発行時点より後」かつ「開始が `expiresAt` より前」のものが 1 件も残らない（詳細仕様エッジケース「期間と時間帯の中に、これから先の時間がありません」） |
+| 400 | VALIDATION_ERROR | START_DATE_PAST | `startDate` が `timezone` の今日より前 |
+| 400 | VALIDATION_ERROR | END_BEFORE_START | `endDate` が `startDate` より前 |
+| 400 | VALIDATION_ERROR | PERIOD_TOO_LONG | 期間（`startDate`〜`endDate`、両端を含む）が 60 日を超える |
+| 400 | VALIDATION_ERROR | NO_MATCHING_DAY | 期間・曜日・時間帯を展開した結果が0件（期間の中に `weekdays` の日がない、またはサマータイムで長さ0になる日・存在しない日を除くと残らない） |
+| 400 | VALIDATION_ERROR | NO_FUTURE_WINDOW | 展開した結果は1件以上あるが、「終了が発行時点より後」かつ「開始が `expiresAt` より前」のものが1件もない |
 | 400 | VALIDATION_ERROR | INVALID_TIMEZONE | `timezone` が空、100 文字を超える、または `time.LoadLocation` で解釈できない |
 | 400 | VALIDATION_ERROR | NO_WEEKDAY_SELECTED | `weekdays` が空 |
 | 400 | VALIDATION_ERROR | INVALID_WEEKDAYS | `weekdays` が 1〜7 以外の値・重複を含む（画面の操作では起きないため、入力欄に対応しないエラーとして扱う） |
 | 400 | VALIDATION_ERROR | INVALID_TIME_WINDOW | `startMinute`・`endMinute` が 0〜1440 の 30 分刻みでない、または `startMinute >= endMinute` |
-| 400 | VALIDATION_ERROR | INVALID_EXPIRES_AT | `expiresAt` が発行時点以前、または `endDate` の翌日 0:00（`timezone`）より後 |
+| 400 | VALIDATION_ERROR | EXPIRES_AT_NOT_IN_FUTURE | `expiresAt` が発行時点以前 |
+| 400 | VALIDATION_ERROR | EXPIRES_AT_AFTER_PERIOD | `expiresAt` が `endDate` の翌日 0:00（`timezone`）より後 |
 | 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない |
 | 500 | INTERNAL_ERROR | - | 想定外のサーバーエラー |
 
 - 400 系の各種エラーは、該当するすべての `details[]` を同じレスポンスで返す（詳細仕様「入力欄のエラーは、該当する入力欄をすべて同時に表示する」）
+- 画面は `details[].code` ごとに、次の入力欄の下に、詳細仕様のエッジケースと同じ文言を表示する。`NOTE_TOO_LONG` → 宛先メモ、`START_DATE_PAST` → 開始日、`END_BEFORE_START` → 終了日、`PERIOD_TOO_LONG` → 期間、`NO_WEEKDAY_SELECTED`・`NO_MATCHING_DAY` → 曜日、`INVALID_TIME_WINDOW`・`NO_FUTURE_WINDOW` → 時間帯、`EXPIRES_AT_NOT_IN_FUTURE`・`EXPIRES_AT_AFTER_PERIOD` → 有効期限。`INVALID_TIMEZONE`・`INVALID_WEEKDAYS` と `details` のない 400 は、入力欄に対応しないエラーとしてダイアログ内に共通メッセージを表示する
 - `details` のない 400（JSON デコード失敗など）・入力欄に対応しない `details` は、画面がダイアログ内に共通メッセージを表示する（詳細仕様エッジケース参照）
 
 ##### 処理順序（要点）
@@ -306,8 +312,8 @@
 3. `timezone` を `time.LoadLocation` で解釈する。失敗したら `INVALID_TIMEZONE` を `details[]` に追加する（以降の `timezone` が要るエラー判定は飛ばす）
 4. アプリケーション層で現在時刻 `now` を1回取得し、以降のすべての判定（「今日」・`expiresAt` の有効性・展開した時間帯の過去判定）に同じ値を使う
 5. 検出可能なエラーをすべて `details[]` にまとめ、1件以上あれば 400 を返す
-   - 必須・形式・範囲のエラー（`INVALID_PERIOD`・`NO_WEEKDAY_SELECTED`・`INVALID_WEEKDAYS`・`INVALID_TIME_WINDOW`・`INVALID_EXPIRES_AT`・`NOTE_TOO_LONG`）
-   - 3が成功していれば、期間・曜日・時間帯を `timezone` で UTC に展開し、「終了が `now` より後」かつ「開始が `expiresAt` より前」の時間帯が 0 件なら `INVALID_PERIOD` を追加する
+   - 必須・形式・範囲のエラー（`START_DATE_PAST`・`END_BEFORE_START`・`PERIOD_TOO_LONG`・`NO_WEEKDAY_SELECTED`・`INVALID_WEEKDAYS`・`INVALID_TIME_WINDOW`・`EXPIRES_AT_NOT_IN_FUTURE`・`EXPIRES_AT_AFTER_PERIOD`・`NOTE_TOO_LONG`）
+   - 3が成功していれば、期間・曜日・時間帯を `timezone` で UTC に展開する。展開した結果が0件なら `NO_MATCHING_DAY` を、1件以上あるが「終了が `now` より後」かつ「開始が `expiresAt` より前」の時間帯が0件なら `NO_FUTURE_WINDOW` を追加する
 6. `token = base64url(crypto/rand.Read(32))`、`tokenHash = sha256(token)` を生成する
 7. `TransactionManager.RunInTx`（[ADR-024](../adr/ADR-024-transaction-management.md)・[ADR-047](../adr/ADR-047-repository-writes-require-transaction.md)）の中で `INSERT INTO free_busy_links (...)` を実行し COMMIT して 201 を返す。平文の `token` はレスポンスでのみ返す
 

@@ -71,11 +71,16 @@
 | `ErrFreeBusyLinkNotFound` | 指定したトークンハッシュまたは ID に一致する FreeBusyLink が存在しない、または ID で指定した FreeBusyLink が呼び出しユーザーの発行ではない |
 | `ErrFreeBusyLinkExpired` | トークンに一致する FreeBusyLink は見つかったが、`ExpiresAt` を過ぎており失効している |
 | `ErrFreeBusyLinkNoteTooLong` | `RecipientNote` が前後の空白を除去した後に Unicode のコードポイント数で 50 を超える |
-| `ErrFreeBusyLinkPeriodInvalid` | `StartDate` が発行時点の `Timezone` の今日より前、`EndDate` が `StartDate` より前、期間が 60 日を超える、または展開した時間帯で「終了が発行時点より後」かつ「開始が `ExpiresAt` より前」のものが 1 件も残らない |
+| `ErrFreeBusyLinkStartDatePast` | `StartDate` が発行時点の `Timezone` の今日より前 |
+| `ErrFreeBusyLinkEndBeforeStart` | `EndDate` が `StartDate` より前 |
+| `ErrFreeBusyLinkPeriodTooLong` | 期間が 60 日を超える |
+| `ErrFreeBusyLinkNoMatchingDay` | 期間・曜日・時間帯を展開した結果が0件 |
+| `ErrFreeBusyLinkNoFutureWindow` | 展開した時間帯のうち「終了が発行時点より後」かつ「開始が `ExpiresAt` より前」のものが1件もない |
 | `ErrFreeBusyLinkNoWeekdaySelected` | `Weekdays` が空 |
 | `ErrFreeBusyLinkWeekdaysInvalid` | `Weekdays` が月〜日以外の値・重複を含む |
 | `ErrFreeBusyLinkTimeWindowInvalid` | `StartMinute`・`EndMinute` が 0〜1440 の 30 分刻みでない、または `StartMinute >= EndMinute` |
-| `ErrFreeBusyLinkExpiresAtInvalid` | `ExpiresAt` が発行時点以前、または期間の終了日の翌日 0:00（`Timezone`）より後 |
+| `ErrFreeBusyLinkExpiresAtNotInFuture` | `ExpiresAt` が発行時点以前 |
+| `ErrFreeBusyLinkExpiresAtAfterPeriod` | `ExpiresAt` が期間の終了日の翌日 0:00（`Timezone`）より後 |
 | `ErrFreeBusyLinkTimezoneInvalid` | `Timezone` が空、100 文字を超える、または `time.LoadLocation` で解釈できない |
 
 ## 関連ドキュメント
