@@ -4,7 +4,7 @@
 
 発行者のカレンダーの空き時間を、期間・曜日・時間帯で区切ってリンクで共有するためのドメイン。リンクを開いたログインユーザーには、指定範囲内に発行者の予定がある時間帯を「埋まり」、それ以外を「空き」として表示する。予定のタイトル・場所・メモ・URL・タグ・件数はドメインの外に出さない。
 
-リンクには IANA タイムゾーン名を保存し、閲覧時にサーバーが期間・曜日・時間帯を UTC 区間に展開して予定と突き合わせる（[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md)）。[ADR-037](../adr/ADR-037-recurrence-timezone-calculation.md) 決定5 と同じく `time.LoadLocation` + 埋め込み `time/tzdata` を使い、サマータイムの切り替えで一意に決まらないローカル時刻の扱いは [SPEC-009](../spec/SPEC-009-recurring-events.md)・[RecurringEventSeries ドメイン](./recurring_event_series.md) と同じ規則に従う。
+リンクには IANA タイムゾーン名を保存し、閲覧時にサーバーが期間・曜日・時間帯を UTC 区間に展開して予定と突き合わせる（[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md)）。[ADR-037](../adr/ADR-037-recurrence-timezone-calculation.md) 決定5 と同じく `time.LoadLocation` + 埋め込み `time/tzdata` を使い。サマータイムの切り替えで一意に決まらないローカル時刻は、存在しない時刻を切り替えの瞬間に寄せ（繰り返し予定（[SPEC-009](../spec/SPEC-009-recurring-events.md)）とは異なる）、重複する時刻を1回目とし、存在しない日を除く（下のビジネスルールを参照）。
 
 ## 用語定義
 
