@@ -53,14 +53,19 @@ assert_ports() {
 
 assert_ports "メインのworktreeには既定のポートを割り当てる" "$MAIN" \
   DEV_ENV_SLOT=0 WEB_PORT=5173 BACKEND_PORT=8080 MOCK_IDP_PORT=9400 \
-  E2E_WEB_PORT=4173 E2E_BACKEND_PORT=8081 E2E_MOCK_IDP_PORT=9401 \
   DB_PORT=5432 REDIS_PORT=6379
 
 add_worktree wt1
 assert_ports "番号1のworktreeには20100から始まるポートのブロックを割り当てる" "$WORK_DIR/wt1" \
   DEV_ENV_SLOT=1 WEB_PORT=20100 BACKEND_PORT=20101 MOCK_IDP_PORT=20102 \
-  E2E_WEB_PORT=20103 E2E_BACKEND_PORT=20104 E2E_MOCK_IDP_PORT=20105 \
   DB_PORT=20106 REDIS_PORT=20107 COMPOSE_PROJECT_NAME=ai-trial-1
+
+# E2Eテストは開発サーバーと同じポートを使うため（ADR-049）、E2E用のポートは割り当てない
+if ! run_ports "$MAIN" | grep -q '^E2E_'; then
+  echo "ok: E2E用のポートは割り当てない"
+else
+  ng "E2E用のポートは割り当てない"
+fi
 
 # 番号0は、既存のコンテナとデータを使い続けられるよう、docker compose の既定（ディレクトリ名）のままにする
 if ! run_ports "$MAIN" | grep -q '^COMPOSE_PROJECT_NAME='; then
