@@ -106,7 +106,7 @@
 - トークンは推測困難なランダム値とし、DBにはハッシュだけを保存する（[ADR-028](../adr/ADR-028-event-share-token.md) と同じ方式）。平文のトークンを含むURLは発行時のレスポンスで一度だけ返す
 - 埋まりの判定には、発行者のカレンダー（SPEC-002 `GET /events`）に表示されるすべての予定を使う。自分で作成した予定（繰り返しの各回を含む）と、共有から追加した予定（SPEC-004）を含む
 - 閲覧のレスポンスには、枠の開始日時・終了日時・空き/埋まりの区別、日付、発行者の表示名、タイムゾーンだけを含める。予定のID・タイトル・場所・メモ・URL・タグ・件数は含めない（PRDの非機能要件）
-- 閲覧APIで使う「現在時刻」は、アプリケーション層で1回だけ取得した値をパラメータとして渡し、DB の `NOW()` は使わない。有効期限の判定（`expires_at > now`）と、各時間帯の可視範囲の判定（`end_at > now`、枠の開始を `now` の分未満切り上げに置き換える）の両方に同じ値を使う
+- 発行・一覧・閲覧APIで使う「現在時刻」は、リクエストごとにアプリケーション層で1回だけ取得した値をパラメータとして渡し、DB の `NOW()` は使わない（一覧の有効期限の絞り込みと、閲覧の有効期限の判定を同じ時計で行うため）。有効期限の判定（`expires_at > now`）と、各時間帯の可視範囲の判定（`end_at > now`、枠の開始を `now` の分未満切り上げに置き換える）の両方に同じ値を使う
 - 発行者がDB上に存在するリンクだけ閲覧できる（発行者が退会したら CASCADE でリンクも消える。PRD成功指標「無効・期限切れのリンクで空き時間を返した件数0件」）
 - 閲覧APIのレスポンスは、95%以上のリクエストで1秒以内に返す（PRD成功指標）。既存のHTTPメトリクス（`http_request_duration_seconds` / `http_slo_responses_total`。ADR-014・ADR-044）でエンドポイント単位に計測する。無効・期限切れのリンクへのリクエストはステータスコード別の件数で計測する。閲覧時の展開は最大60日分（期間の上限）で、予定の取得範囲は展開した最初の時間帯の開始〜最後の時間帯の終了に限る
 
@@ -217,7 +217,7 @@
 | free_busy_links | end_minute | SMALLINT | NOT NULL | 時間帯の終了（分）。30〜1440、30 の倍数 |
 | free_busy_links | timezone | TEXT | NOT NULL | 発行時の端末のIANAタイムゾーン名。`time.LoadLocation` で解釈できる値（検証はアプリケーション層。[ADR-019](../adr/ADR-019-enum-management.md) に合わせDBには値域の制約を置かない） |
 | free_busy_links | expires_at | TIMESTAMPTZ | NOT NULL | 有効期限（UTC、[ADR-036](../adr/ADR-036-api-datetime-utc.md)）。`expires_at` ちょうどの時刻は失効扱い |
-| free_busy_links | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT `NOW()` | 発行日時 |
+| free_busy_links | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT `NOW()` | 発行日時。発行APIは、検証に使った現在時刻（アプリケーション層で取得した `now`）を明示して入れる（DEFAULT は直接の INSERT に備えたもの） |
 | free_busy_links | （チェック制約） | - | CHECK (`end_date >= start_date AND end_date - start_date <= 59`) | 期間は1日以上60日以下（開始日・終了日を含む） |
 | free_busy_links | （チェック制約） | - | CHECK (`weekday_mask BETWEEN 1 AND 127`) | 曜日を1つ以上選ぶ |
 | free_busy_links | （チェック制約） | - | CHECK (`start_minute >= 0 AND end_minute <= 1440 AND start_minute < end_minute AND start_minute % 30 = 0 AND end_minute % 30 = 0`) | 時間帯は 0:00〜24:00 の 30 分刻みで、開始 < 終了 |
@@ -338,7 +338,7 @@
 | links[].createdAt | string(date-time) | 否 | 発行日時（UTC） |
 
 - 平文トークンと閲覧URLは返さない（制約条件「平文のトークンを含むURLは発行時のレスポンスで一度だけ返す」）
-- 有効期限を過ぎたリンクは返さない（`WHERE expires_at > NOW()`。詳細仕様「有効期限を過ぎていないリンクだけを、発行日時の新しい順に表示する」）
+- 有効期限を過ぎたリンクは返さない（`WHERE expires_at > :now`。`:now` はアプリケーション層で1回だけ取得した現在時刻で、DB の `NOW()` は使わない。詳細仕様「有効期限を過ぎていないリンクだけを、発行日時の新しい順に表示する」）
 
 ##### エラー
 
