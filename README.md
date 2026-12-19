@@ -68,27 +68,23 @@ pnpm <command>
 
 ### 複数のworktreeで同時に動かす
 
-ポートは環境変数で指定する（ADR-048）。1つ目のworktreeは既定値のまま使う。2つ目以降のworktreeでは、他のworktreeと重ならない値をシェルで設定してからサーバーを起動する。
-
-| 環境変数 | 既定値 | 設定が必要な場面 |
-|---|---|---|
-| `WEB_PORT`・`BACKEND_PORT`・`MOCK_IDP_PORT` | `5173`・`8080`・`9400` | 開発サーバー（フロントエンド・バックエンド・mock IdP）を起動する |
-| `E2E_WEB_PORT`・`E2E_BACKEND_PORT`・`E2E_MOCK_IDP_PORT` | `4173`・`8081`・`9401` | E2Eテストを実行する |
-
-バックエンドが使うフロントエンドとmock IdPのURLは、`mise.toml` が `WEB_PORT`・`MOCK_IDP_PORT` から組み立てる。開発サーバーの3つは、起動するサーバーにかかわらず3つとも設定する。
+worktreeごとに、他のworktreeと重ならないポートと、別々のDB・Redisを使う（ADR-049）。環境一式（フロントエンド・バックエンド・mock IdP・DB・Redis）は次のコマンドで起動・停止する。
 
 ```bash
-export WEB_PORT=5273 BACKEND_PORT=8180 MOCK_IDP_PORT=9500
-export E2E_WEB_PORT=4273 E2E_BACKEND_PORT=8181 E2E_MOCK_IDP_PORT=9501
-
-# 以降はそれぞれ別のターミナルで、同じ環境変数を設定して実行する
-docker compose up -d mock-idp
-(cd apps/backend && mise exec -- sh -c 'PORT=$BACKEND_PORT go run ./cmd/server/')
-mise exec -- pnpm --filter web dev
-mise exec -- pnpm --filter e2e test
+make dev/up      # 起動する（DBのマイグレーションも適用する）
+make dev/status  # ポートと各サーバーの状態を確認する
+make dev/down    # 停止する（DB・Redisのデータは残る）
 ```
 
-指定したポートが使用中の場合、サーバーは別のポートに切り替えずにエラーで止まる。
+worktreeには番号（メインのworktreeは0、それ以外は1〜99）を割り当てる。番号0は各アプリの既定のポート（`WEB_PORT` は5173、`BACKEND_PORT` は8080など）を使い、番号1以降は「20000 + 番号 × 100」から始まるポートを使う（番号1なら `WEB_PORT` が20100、`BACKEND_PORT` が20101）。ポートを使うアプリの一覧は `scripts/dev-env.sh` の `PORTS` にある。
+
+- 番号は、`mise exec` で最初にコマンドを実行したときに割り当て、`.dev-env/ports.env` に保存する。`mise exec` で実行するコマンド（マイグレーション・E2Eテスト・`docker compose` など）は、このファイルのポートとDB・Redisを使う。`mise exec` を通さないと既定のポートを使い、メインのworktreeのDBなどに接続する
+- E2Eテスト（`mise exec -- pnpm --filter e2e test`）は開発サーバーと同じポートを使う。`make dev/up` で起動した環境があればそのサーバーに対して実行し、なければPlaywrightが起動する
+- ポートを変えたい場合は `.dev-env/ports.env` を編集する。シェルで設定した同名の環境変数より、このファイルの値が優先される
+- 指定したポートが使用中の場合、サーバーは別のポートに切り替えずにエラーで止まる
+- 番号が足りなくなった場合は、使っていないworktreeの `.dev-env/ports.env` を削除する
+- サーバーのログは `.dev-env/logs/` に出力される
+- ポートを使うアプリを追加するときは、`scripts/dev-env.sh` の `PORTS` に1行追加し、`mise.toml` に番号0のポートを既定値として書く。割り当て済みのworktreeでも、次に実行したときに追加したポートが `.dev-env/ports.env` に書き足される
 
 ## 他のAIエージェントでの開発
 
