@@ -74,12 +74,14 @@ worktreeごとに、他のworktreeと重ならないポートと、別々のDB�
 make dev/up      # 起動する（DBのマイグレーションも適用する）
 make dev/status  # ポートと各サーバーの状態を確認する
 make dev/down    # 停止する（DB・Redisのデータは残る）
+make dev/restart-backend  # Goのコードを変えた後に、バックエンドだけを作り直す
 ```
 
 worktreeには番号（メインのworktreeは0、それ以外は1〜99）を割り当てる。番号0は各アプリの既定のポート（`WEB_PORT` は5173、`BACKEND_PORT` は8080など）を使い、番号1以降は「20000 + 番号 × 100」から始まるポートを使う（番号1なら `WEB_PORT` が20100、`BACKEND_PORT` が20101）。ポートを使うアプリの一覧は `scripts/dev-env.sh` の `PORTS` にある。
 
 - 番号は、`mise exec` で最初にコマンドを実行したときに割り当て、`.dev-env/ports.env` に保存する。`mise exec` で実行するコマンド（マイグレーション・E2Eテスト・`docker compose` など）は、このファイルのポートとDB・Redisを使う。`mise exec` を通さないと既定のポートを使い、メインのworktreeのDBなどに接続する
 - E2Eテスト（`mise exec -- pnpm --filter e2e test`）は開発サーバーと同じポートを使う。`make dev/up` で起動した環境があればそのサーバーに対して実行し、なければPlaywrightが起動する。miseを通さずに実行すると（VS CodeのPlaywright拡張など）、エラーで止まる
+- `make dev/up` で起動したバックエンドは、起動した時点のコードのまま。フロントエンドの変更はすぐ反映されるが、Goのコードを変えた後は、E2Eテストや動作確認の前に `make dev/restart-backend` を実行する
 - ポートを変えたい場合は `.dev-env/ports.env` を編集する。シェルで設定した同名の環境変数より、このファイルの値が優先される
 - 指定したポートが使用中の場合、サーバーは別のポートに切り替えずにエラーで止まる
 - 番号が足りなくなった場合は、使っていないworktreeの `.dev-env/ports.env` を削除する

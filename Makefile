@@ -3,7 +3,7 @@ ifneq (,$(wildcard .env))
   export
 endif
 
-.PHONY: dev/up dev/down dev/status dev/ports db/up db/down db/logs db/reset db/psql
+.PHONY: dev/up dev/down dev/status dev/ports dev/restart-backend db/up db/down db/logs db/reset db/psql
 
 # Start or stop this worktree's whole environment on its own ports and data (ADR-049).
 dev/up:
@@ -17,6 +17,9 @@ dev/status:
 
 dev/ports:
 	bash scripts/dev-env.sh ports
+
+dev/restart-backend:
+	bash scripts/dev-env.sh restart-backend
 
 # Run docker compose through mise so it gets this worktree's ports and
 # COMPOSE_PROJECT_NAME from .dev-env/ports.env; without them it would act on

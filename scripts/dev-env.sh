@@ -10,6 +10,7 @@
 #   up      環境一式を起動する。DBのマイグレーションも実行する
 #   down    環境一式を停止する。DB・Redisのデータは残す
 #   status  ポートと、各サーバーの状態を出力する
+#   restart-backend  バックエンドだけをビルドし直して起動し直す（Goのコードを変えた後に使う）
 #   names   割り当てるポートの環境変数名を出力する
 set -euo pipefail
 
@@ -209,8 +210,22 @@ cmd_ports() {
   grep -v '^#' "$PORTS_FILE"
 }
 
+build_backend() {
+  # マイグレーションも適用する。Goの変更にマイグレーションの追加が含まれることがあるため
+  in_env make -C apps/backend migrate-up
+  in_env go build -C apps/backend -o "$STATE_DIR/bin/server" ./cmd/server
+}
+
+run_backend() {
+  local backend_port
+  backend_port=$(port_of BACKEND_PORT)
+  # バックエンドの待ち受けポートは PORT で渡す（ADR-049 決定8）
+  start_server backend "http://localhost:$backend_port/health" \
+    mise exec -C apps/backend -- env PORT="$backend_port" "$STATE_DIR/bin/server"
+}
+
 cmd_up() {
-  local name web_port backend_port
+  local name web_port
   ensure_ports
   for name in backend web; do
     if pid_of "$name" > /dev/null; then
@@ -218,22 +233,29 @@ cmd_up() {
     fi
   done
   web_port=$(port_of WEB_PORT)
-  backend_port=$(port_of BACKEND_PORT)
-  assert_port_free backend "$backend_port"
+  assert_port_free backend "$(port_of BACKEND_PORT)"
   assert_port_free web "$web_port"
   mkdir -p "$STATE_DIR/logs" "$STATE_DIR/bin"
 
   in_env docker compose up -d --wait "${COMPOSE_SERVICES[@]}"
-  in_env make -C apps/backend migrate-up
-  in_env go build -C apps/backend -o "$STATE_DIR/bin/server" ./cmd/server
+  build_backend
   # 途中で失敗したときに、起動済みのサーバーがポートを使ったまま残らないよう止める
   trap 'stop_server web; stop_server backend' EXIT
-  # バックエンドの待ち受けポートは PORT で渡す（ADR-049 決定8）
-  start_server backend "http://localhost:$backend_port/health" \
-    mise exec -C apps/backend -- env PORT="$backend_port" "$STATE_DIR/bin/server"
+  run_backend
   start_server web "http://localhost:$web_port" mise exec -- pnpm --filter web dev
   trap - EXIT
   echo "環境を起動しました: http://localhost:$web_port"
+}
+
+# 起動済みのバックエンドは up の時点のバイナリのままで、E2Eテストもそれを使い回すため、
+# Goのコードを変えた後はこれで作り直す。ビルドに失敗した場合は、動いているバックエンドを止めない
+cmd_restart_backend() {
+  ensure_ports
+  mkdir -p "$STATE_DIR/logs" "$STATE_DIR/bin"
+  build_backend
+  stop_server backend
+  assert_port_free backend "$(port_of BACKEND_PORT)"
+  run_backend
 }
 
 cmd_down() {
@@ -262,6 +284,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     up) cmd_up ;;
     down) cmd_down ;;
     status) cmd_status ;;
+    restart-backend) cmd_restart_backend ;;
     names) printf '%s\n' "${PORTS[@]%% *}" ;;
     *) usage ;;
   esac
