@@ -111,15 +111,27 @@ port_of() {
   in_env printenv "$1"
 }
 
+process_start() {
+  # $1: PID。プロセスの開始時刻を出力する。PIDが再利用されても、開始時刻で別のプロセスと区別できる
+  ps -o lstart= -p "$1" 2>/dev/null
+}
+
+record_pid() {
+  # $1: サーバー名, $2: PID
+  printf '%s\n%s\n' "$2" "$(process_start "$2")" > "$STATE_DIR/$1.pid"
+}
+
 pid_of() {
-  # $1: サーバー名。起動中ならPIDを出力する
-  local pid_file="$STATE_DIR/$1.pid" pid
+  # $1: サーバー名。このスクリプトが起動したプロセスが動いていればPIDを出力する
+  # PIDファイルは再起動の後にも残るため、PIDだけでなく開始時刻も一致するか確かめる
+  local pid_file="$STATE_DIR/$1.pid" pid started
   [[ -f "$pid_file" ]] || return 1
-  pid=$(cat "$pid_file")
-  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+  { read -r pid; read -r started; } < "$pid_file" || true
+  if [[ -n "$pid" && -n "$started" && "$(process_start "$pid")" == "$started" ]]; then
     echo "$pid"
     return 0
   fi
+  rm -f "$pid_file"
   return 1
 }
 
@@ -137,7 +149,7 @@ start_server() {
   shift 2
   (cd "$ROOT" && exec nohup "$@" > "$log" 2>&1) &
   pid=$!
-  echo "$pid" > "$STATE_DIR/$name.pid"
+  record_pid "$name" "$pid"
   for ((i = 0; i < 180; i++)); do
     if ! kill -0 "$pid" 2>/dev/null; then
       tail -n 30 "$log" >&2
@@ -223,10 +235,13 @@ cmd_status() {
   in_env docker compose ps "${COMPOSE_SERVICES[@]}"
 }
 
-case "${1:-}" in
-  ports) cmd_ports ;;
-  up) cmd_up ;;
-  down) cmd_down ;;
-  status) cmd_status ;;
-  *) usage ;;
-esac
+# テストから関数を読み込めるよう、source されたときは実行しない
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  case "${1:-}" in
+    ports) cmd_ports ;;
+    up) cmd_up ;;
+    down) cmd_down ;;
+    status) cmd_status ;;
+    *) usage ;;
+  esac
+fi

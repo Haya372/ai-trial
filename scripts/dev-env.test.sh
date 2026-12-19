@@ -118,6 +118,47 @@ else
   echo "  output: $out"
 fi
 
+in_script() {
+  # $1: worktreeのディレクトリ, $2...: dev-env.sh を読み込んでから実行するコマンド
+  local dir=$1
+  shift
+  # 動的な source は静的解析で辿れないため、別の bash で読み込む
+  (cd "$dir" && bash -c 'source "$0" && "$@"' "$DEV_ENV" "$@")
+}
+
+can_inspect_processes() {
+  # Claude Code のサンドボックスなど、ps を使えない環境では、プロセスを確かめるテストを飛ばす
+  ps -o pid= -p $$ > /dev/null 2>&1
+}
+
+# PIDファイルが残ったまま、そのPIDを別のプロセスが使っている場合（再起動の後など）
+if can_inspect_processes; then
+sleep 30 &
+other_pid=$!
+mkdir -p "$MAIN/.dev-env"
+echo "$other_pid" > "$MAIN/.dev-env/backend.pid"
+if ! in_script "$MAIN" pid_of backend > /dev/null && [[ ! -e "$MAIN/.dev-env/backend.pid" ]]; then
+  echo "ok: 起動したときの記録と一致しないプロセスは起動中とみなさず、PIDファイルを消す"
+else
+  ng "起動したときの記録と一致しないプロセスは起動中とみなさず、PIDファイルを消す"
+fi
+in_script "$MAIN" record_pid backend "$other_pid"
+if [[ "$(in_script "$MAIN" pid_of backend)" == "$other_pid" ]]; then
+  echo "ok: 記録したプロセスは起動中とみなす"
+else
+  ng "記録したプロセスは起動中とみなす"
+fi
+kill "$other_pid"
+wait "$other_pid" 2>/dev/null || true
+if ! in_script "$MAIN" pid_of backend > /dev/null; then
+  echo "ok: 終了したプロセスは起動中とみなさない"
+else
+  ng "終了したプロセスは起動中とみなさない"
+fi
+else
+  echo "skip: ps を使えないため、PIDファイルのテストを飛ばす"
+fi
+
 # mise.toml の既定値が dev-env.sh の番号0のポートと一致していないと、
 # ports.env がないworktreeで別のポートを使ってしまう
 main_ports=$(run_ports "$MAIN" | grep -v '^DEV_ENV_SLOT=')
