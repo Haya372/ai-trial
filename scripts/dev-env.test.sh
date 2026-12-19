@@ -176,7 +176,7 @@ in_script() {
   local dir=$1
   shift
   # 動的な source は静的解析で辿れないため、別の bash で読み込む
-  (cd "$dir" && bash -c 'source "$0" && "$@"' "$DEV_ENV" "$@")
+  (cd "$dir" && bash -c 'source "$1" && shift && "$@"' bash "$DEV_ENV" "$@")
 }
 
 can_inspect_processes() {
