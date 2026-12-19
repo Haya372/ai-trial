@@ -120,7 +120,7 @@
 - 期間の中に選んだ曜日の日が1日もない（例: 1日だけの期間で、その日の曜日を選んでいない）→ 曜日の下に「期間の中に、選んだ曜日の日がありません。」を表示し、発行しない（展開した時間帯が0件になり、空き時間を1つも表示できないリンクになるため）
 - 時間帯の開始時刻が終了時刻以降 → 時間帯の下に「終了時刻は開始時刻より後を指定してください。」を表示し、発行しない
 - 時間帯が0:00〜24:00 → 発行できる（その日すべて）
-- 期間にサマータイムが終わる日を含み、時間帯が0:00〜24:00 → 発行できる。その日の時間帯は25時間（UTC）として展開する
+- 期間にサマータイムが終わる日を含み、時間帯が0:00〜24:00 → 発行できる。その日の時間帯は、その日の長さ（例: 1時間ずれる地域では25時間）のUTC時間帯として展開する。時間帯の長さに上限は設けない
 - 有効期限が空 → 「有効期限を入力してください。」を表示し、発行しない
 - 有効期限が現在時刻以前 → 有効期限の下に「有効期限は現在より後の日時を指定してください。」を表示し、発行しない
 - 有効期限が期間の終了日の翌日0:00より後 → 有効期限の下に「有効期限は期間の終了日の翌日0:00までの日時を指定してください。」を表示し、発行しない
@@ -217,10 +217,10 @@
 | free_busy_link_windows | start_at | TIMESTAMPTZ | NOT NULL | 時間帯の開始（UTC） |
 | free_busy_link_windows | end_at | TIMESTAMPTZ | NOT NULL | 時間帯の終了（UTC） |
 | free_busy_link_windows | （チェック制約） | - | CHECK (`start_at < end_at`) | 開始 < 終了 |
-| free_busy_link_windows | （チェック制約） | - | CHECK (`end_at - start_at <= interval '25 hours'`) | 1時間帯は25時間以内（サマータイムが終わる日は1日が25時間になり、0:00〜24:00 の時間帯が25時間になるため） |
 | free_busy_link_windows | （インデックス） | - | `idx_free_busy_link_windows_link_id_start_at` on (`free_busy_link_id`, `start_at`) | リンク単位の時間帯取得（`ORDER BY start_at` で `days` の昇順を得る）と、CASCADE 削除時のインデックスに使う |
 
 - 無効化は `DELETE FROM free_busy_links WHERE id = ? AND user_id = ?` による物理削除とし、論理削除フラグは持たない（無効化は元に戻せないため。基本フロー「空き時間のリンクの無効化」）。子テーブルは CASCADE で同時に削除される
+- 時間帯どうしが重ならないことは、DBの制約ではなくアプリケーション層で `windows[]` を並べて検証する（行をまたぐ条件のため）
 - 期限切れの `free_busy_links` の削除バッチは本仕様ではスコープ外とし、別Issueで扱う（レコードは有効期限で自然に無効化されるため、当面は蓄積量が運用上問題になる規模にはならない）
 - Command系（発行・無効化）は [ADR-022](../adr/ADR-022-cqrs.md) の論理CQRS方針に沿って Query系（一覧・閲覧）と分離する。書き込みは [ADR-024](../adr/ADR-024-transaction-management.md)・[ADR-047](../adr/ADR-047-repository-writes-require-transaction.md) の方針どおり `TransactionManager.RunInTx` の中で親行の INSERT と子行の一括 INSERT を同一トランザクションで行う
 - `weekday_mask` のビットは、ドメイン層の `Weekday` 値オブジェクトで月（`bit 0`）〜日（`bit 6`）にマッピングする。API の `weekdays` は1（月）〜7（日）の整数配列で表し、ドメインと DB の境界で変換する
@@ -257,7 +257,7 @@
 | body | windows | array | 必須 | 1〜60 件、`date` 昇順・重複なし、各要素は以下の制約を満たす | クライアントが期間 × 曜日を展開した各該当日のUTC時間帯 |
 | body | windows[].date | string(date) | 必須 | `YYYY-MM-DD`。発行者のタイムゾーンのローカル日付。`startDate` 以上 `endDate` 以下 | その窓の発行者ローカル日付。閲覧レスポンスにそのまま返す |
 | body | windows[].startAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。`periodStartAt` 以上 `periodEndAt` 以下、同じ配列要素の `endAt` より小さい | 窓の開始（UTC） |
-| body | windows[].endAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。`periodStartAt` 以上 `periodEndAt` 以下、`startAt` より大きく、`endAt - startAt <= 25時間` | 窓の終了（UTC） |
+| body | windows[].endAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。`periodStartAt` 以上 `periodEndAt` 以下、`startAt` より大きく、次の要素の `startAt` 以下（時間帯どうしが重ならない。1件の長さに上限は設けない） | 窓の終了（UTC） |
 | body | periodStartAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。`periodEndAt` より小さい | 期間の開始日 0:00（発行者のタイムゾーン）をUTCに変換した値 |
 | body | periodEndAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。発行時点より後 | 期間の終了日の翌日 0:00（発行者のタイムゾーン）をUTCに変換した値。有効期限の上限判定・保存に使う |
 | body | expiresAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`（[ADR-036](../adr/ADR-036-api-datetime-utc.md)）。発行時点より後、かつ `periodEndAt` 以下 | 有効期限（UTC） |
@@ -292,7 +292,7 @@
 | 400 | VALIDATION_ERROR | NO_WEEKDAY_SELECTED | `weekdays` が空 |
 | 400 | VALIDATION_ERROR | INVALID_WEEKDAYS | `weekdays` が 1〜7 以外の値・重複を含む（画面の操作では起きないため、入力欄に対応しないエラーとして扱う） |
 | 400 | VALIDATION_ERROR | INVALID_TIME_WINDOW | `startMinute`・`endMinute` が 0〜1440 の 30 分刻みでない、または `startMinute >= endMinute` |
-| 400 | VALIDATION_ERROR | INVALID_WINDOWS | `windows` が空・61 件以上、`date` が `startDate`〜`endDate` の範囲外、`date` が昇順でない・重複、要素の `startAt >= endAt`、`endAt - startAt > 25時間`、または `startAt`・`endAt` が `periodStartAt`〜`periodEndAt` の範囲外 |
+| 400 | VALIDATION_ERROR | INVALID_WINDOWS | `windows` が空・61 件以上、`date` が `startDate`〜`endDate` の範囲外、`date` が昇順でない・重複、要素の `startAt >= endAt`、要素が前の要素と重なる（`startAt` が前の要素の `endAt` より前）、または `startAt`・`endAt` が `periodStartAt`〜`periodEndAt` の範囲外 |
 | 400 | VALIDATION_ERROR | INVALID_EXPIRES_AT | `expiresAt` が現在時刻以前、または `expiresAt > periodEndAt` |
 | 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない |
 | 500 | INTERNAL_ERROR | - | 想定外のサーバーエラー |
