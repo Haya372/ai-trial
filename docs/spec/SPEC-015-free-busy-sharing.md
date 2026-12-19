@@ -121,6 +121,7 @@
 - 期間にサマータイムが始まる日を含み、時間帯がとばされる時刻の中に収まる（例: `America/New_York` の3月の切り替えの日に2:00〜3:00）→ その日は開始・終了がどちらも直後の存在する時刻（3:00）になり長さ0になるため、その日の時間帯は展開から除く。ほかの日の時間帯は発行する
 - サマータイムで長さ0になる日を除くと、展開した時間帯が1件も残らない → 下の「期間の中に選んだ曜日の日が1日もない」と同じエラーを表示し、発行しない
 - 期間の中に選んだ曜日の日が1日もない（例: 1日だけの期間で、その日の曜日を選んでいない）→ 曜日の下に「期間の中に、選んだ曜日の日がありません。」を表示し、発行しない（展開した時間帯が0件になり、空き時間を1つも表示できないリンクになるため）
+- 展開したすべての時間帯の終了が発行時点以前（例: 15:00に、今日だけ・9:00〜10:00で発行）→ 時間帯の下に「期間と時間帯の中に、これから先の時間がありません。」を表示し、発行しない（開いても空き時間を表示できないリンクになるため）。終了が発行時点より後の時間帯が1件でもあれば発行できる
 - 時間帯の開始時刻が終了時刻以降 → 時間帯の下に「終了時刻は開始時刻より後を指定してください。」を表示し、発行しない
 - 時間帯が0:00〜24:00 → 発行できる（その日すべて）
 - 期間にサマータイムが終わる日を含み、時間帯が0:00〜24:00 → 発行できる。その日の時間帯は、その日の長さ（例: 1時間ずれる地域では25時間）のUTC時間帯として展開する。時間帯の長さに上限は設けない
@@ -295,7 +296,7 @@
 | 400 | VALIDATION_ERROR | NO_WEEKDAY_SELECTED | `weekdays` が空 |
 | 400 | VALIDATION_ERROR | INVALID_WEEKDAYS | `weekdays` が 1〜7 以外の値・重複を含む（画面の操作では起きないため、入力欄に対応しないエラーとして扱う） |
 | 400 | VALIDATION_ERROR | INVALID_TIME_WINDOW | `startMinute`・`endMinute` が 0〜1440 の 30 分刻みでない、または `startMinute >= endMinute` |
-| 400 | VALIDATION_ERROR | INVALID_WINDOWS | `windows` が空・61 件以上、`date` が `startDate`〜`endDate` の範囲外、`date` が昇順でない・重複、要素の `startAt >= endAt`、要素が前の要素と重なる（`startAt` が前の要素の `endAt` より前）、または `startAt`・`endAt` が `periodStartAt`〜`periodEndAt` の範囲外、または要素の `startAt`・`endAt` が分単位でない |
+| 400 | VALIDATION_ERROR | INVALID_WINDOWS | `windows` が空・61 件以上、`date` が `startDate`〜`endDate` の範囲外、`date` が昇順でない・重複、要素の `startAt >= endAt`、要素が前の要素と重なる（`startAt` が前の要素の `endAt` より前）、または `startAt`・`endAt` が `periodStartAt`〜`periodEndAt` の範囲外、または要素の `startAt`・`endAt` が分単位でない、またはすべての要素の `endAt` が現在時刻以前 |
 | 400 | VALIDATION_ERROR | INVALID_EXPIRES_AT | `expiresAt` が現在時刻以前、または `expiresAt > periodEndAt` |
 | 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない |
 | 500 | INTERNAL_ERROR | - | 想定外のサーバーエラー |

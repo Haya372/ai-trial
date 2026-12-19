@@ -40,6 +40,7 @@
   - 次の要素の `StartAt` は前の要素の `EndAt` 以上（時間帯どうしが重ならない）。1件の長さに上限は設けない（サマータイムの切り替えの日は1日の長さが地域ごとに変わるため、1日1件・重ならない・期間の範囲内という条件で長さを抑える）
   - 各要素の `StartAt`・`EndAt` が、発行リクエストの `PeriodStartAt` と `PeriodEndAt` の範囲内（発行時だけ検証する。`PeriodStartAt` は保存しないため、リポジトリから復元した集約では検証しない）
   - `Date` は親リンクの `StartDate` と `EndDate` の範囲内
+  - 少なくとも1件の `EndAt` が発行時点より後（すべて過去の時間帯だけのリンクは発行できない）
 - クライアントが展開するときに、ローカル時刻に存在しない時刻（サマータイムの切り替えでとばされる時刻）に当たった場合は直後の存在する時刻として、重複する時刻（切り替えで2回現れる時刻）に当たった場合は早いほうの時刻として扱う。この扱いで開始と終了が同じ時刻になった時間帯（時間帯がとばされる時刻の中に収まる日）は、展開から除く
 - サーバーは、`FreeBusyLinkWindow` の集合が表示用の値（期間・`Weekdays`・時間帯）を正しく展開したものかを検証しない（`Timezone` を解釈しないため）。展開はクライアントの責任とし、両者がずれた場合も閲覧時は `FreeBusyLinkWindow` で判定する
 - サーバーは `Timezone` の意味を解釈しない（長さ 1〜100 文字の非空文字列であることだけを検証する）。発行後に `Timezone` のタイムゾーン規則が変わっても、保存済みの `FreeBusyLinkWindow` の UTC 値でそのまま判定する
@@ -64,7 +65,7 @@
 | `ErrFreeBusyLinkTimeWindowInvalid` | `StartMinute`・`EndMinute` が 0〜1440 の 30 分刻みでない、または `StartMinute >= EndMinute` |
 | `ErrFreeBusyLinkExpiresAtInvalid` | `ExpiresAt` が発行時点以前、または `PeriodEndAt` より後 |
 | `ErrFreeBusyLinkTimezoneInvalid` | `Timezone` が空、または 100 文字を超える（長さ・空の形式チェックのみ） |
-| `ErrFreeBusyLinkWindowsInvalid` | `FreeBusyLinkWindow` の配列が空・61 件以上、要素の `StartAt >= EndAt`、前の要素と重なる（`StartAt` が前の要素の `EndAt` より前）、`StartAt`・`EndAt` が `PeriodStartAt`〜`PeriodEndAt` の範囲外、`Date` が `StartDate`〜`EndDate` の範囲外、または `Date` が昇順でない・重複、または `StartAt`・`EndAt` が分単位でない |
+| `ErrFreeBusyLinkWindowsInvalid` | `FreeBusyLinkWindow` の配列が空・61 件以上、要素の `StartAt >= EndAt`、前の要素と重なる（`StartAt` が前の要素の `EndAt` より前）、`StartAt`・`EndAt` が `PeriodStartAt`〜`PeriodEndAt` の範囲外、`Date` が `StartDate`〜`EndDate` の範囲外、または `Date` が昇順でない・重複、または `StartAt`・`EndAt` が分単位でない、またはすべての `EndAt` が発行時点以前 |
 
 ## 関連ドキュメント
 
