@@ -8,7 +8,31 @@
   },
   "email": {
     "title": "Email address",
-    "changeButton": "Change"
+    "changeButton": "Change",
+    "change": {
+      "title": "Change email address",
+      "newEmail": "New email address",
+      "submit": "Send confirmation email",
+      "cancel": "Cancel",
+      "sent": "A confirmation email has been sent to {{email}}. Opening the link in the email will complete the change. The link expires in 24 hours.",
+      "close": "Close",
+      "errors": {
+        "sameAsCurrent": "This is the same as your current email address.",
+        "tooManyRequests": "You have reached the request limit. Please try again later.",
+        "network": "Communication failed. Please try again."
+      }
+    },
+    "confirm": {
+      "title": "Change email address",
+      "description": "To complete the email address change, click \"Confirm change\".",
+      "submit": "Confirm change",
+      "success": "Your email address has been changed. Please use your new email address the next time you log in.",
+      "gone": "This confirmation link is invalid or has expired. Please request an email address change again from your account settings.",
+      "emailTaken": "This email address is already in use by another account.",
+      "missingToken": "Could not verify the confirmation link. Please open the link from the email again.",
+      "network": "Communication failed. Please try again.",
+      "backToTop": "Back to top"
+    }
   },
   "password": {
     "title": "Password",

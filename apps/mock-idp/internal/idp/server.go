@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"html/template"
 	"log/slog"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -321,28 +320,6 @@ func pick(params url.Values) map[string]string {
 	}
 
 	return picked
-}
-
-// redirectWithParams must only be called after the redirect URI has been
-// checked against the registered ones.
-func redirectWithParams(w http.ResponseWriter, r *http.Request, params, extra url.Values) {
-	target, err := url.Parse(params.Get("redirect_uri"))
-	if err != nil {
-		http.Error(w, "invalid redirect_uri", http.StatusBadRequest)
-
-		return
-	}
-
-	q := target.Query()
-	maps.Copy(q, extra)
-
-	if state := params.Get("state"); state != "" {
-		q.Set("state", state)
-	}
-
-	target.RawQuery = q.Encode()
-	//nolint:gosec // G710: callers redirect only to a URI matched against cfg.RedirectURIs.
-	http.Redirect(w, r, target.String(), http.StatusFound)
 }
 
 func renderAuthorize(w http.ResponseWriter, status int, page authorizePage) {

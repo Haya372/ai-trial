@@ -1,4 +1,3 @@
-//nolint:testpackage // shares package with the other container tests
 package di
 
 import (

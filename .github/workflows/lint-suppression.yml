@@ -1,0 +1,30 @@
+# This workflow is managed by gh actions-lock.
+
+name: Lint suppression comments
+# 対象ファイルは scripts/check-lint-suppression.sh だけで定義する。
+# pathsで絞り込むと定義が重複するため、すべてのPRで実行する。
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test check-lint-suppression.sh
+        run: bash scripts/check-lint-suppression.test.sh
+      - name: Test Claude Code hook
+        run: bash .claude/hooks/forbid-lint-suppression.test.sh
+      - name: Check for lint suppression comments
+        run: bash scripts/check-lint-suppression.sh

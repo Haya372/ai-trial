@@ -119,7 +119,6 @@ func completeLinkRequest(t *testing.T, cookieValue string, withCookie bool, body
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, ssoLinkPath, body)
 	req.Header.Set("Content-Type", "application/json")
 	if withCookie {
-		//nolint:gosec // a request cookie in a test; Secure/HttpOnly do not apply
 		req.AddCookie(&http.Cookie{Name: ssoLinkCookieName, Value: cookieValue})
 	}
 	return req
@@ -181,7 +180,6 @@ func ssoLinkRequest(t *testing.T, method, cookieValue string, withCookie bool) *
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), method, ssoLinkPath, nil)
 	if withCookie {
-		//nolint:gosec // a request cookie in a test; Secure/HttpOnly do not apply
 		req.AddCookie(&http.Cookie{Name: ssoLinkCookieName, Value: cookieValue})
 	}
 	return req

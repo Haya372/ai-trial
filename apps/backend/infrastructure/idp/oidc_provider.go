@@ -104,7 +104,6 @@ func (p *OIDCProvider) ExchangeCode(
 	if subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(expectedNonce)) != 1 {
 		return sso.IdPClaims{}, errNonceMismatch
 	}
-	//nolint:tagliatelle // OIDC standard claim names
 	var claims struct {
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"`

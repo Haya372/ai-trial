@@ -1,7 +1,5 @@
 // package di (not di_test): newRouter is unexported wiring with no public API
 // surface worth exporting solely for tests.
-//
-//nolint:testpackage // tests unexported functions, see above
 package di
 
 import (
@@ -213,7 +211,6 @@ func TestNewRouter_ssoAuthorizationRouteResolvesSessionForReauth(t *testing.T) {
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
 		"/auth/sso/mock/authorizations", strings.NewReader(`{"purpose":"reauth"}`))
 	req.Header.Set("Content-Type", "application/json")
-	//nolint:gosec // request cookie in test
 	req.AddCookie(&http.Cookie{Name: "session_id", Value: "router-test-session"})
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)

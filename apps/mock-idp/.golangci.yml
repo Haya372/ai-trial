@@ -43,6 +43,17 @@ linters:
           - gocognit
           - gocyclo
           - goconst
+      # G101: the test server's client secret is a fixture, not a credential.
+      - path: _test\.go
+        text: "G101"
+        linters:
+          - gosec
+      # G710: callers redirect only to a URI matched against cfg.RedirectURIs.
+      # redirect.go holds only that redirect, so no other call is excluded.
+      - path: internal/idp/redirect\.go
+        text: "G710"
+        linters:
+          - gosec
 
 formatters:
   enable:

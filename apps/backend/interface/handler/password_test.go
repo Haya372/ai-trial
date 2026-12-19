@@ -25,8 +25,8 @@ import (
 )
 
 const (
-	changePasswordPath = "/auth/me/password"       //nolint:gosec // a route path, not a credential
-	setupPasswordPath  = "/auth/me/password-setup" //nolint:gosec // a route path, not a credential
+	changePasswordPath = "/auth/me/password"
+	setupPasswordPath  = "/auth/me/password-setup"
 
 	testNewPassword    = "NewSecure2@"
 	changePasswordBody = `{"currentPassword": "SecurePass1!", "newPassword": "NewSecure2@"}`

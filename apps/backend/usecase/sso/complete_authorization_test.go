@@ -322,7 +322,9 @@ func TestCompleteAuthorization_ExchangeCode_ContextHasDeadline(t *testing.T) {
 		authRepo,
 		idp,
 	)
-	_, _ = cmd.Execute(context.Background(), defaultInput()) //nolint:errcheck // only verifying deadline; error irrelevant
+	if _, err := cmd.Execute(context.Background(), defaultInput()); !errors.Is(err, sso.ErrIdentityProviderFailed) {
+		t.Errorf("expected ErrIdentityProviderFailed, got %v", err)
+	}
 	if !deadlineSet {
 		t.Error("expected ExchangeCode context to have a deadline")
 	}
@@ -450,7 +452,6 @@ func TestCompleteAuthorization_LinkedIdentity_AccountLocked_StillLoggedIn(t *tes
 
 // --- unlinked: email_verified=false ---
 
-//nolint:dupl // Both tests are structurally alike but assert different error types (email_verified priority, SPEC-012).
 func TestCompleteAuthorization_Unlinked_EmailUnverified_ReturnsEmailUnverified(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -482,8 +483,6 @@ func TestCompleteAuthorization_Unlinked_EmailUnverified_ReturnsEmailUnverified(t
 }
 
 // Unlinked: email_verified=true but email is invalid → ErrIdentityProviderFailed.
-//
-//nolint:dupl // Both tests are structurally alike but assert different error types (email_verified priority, SPEC-012).
 func TestCompleteAuthorization_Unlinked_InvalidEmail_ReturnsIdPFailed(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -591,8 +590,9 @@ func TestCompleteAuthorization_Unlinked_LockOrder(t *testing.T) {
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessRepo,
 		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
-	//nolint:errcheck // only verifying call order; error irrelevant
-	_, _ = cmd.Execute(context.Background(), defaultInput())
+	if _, err := cmd.Execute(context.Background(), defaultInput()); err != nil {
+		t.Errorf("expected no error, got %v", err)
+	}
 }
 
 // --- unlinked: 2+ email matches → conflict ---

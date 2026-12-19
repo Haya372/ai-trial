@@ -319,8 +319,6 @@ func TestUserRepository_CreateWithoutPassword_DuplicateEmail_ReturnsErrEmailTake
 // tryEmailLockOutsideTx tries the advisory lock that LockEmailIgnoringCase
 // takes on a pool connection outside the caller's transaction, and reports
 // whether it was free.
-//
-//nolint:contextcheck,nolintlint // must not join the caller's transaction
 func tryEmailLockOutsideTx(t *testing.T, email string) bool {
 	t.Helper()
 	var acquired bool
