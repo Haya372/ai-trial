@@ -19,8 +19,8 @@
 ## 開発
 
 ```bash
-# DB・Redis起動（プロジェクトルートで実行）
-docker compose up -d
+# DB・Redis起動（プロジェクトルートで実行。mise経由でworktreeのポートを使う）
+mise exec -- docker compose up -d postgres redis
 
 # DBマイグレーション
 make migrate-up
@@ -29,11 +29,11 @@ make migrate-up
 go run ./cmd/server/
 ```
 
-別のworktreeと同時に動かすときは、ポートの環境変数（ADR-048）を設定し、`PORT` に `BACKEND_PORT` と同じ値を渡して起動する。
-バックエンドが使うフロントエンドとmock IdPのURLは `WEB_PORT`・`MOCK_IDP_PORT` から決まるため、`BACKEND_PORT` だけでなく3つとも設定する。設定しないと、既定のポートで動いている別のworktreeのフロントエンドとmock IdPを指す。
+別のworktreeと同時に動かすときは、プロジェクトルートの `make dev/up` で環境一式を起動する（ルートの `README.md` の「複数のworktreeで同時に動かす」を参照）。
+バックエンドだけを手で起動する場合は、`mise exec` で実行し、`PORT` に `BACKEND_PORT` と同じ値を渡す。worktreeに割り当てたポートとDB・Redisの接続先は、`mise.toml` が `.dev-env/ports.env` から設定する（ADR-049）。
 
 ```bash
-WEB_PORT=5273 BACKEND_PORT=8180 MOCK_IDP_PORT=9500 mise exec -- sh -c 'PORT=$BACKEND_PORT go run ./cmd/server/'
+mise exec -- sh -c 'PORT=$BACKEND_PORT go run ./cmd/server/'
 ```
 
 ## その他のコマンド

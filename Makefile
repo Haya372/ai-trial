@@ -3,10 +3,24 @@ ifneq (,$(wildcard .env))
   export
 endif
 
-.PHONY: db/up db/down db/logs db/reset db/psql
+.PHONY: dev/up dev/down dev/status dev/ports db/up db/down db/logs db/reset db/psql
 
+# Start or stop this worktree's whole environment on its own ports and data (ADR-049).
+dev/up:
+	bash scripts/dev-env.sh up
+
+dev/down:
+	bash scripts/dev-env.sh down
+
+dev/status:
+	bash scripts/dev-env.sh status
+
+dev/ports:
+	bash scripts/dev-env.sh ports
+
+# mise exec passes this worktree's DB_PORT from .dev-env/ports.env (ADR-049).
 db/up:
-	docker compose up -d --wait postgres
+	mise exec -- docker compose up -d --wait postgres
 
 db/down:
 	docker compose rm -sf postgres

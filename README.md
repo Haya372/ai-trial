@@ -68,27 +68,26 @@ pnpm <command>
 
 ### 複数のworktreeで同時に動かす
 
-ポートは環境変数で指定する（ADR-048）。1つ目のworktreeは既定値のまま使う。2つ目以降のworktreeでは、他のworktreeと重ならない値をシェルで設定してからサーバーを起動する。
-
-| 環境変数 | 既定値 | 設定が必要な場面 |
-|---|---|---|
-| `WEB_PORT`・`BACKEND_PORT`・`MOCK_IDP_PORT` | `5173`・`8080`・`9400` | 開発サーバー（フロントエンド・バックエンド・mock IdP）を起動する |
-| `E2E_WEB_PORT`・`E2E_BACKEND_PORT`・`E2E_MOCK_IDP_PORT` | `4173`・`8081`・`9401` | E2Eテストを実行する |
-
-バックエンドが使うフロントエンドとmock IdPのURLは、`mise.toml` が `WEB_PORT`・`MOCK_IDP_PORT` から組み立てる。開発サーバーの3つは、起動するサーバーにかかわらず3つとも設定する。
+worktreeごとに、他のworktreeと重ならないポートと、別々のDB・Redisを使う（ADR-048・ADR-049）。環境一式（フロントエンド・バックエンド・mock IdP・DB・Redis）は次のコマンドで起動・停止する。
 
 ```bash
-export WEB_PORT=5273 BACKEND_PORT=8180 MOCK_IDP_PORT=9500
-export E2E_WEB_PORT=4273 E2E_BACKEND_PORT=8181 E2E_MOCK_IDP_PORT=9501
-
-# 以降はそれぞれ別のターミナルで、同じ環境変数を設定して実行する
-docker compose up -d mock-idp
-(cd apps/backend && mise exec -- sh -c 'PORT=$BACKEND_PORT go run ./cmd/server/')
-mise exec -- pnpm --filter web dev
-mise exec -- pnpm --filter e2e test
+make dev/up      # 起動する（DBのマイグレーションも適用する）
+make dev/status  # ポートと各サーバーの状態を確認する
+make dev/down    # 停止する（DB・Redisのデータは残る）
 ```
 
-指定したポートが使用中の場合、サーバーは別のポートに切り替えずにエラーで止まる。
+初回の実行時に、worktreeに番号（メインのworktreeは0、それ以外は1〜9）を割り当て、各ポートを「既定値 + 番号 × 100」にする。割り当てたポートは `.dev-env/ports.env` に保存され、`mise exec` で実行するコマンド（マイグレーション・E2Eテストなど）もこのポートを使う。起動せずにポートだけ確認・割り当てる場合は `make dev/ports` を実行する。
+
+| 環境変数 | 既定値（番号0） | 使う場所 |
+|---|---|---|
+| `WEB_PORT`・`BACKEND_PORT`・`MOCK_IDP_PORT` | `5173`・`8080`・`9400` | 開発サーバー（フロントエンド・バックエンド・mock IdP） |
+| `E2E_WEB_PORT`・`E2E_BACKEND_PORT`・`E2E_MOCK_IDP_PORT` | `4173`・`8081`・`9401` | E2Eテスト（`mise exec -- pnpm --filter e2e test`） |
+| `DB_PORT`・`REDIS_PORT` | `5432`・`6379` | PostgreSQL・Redis |
+
+- ポートを変えたい場合は `.dev-env/ports.env` を編集する。このファイルがあるworktreeでは、シェルで設定した同名の環境変数より、このファイルの値が優先される
+- 指定したポートが使用中の場合、サーバーは別のポートに切り替えずにエラーで止まる
+- 番号が足りなくなった場合は、使っていないworktreeの `.dev-env/ports.env` を削除する
+- サーバーのログは `.dev-env/logs/` に出力される
 
 ## 他のAIエージェントでの開発
 
