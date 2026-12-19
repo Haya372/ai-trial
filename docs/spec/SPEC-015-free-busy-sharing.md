@@ -259,10 +259,10 @@
 | body | timezone | string | 必須 | 1〜100 文字の非空文字列（サーバーは意味を解釈しない） | 発行時の端末のIANAタイムゾーン名。一覧・閲覧の表示にそのまま使う |
 | body | windows | array | 必須 | 1〜60 件、`date` 昇順・重複なし、各要素は以下の制約を満たす | クライアントが期間 × 曜日を展開した各該当日のUTC時間帯 |
 | body | windows[].date | string(date) | 必須 | `YYYY-MM-DD`。発行者のタイムゾーンのローカル日付。`startDate` 以上 `endDate` 以下 | その窓の発行者ローカル日付。閲覧レスポンスにそのまま返す |
-| body | windows[].startAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。`periodStartAt` 以上 `periodEndAt` 以下、同じ配列要素の `endAt` より小さい | 窓の開始（UTC） |
-| body | windows[].endAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。`periodStartAt` 以上 `periodEndAt` 以下、`startAt` より大きく、次の要素の `startAt` 以下（時間帯どうしが重ならない。1件の長さに上限は設けない） | 窓の終了（UTC） |
-| body | periodStartAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。`periodEndAt` より小さい | 期間の開始日 0:00（発行者のタイムゾーン）をUTCに変換した値 |
-| body | periodEndAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。発行時点より後 | 期間の終了日の翌日 0:00（発行者のタイムゾーン）をUTCに変換した値。有効期限の上限判定・保存に使う |
+| body | windows[].startAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。分単位（秒・小数秒が0）。`periodStartAt` 以上 `periodEndAt` 以下、同じ配列要素の `endAt` より小さい | 窓の開始（UTC） |
+| body | windows[].endAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。分単位（秒・小数秒が0）。`periodStartAt` 以上 `periodEndAt` 以下、`startAt` より大きく、次の要素の `startAt` 以下（時間帯どうしが重ならない。1件の長さに上限は設けない） | 窓の終了（UTC） |
+| body | periodStartAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。分単位（秒・小数秒が0）。`periodEndAt` より小さい | 期間の開始日 0:00（発行者のタイムゾーン）をUTCに変換した値 |
+| body | periodEndAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`。分単位（秒・小数秒が0）。発行時点より後 | 期間の終了日の翌日 0:00（発行者のタイムゾーン）をUTCに変換した値。有効期限の上限判定・保存に使う |
 | body | expiresAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`（[ADR-036](../adr/ADR-036-api-datetime-utc.md)）。発行時点より後、かつ `periodEndAt` 以下 | 有効期限（UTC） |
 
 - 「開始日が今日以降か」のようにローカル日付が必要な判定はクライアントで行う（サーバーはタイムゾーン名を解釈せず、ローカル日付を再計算しない）。サーバーは上記のUTC値だけを検証する
@@ -290,12 +290,12 @@
 |---|---|---|---|
 | 400 | VALIDATION_ERROR | - | リクエストボディが JSON としてデコードできない、または必須フィールドが欠落している、または日時フィールドが RFC 3339・末尾 `Z` でない |
 | 400 | VALIDATION_ERROR | NOTE_TOO_LONG | `recipientNote` が前後の空白を除去した後に 50 文字を超える |
-| 400 | VALIDATION_ERROR | INVALID_PERIOD | `endDate` が `startDate` より前、期間が 60 日を超える、`periodStartAt >= periodEndAt`、または `periodEndAt` が現在時刻以前（期間が全部過去） |
+| 400 | VALIDATION_ERROR | INVALID_PERIOD | `endDate` が `startDate` より前、期間が 60 日を超える、`periodStartAt >= periodEndAt`、または `periodEndAt` が現在時刻以前（期間が全部過去）、または `periodStartAt`・`periodEndAt` が分単位でない |
 | 400 | VALIDATION_ERROR | INVALID_TIMEZONE | `timezone` が空、または 100 文字を超える（長さ・空の形式チェックのみ） |
 | 400 | VALIDATION_ERROR | NO_WEEKDAY_SELECTED | `weekdays` が空 |
 | 400 | VALIDATION_ERROR | INVALID_WEEKDAYS | `weekdays` が 1〜7 以外の値・重複を含む（画面の操作では起きないため、入力欄に対応しないエラーとして扱う） |
 | 400 | VALIDATION_ERROR | INVALID_TIME_WINDOW | `startMinute`・`endMinute` が 0〜1440 の 30 分刻みでない、または `startMinute >= endMinute` |
-| 400 | VALIDATION_ERROR | INVALID_WINDOWS | `windows` が空・61 件以上、`date` が `startDate`〜`endDate` の範囲外、`date` が昇順でない・重複、要素の `startAt >= endAt`、要素が前の要素と重なる（`startAt` が前の要素の `endAt` より前）、または `startAt`・`endAt` が `periodStartAt`〜`periodEndAt` の範囲外 |
+| 400 | VALIDATION_ERROR | INVALID_WINDOWS | `windows` が空・61 件以上、`date` が `startDate`〜`endDate` の範囲外、`date` が昇順でない・重複、要素の `startAt >= endAt`、要素が前の要素と重なる（`startAt` が前の要素の `endAt` より前）、または `startAt`・`endAt` が `periodStartAt`〜`periodEndAt` の範囲外、または要素の `startAt`・`endAt` が分単位でない |
 | 400 | VALIDATION_ERROR | INVALID_EXPIRES_AT | `expiresAt` が現在時刻以前、または `expiresAt > periodEndAt` |
 | 401 | UNAUTHORIZED | - | `RequireAuth` がセッションを解決できない |
 | 500 | INTERNAL_ERROR | - | 想定外のサーバーエラー |

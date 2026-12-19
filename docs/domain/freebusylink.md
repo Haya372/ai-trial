@@ -36,6 +36,7 @@
   - 1件の `FreeBusyLink` あたり 1〜60 件
   - `Date` 昇順、`Date` の重複なし
   - 各要素で `StartAt < EndAt`
+  - `StartAt`・`EndAt` は分単位（秒・小数秒が0）。閲覧時点を分単位に切り上げて枠を切り出すため、分未満の端数があると開始が終了より後の枠ができる
   - 次の要素の `StartAt` は前の要素の `EndAt` 以上（時間帯どうしが重ならない）。1件の長さに上限は設けない（サマータイムの切り替えの日は1日の長さが地域ごとに変わるため、1日1件・重ならない・期間の範囲内という条件で長さを抑える）
   - 各要素の `StartAt`・`EndAt` が、発行リクエストの `PeriodStartAt` と `PeriodEndAt` の範囲内（発行時だけ検証する。`PeriodStartAt` は保存しないため、リポジトリから復元した集約では検証しない）
   - `Date` は親リンクの `StartDate` と `EndDate` の範囲内
@@ -57,13 +58,13 @@
 | `ErrFreeBusyLinkNotFound` | 指定したトークンハッシュまたは ID に一致する FreeBusyLink が存在しない、または ID で指定した FreeBusyLink が呼び出しユーザーの発行ではない |
 | `ErrFreeBusyLinkExpired` | トークンに一致する FreeBusyLink は見つかったが、`ExpiresAt` を過ぎており失効している |
 | `ErrFreeBusyLinkNoteTooLong` | `RecipientNote` が前後の空白を除去した後に 50 文字を超える |
-| `ErrFreeBusyLinkPeriodInvalid` | `EndDate` が `StartDate` より前、期間が 60 日を超える、`PeriodStartAt >= PeriodEndAt`、または `PeriodEndAt` が発行時点以前 |
+| `ErrFreeBusyLinkPeriodInvalid` | `EndDate` が `StartDate` より前、期間が 60 日を超える、`PeriodStartAt >= PeriodEndAt`、または `PeriodEndAt` が発行時点以前、または `PeriodStartAt`・`PeriodEndAt` が分単位でない |
 | `ErrFreeBusyLinkNoWeekdaySelected` | `Weekdays` が空 |
 | `ErrFreeBusyLinkWeekdaysInvalid` | `Weekdays` が月〜日以外の値・重複を含む |
 | `ErrFreeBusyLinkTimeWindowInvalid` | `StartMinute`・`EndMinute` が 0〜1440 の 30 分刻みでない、または `StartMinute >= EndMinute` |
 | `ErrFreeBusyLinkExpiresAtInvalid` | `ExpiresAt` が発行時点以前、または `PeriodEndAt` より後 |
 | `ErrFreeBusyLinkTimezoneInvalid` | `Timezone` が空、または 100 文字を超える（長さ・空の形式チェックのみ） |
-| `ErrFreeBusyLinkWindowsInvalid` | `FreeBusyLinkWindow` の配列が空・61 件以上、要素の `StartAt >= EndAt`、前の要素と重なる（`StartAt` が前の要素の `EndAt` より前）、`StartAt`・`EndAt` が `PeriodStartAt`〜`PeriodEndAt` の範囲外、`Date` が `StartDate`〜`EndDate` の範囲外、または `Date` が昇順でない・重複 |
+| `ErrFreeBusyLinkWindowsInvalid` | `FreeBusyLinkWindow` の配列が空・61 件以上、要素の `StartAt >= EndAt`、前の要素と重なる（`StartAt` が前の要素の `EndAt` より前）、`StartAt`・`EndAt` が `PeriodStartAt`〜`PeriodEndAt` の範囲外、`Date` が `StartDate`〜`EndDate` の範囲外、または `Date` が昇順でない・重複、または `StartAt`・`EndAt` が分単位でない |
 
 ## 関連ドキュメント
 
