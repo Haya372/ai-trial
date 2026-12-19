@@ -1,26 +1,54 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { requestEmailChange, setupPassword } from '../../../api/generated'
+import {
+  requestEmailChange,
+  setupPassword,
+  unlinkIdentity,
+  withdrawAccount,
+} from '../../../api/generated'
+import { useAuthStore } from '../../../stores/auth'
 import type { ReauthOperation } from '../reauth'
 import OperationDialogs from './OperationDialogs'
 
 vi.mock('../../../api/generated', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/generated')>()
-  return { ...actual, setupPassword: vi.fn(), requestEmailChange: vi.fn() }
+  return {
+    ...actual,
+    setupPassword: vi.fn(),
+    requestEmailChange: vi.fn(),
+    unlinkIdentity: vi.fn(),
+    withdrawAccount: vi.fn(),
+  }
 })
 
-function renderDialogs(operation: ReauthOperation | null) {
+function wrapper({ children }: { children: ReactNode }) {
+  return (
+    <QueryClientProvider client={new QueryClient()}>
+      {children}
+    </QueryClientProvider>
+  )
+}
+
+function renderDialogs(
+  operation: ReauthOperation | null,
+  unlinkProvider: string | null = null,
+) {
   const props = {
     onClose: vi.fn(),
     onReauthRequired: vi.fn(),
     onAccountStale: vi.fn(),
     onUnauthorized: vi.fn(),
+    onWithdrawn: vi.fn(),
+    unlinkProvider,
   }
-  render(<OperationDialogs operation={operation} {...props} />)
+  render(<OperationDialogs operation={operation} {...props} />, { wrapper })
   return props
 }
 
 afterEach(() => {
+  useAuthStore.setState({ user: null })
   vi.clearAllMocks()
 })
 
@@ -95,5 +123,78 @@ describe('OperationDialogs', () => {
     await waitFor(() =>
       expect(onReauthRequired).toHaveBeenCalledWith('emailChange'),
     )
+  })
+
+  it('操作がunlinkIdentityでunlinkProviderがある場合、「IdP連携を解除しますか？」ダイアログを開く', () => {
+    renderDialogs('unlinkIdentity', 'mock')
+    expect(
+      screen.getByRole('heading', { name: 'IdP連携を解除しますか？' }),
+    ).toBeInTheDocument()
+  })
+
+  it('操作がunlinkIdentityでunlinkProviderがnullなら、解除ダイアログを開かない', () => {
+    renderDialogs('unlinkIdentity', null)
+    expect(
+      screen.queryByRole('heading', { name: 'IdP連携を解除しますか？' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it.each([null, 'emailChange'] as const)(
+    '操作が%sなら解除ダイアログを開かない',
+    (operation) => {
+      renderDialogs(operation, 'mock')
+      expect(
+        screen.queryByRole('heading', { name: 'IdP連携を解除しますか？' }),
+      ).not.toBeInTheDocument()
+    },
+  )
+
+  it('解除ダイアログでREAUTH_REQUIREDを受けたら、操作unlinkIdentityを渡す', async () => {
+    vi.mocked(unlinkIdentity).mockResolvedValueOnce({
+      status: 403,
+      data: { code: 'REAUTH_REQUIRED', message: '' },
+      headers: new Headers(),
+    } as never)
+    const { onReauthRequired } = renderDialogs('unlinkIdentity', 'mock')
+    fireEvent.click(screen.getByRole('button', { name: '解除する' }))
+    await waitFor(() =>
+      expect(onReauthRequired).toHaveBeenCalledWith('unlinkIdentity'),
+    )
+  })
+
+  it('操作がwithdrawalなら「退会しますか？」ダイアログを開く', () => {
+    renderDialogs('withdrawal')
+    expect(
+      screen.getByRole('heading', { name: '退会しますか？' }),
+    ).toBeInTheDocument()
+  })
+
+  it.each([null, 'emailChange'] as const)(
+    '操作が%sなら退会ダイアログを開かない',
+    (operation) => {
+      renderDialogs(operation)
+      expect(
+        screen.queryByRole('heading', { name: '退会しますか？' }),
+      ).not.toBeInTheDocument()
+    },
+  )
+
+  it('退会ダイアログでREAUTH_REQUIREDを受けたら、操作withdrawalを渡す', async () => {
+    vi.mocked(withdrawAccount).mockResolvedValueOnce({
+      status: 403,
+      data: { code: 'REAUTH_REQUIRED', message: '' },
+      headers: new Headers(),
+    } as never)
+    const { onReauthRequired } = renderDialogs('withdrawal')
+    fireEvent.click(screen.getByRole('button', { name: '退会する' }))
+    await waitFor(() =>
+      expect(onReauthRequired).toHaveBeenCalledWith('withdrawal'),
+    )
+  })
+
+  it('退会ダイアログの「キャンセル」でonCloseを呼ぶ', () => {
+    const { onClose } = renderDialogs('withdrawal')
+    fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
+    expect(onClose).toHaveBeenCalled()
   })
 })

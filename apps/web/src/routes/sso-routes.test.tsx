@@ -154,8 +154,9 @@ describe('SSO routes', () => {
         headers: new Headers(),
       })
       const router = renderAt('/sso/callback?code=c&state=s')
+      // 渡した操作（退会）のダイアログを、本人確認を挟まずに開く
       expect(
-        await screen.findByRole('region', { name: '退会' }),
+        await screen.findByRole('heading', { name: '退会しますか？' }),
       ).toBeInTheDocument()
       expect(window.location.pathname).toBe('/settings/account')
       // 再読み込みで操作のダイアログを開き直さないよう、履歴の状態には残さない
