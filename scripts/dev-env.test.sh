@@ -82,6 +82,11 @@ else
   ng "補った変数を ports.env に保存する"
 fi
 
+# 手で編集して最終行の改行がなくなった ports.env に追記しても、行がつながらない
+printf '%s' "$(grep -v '^REDIS_PORT=' "$WORK_DIR/wt1/.dev-env/ports.env")" > "$WORK_DIR/ports.env.tmp"
+mv "$WORK_DIR/ports.env.tmp" "$WORK_DIR/wt1/.dev-env/ports.env"
+assert_ports "最終行に改行がない ports.env に追記しても行がつながらない" "$WORK_DIR/wt1" DB_PORT=20106 REDIS_PORT=20107
+
 # 編集したポートは上書きしない
 sed 's/^WEB_PORT=.*/WEB_PORT=30000/' "$WORK_DIR/wt1/.dev-env/ports.env" > "$WORK_DIR/ports.env.tmp"
 mv "$WORK_DIR/ports.env.tmp" "$WORK_DIR/wt1/.dev-env/ports.env"

@@ -96,6 +96,10 @@ ensure_ports() {
       echo "DEV_ENV_SLOT=$slot"
     } > "$PORTS_FILE"
   fi
+  # 手で編集して最終行の改行がなくなっていると、追記した行がつながるため改行を足す
+  if [[ -s "$PORTS_FILE" && -n "$(tail -c 1 "$PORTS_FILE")" ]]; then
+    echo >> "$PORTS_FILE"
+  fi
   for entry in "${PORTS[@]}"; do
     read -r name default offset <<< "$entry"
     grep -q "^$name=" "$PORTS_FILE" || echo "$name=$(port_for_slot "$slot" "$default" "$offset")" >> "$PORTS_FILE"
