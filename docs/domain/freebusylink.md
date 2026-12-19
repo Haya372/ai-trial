@@ -10,7 +10,7 @@
 
 | 用語 | 説明 |
 |---|---|
-| FreeBusyLink | 空き時間のリンク1件を表す集約ルート。発行者ID・トークンハッシュ・一覧表示用の値（宛先メモ・期間の開始日・終了日・曜日・時間帯・タイムゾーン名）・期間のUTC終了・有効期限・発行日時・`FreeBusyLinkWindow` の集合を持つ |
+| FreeBusyLink | 空き時間のリンク1件を表す集約ルート。発行者ID・トークンハッシュ・表示用の値（宛先メモ・期間の開始日・終了日・曜日・時間帯・タイムゾーン名）・期間のUTC終了・有効期限・発行日時・`FreeBusyLinkWindow` の集合を持つ |
 | FreeBusyLinkWindow | `FreeBusyLink` 集約に属するエンティティ。閲覧時の埋まり判定に使うUTC時間帯1件（発行者ローカル日付 `Date`・UTC の `StartAt`・`EndAt`）を表す |
 | トークン (token) | 閲覧URL（`/free-busy/{token}`）に含まれる平文の値。発行時に一度だけ払い出し、DBには保存しない |
 | トークンハッシュ (token_hash) | トークンのSHA-256ハッシュ値。DBにはこの値だけを保存し、閲覧時はリクエストされたトークンをハッシュ化して照合する（[ADR-028](../adr/ADR-028-event-share-token.md)） |
