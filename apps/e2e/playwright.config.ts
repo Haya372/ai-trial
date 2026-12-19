@@ -13,6 +13,14 @@ const isCI = !!process.env.CI
 // 他のworktreeと重ならないため、別のworktreeのサーバーに接続することはない（ADR-049）。
 // CIでは毎回、ビルドした成果物からサーバーを起動する
 const reuseExistingServer = !isCI
+// miseを通さずに実行すると（VS CodeのPlaywright拡張など）ポートが既定値になり、
+// メインのworktreeで起動中のサーバーを使い回してしまうため、ローカルでは止める
+if (!isCI && !process.env.DEV_ENV_SLOT) {
+  throw new Error(
+    'E2Eテストは `mise exec -- pnpm --filter e2e test` のように mise を通して実行してください。' +
+      'mise を通すと、このworktreeに割り当てたポートを使います（ADR-049）',
+  )
+}
 const backendBinary = join(
   tmpdir(),
   process.platform === 'win32'

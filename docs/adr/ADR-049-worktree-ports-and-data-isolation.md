@@ -68,6 +68,7 @@ ADR-048のままでは、次の課題が残る。
 6. E2Eテストは、開発サーバーと同じポートを使う。E2Eテスト用のポートは設けない
    - ローカルでは、Playwrightの `webServer` は起動済みのサーバーを使い回す（`reuseExistingServer` を有効にする）。`make dev/up` で起動した環境があれば、そのサーバーに対してテストを実行する。起動していなければ、同じポートでPlaywrightが起動する。ポートはworktreeごとに重ならないため、使い回しても別のworktreeのサーバーには接続しない
    - CIでは、ビルドした成果物から毎回サーバーを起動する（`reuseExistingServer` を無効にする）
+   - ローカルでmiseを通さずに実行した場合（`DEV_ENV_SLOT` が設定されていない場合）は、Playwrightの設定を読み込む時点でエラーで止める。ポートが既定値になり、メインのworktreeで起動中のサーバーを使い回してしまうため
 7. 指定したポートが使用中の場合は、別のポートへ切り替えずにエラーで止める
    - Viteは `server.strictPort` を有効にする。プレビュー（`vite preview`）の `preview.strictPort` はこの値を引き継ぐ
    - バックエンドとmock IdPは、ポートが使用中だと待ち受けに失敗して終了する
