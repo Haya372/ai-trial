@@ -425,7 +425,7 @@ SPA の空き時間表示画面（`/free-busy/{token}`）が、表示時・再�
 1. `RequireAuth` でセッションを解決する（未解決は 401）
 2. `sha256(token)` を計算し、`SELECT fbl.user_id, fbl.timezone, fbl.expires_at, u.display_name FROM free_busy_links fbl JOIN users u ON u.id = fbl.user_id WHERE fbl.token_hash = ?` を実行する。行がなければ 404。`expires_at <= NOW()` なら 410
 3. 保存済みの時間帯を `SELECT date, start_at, end_at FROM free_busy_link_windows WHERE free_busy_link_id = ? AND end_at > NOW() ORDER BY start_at` で取得する（終了が閲覧時点以前の窓はこの時点で除外する）
-4. 3の最小 `start_at` から最大 `end_at` までの範囲と重なる発行者の予定を取得する（`event.sql` の `ListEventsWithTagsByUserAndDateRange` と同じ UNION 構成。`start_at`・`end_at` だけを読む）
+4. 3が0件（有効期限内だが、すべての時間帯が閲覧時点以前に終わっている）なら、5〜6を飛ばして7で `days: []` を返す。1件以上なら、3の最小 `start_at` から最大 `end_at` までの範囲と重なる発行者の予定を取得する（`event.sql` の `ListEventsWithTagsByUserAndDateRange` と同じ UNION 構成。`start_at`・`end_at` だけを読む）
 5. 各窓について、閲覧時点 `now` の分未満を切り上げた `nowCeil` を使って `[max(window.start_at, nowCeil), window.end_at)` を可視範囲とし、その中で予定と重なる区間を「埋まり」として切り出し、残りを「空き」とする。予定の端数は開始を分未満切り捨て・終了を分未満切り上げにそろえ、隣接・重複する埋まりを1つにまとめる
 6. `window.date` ごとにスロット配列をまとめ、`days[]` を `date` 昇順で組み立てる。スロットが 0 件になった日は含めない
 7. 発行者の `display_name`・リンクの `timezone`・`days[]` を合わせて 200 を返す（0 件なら `days: []`）
