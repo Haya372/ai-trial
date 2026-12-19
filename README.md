@@ -74,7 +74,7 @@ worktreeごとに、他のworktreeと重ならないポートと、別々のDB�
 make dev/up      # 起動する（DBのマイグレーションも適用する）
 make dev/status  # ポートと各サーバーの状態を確認する
 make dev/down    # 停止する（DB・Redisのデータは残る）
-make dev/restart-backend  # Goのコードを変えた後に、バックエンドだけを作り直す
+make dev/restart-backend  # Goのコードを変えた後に、バックエンドだけを作り直す（マイグレーションも適用する）
 ```
 
 worktreeには番号（メインのworktreeは0、それ以外は1〜99）を割り当てる。番号0は各アプリの既定のポート（`WEB_PORT` は5173、`BACKEND_PORT` は8080など）を使い、番号1以降は「20000 + 番号 × 100」から始まるポートを使う（番号1なら `WEB_PORT` が20100、`BACKEND_PORT` が20101）。ポートを使うアプリの一覧は `scripts/dev-env.sh` の `PORTS` にある。
