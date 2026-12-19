@@ -1,6 +1,7 @@
 #!/bin/bash
 # 自分のworktreeの環境一式（フロントエンド・バックエンド・mock IdP・DB・Redis）を起動・停止する（ADR-049）。
-# worktreeごとに番号（0〜9）を割り当て、各ポートを「既定値 + 番号 × 100」にする。
+# worktreeごとに番号（0〜99）を割り当てる。番号0は既定のポートを使い、番号1以降は
+# 「20000 + 番号 × 100」から始まる100個のポートのブロックを、アプリごとのオフセットで使う。
 # 割り当てたポートは .dev-env/ports.env に保存し、mise.toml がそこから環境変数を読み込む。
 # DB・Redisはworktreeごとのdocker composeプロジェクトで起動するため、データも分かれる。
 #
@@ -11,11 +12,23 @@
 #   status  ポートと、各サーバーの状態を出力する
 set -euo pipefail
 
-MAX_SLOT=9
-SLOT_STEP=100
-# 既定値（番号0）のポート。順序は ports.env の出力順になる
-PORT_NAMES=(WEB_PORT BACKEND_PORT MOCK_IDP_PORT E2E_WEB_PORT E2E_BACKEND_PORT E2E_MOCK_IDP_PORT DB_PORT REDIS_PORT)
-PORT_DEFAULTS=(5173 8080 9400 4173 8081 9401 5432 6379)
+BLOCK_BASE=20000
+BLOCK_SIZE=100
+MAX_SLOT=99
+# worktreeごとに割り当てるポート（ADR-049）。「環境変数 番号0のポート ブロック内のオフセット」の形で書く。
+# アプリを追加するときは、ここに1行追加し、mise.toml の [env] にも番号0のポートを既定値として書く。
+# オフセットは 0〜(BLOCK_SIZE - 1) の使われていない値にする。既存の行のオフセットは変えない
+# （割り当て済みのworktreeのポートが変わるため）
+PORTS=(
+  "WEB_PORT 5173 0"
+  "BACKEND_PORT 8080 1"
+  "MOCK_IDP_PORT 9400 2"
+  "E2E_WEB_PORT 4173 3"
+  "E2E_BACKEND_PORT 8081 4"
+  "E2E_MOCK_IDP_PORT 9401 5"
+  "DB_PORT 5432 6"
+  "REDIS_PORT 6379 7"
+)
 COMPOSE_SERVICES=(postgres redis mock-idp)
 
 ROOT=$(cd "$(git rev-parse --show-toplevel)" && pwd -P)
@@ -61,8 +74,19 @@ allocate_slot() {
   die "worktreeに割り当てる番号（1〜${MAX_SLOT}）が空いていません。使っていないworktreeの .dev-env/ports.env を削除してください"
 }
 
+port_for_slot() {
+  # $1: 番号, $2: 番号0のポート, $3: ブロック内のオフセット
+  if [[ "$1" == 0 ]]; then
+    echo "$2"
+  else
+    echo $((BLOCK_BASE + $1 * BLOCK_SIZE + $3))
+  fi
+}
+
+# 番号を割り当て、ports.env にない変数を補う。アプリを追加する前に作られた ports.env にも
+# 新しいポートを書き足すため、割り当て済みでも毎回確かめる。編集済みの値は変えない
 ensure_ports() {
-  local slot i
+  local slot entry name default offset
   slot=$(read_slot "$PORTS_FILE")
   if [[ -z "$slot" ]]; then
     slot=$(allocate_slot)
@@ -70,11 +94,12 @@ ensure_ports() {
     {
       echo "# scripts/dev-env.sh が生成した、このworktreeのポート（ADR-049）"
       echo "DEV_ENV_SLOT=$slot"
-      for i in "${!PORT_NAMES[@]}"; do
-        echo "${PORT_NAMES[$i]}=$((PORT_DEFAULTS[i] + slot * SLOT_STEP))"
-      done
     } > "$PORTS_FILE"
   fi
+  for entry in "${PORTS[@]}"; do
+    read -r name default offset <<< "$entry"
+    grep -q "^$name=" "$PORTS_FILE" || echo "$name=$(port_for_slot "$slot" "$default" "$offset")" >> "$PORTS_FILE"
+  done
 }
 
 in_env() {

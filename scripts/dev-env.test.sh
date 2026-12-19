@@ -56,10 +56,10 @@ assert_ports "メインのworktreeには既定のポートを割り当てる" "$
   DB_PORT=5432 REDIS_PORT=6379
 
 add_worktree wt1
-assert_ports "2つ目のworktreeには既定値に100を足したポートを割り当てる" "$WORK_DIR/wt1" \
-  DEV_ENV_SLOT=1 WEB_PORT=5273 BACKEND_PORT=8180 MOCK_IDP_PORT=9500 \
-  E2E_WEB_PORT=4273 E2E_BACKEND_PORT=8181 E2E_MOCK_IDP_PORT=9501 \
-  DB_PORT=5532 REDIS_PORT=6479
+assert_ports "番号1のworktreeには20100から始まるポートのブロックを割り当てる" "$WORK_DIR/wt1" \
+  DEV_ENV_SLOT=1 WEB_PORT=20100 BACKEND_PORT=20101 MOCK_IDP_PORT=20102 \
+  E2E_WEB_PORT=20103 E2E_BACKEND_PORT=20104 E2E_MOCK_IDP_PORT=20105 \
+  DB_PORT=20106 REDIS_PORT=20107
 
 if [[ -f "$WORK_DIR/wt1/.dev-env/ports.env" ]] && grep -qxF DEV_ENV_SLOT=1 "$WORK_DIR/wt1/.dev-env/ports.env"; then
   echo "ok: 割り当てたポートをworktreeの .dev-env/ports.env に保存する"
@@ -68,9 +68,24 @@ else
 fi
 
 add_worktree wt2
-assert_ports "使われていない番号のうち最小のものを割り当てる" "$WORK_DIR/wt2" DEV_ENV_SLOT=2 WEB_PORT=5373
+assert_ports "使われていない番号のうち最小のものを割り当てる" "$WORK_DIR/wt2" DEV_ENV_SLOT=2 WEB_PORT=20200
 
-assert_ports "割り当て済みのworktreeでは同じポートを返す" "$WORK_DIR/wt1" DEV_ENV_SLOT=1 WEB_PORT=5273
+assert_ports "割り当て済みのworktreeでは同じポートを返す" "$WORK_DIR/wt1" DEV_ENV_SLOT=1 WEB_PORT=20100
+
+# アプリを追加した後、追加前に作られた ports.env に足りない変数を補う
+grep -v '^REDIS_PORT=' "$WORK_DIR/wt1/.dev-env/ports.env" > "$WORK_DIR/ports.env.tmp"
+mv "$WORK_DIR/ports.env.tmp" "$WORK_DIR/wt1/.dev-env/ports.env"
+assert_ports "ports.env に足りない変数を、割り当て済みの番号から補う" "$WORK_DIR/wt1" DEV_ENV_SLOT=1 REDIS_PORT=20107
+if grep -qxF REDIS_PORT=20107 "$WORK_DIR/wt1/.dev-env/ports.env"; then
+  echo "ok: 補った変数を ports.env に保存する"
+else
+  ng "補った変数を ports.env に保存する"
+fi
+
+# 編集したポートは上書きしない
+sed 's/^WEB_PORT=.*/WEB_PORT=30000/' "$WORK_DIR/wt1/.dev-env/ports.env" > "$WORK_DIR/ports.env.tmp"
+mv "$WORK_DIR/ports.env.tmp" "$WORK_DIR/wt1/.dev-env/ports.env"
+assert_ports "ports.env で編集したポートはそのまま使う" "$WORK_DIR/wt1" WEB_PORT=30000
 
 rm -rf "$WORK_DIR/wt1/.dev-env"
 add_worktree wt3
@@ -80,16 +95,18 @@ rm -rf "$WORK_DIR/wt2"
 add_worktree wt4
 assert_ports "ディレクトリが削除されたworktreeがあっても割り当てられる" "$WORK_DIR/wt4" DEV_ENV_SLOT=2
 
-for i in 5 6 7 8 9 10 11; do
+# 番号3〜99を埋める
+for ((i = 5; i <= 101; i++)); do
   add_worktree "wt$i"
   run_ports "$WORK_DIR/wt$i" >/dev/null
 done
-add_worktree wt12
-out=$(run_ports "$WORK_DIR/wt12" 2>&1) && got=0 || got=$?
-if [[ "$got" == 1 && "$out" == *"空いていません"* && ! -e "$WORK_DIR/wt12/.dev-env/ports.env" ]]; then
-  echo "ok: 番号が9まで埋まっていればエラーで止める"
+assert_ports "最大の番号は99" "$WORK_DIR/wt101" DEV_ENV_SLOT=99 WEB_PORT=29900
+add_worktree wt102
+out=$(run_ports "$WORK_DIR/wt102" 2>&1) && got=0 || got=$?
+if [[ "$got" == 1 && "$out" == *"空いていません"* && ! -e "$WORK_DIR/wt102/.dev-env/ports.env" ]]; then
+  echo "ok: 番号が99まで埋まっていればエラーで止める"
 else
-  ng "番号が9まで埋まっていればエラーで止める (expected exit 1, got $got)"
+  ng "番号が99まで埋まっていればエラーで止める (expected exit 1, got $got)"
   echo "  output: $out"
 fi
 
@@ -99,6 +116,30 @@ if [[ "$got" == 2 && "$out" == *Usage* ]]; then
 else
   ng "不明なサブコマンドでは使い方を出して終了コード2 (got $got)"
   echo "  output: $out"
+fi
+
+# mise.toml の既定値が dev-env.sh の番号0のポートと一致していないと、
+# ports.env がないworktreeで別のポートを使ってしまう
+main_ports=$(run_ports "$MAIN" | grep -v '^DEV_ENV_SLOT=')
+mismatch=""
+while IFS='=' read -r name value; do
+  grep -qxF "$name = \"{{ env.$name | default(value='$value') }}\"" "$SCRIPT_DIR/../mise.toml" || mismatch="$mismatch $name"
+done <<< "$main_ports"
+if [[ -z "$mismatch" ]]; then
+  echo "ok: mise.toml の既定値が番号0のポートと一致する"
+else
+  ng "mise.toml の既定値が番号0のポートと一致する (mismatch:$mismatch)"
+fi
+
+# 番号1〜99のポートが、どの番号の他のポートとも重ならない
+all_ports=$(for d in "$MAIN" "$WORK_DIR"/wt*; do
+  [[ -f "$d/.dev-env/ports.env" ]] && grep -v -e '^#' -e '^DEV_ENV_SLOT=' "$d/.dev-env/ports.env" | cut -d= -f2
+done)
+dup=$(sort <<< "$all_ports" | uniq -d)
+if [[ -z "$dup" ]]; then
+  echo "ok: すべてのworktreeのポートが重ならない"
+else
+  ng "すべてのworktreeのポートが重ならない (duplicated: $(tr '\n' ' ' <<< "$dup"))"
 fi
 
 if [[ "$failures" -gt 0 ]]; then
