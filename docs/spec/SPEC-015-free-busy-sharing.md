@@ -234,7 +234,7 @@
 
 ### API設計
 
-エラーレスポンスの共通構造（`code` / `message` / `details`）は [ADR-013](../adr/ADR-013-api-error-structure.md) を参照。日時の形式とタイムゾーンの扱いは [ADR-036](../adr/ADR-036-api-datetime-utc.md)、タイムゾーン名の解釈は [ADR-037](../adr/ADR-037-recurrence-timezone-calculation.md)・[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md) を参照。
+エラーレスポンスの共通構造（`code` / `message` / `details`）は [ADR-013](../adr/ADR-013-api-error-structure.md) を参照。日時の形式とタイムゾーンの扱いは [ADR-036](../adr/ADR-036-api-datetime-utc.md)（発行APIが期間・時間帯をローカルの値で受け取るのは、[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md) の決定8による例外）、タイムゾーン名の解釈は [ADR-037](../adr/ADR-037-recurrence-timezone-calculation.md)・[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md) を参照。
 
 | メソッド | パス | 認証 | リクエスト | レスポンス | エラー（HTTPステータス） |
 |---|---|---|---|---|---|
