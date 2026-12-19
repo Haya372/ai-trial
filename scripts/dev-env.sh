@@ -10,6 +10,7 @@
 #   up      環境一式を起動する。DBのマイグレーションも実行する
 #   down    環境一式を停止する。DB・Redisのデータは残す
 #   status  ポートと、各サーバーの状態を出力する
+#   names   割り当てるポートの環境変数名を出力する
 set -euo pipefail
 
 BLOCK_BASE=20000
@@ -249,6 +250,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     up) cmd_up ;;
     down) cmd_down ;;
     status) cmd_status ;;
+    names) printf '%s\n' "${PORTS[@]%% *}" ;;
     *) usage ;;
   esac
 fi

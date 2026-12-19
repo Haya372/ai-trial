@@ -6,6 +6,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 DEV_ENV="$SCRIPT_DIR/dev-env.sh"
+DEV_ENV_PORTS="$SCRIPT_DIR/dev-env-ports.sh"
 WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/dev-env-test.XXXXXX")
 trap 'rm -rf "$WORK_DIR"' EXIT
 
@@ -100,12 +101,36 @@ rm -rf "$WORK_DIR/wt2"
 add_worktree wt4
 assert_ports "ディレクトリが削除されたworktreeがあっても割り当てられる" "$WORK_DIR/wt4" DEV_ENV_SLOT=2
 
-# 番号3〜99を埋める
-for ((i = 5; i <= 101; i++)); do
+web_port_after_source() {
+  # $1: ディレクトリ。dev-env-ports.sh を読み込んだ後の WEB_PORT を出力する（設定されなければ unset）
+  (cd "$1" && unset WEB_PORT && bash -c 'source "$0"; printenv WEB_PORT || echo unset' "$DEV_ENV_PORTS")
+}
+
+# mise.toml の _.source から読み込むと、まだ番号がないworktreeにも割り当ててから環境変数にする
+add_worktree wt-mise
+out=$(web_port_after_source "$WORK_DIR/wt-mise" 2>&1) && got=0 || got=$?
+if [[ "$got" == 0 && "$out" == 20300 ]] && grep -qxF DEV_ENV_SLOT=3 "$WORK_DIR/wt-mise/.dev-env/ports.env"; then
+  echo "ok: dev-env-ports.sh は番号を割り当ててからポートを環境変数にする"
+else
+  ng "dev-env-ports.sh は番号を割り当ててからポートを環境変数にする (got $got)"
+  echo "  output: $out"
+fi
+
+mkdir -p "$WORK_DIR/not-git"
+out=$(web_port_after_source "$WORK_DIR/not-git" 2>&1) && got=0 || got=$?
+if [[ "$got" == 0 && "$out" == unset ]]; then
+  echo "ok: gitリポジトリの外では何もしない"
+else
+  ng "gitリポジトリの外では何もしない (got $got)"
+  echo "  output: $out"
+fi
+
+# 番号4〜99を埋める
+for ((i = 5; i <= 100; i++)); do
   add_worktree "wt$i"
   run_ports "$WORK_DIR/wt$i" >/dev/null
 done
-assert_ports "最大の番号は99" "$WORK_DIR/wt101" DEV_ENV_SLOT=99 WEB_PORT=29900
+assert_ports "最大の番号は99" "$WORK_DIR/wt100" DEV_ENV_SLOT=99 WEB_PORT=29900
 add_worktree wt102
 out=$(run_ports "$WORK_DIR/wt102" 2>&1) && got=0 || got=$?
 if [[ "$got" == 1 && "$out" == *"空いていません"* && ! -e "$WORK_DIR/wt102/.dev-env/ports.env" ]]; then
@@ -113,6 +138,14 @@ if [[ "$got" == 1 && "$out" == *"空いていません"* && ! -e "$WORK_DIR/wt10
 else
   ng "番号が99まで埋まっていればエラーで止める (expected exit 1, got $got)"
   echo "  output: $out"
+fi
+
+# mise は _.source のスクリプトが失敗しても既定値で続けるため、割り当てられなければ無効な値にする
+out=$(web_port_after_source "$WORK_DIR/wt102" 2> /dev/null) && got=0 || got=$?
+if [[ "$out" == unassigned ]]; then
+  echo "ok: 番号を割り当てられなければ、ポートを無効な値にする"
+else
+  ng "番号を割り当てられなければ、ポートを無効な値にする (got $got, output: $out)"
 fi
 
 out=$(cd "$MAIN" && bash "$DEV_ENV" unknown 2>&1) && got=0 || got=$?

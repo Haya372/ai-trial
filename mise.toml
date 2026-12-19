@@ -14,13 +14,14 @@ gh            = "2.100.0"
 semgrep       = "1.161.0"
 
 [env]
-# .dev-env/ports.env holds the ports scripts/dev-env.sh assigned to this
-# worktree (ADR-049). It is loaded after .env.example, so its DB_PORT wins.
-_.file = [".env.example", ".dev-env/ports.env"]
-# Ports for running several worktrees at once (ADR-048, ADR-049). They live
-# here, not in .env.example, because mise lets .env.example override the
-# shell's values. Precedence: .dev-env/ports.env, then the shell, then the default.
-# Each default must match slot 0 in the PORTS table of scripts/dev-env.sh
+_.file = ".env.example"
+# Exports this worktree's ports from .dev-env/ports.env, assigning them first if
+# needed, so no mise command falls back to another worktree's ports (ADR-049).
+# It runs after .env.example, so its values win over .env.example and the shell.
+# To change a port, edit .dev-env/ports.env.
+_.source = "scripts/dev-env-ports.sh"
+# The defaults below apply only outside a git checkout, where the script does
+# nothing. Each must match slot 0 in the PORTS table of scripts/dev-env.sh
 # (checked by scripts/dev-env.test.sh).
 WEB_PORT = "{{ env.WEB_PORT | default(value='5173') }}"
 BACKEND_PORT = "{{ env.BACKEND_PORT | default(value='8080') }}"
