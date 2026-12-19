@@ -14,7 +14,7 @@ export default defineConfig({
   server: {
     port: portFromEnv('WEB_PORT', 5173),
     // 使用中のポートから別のポートへ切り替わると、別のworktreeのサーバーと気づかず組み合わさるため、
-    // 指定したポートで起動できなければエラーで止める（ADR-048）。preview.strictPort もこの値を引き継ぐ
+    // 指定したポートで起動できなければエラーで止める（ADR-049）。preview.strictPort もこの値を引き継ぐ
     strictPort: true,
     proxy: {
       '/api': {

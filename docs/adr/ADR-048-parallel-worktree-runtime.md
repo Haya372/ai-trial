@@ -1,6 +1,6 @@
 # ADR-048: 複数のworktreeで並列に動作確認する実行環境の方式
 
-- ステータス: 承認済
+- ステータス: 廃止（2026-12-19、[ADR-049](./ADR-049-worktree-ports-and-data-isolation.md) により置き換え）
 - 関連Issue: #628, #651
 - 関連ADR: ADR-034（E2Eテストフレームワークと実行構成）, ADR-043（SSOのプロトコルとIdPの抽象化）
 
