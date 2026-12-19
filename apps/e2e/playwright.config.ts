@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
@@ -13,11 +14,27 @@ const isCI = !!process.env.CI
 // 他のworktreeと重ならないため、別のworktreeのサーバーに接続することはない（ADR-049）。
 // CIでは毎回、ビルドした成果物からサーバーを起動する
 const reuseExistingServer = !isCI
-// miseを通さずに実行すると（VS CodeのPlaywright拡張など）ポートが既定値になり、
-// メインのworktreeで起動中のサーバーを使い回してしまうため、ローカルでは止める
-if (!isCI && !process.env.DEV_ENV_SLOT) {
+// このworktreeの .dev-env/ports.env に保存した番号。なければ undefined
+const worktreeSlot = (() => {
+  try {
+    const portsEnv = readFileSync(
+      join(import.meta.dirname, '../../.dev-env/ports.env'),
+      'utf8',
+    )
+    return /^DEV_ENV_SLOT=(\d+)$/m.exec(portsEnv)?.[1]
+  } catch {
+    return undefined
+  }
+})()
+// miseを通さずに実行すると（VS CodeのPlaywright拡張など）ポートが既定値になり、メインのworktreeで
+// 起動中のサーバーを使い回してしまう。別のworktreeのシェルから引き継いだ環境変数でも同じことが起きるため、
+// 環境変数の番号がこのworktreeの番号と一致しなければ、ローカルでは止める
+if (
+  !isCI &&
+  (!process.env.DEV_ENV_SLOT || process.env.DEV_ENV_SLOT !== worktreeSlot)
+) {
   throw new Error(
-    'E2Eテストは `mise exec -- pnpm --filter e2e test` のように mise を通して実行してください。' +
+    'E2Eテストは、このworktreeで `mise exec -- pnpm --filter e2e test` のように mise を通して実行してください。' +
       'mise を通すと、このworktreeに割り当てたポートを使います（ADR-049）',
   )
 }
