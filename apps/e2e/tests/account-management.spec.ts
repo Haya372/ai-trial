@@ -143,7 +143,10 @@ test.describe('アカウント管理', () => {
       ),
     ).toBeVisible()
 
-    expect(await readEmailChangeNotifiedAt(user.email)).not.toBe('')
+    // 変更通知メールには変更した日時を日本時間で載せる（SPEC-014）
+    expect(await readEmailChangeNotifiedAt(user.email)).toMatch(
+      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} JST$/,
+    )
     expect(await loginFromScratch(page, user.email, user.password)).toBe(401)
     expect(await loginFromScratch(page, changedEmail, user.password)).toBe(200)
     await expect(page).toHaveURL('/')
