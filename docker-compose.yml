@@ -38,7 +38,7 @@ services:
       LISTEN_HOST: 0.0.0.0
       REDIRECT_URIS: http://localhost:${WEB_PORT:-5173}/sso/callback
     ports:
-      # Each worktree publishes its own port (ADR-048).
+      # Each worktree publishes its own port (ADR-049).
       - "127.0.0.1:${MOCK_IDP_PORT:-9400}:9400"
 
   otel-collector:

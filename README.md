@@ -68,7 +68,7 @@ pnpm <command>
 
 ### 複数のworktreeで同時に動かす
 
-worktreeごとに、他のworktreeと重ならないポートと、別々のDB・Redisを使う（ADR-048・ADR-049）。環境一式（フロントエンド・バックエンド・mock IdP・DB・Redis）は次のコマンドで起動・停止する。
+worktreeごとに、他のworktreeと重ならないポートと、別々のDB・Redisを使う（ADR-049）。環境一式（フロントエンド・バックエンド・mock IdP・DB・Redis）は次のコマンドで起動・停止する。
 
 ```bash
 make dev/up      # 起動する（DBのマイグレーションも適用する）
@@ -76,15 +76,11 @@ make dev/status  # ポートと各サーバーの状態を確認する
 make dev/down    # 停止する（DB・Redisのデータは残る）
 ```
 
-初回の実行時に、worktreeに番号（メインのworktreeは0、それ以外は1〜99）を割り当てる。番号0は下の表の既定値を使い、番号1以降は「20000 + 番号 × 100」から始まるポートを使う（番号1なら `WEB_PORT` が20100、`BACKEND_PORT` が20101）。割り当てたポートは `.dev-env/ports.env` に保存され、`mise exec` で実行するコマンド（マイグレーション・E2Eテストなど）もこのポートを使う。起動せずにポートだけ確認・割り当てる場合は `make dev/ports` を実行する。
+worktreeには番号（メインのworktreeは0、それ以外は1〜99）を割り当てる。番号0は各アプリの既定のポート（`WEB_PORT` は5173、`BACKEND_PORT` は8080など）を使い、番号1以降は「20000 + 番号 × 100」から始まるポートを使う（番号1なら `WEB_PORT` が20100、`BACKEND_PORT` が20101）。ポートを使うアプリの一覧は `scripts/dev-env.sh` の `PORTS` にある。
 
-| 環境変数 | 既定値（番号0） | 使う場所 |
-|---|---|---|
-| `WEB_PORT`・`BACKEND_PORT`・`MOCK_IDP_PORT` | `5173`・`8080`・`9400` | 開発サーバー（フロントエンド・バックエンド・mock IdP） |
-| `E2E_WEB_PORT`・`E2E_BACKEND_PORT`・`E2E_MOCK_IDP_PORT` | `4173`・`8081`・`9401` | E2Eテスト（`mise exec -- pnpm --filter e2e test`） |
-| `DB_PORT`・`REDIS_PORT` | `5432`・`6379` | PostgreSQL・Redis |
-
-- ポートを変えたい場合は `.dev-env/ports.env` を編集する。このファイルがあるworktreeでは、シェルで設定した同名の環境変数より、このファイルの値が優先される
+- 番号は、`mise exec` で最初にコマンドを実行したときに割り当て、`.dev-env/ports.env` に保存する。`mise exec` で実行するコマンド（マイグレーション・E2Eテスト・`docker compose` など）は、このファイルのポートとDB・Redisを使う。`mise exec` を通さないと既定のポートを使い、メインのworktreeのDBなどに接続する
+- E2Eテスト（`mise exec -- pnpm --filter e2e test`）は開発サーバーと同じポートを使う。`make dev/up` で起動した環境があればそのサーバーに対して実行し、なければPlaywrightが起動する
+- ポートを変えたい場合は `.dev-env/ports.env` を編集する。シェルで設定した同名の環境変数より、このファイルの値が優先される
 - 指定したポートが使用中の場合、サーバーは別のポートに切り替えずにエラーで止まる
 - 番号が足りなくなった場合は、使っていないworktreeの `.dev-env/ports.env` を削除する
 - サーバーのログは `.dev-env/logs/` に出力される

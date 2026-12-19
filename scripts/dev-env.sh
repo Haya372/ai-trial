@@ -218,7 +218,7 @@ cmd_up() {
   in_env go build -C apps/backend -o "$STATE_DIR/bin/server" ./cmd/server
   # 途中で失敗したときに、起動済みのサーバーがポートを使ったまま残らないよう止める
   trap 'stop_server web; stop_server backend' EXIT
-  # バックエンドの待ち受けポートは PORT で渡す（ADR-048 決定4）
+  # バックエンドの待ち受けポートは PORT で渡す（ADR-049 決定8）
   start_server backend "http://localhost:$backend_port/health" \
     mise exec -C apps/backend -- env PORT="$backend_port" "$STATE_DIR/bin/server"
   start_server web "http://localhost:$web_port" mise exec -- pnpm --filter web dev
