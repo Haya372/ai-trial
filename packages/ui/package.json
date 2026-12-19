@@ -31,14 +31,14 @@
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
-    "@storybook/react": "11.0.2",
-    "@storybook/react-vite": "11.0.2",
+    "@storybook/react": "11.0.5",
+    "@storybook/react-vite": "11.0.5",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "npm-run-all2": "catalog:",
     "oxlint": "catalog:",
-    "storybook": "11.0.2",
+    "storybook": "11.0.5",
     "tailwindcss": "4.3.5",
     "typescript": "catalog:",
     "vitest": "5.1.2"
