@@ -26,7 +26,7 @@ import {
 export class UserApi {
   constructor(private readonly request: APIRequestContext) {}
 
-  /** このクライアントのセッションで認証できるかを、GET /auth/me のステータスで返す */
+  /** このクライアントのセッションで認証できるかを、GET /api/auth/me のステータスで返す */
   async meStatus(): Promise<number> {
     return (await this.request.get(getGetMeUrl())).status()
   }

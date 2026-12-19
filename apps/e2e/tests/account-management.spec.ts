@@ -84,7 +84,7 @@ test.describe('アカウント管理', () => {
     await expect(dialog).toBeHidden()
     await expect(page.getByText('パスワードを変更しました')).toBeVisible()
     expect(await user.api.meStatus()).toBe(401)
-    // 操作した端末はログインしたまま
+    // パスワードの変更で削除するのは他の端末のセッションだけで、操作した端末はログインしたままにする（SPEC-014）
     expect((await page.request.get(getGetMeUrl())).status()).toBe(200)
 
     // 新しいパスワードでのログイン成功は失敗回数を戻すため、先に古いパスワードを試す
