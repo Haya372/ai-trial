@@ -440,8 +440,8 @@
 6. 登録待ちの `encrypted_secret` を復号し、現在・前後1ステップのどれかで `code` と一致するかを確認する。一致しなければ ROLLBACK して 400 `CODE_MISMATCH`（登録待ちは残す。詳細仕様「2要素認証の有効化」の8）
 7. 一致した時間ステップ `T'` を `user_totp_credentials.last_used_time_step` の初期値にする
 8. 以下を同一トランザクションで実行し COMMIT して 200
-   - `INSERT INTO user_totp_credentials (user_id, encrypted_secret, key_version, last_used_time_step = T', enabled_at = NOW())`
-   - `recoveryCodes = [10個の Crockford Base32 10文字]` を生成し、`INSERT INTO user_recovery_codes (user_id, code_hash)` × 10件
+   - `INSERT INTO user_totp_credentials (user_id, encrypted_secret, key_version, last_used_time_step = T', enabled_at = NOW())`。登録待ちの `key_version` が最大の世代より古い場合（登録の開始から確定までに鍵の世代が追加された）は、6で復号した秘密鍵を最大の世代の鍵で暗号化し直して INSERT する（[ADR-051](../adr/ADR-051-two-factor-secret-encryption.md) の決定5・7）
+   - `recoveryCodes = [10個の Crockford Base32 10文字]` を生成し、`INSERT INTO user_recovery_codes (user_id, code_hash, key_version)` × 10件（`key_version` は最大の世代。[ADR-052](../adr/ADR-052-recovery-code-hashing.md)）
    - `emailnotification.New(id, User, two_factor_enabled, { activatedAt = now (JST), resetRequestUrl = WEB_APP_ORIGIN + "/password-reset/request" }, Registry, now)` → `Repository.Create`（SPEC-010）
    - `DELETE FROM totp_registrations WHERE user_id = ?`（確定した登録待ちを削除）
 
@@ -537,7 +537,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 8. 3で一致した場合、`user_totp_credentials.encrypted_secret` を復号して現在・前後1ステップのうち `last_used_time_step` より新しいステップで `code` と一致するかを確認する。一致しなければ `RecordLoginFailure` → COMMIT して 400
 9. 一致した場合は以下を同一トランザクションで実行し COMMIT して 200
    - `UPDATE user_totp_credentials SET last_used_time_step = T' WHERE user_id = ?`
-   - `DELETE FROM user_recovery_codes WHERE user_id = ?` → `INSERT INTO user_recovery_codes (user_id, code_hash)` × 10件
+   - `DELETE FROM user_recovery_codes WHERE user_id = ?` → `INSERT INTO user_recovery_codes (user_id, code_hash, key_version)` × 10件（`key_version` は最大の世代。[ADR-052](../adr/ADR-052-recovery-code-hashing.md)）
    - `UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = ?`（詳細仕様「リカバリーコードの再発行」の3）
    - `emailnotification.New(id, User, two_factor_recovery_codes_reissued, { reissuedAt = now (JST), resetRequestUrl }, Registry, now)` → `Repository.Create`
 
@@ -584,7 +584,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 3. 対応するユーザーを取得する（削除済みなら 410）
 4. BEGIN → `users` 行を `SELECT ... FOR UPDATE`
 5. `two_factor_challenges` 行を `SELECT ... FOR UPDATE`（同じ待ちの同時使用を直列化、one-shot）。行がなければ ROLLBACK して 410
-6. `user_totp_credentials` 行を `SELECT ... FOR UPDATE`。行がなければ（別タブで無効化された）ROLLBACK して 410
+6. `user_totp_credentials` 行を `SELECT ... FOR UPDATE`。行がなければ ROLLBACK して 410（無効化は2段階目の待ちの状態も同じトランザクションで削除するため、通常は2・5で410になる。待ちの状態だけが残った不整合への備え）
 7. ロック中なら、`code` または `recoveryCode` の照合は行うが、一致しても拒否する。失敗回数・ロック・通知メールは変えず、COMMIT して 401（詳細仕様「ログイン」の10。SPEC-011 の「ロック中のログイン」と同じ）
 8. ロック中でない場合：
    - `code` が送られた場合は、`user_totp_credentials.encrypted_secret` を復号し、現在・前後1ステップのうち `last_used_time_step` より新しいステップで一致するかを確認する
@@ -683,6 +683,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 | `two_factor_recovery_code_reissuances_total` | Counter | `result` | `POST /auth/me/two-factor-authentication/recovery-codes` の結果ごとの件数。`result` ∈ `reissued` / `password_or_code_mismatch`（400）/ `conflict_not_enabled`（409）/ `unauthorized`（401）/ `error_validation`（400）/ `error_internal`（500） |
 
 - 成功指標「1つのアカウントに対するパスワードと2つ目の要素の試行回数の合計が、15分あたり5回以下」は、`logins_total{result="unauthorized"}` と `two_factor_challenges_total{result="code_mismatch"|"locked"}`・`two_factor_disablements_total{result="password_or_code_mismatch"}` などを合計し、5回でロックしていることで満たす（SPEC-011 の `account_locked` メールの件数と対応する）
+- [SPEC-012](./SPEC-012-sso-login.md#計測-1) の `sso_link_completions_total` の `result` に `two_factor_required`（400 `TWO_FACTOR_REQUIRED`。コードの入力欄を表示させるための応答で、入力の誤りではないため `error_validation` と分ける）を追加する。連携先のアカウントの2要素認証が有効な場合の、ロック中でないパスワード・コードの不一致は `password_mismatch` に、ロック中は `locked` に数える
 - 成功指標「有効化・無効化の通知メールの送信の99%以上が、操作から1分以内に完了」は、SPEC-010 の `email_send_duration_seconds` を `kind = "two_factor_enabled"`・`"two_factor_disabled"` で絞って算出する（本仕様では新規のHistogramは作らない）
 
 #### API呼び出しシーケンス

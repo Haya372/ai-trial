@@ -430,7 +430,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 |---|---|---|---|
 | `sso_callbacks_total` | Counter | `provider`, `result` | `POST /auth/sso/{provider}/callback` の結果ごとの件数。照会した認可リクエストが `purpose = 'reauth'` の応答は数えない（[SPEC-014](./SPEC-014-account-management.md) の `reauthentications_total` に数える）。`result` ∈ `logged_in` / `registered` / `link_required` / `error_validation`（`details` を返さない 400。`provider` が許可リストにない、ボディを解釈できない、`code`・`state` が空）/ `error_state_invalid` / `error_email_unverified` / `error_email_conflict` / `error_idp` / `error_internal`。返したすべての応答（照会した認可リクエストが `purpose = 'reauth'` のものを除く）をいずれか1つに数える |
 | `sso_callback_duration_seconds` | Histogram | `provider` | `POST /auth/sso/{provider}/callback` の処理時間（非機能要件の3秒以内の確認用）。`purpose = 'reauth'` の応答は含めない |
-| `sso_link_completions_total` | Counter | `provider`, `result` | `POST /auth/sso/links/current` の結果ごとの件数。`result` ∈ `linked` / `password_mismatch`（ロック中でない不一致、照合中にパスワードが再設定された場合を含む）/ `locked` / `expired`（410）/ `conflict`（409）/ `error_validation`（400）/ `error_internal`（500）。返したすべての応答をいずれか1つに数える |
+| `sso_link_completions_total` | Counter | `provider`, `result` | `POST /auth/sso/links/current` の結果ごとの件数。`result` ∈ `linked` / `password_mismatch`（ロック中でない不一致、照合中にパスワードが再設定された場合を含む）/ `locked` / `expired`（410）/ `conflict`（409）/ `two_factor_required`（400 `TWO_FACTOR_REQUIRED`。[SPEC-016](./SPEC-016-two-factor-authentication.md#計測-1)）/ `error_validation`（400）/ `error_internal`（500）。返したすべての応答をいずれか1つに数える |
 
 `provider` ラベルには、`IdentityProviderRegistry` に登録された値か `unknown` のどちらかだけを入れる（任意の文字列でリクエストを送るたびに時系列が増え、ラベルの種類が際限なく増えるのを防ぐため）。
 
