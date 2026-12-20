@@ -34,13 +34,16 @@
 - ロック中の判定は `locked_until IS NOT NULL AND locked_until > now`。`locked_until <= now` は自動解除済みとして未ロック扱い
 - 1回のロック期間（`locked_until` が更新されてから自動解除までの間）に、ロック通知メールは1通だけ送る
 - 以下のいずれかで `failed_login_count` を 0 に、`locked_until` を NULL に戻す
-  - ログインに成功した（ロック中でなく、パスワードが一致した）とき
+  - ログインに成功したとき。2要素認証が有効なアカウントのメールアドレス + パスワードでのログインは、2段階目に成功したときだけ0に戻す。1段階目でパスワードが一致しても0に戻さない（[SPEC-016](../spec/SPEC-016-two-factor-authentication.md)、PDM判断。パスワードを知った第三者が2つ目の要素を15分あたり5回を超えて試せないようにするため）
   - パスワードを再設定したとき
   - パスワードを変更したとき（[SPEC-014](../spec/SPEC-014-account-management.md)）
   - SSOでの既存アカウントへの連携に成功した（ロック中でなく、本人確認のパスワードが一致した）とき（[SPEC-012](../spec/SPEC-012-sso-login.md)）
+  - 2要素認証を無効にした（ロック中でなく、本人確認に成功した）とき（[SPEC-016](../spec/SPEC-016-two-factor-authentication.md)）
+  - リカバリーコードを再発行した（ロック中でなく、本人確認に成功した）とき（[SPEC-016](../spec/SPEC-016-two-factor-authentication.md)）
 - 加算・ロック・ロック通知メールの送信要求は同一トランザクション（[ADR-024](../adr/ADR-024-transaction-management.md)）で行い、users 行を `SELECT ... FOR UPDATE` でロックしてから値を読み直して判定することで、同じアカウントへの同時のログインを直列化する。送信要求は [SPEC-010](../spec/SPEC-010-email-notification.md) のアウトボックスに参加する
 - 未登録のメールアドレスに対する失敗は数えない（登録済みの User に対してだけ加算する）
 - パスワードを持たないアカウントに対するパスワードでのログイン失敗は数えない。SSOでの既存アカウントへの連携時の本人確認の失敗は、ログイン失敗と同じく数える（[SPEC-012](../spec/SPEC-012-sso-login.md)）
+- 2要素認証の有効化の確定でのコードの誤入力は数えない（ログイン中かつ本人確認済みの操作で、パスワードを知った第三者が2つ目の要素を試す経路にならないため）。2段階目・連携・無効化・再発行での、パスワード・認証アプリのコード・リカバリーコードの誤入力は、ログイン失敗と同じく数える。1回の送信でパスワードとコードの両方が誤っていても、加算は1回までとする（[SPEC-016](../spec/SPEC-016-two-factor-authentication.md)）
 
 ## 不変条件
 
@@ -64,12 +67,15 @@
 - [PRD-001: ユーザー認証](../prd/PRD-001-auth.md)
 - [PRD-011: アカウントロック・パスワードリセット](../prd/PRD-011-account-lock-password-reset.md)
 - [PRD-013: アカウント管理](../prd/PRD-013-account-management.md)
+- [PRD-016: 2要素認証](../prd/PRD-016-two-factor-authentication.md)
 - [SPEC-001: ユーザー認証仕様](../spec/SPEC-001-auth.md)
 - [SPEC-011: アカウントロック・パスワードリセット 仕様書](../spec/SPEC-011-account-lock-password-reset.md)
 - [SPEC-012: SSOログイン 仕様書](../spec/SPEC-012-sso-login.md)
 - [SPEC-014: アカウント管理 仕様書](../spec/SPEC-014-account-management.md)
+- [SPEC-016: 2要素認証 仕様書](../spec/SPEC-016-two-factor-authentication.md)
 - [UserIdentity ドメイン](./useridentity.md)
 - [EmailChangeRequest ドメイン](./emailchangerequest.md)
+- [TwoFactorCredential ドメイン](./twofactorcredential.md)
 - [ADR-001: クリーンアーキテクチャ採用](../adr/ADR-001-clean-architecture.md)
 - [ADR-024: トランザクション管理層](../adr/ADR-024-transaction-management.md)
 - [Session ドメイン](./session.md)

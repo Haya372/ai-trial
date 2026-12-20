@@ -86,6 +86,9 @@
 
 - [PRD-010: メール通知基盤](../prd/PRD-010-email-notification.md)
 - [SPEC-010: メール通知基盤 仕様書](../spec/SPEC-010-email-notification.md)
+- [SPEC-011: アカウントロック・パスワードリセット 仕様書](../spec/SPEC-011-account-lock-password-reset.md)
+- [SPEC-014: アカウント管理 仕様書](../spec/SPEC-014-account-management.md)
+- [SPEC-016: 2要素認証 仕様書](../spec/SPEC-016-two-factor-authentication.md)
 - [ADR-019: ENUM値の管理方針](../adr/ADR-019-enum-management.md)
 - [ADR-024: トランザクション管理層](../adr/ADR-024-transaction-management.md)
 - [ADR-038: メール通知の非同期送信とアウトボックス方式](../adr/ADR-038-email-async-outbox.md)
