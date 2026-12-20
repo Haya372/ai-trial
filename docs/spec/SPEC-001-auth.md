@@ -239,7 +239,7 @@ sequenceDiagram
 
 ##### ログイン
 
-2要素認証が有効なアカウントのシーケンスは [SPEC-016](./SPEC-016-two-factor-authentication.md#メールアドレス--パスワードでのログイン2段階) を参照する。
+レスポンスの `status` フィールド（すべてのログインで返す）と、2要素認証が有効なアカウントのシーケンスは [SPEC-016](./SPEC-016-two-factor-authentication.md#メールアドレス--パスワードでのログイン2段階) を参照する。
 
 ```mermaid
 sequenceDiagram
@@ -248,7 +248,7 @@ sequenceDiagram
     participant API as /auth/login
     User->>UI: email, password を入力して送信
     UI->>API: POST /auth/login { email, password }
-    API-->>UI: 200 { id, email, displayName } + Set-Cookie: session_id
+    API-->>UI: 200 { status: "logged_in", id, email, displayName } + Set-Cookie: session_id
     Note over UI: レスポンスの id/email/displayName を認証ストアに保存
     UI->>User: カレンダー画面（/）へ遷移
 ```

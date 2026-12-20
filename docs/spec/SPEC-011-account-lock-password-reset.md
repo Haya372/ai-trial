@@ -286,7 +286,7 @@ sequenceDiagram
         API-->>UI: 401 { code: "UNAUTHORIZED", message: "..." }
         UI->>User: 共通のエラーメッセージ
     else 200
-        API-->>UI: 200 { id, email, displayName } + Set-Cookie: session_id
+        API-->>UI: 200 { status: "logged_in", id, email, displayName } + Set-Cookie: session_id（2要素認証が有効なアカウントは SPEC-016 の2段階）
         UI->>User: カレンダー画面へ遷移
     end
 ```
