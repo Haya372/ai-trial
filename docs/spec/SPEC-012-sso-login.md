@@ -351,7 +351,7 @@ body の `state` が Cookie `sso_state` と一致した送信への応答では�
 
 #### POST /auth/sso/links/current
 
-連携画面の「連携してログイン」ボタンから送る。パスワードを検証し、成功すれば連携・セッション発行・失敗回数リセットを同一トランザクションで行う。失敗ならSPEC-011 の失敗回数加算・ロック・ロック通知メールの流れに乗せる。連携先のアカウントの2要素認証が有効な場合の `code`・エラー・処理の追加は [SPEC-016](./SPEC-016-two-factor-authentication.md#post-authssolinkscurrent) を参照する。
+連携画面の「連携してログイン」ボタンから送る。パスワードを検証し、成功すれば連携・セッション発行・失敗回数リセットを同一トランザクションで行う。失敗ならSPEC-011 の失敗回数加算・ロック・ロック通知メールの流れに乗せる。成功時に発行するセッションには発行方法 `sso` を記録する。この記録と、連携先のアカウントの2要素認証が有効な場合の `code`・エラー・処理の追加は [SPEC-016](./SPEC-016-two-factor-authentication.md#post-authssolinkscurrent) を参照する。
 
 ##### リクエスト
 
@@ -390,7 +390,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 4. 取得した `password_hash` と bcrypt で1回照合する。`password` の形式が不正な場合は、ダミーハッシュと照合してから不一致として扱う（タイミング対策、[SPEC-011](./SPEC-011-account-lock-password-reset.md)）
 5. BEGIN → `users` 行を `SELECT ... FOR UPDATE` → `sso_link_requests` を `SELECT ... FOR UPDATE`（users 行を先にロック、SPEC-011 と同じデッドロック回避順）。users 行・連携待ちのどちらかがなくなっていれば ROLLBACK して 410
 6. ロック中、または読み直した `password_hash` が4で照合に使った値と異なる場合は、失敗回数・ロックを変えずに COMMIT して 401
-7. 4で一致していれば user_identities INSERT・failed_login_count=0・locked_until=NULL・sso_link_requests DELETE・sessions INSERT → COMMIT
+7. 4で一致していれば user_identities INSERT・failed_login_count=0・locked_until=NULL・sso_link_requests DELETE・sessions INSERT（`issued_via = 'sso'`。[SPEC-016](./SPEC-016-two-factor-authentication.md#post-authssolinkscurrent)）→ COMMIT
 8. 4で不一致なら SPEC-011 の `RecordLoginFailure` を呼び、ロック時は `account_locked` の送信要求を同一トランザクションで INSERT → COMMIT して 401。`sso_link_requests` は削除しない（詳細仕様「連携待ちの状態は有効期限まで残す」）
 
 #### DELETE /auth/sso/links/current
@@ -520,7 +520,7 @@ sequenceDiagram
                 alt 連携済み（status=logged_in）
                     UC->>DB: BEGIN
                     UC->>DB: SELECT ... FROM users WHERE id=user_id（ロック中でもセッションを発行）
-                    UC->>DB: INSERT sessions
+                    UC->>DB: INSERT sessions（issued_via='sso'。SPEC-016）
                     UC->>DB: COMMIT
                     API-->>UI: 200 {status:"logged_in"} + Set-Cookie: session_id
                     UI->>User: カレンダー画面へ遷移
@@ -536,7 +536,7 @@ sequenceDiagram
                     UC->>DB: SELECT user_id FROM user_identities<br/>WHERE provider=? AND subject=?（ロック後に再確認）
                     UC->>DB: SELECT id, password_hash FROM users WHERE lower(email)=lower(?)
                     alt ロック待ちの間に連携済みになっていた（status=logged_in）
-                        UC->>DB: INSERT sessions
+                        UC->>DB: INSERT sessions（issued_via='sso'。SPEC-016）
                         UC->>DB: COMMIT
                         API-->>UI: 200 {status:"logged_in"} + Set-Cookie: session_id
                         UI->>User: カレンダー画面へ遷移
@@ -552,7 +552,7 @@ sequenceDiagram
                             API-->>UI: 502 IDP_ERROR
                             UI->>User: 「SSOでのログインに失敗しました…」
                         else 成功
-                            UC->>DB: INSERT sessions
+                            UC->>DB: INSERT sessions（issued_via='sso'。SPEC-016）
                             UC->>DB: COMMIT
                             API-->>UI: 200 {status:"registered"} + Set-Cookie: session_id
                             UI->>User: カレンダー画面へ遷移
@@ -637,7 +637,7 @@ sequenceDiagram
             else 成功
                 UC->>DB: UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=user_id
                 UC->>DB: DELETE FROM sso_link_requests WHERE user_id=user_id
-                UC->>DB: INSERT sessions
+                UC->>DB: INSERT sessions（issued_via='sso'。SPEC-016）
                 UC->>DB: COMMIT
                 API-->>UI: 200 {id, email, displayName} + Set-Cookie: session_id + sso_link失効
                 UI->>User: カレンダー画面へ遷移
