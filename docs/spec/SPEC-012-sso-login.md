@@ -1,7 +1,7 @@
 # SSOログイン 仕様書
 
 - 作成日: 2026-11-30
-- 更新日: 2026-12-07（[SPEC-014](./SPEC-014-account-management.md) により、本人確認用（`purpose = reauth`）の認可リクエストと、callback の本人確認の分岐、`IdentityProvider` ポートの `auth_time` と認可URLのオプションを追加。計測の `provider` ラベルに入る値を明記）
+- 更新日: 2026-12-20（[SPEC-016](./SPEC-016-two-factor-authentication.md) により、2要素認証が有効なアカウントの連携画面での認証コードの入力と表示、SSOで発行したセッションの発行方法の記録を追記）、2026-12-07（[SPEC-014](./SPEC-014-account-management.md) により、本人確認用（`purpose = reauth`）の認可リクエストと、callback の本人確認の分岐、`IdentityProvider` ポートの `auth_time` と認可URLのオプションを追加。計測の `provider` ラベルに入る値を明記）
 - ステータス: 承認済
 
 ## PRD参照
@@ -51,11 +51,11 @@
 
 1. IdPアカウントが未連携で、IDトークンのメールアドレスが、パスワードを持つアカウントとして登録済みの場合、連携待ちの状態を保存し、連携用のトークンをHTTP-Only Cookieに設定する
 2. 画面は連携画面（`/sso/link`）へ遷移する
-3. 連携画面は表示時（再読み込みを含む）に、連携待ちの状態とメールアドレスをサーバーから取得し、見出し「既存のアカウントと連携」、本文「{メールアドレス} のアカウントがすでに登録されています。このアカウントのパスワードを入力すると、IdPのアカウントを連携してログインします。」、パスワード入力欄、「連携してログイン」ボタン、「キャンセル」リンクを表示する
+3. 連携画面は表示時（再読み込みを含む）に、連携待ちの状態とメールアドレスをサーバーから取得し、見出し「既存のアカウントと連携」、本文「{メールアドレス} のアカウントがすでに登録されています。このアカウントのパスワードを入力すると、IdPのアカウントを連携してログインします。」、パスワード入力欄、「連携してログイン」ボタン、「キャンセル」リンクを表示する。連携先のアカウントの2要素認証が有効な場合の認証コード入力欄は [SPEC-016](./SPEC-016-two-factor-authentication.md) の「登録済みアカウントへの連携」を参照する
 4. ユーザーがパスワードを入力して「連携してログイン」をクリックすると、サーバーは SPEC-011 のログインと同じく users 行をロックして、ロック状態とパスワードを確認する
 5. ロック中でなくパスワードが一致した場合、IdPアカウントを連携し、失敗回数を0に戻し、連携待ちの状態を削除し、セッションを発行する。これらは1つのトランザクションで行う
 6. カレンダー画面（`/`）へ遷移し、既存の予定を表示する
-7. パスワードが一致しない場合は、SPEC-011 の「ログイン失敗とアカウントロック」と同じく失敗回数を加算し（5回でロック・ロック通知メールの送信を要求する）、パスワード入力欄の下に「パスワードが正しくありません」を表示する。入力したパスワードは消し、連携待ちの状態は有効期限まで残す
+7. パスワードが一致しない場合は、SPEC-011 の「ログイン失敗とアカウントロック」と同じく失敗回数を加算し（5回でロック・ロック通知メールの送信を要求する）、パスワード入力欄の下に「パスワードが正しくありません」を表示する。入力したパスワードは消し、連携待ちの状態は有効期限まで残す。連携先のアカウントの2要素認証が有効な場合は、パスワードまたはコードの誤りで1回加算し、「パスワードまたはコードが正しくありません」を表示する（[SPEC-016](./SPEC-016-two-factor-authentication.md)）
 8. 「キャンセル」をクリックすると、連携待ちの状態を削除してログイン画面（`/login`）へ遷移する
 
 #### IdPでのキャンセル・エラー
@@ -97,7 +97,7 @@
 - 連携待ちの状態の有効期限は作成から10分とする。期限内なら、パスワードの誤入力後も同じ連携待ちの状態で再入力できる
 - 連携時のパスワードの誤入力は、SPEC-011 の失敗回数に加算する（PRDの制約）。加算・ロック・ロック通知メールの扱いは SPEC-011 の「ログイン失敗とアカウントロック」と同じにする
 - ロック中のアカウントでの連携時の本人確認は、SPEC-011 の「ロック中のログイン」と同じく、パスワードの照合は行うが一致しても連携せず、失敗回数の加算・ロックの延長・ロック通知メールの送信は行わない
-- 連携時の本人確認でのロック中・パスワード不一致は、どちらも「パスワードが正しくありません」と表示し、区別しない（SPEC-011 の表示の方針に合わせる）
+- 連携時の本人確認でのロック中・パスワード不一致は、どちらも「パスワードが正しくありません」と表示し、区別しない（SPEC-011 の表示の方針に合わせる）。連携先のアカウントの2要素認証が有効な場合は、ロック中・パスワードの誤り・コードの誤りを「パスワードまたはコードが正しくありません」と表示する（[SPEC-016](./SPEC-016-two-factor-authentication.md)）
 - 連携待ちの状態は、1つのアカウントにつき1件だけ保持する。新しく連携待ちになったら、同じアカウントの古い連携待ちの状態を削除する
 
 #### パスワードを持たないアカウント
@@ -147,7 +147,7 @@
 - SSOでの登録と同時に、パスワードでのサインアップ（SPEC-001）で同じメールアドレスが登録された、または同じIdPアカウントが別のメールアドレスの処理で連携された → 「SSOでのログインに失敗しました。もう一度お試しください。」を表示する。再試行すると、そのときの状態で判定し直す
 - ログイン済みの状態でSSOでログインした → 新しいセッションを発行して、Cookieを置き換える。以前のセッションは有効期限まで残る
 - 連携画面でパスワードを空のまま「連携してログイン」をクリックした → サーバーに送らず、パスワード入力欄の下に「パスワードを入力してください」を表示する
-- 連携画面で5回目の誤入力をした → アカウントをロックし（SPEC-011）、「パスワードが正しくありません」を表示する。ロック中は正しいパスワードでも連携できず、同じ表示にする
+- 連携画面で5回目の誤入力をした → アカウントをロックし（SPEC-011）、「パスワードが正しくありません」を表示する。ロック中は正しいパスワードでも連携できず、同じ表示にする（2要素認証が有効な場合の表示は [SPEC-016](./SPEC-016-two-factor-authentication.md)）
 - 連携画面を開いたまま10分を過ぎて送信した、または別タブで連携・キャンセルが済んでいた → 「連携の有効期限が切れました。もう一度「SSOでログイン」からやり直してください。」を表示し、「ログイン画面へ戻る」リンクを表示する
 - 連携画面を再読み込みした → 連携待ちの状態が有効なら、同じ表示（メールアドレスを含む）を出す。無効なら上と同じ期限切れの表示にする
 - 連携画面を開いたまま、別の端末でそのアカウントのパスワードが再設定された → 新しいパスワードで連携できる。旧パスワードでは「パスワードが正しくありません」を表示する
@@ -279,7 +279,7 @@
 
 #### POST /auth/sso/{provider}/callback
 
-`/sso/callback` 画面から送る。IDトークンを検証し、連携済み・新規登録・連携画面の3分岐のどれかを返す。結果の分岐は HTTP ステータスではなく `status` フィールドで区別する（成功系の3分岐は同じ 200）。照会した認可リクエストが `purpose = 'reauth'` の場合は、この3分岐を行わず、[SPEC-014](./SPEC-014-account-management.md#post-authssoprovidercallback) の本人確認の分岐で処理する（`status = reauthenticated`。`session_id`・`sso_link` は発行しない）。
+`/sso/callback` 画面から送る。IDトークンを検証し、連携済み・新規登録・連携画面の3分岐のどれかを返す。結果の分岐は HTTP ステータスではなく `status` フィールドで区別する（成功系の3分岐は同じ 200）。照会した認可リクエストが `purpose = 'reauth'` の場合は、この3分岐を行わず、[SPEC-014](./SPEC-014-account-management.md#post-authssoprovidercallback) の本人確認の分岐で処理する（`status = reauthenticated`。`session_id`・`sso_link` は発行しない）。`logged_in`・`registered` で発行するセッションには、発行方法 `sso` を記録する（[SPEC-016](./SPEC-016-two-factor-authentication.md#post-authssoprovidercallback)）。
 
 ##### リクエスト
 
@@ -328,7 +328,7 @@ body の `state` が Cookie `sso_state` と一致した送信への応答では�
 
 #### GET /auth/sso/links/current
 
-連携画面（`/sso/link`）が、画面の再読み込み・初回表示時に Cookie `sso_link` が有効かを確認し、表示するメールアドレスを取得するために呼ぶ。
+連携画面（`/sso/link`）が、画面の再読み込み・初回表示時に Cookie `sso_link` が有効かを確認し、表示するメールアドレスを取得するために呼ぶ。レスポンスの `twoFactorEnabled` は [SPEC-016](./SPEC-016-two-factor-authentication.md#get-authssolinkscurrent) で追加する。
 
 ##### リクエスト
 
@@ -351,7 +351,7 @@ body の `state` が Cookie `sso_state` と一致した送信への応答では�
 
 #### POST /auth/sso/links/current
 
-連携画面の「連携してログイン」ボタンから送る。パスワードを検証し、成功すれば連携・セッション発行・失敗回数リセットを同一トランザクションで行う。失敗ならSPEC-011 の失敗回数加算・ロック・ロック通知メールの流れに乗せる。
+連携画面の「連携してログイン」ボタンから送る。パスワードを検証し、成功すれば連携・セッション発行・失敗回数リセットを同一トランザクションで行う。失敗ならSPEC-011 の失敗回数加算・ロック・ロック通知メールの流れに乗せる。成功時に発行するセッションには発行方法 `sso` を記録する。この記録と、連携先のアカウントの2要素認証が有効な場合の `code`・エラー・処理の追加は [SPEC-016](./SPEC-016-two-factor-authentication.md#post-authssolinkscurrent) を参照する。
 
 ##### リクエスト
 
@@ -390,7 +390,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 4. 取得した `password_hash` と bcrypt で1回照合する。`password` の形式が不正な場合は、ダミーハッシュと照合してから不一致として扱う（タイミング対策、[SPEC-011](./SPEC-011-account-lock-password-reset.md)）
 5. BEGIN → `users` 行を `SELECT ... FOR UPDATE` → `sso_link_requests` を `SELECT ... FOR UPDATE`（users 行を先にロック、SPEC-011 と同じデッドロック回避順）。users 行・連携待ちのどちらかがなくなっていれば ROLLBACK して 410
 6. ロック中、または読み直した `password_hash` が4で照合に使った値と異なる場合は、失敗回数・ロックを変えずに COMMIT して 401
-7. 4で一致していれば user_identities INSERT・failed_login_count=0・locked_until=NULL・sso_link_requests DELETE・sessions INSERT → COMMIT
+7. 4で一致していれば user_identities INSERT・failed_login_count=0・locked_until=NULL・sso_link_requests DELETE・sessions INSERT（`issued_via = 'sso'`。[SPEC-016](./SPEC-016-two-factor-authentication.md#post-authssolinkscurrent)）→ COMMIT
 8. 4で不一致なら SPEC-011 の `RecordLoginFailure` を呼び、ロック時は `account_locked` の送信要求を同一トランザクションで INSERT → COMMIT して 401。`sso_link_requests` は削除しない（詳細仕様「連携待ちの状態は有効期限まで残す」）
 
 #### DELETE /auth/sso/links/current
@@ -430,7 +430,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 |---|---|---|---|
 | `sso_callbacks_total` | Counter | `provider`, `result` | `POST /auth/sso/{provider}/callback` の結果ごとの件数。照会した認可リクエストが `purpose = 'reauth'` の応答は数えない（[SPEC-014](./SPEC-014-account-management.md) の `reauthentications_total` に数える）。`result` ∈ `logged_in` / `registered` / `link_required` / `error_validation`（`details` を返さない 400。`provider` が許可リストにない、ボディを解釈できない、`code`・`state` が空）/ `error_state_invalid` / `error_email_unverified` / `error_email_conflict` / `error_idp` / `error_internal`。返したすべての応答（照会した認可リクエストが `purpose = 'reauth'` のものを除く）をいずれか1つに数える |
 | `sso_callback_duration_seconds` | Histogram | `provider` | `POST /auth/sso/{provider}/callback` の処理時間（非機能要件の3秒以内の確認用）。`purpose = 'reauth'` の応答は含めない |
-| `sso_link_completions_total` | Counter | `provider`, `result` | `POST /auth/sso/links/current` の結果ごとの件数。`result` ∈ `linked` / `password_mismatch`（ロック中でない不一致、照合中にパスワードが再設定された場合を含む）/ `locked` / `expired`（410）/ `conflict`（409）/ `error_validation`（400）/ `error_internal`（500）。返したすべての応答をいずれか1つに数える |
+| `sso_link_completions_total` | Counter | `provider`, `result` | `POST /auth/sso/links/current` の結果ごとの件数。`result` ∈ `linked` / `password_mismatch`（ロック中でない不一致、照合中にパスワードが再設定された場合を含む）/ `locked` / `expired`（410）/ `conflict`（409）/ `two_factor_required`（400 `TWO_FACTOR_REQUIRED`。[SPEC-016](./SPEC-016-two-factor-authentication.md#計測-1)）/ `error_validation`（400）/ `error_internal`（500）。返したすべての応答をいずれか1つに数える |
 
 `provider` ラベルには、`IdentityProviderRegistry` に登録された値か `unknown` のどちらかだけを入れる（任意の文字列でリクエストを送るたびに時系列が増え、ラベルの種類が際限なく増えるのを防ぐため）。
 
@@ -520,7 +520,7 @@ sequenceDiagram
                 alt 連携済み（status=logged_in）
                     UC->>DB: BEGIN
                     UC->>DB: SELECT ... FROM users WHERE id=user_id（ロック中でもセッションを発行）
-                    UC->>DB: INSERT sessions
+                    UC->>DB: INSERT sessions（issued_via='sso'。SPEC-016）
                     UC->>DB: COMMIT
                     API-->>UI: 200 {status:"logged_in"} + Set-Cookie: session_id
                     UI->>User: カレンダー画面へ遷移
@@ -536,7 +536,7 @@ sequenceDiagram
                     UC->>DB: SELECT user_id FROM user_identities<br/>WHERE provider=? AND subject=?（ロック後に再確認）
                     UC->>DB: SELECT id, password_hash FROM users WHERE lower(email)=lower(?)
                     alt ロック待ちの間に連携済みになっていた（status=logged_in）
-                        UC->>DB: INSERT sessions
+                        UC->>DB: INSERT sessions（issued_via='sso'。SPEC-016）
                         UC->>DB: COMMIT
                         API-->>UI: 200 {status:"logged_in"} + Set-Cookie: session_id
                         UI->>User: カレンダー画面へ遷移
@@ -552,7 +552,7 @@ sequenceDiagram
                             API-->>UI: 502 IDP_ERROR
                             UI->>User: 「SSOでのログインに失敗しました…」
                         else 成功
-                            UC->>DB: INSERT sessions
+                            UC->>DB: INSERT sessions（issued_via='sso'。SPEC-016）
                             UC->>DB: COMMIT
                             API-->>UI: 200 {status:"registered"} + Set-Cookie: session_id
                             UI->>User: カレンダー画面へ遷移
@@ -637,7 +637,7 @@ sequenceDiagram
             else 成功
                 UC->>DB: UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=user_id
                 UC->>DB: DELETE FROM sso_link_requests WHERE user_id=user_id
-                UC->>DB: INSERT sessions
+                UC->>DB: INSERT sessions（issued_via='sso'。SPEC-016）
                 UC->>DB: COMMIT
                 API-->>UI: 200 {id, email, displayName} + Set-Cookie: session_id + sso_link失効
                 UI->>User: カレンダー画面へ遷移
