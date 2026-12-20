@@ -232,6 +232,20 @@ else
   echo "skip: ps を使えないため、PIDファイルのテストを飛ばす"
 fi
 
+# macOS の ps は lstart を列の幅まで空白で埋めて出力する。ps を使えない環境でも確かめられるよう、
+# その出力を返す ps に差し替える
+FAKE_BIN="$WORK_DIR/fake-bin"
+mkdir -p "$FAKE_BIN"
+printf '#!/bin/sh\nprintf "Sun Dec 20 21:50:44 2026    \\n"\n' > "$FAKE_BIN/ps"
+chmod +x "$FAKE_BIN/ps"
+rm -f "$MAIN/.dev-env/backend.pid"
+PATH="$FAKE_BIN:$PATH" in_script "$MAIN" record_pid backend 12345
+if [[ "$(PATH="$FAKE_BIN:$PATH" in_script "$MAIN" pid_of backend)" == 12345 ]]; then
+  echo "ok: ps が開始時刻の後ろを空白で埋めても、記録したプロセスは起動中とみなす"
+else
+  ng "ps が開始時刻の後ろを空白で埋めても、記録したプロセスは起動中とみなす"
+fi
+
 # mise.toml の既定値が dev-env.sh の番号0のポートと一致していないと、
 # ports.env がないworktreeで別のポートを使ってしまう
 main_ports=$(run_ports "$MAIN" | grep -v -e '^DEV_ENV_SLOT=' -e '^COMPOSE_PROJECT_NAME=')

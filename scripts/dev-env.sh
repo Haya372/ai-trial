@@ -131,7 +131,9 @@ port_of() {
 
 process_start() {
   # $1: PID。プロセスの開始時刻を出力する。PIDが再利用されても、開始時刻で別のプロセスと区別できる
-  ps -o lstart= -p "$1" 2>/dev/null
+  # macOS の ps は列の幅まで空白で埋めるが、PIDファイルを読む read は末尾の空白を落とすため、
+  # 比べられるよう末尾の空白を除く
+  ps -o lstart= -p "$1" 2>/dev/null | sed 's/[[:space:]]*$//'
 }
 
 record_pid() {
