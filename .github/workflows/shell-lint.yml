@@ -25,12 +25,14 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@v5.5.0
+      - uses: jdx/mise-action@v5.6.0
         with:
           install: true
           install_args: shellcheck
       - name: Test lint-shell.sh
         run: mise exec -- bash scripts/lint-shell.test.sh
+      - name: Test dev-env.sh
+        run: bash scripts/dev-env.test.sh
       - name: Test Claude Code hooks
         run: bash .claude/hooks/require-japanese-response.test.sh
       - name: Run shellcheck
