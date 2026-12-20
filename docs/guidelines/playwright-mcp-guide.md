@@ -35,10 +35,12 @@ Claude Codeでは `.mcp.json` の設定により、セッション起動時に�
 
 ### 環境を起動して確認する
 
-1. `make dev/up` で、自分のworktreeの環境一式を起動する。最後に出力される `環境を起動しました: http://localhost:<WEB_PORT>` のURLが確認先になる。起動済みの場合は `make dev/status` の `WEB_PORT` で確かめる
-2. Goのコードを変えた後は `make dev/restart-backend` でバックエンドを作り直す。フロントエンドの変更はすぐ反映される
+環境一式の起動・停止には、`make dev/*` が呼ぶ `scripts/dev-env.sh` を直接実行する（理由は「Claude Codeのサンドボックスで環境を起動する」を参照）。
+
+1. `bash scripts/dev-env.sh up` で、自分のworktreeの環境一式を起動する。最後に出力される `環境を起動しました: http://localhost:<WEB_PORT>` のURLが確認先になる。起動済みの場合は `bash scripts/dev-env.sh status` の `WEB_PORT` で確かめる
+2. Goのコードを変えた後は `bash scripts/dev-env.sh restart-backend` でバックエンドを作り直す。フロントエンドの変更はすぐ反映される
 3. `browser_navigate` で `http://localhost:<WEB_PORT>` の対象ページに遷移し、実装した変更が意図通り表示・動作するかを確認する
-4. 確認が終わったら `make dev/down` で停止する
+4. 確認が終わったら `bash scripts/dev-env.sh down` で停止する
 
 ポートの割り当てとコマンドの詳細はルートの `README.md` の「複数のworktreeで同時に動かす」を参照。
 
@@ -53,17 +55,20 @@ Claude Codeでは `.mcp.json` の設定により、セッション起動時に�
 
 ### Claude Codeのサンドボックスで環境を起動する
 
-`make dev/*` は、サンドボックスの次の制約に当たり失敗する。
+`scripts/dev-env.sh` は、サンドボックスの中では次の制約に当たり失敗する。
 
 | 制約 | 失敗する処理 |
 |---|---|
 | ポートの待ち受けを許可していない（`Operation not permitted`） | バックエンド・フロントエンドの起動 |
 | Dockerのソケット（`~/.docker/run/docker.sock`）に接続できない。`sandbox.excludedCommands` の `docker *` は、`mise exec -- docker compose` のように他のコマンドから呼ぶと効かない | PostgreSQL・Redis・mock IdPの起動 |
-| `ps` を実行できず、前のコマンドで起動したプロセスを見られない | `make dev/status`・`make dev/down`・`make dev/restart-backend` がサーバーを見つけられない |
+| `ps` を実行できず、前のコマンドで起動したプロセスを見られない | `status`・`down`・`restart-backend` がサーバーを見つけられない |
 
-Claude Codeから起動するには、`.claude/settings.json` の `sandbox.excludedCommands` に `"make dev/*"` を追加し、`make dev/*` をサンドボックスの外で実行する。設定の変更はユーザーが判断する。設定されていない場合は、ユーザーにターミナルで `make dev/up` を実行するよう依頼する。
+このため `.claude/settings.json` の `sandbox.excludedCommands` で、`bash scripts/dev-env.sh *` をサンドボックスの外で実行している。Claude Codeでは次のとおり実行する。
 
-E2Eテスト（`mise exec -- pnpm --filter e2e test`）も、起動済みの環境がなければPlaywrightがサーバーを起動するため、ポートの待ち受けで失敗する。先に `make dev/up` で環境を起動しておく。
+- `bash scripts/dev-env.sh <サブコマンド>` を、他のコマンドと連結せず単独で実行する。`excludedCommands` はコマンド単独で実行したときだけ効く
+- `make dev/*` は使わない。`excludedCommands` のパターンに一致せずサンドボックスの中で動くうえ、Preztoのように `make` をzshの自動読み込みの関数にしている環境では、Claude Codeのシェルで `make` が `function definition file not found` で失敗する
+
+E2Eテスト（`mise exec -- pnpm --filter e2e test`）も、起動済みの環境がなければPlaywrightがサーバーを起動するため、ポートの待ち受けで失敗する。先に `bash scripts/dev-env.sh up` で環境を起動しておく。
 
 ## トラブルシューティング
 
