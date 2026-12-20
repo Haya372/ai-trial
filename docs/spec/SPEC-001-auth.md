@@ -1,7 +1,7 @@
 # ユーザー認証 仕様書
 
 - 作成日: 2026-09-07
-- 更新日: 2026-12-12（未ログイン時のアクセスで、再読み込み時に `GET /auth/me` でセッションを確認する流れと、確認に失敗したときの表示を追記）
+- 更新日: 2026-12-20（[SPEC-016](./SPEC-016-two-factor-authentication.md) により、`POST /auth/login` のレスポンスに `status` を追加し、2要素認証が有効なアカウントのログインを2段階にすることを追記）、2026-12-12（未ログイン時のアクセスで、再読み込み時に `GET /auth/me` でセッションを確認する流れと、確認に失敗したときの表示を追記）
 - ステータス: 承認済
 
 ## PRD参照
@@ -35,6 +35,7 @@
 5. カレンダー画面へリダイレクトする
 
 アカウントロック・ログイン失敗回数の扱い（照合後の判定・users テーブルに追加するカラム・シーケンス）は [SPEC-011](./SPEC-011-account-lock-password-reset.md) を参照する。
+2要素認証が有効なアカウントのログイン（4でセッションを発行せず、認証コード入力画面へ遷移する）は [SPEC-016](./SPEC-016-two-factor-authentication.md) を参照する。
 
 #### ログアウト
 
@@ -110,7 +111,7 @@
 | メソッド | パス | 認証 | リクエスト | レスポンス | エラー（HTTPステータス） |
 |---|---|---|---|---|---|
 | POST | /auth/signup | 不要 | `email`, `password`, `displayName`（任意） | 201 `UserResponse`（`id`・`email`・`displayName`） | 400 `VALIDATION_ERROR` / 409 `CONFLICT` / 500 `INTERNAL_ERROR` |
-| POST | /auth/login | 不要 | `email`, `password` | 200 `UserResponse` | 400 `VALIDATION_ERROR` / 401 `UNAUTHORIZED` / 429 `TOO_MANY_REQUESTS` / 500 `INTERNAL_ERROR` |
+| POST | /auth/login | 不要 | `email`, `password` | 200 `status`（`logged_in` / `two_factor_required`）と、`logged_in` のときだけ `UserResponse` のフィールド（[SPEC-016](./SPEC-016-two-factor-authentication.md#post-authlogin)） | 400 `VALIDATION_ERROR` / 401 `UNAUTHORIZED` / 429 `TOO_MANY_REQUESTS` / 500 `INTERNAL_ERROR` |
 | POST | /auth/logout | セッションCookie | なし | 204 | 401 `UNAUTHORIZED` / 500 `INTERNAL_ERROR` |
 | GET | /auth/me | セッションCookie | なし | 200 `UserResponse` | 401 `UNAUTHORIZED` / 500 `INTERNAL_ERROR` |
 
@@ -158,6 +159,8 @@
 | body | password | string | 必須 | - | パスワード |
 
 ##### レスポンス（200 OK）
+
+2要素認証が有効なアカウントの応答（`status = two_factor_required`）と、`status` フィールドの追加は [SPEC-016](./SPEC-016-two-factor-authentication.md#post-authlogin) を参照する。下表は `status = logged_in` のときのフィールド。
 
 | フィールド | 型 | null許容 | 説明 |
 |---|---|---|---|
@@ -235,6 +238,8 @@ sequenceDiagram
 ```
 
 ##### ログイン
+
+2要素認証が有効なアカウントのシーケンスは [SPEC-016](./SPEC-016-two-factor-authentication.md#メールアドレス--パスワードでのログイン2段階) を参照する。
 
 ```mermaid
 sequenceDiagram
