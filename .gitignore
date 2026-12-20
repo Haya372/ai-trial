@@ -4,3 +4,4 @@ node_modules
 packages/schema/dist
 packages/ui/storybook-static
 .playwright-mcp
+.dev-env

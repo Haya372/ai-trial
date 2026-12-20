@@ -274,7 +274,7 @@ SLOのしきい値・対象範囲・メトリクス名を変更するときは�
 ### ローカル環境での確認
 
 1. シェルで `export METRICS_BEARER_TOKEN=<ランダムな値>` を実行する。バックエンドとPrometheusが同じ値を使う
-2. 同じシェルで `docker compose up -d` を実行してPrometheus・Grafanaを起動し、`apps/backend` で `go run ./cmd/server/` を実行してバックエンドを起動する
+2. 同じシェルで `mise exec -- docker compose up -d` を実行してPrometheus・Grafanaを起動し、`apps/backend` で `mise exec -- sh -c 'PORT=$BACKEND_PORT go run ./cmd/server/'` を実行してバックエンドを起動する。Prometheusは既定のポート（8080）のバックエンドからメトリクスを集めるため、メインのworktree（ADR-049の番号0）で実行する
 3. 確認先:
    - Grafana: `http://localhost:3000` の「SLO」ダッシュボード（匿名ユーザーで閲覧できる）
    - Prometheus: `http://localhost:9090/targets` で `backend` が `UP` になっていること

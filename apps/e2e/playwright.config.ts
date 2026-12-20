@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
@@ -9,9 +10,34 @@ import {
 } from './support/ports'
 
 const isCI = !!process.env.CI
-// ローカルでも起動済みのサーバーは使い回さない。別のworktreeのサーバーに対してテストが通るのを防ぎ、
-// ポートが使用中ならエラーで止める（ADR-048）
-const reuseExistingServer = false
+// ローカルでは、make dev/up で起動済みの環境があれば使い回す。ポートはworktreeごとに割り当てられ、
+// 他のworktreeと重ならないため、別のworktreeのサーバーに接続することはない（ADR-049）。
+// CIでは毎回、ビルドした成果物からサーバーを起動する
+const reuseExistingServer = !isCI
+// このworktreeの .dev-env/ports.env に保存した番号。なければ undefined
+const worktreeSlot = (() => {
+  try {
+    const portsEnv = readFileSync(
+      join(import.meta.dirname, '../../.dev-env/ports.env'),
+      'utf8',
+    )
+    return /^DEV_ENV_SLOT=(\d+)$/m.exec(portsEnv)?.[1]
+  } catch {
+    return undefined
+  }
+})()
+// miseを通さずに実行すると（VS CodeのPlaywright拡張など）ポートが既定値になり、メインのworktreeで
+// 起動中のサーバーを使い回してしまう。別のworktreeのシェルから引き継いだ環境変数でも同じことが起きるため、
+// 環境変数の番号がこのworktreeの番号と一致しなければ、ローカルでは止める
+if (
+  !isCI &&
+  (!process.env.DEV_ENV_SLOT || process.env.DEV_ENV_SLOT !== worktreeSlot)
+) {
+  throw new Error(
+    'E2Eテストは、このworktreeで `mise exec -- pnpm --filter e2e test` のように mise を通して実行してください。' +
+      'mise を通すと、このworktreeに割り当てたポートを使います（ADR-049）',
+  )
+}
 const backendBinary = join(
   tmpdir(),
   process.platform === 'win32'
@@ -44,7 +70,7 @@ export default defineConfig({
       env: {
         PORT: String(backendPort),
         WEB_APP_ORIGIN: `http://localhost:${webPort}`,
-        // mise.toml の値は開発サーバー用のポートから作られるため、E2E 用のポートに合わせる
+        // mise を通さずに実行した場合も、下のポートと組み合わせが合うよう明示する
         SSO_MOCK_ISSUER: `http://localhost:${mockIdpPort}`,
         SSO_MOCK_REDIRECT_URI: `http://localhost:${webPort}/sso/callback`,
       },
@@ -68,7 +94,7 @@ export default defineConfig({
     {
       command: `pnpm --filter web exec vite preview --port ${webPort}`,
       url: `http://localhost:${webPort}`,
-      // vite preview は vite.config.ts の server.proxy を使うため、プロキシ先を E2E 用のバックエンドにする
+      // vite preview は vite.config.ts の server.proxy を使うため、プロキシ先を上のバックエンドにする
       env: { BACKEND_PORT: String(backendPort) },
       reuseExistingServer,
     },
