@@ -1,7 +1,7 @@
 # 空き時間共有 仕様書
 
 - 作成日: 2026-12-18
-- 更新日: 2026-12-19（タイムゾーンの扱いを、クライアントが UTC に展開して送る方式から、リンクに IANA タイムゾーン名を保存して閲覧時にサーバーが展開する方式に変更。[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md)）
+- 更新日: 2026-12-20（ログイン画面から新規登録した場合も、登録後に `redirect` のパスへ遷移するように変更。2026-12-19: タイムゾーンの扱いを、クライアントが UTC に展開して送る方式から、リンクに IANA タイムゾーン名を保存して閲覧時にサーバーが展開する方式に変更。[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md)）
 - ステータス: 承認済
 
 ## PRD参照
@@ -72,9 +72,9 @@
 
 1. 未ログインのユーザーが空き時間のリンクを開くと、ログイン画面（`/login?redirect=/free-busy/{token}`）へ遷移する。閲覧画面（`/free-busy/{token}`）は、ログイン中だけ表示できる画面の共通の確認（SPEC-001 の「未ログイン時のアクセス」。`redirect` を付けずにログイン画面へ遷移する）の対象にしない。SPEC-004 の共有ページ（`/share/{token}`）と同じく共通の確認の外に置き、閲覧APIが401を返したときに、画面が `redirect` を付けてログイン画面へ遷移する
 2. ログイン画面でメールアドレス・パスワードでログインに成功すると、カレンダー画面ではなく `redirect` のパスへ遷移し、空き時間を表示する
-3. ログイン画面で「SSOでログイン」を選んだ場合は、IdPへ遷移する前に、`sessionStorage` に残っている遷移先のパスを削除してから、ログイン画面の `redirect`（下の4で従う値のときだけ）を保存する。`/sso/callback` 画面は、表示時に保存したパスを読み出して、サーバーの結果・`error` の有無にかかわらず削除する。SPEC-012 の `status = "logged_in"` でログインが完了したときだけ、読み出したパスがあればそのパスへ遷移する。パスがなければ SPEC-012 のとおりカレンダー画面（`/`）へ遷移する。それ以外の結果は SPEC-012 のとおりに遷移する
+3. ログイン画面で「SSOでログイン」を選んだ場合は、IdPへ遷移する前に、`sessionStorage` に残っている遷移先のパスを削除してから、ログイン画面の `redirect`（下の4で従う値のときだけ）を保存する。`/sso/callback` 画面は、表示時に保存したパスを読み出して、サーバーの結果・`error` の有無にかかわらず削除する。SPEC-012 の `status = "logged_in"` でログインが完了したとき、または `status = "registered"` でアカウントを登録したときだけ、読み出したパスがあればそのパスへ遷移する。パスがなければ SPEC-012 のとおりカレンダー画面（`/`）へ遷移する。それ以外の結果は SPEC-012 のとおりに遷移する
 4. `redirect` に従うのは、値の全体が `^/free-busy/[A-Za-z0-9_-]+$`（トークンは base64url の文字だけ）に一致するときだけとする。前方一致では判定しない（`/free-busy/../settings/account` のような値を、ルーターがパスを解決して別の画面へ遷移させないため）。それ以外の値（外部URL・`//` で始まる値・ほかのパス・`..`・`?`・`#` を含む値）は無視し、SPEC-001・SPEC-012 のとおりカレンダー画面へ遷移する
-5. ログイン画面の「アカウントを作成」リンクから登録した場合・SSOでアカウントを登録した場合（`status = "registered"`）は、`redirect` に従わず、SPEC-001・SPEC-012 のとおりカレンダー画面へ遷移する
+5. ログイン画面の `redirect` が4で従う値のときは、ログイン画面からサインアップ画面へのリンクを `/signup?redirect=<同じ値>` にする。サインアップ画面からログイン画面へのリンクも、サインアップ画面の `redirect` が4で従う値のときは `/login?redirect=<同じ値>` にする（アカウントを持っていない人が、登録後にリンクを探し直さずに空き時間を見られるようにするため）。サインアップ画面で登録に成功したら、`redirect` に4と同じ判定を当て、従う値ならそのパスへ、従わない値・ないときは SPEC-001 のとおりカレンダー画面へ遷移する。SSOでアカウントを登録した場合（`status = "registered"`）は、3のとおり保存したパスへ遷移する
 
 #### 無効なリンクの閲覧
 
@@ -180,9 +180,10 @@
 
 #### 未ログインでの閲覧
 
-- ログイン画面の `redirect` が `^/free-busy/[A-Za-z0-9_-]+$` に一致しない（`https://example.com`・`//example.com`・`/settings/account`・`/free-busy/../settings/account`・`/free-busy/abc?x=1` など）→ `redirect` を無視し、ログイン後はカレンダー画面へ遷移する
+- ログイン画面・サインアップ画面の `redirect` が `^/free-busy/[A-Za-z0-9_-]+$` に一致しない（`https://example.com`・`//example.com`・`/settings/account`・`/free-busy/../settings/account`・`/free-busy/abc?x=1` など）→ `redirect` を無視し、ログイン後・登録後はカレンダー画面へ遷移する。ログイン画面とサインアップ画面の間のリンクにも引き継がない
 - ログイン後に開いたリンクが無効だった（ログイン中に有効期限を過ぎた・無効にされた）→ 無効なリンクとして表示する
 - ログイン画面でログインに失敗した → SPEC-001・SPEC-011 のとおりエラーを表示し、`redirect` はURLに残したままにする
+- サインアップ画面で登録に失敗した（メールアドレスの重複など）→ SPEC-001 のとおりエラーを表示し、`redirect` はURLに残したままにする
 - SSOでIdPへ遷移した後、IdPでキャンセルした（`error=access_denied`）→ SPEC-012 のとおりログイン画面へ遷移する。保存した遷移先のパスは `/sso/callback` の表示時に削除済みのため、次のログインには使わない
 - SSOでログインした結果が連携待ち（`status = "link_required"`）→ SPEC-012 のとおり連携画面へ遷移する。保存した遷移先のパスは `/sso/callback` の表示時に削除済みのため、連携後はカレンダー画面へ遷移する
 - SSOのコールバックAPIがエラー（400・409・410・500など）を返した、またはIdPの画面から戻らずに離れた → コールバックのエラーは SPEC-012 のとおりに表示する。保存した遷移先のパスは、`/sso/callback` の表示時に削除するか、次に「SSOでログイン」を選んだときに削除するため、後の関係ないログインの遷移先にはならない
@@ -563,8 +564,14 @@ sequenceDiagram
         Note over Login: sessionStorage に残っている遷移先のパスを削除し、redirect を保存して IdP へ遷移（SPEC-012）
         Note over Login: IdPから /sso/callback 画面に戻り、保存したパスを読み出して削除する
         Login->>API: POST /auth/sso/{provider}/callback（SPEC-012）
-        API-->>Login: 200 { status: "logged_in" }
+        API-->>Login: 200 { status: "logged_in" } または { status: "registered" }
         Login->>UI: 保存した redirect のパスへ遷移
+        UI->>API: GET /free-busy/{token}（上の「空き時間の閲覧」へ）
+    else アカウントを作成
+        Login->>Login: /signup?redirect=/free-busy/{token} へ遷移
+        Login->>API: POST /auth/signup（SPEC-001）
+        API-->>Login: 201 セッション発行
+        Login->>UI: redirect の全体が ^/free-busy/[A-Za-z0-9_-]+$ に一致するためそのパスへ遷移
         UI->>API: GET /free-busy/{token}（上の「空き時間の閲覧」へ）
     end
 ```
