@@ -310,11 +310,11 @@
 ##### 処理順序（要点）
 
 1. Cookie `session_id` から現在のセッションとユーザーを解決する（未解決は 401 `UNAUTHORIZED`）
-2. リクエストボディを受け取り、形式を検証する（JSON デコード・必須フィールド・各フィールドの型と範囲）
+2. リクエストボディを受け取り、JSON のデコード・必須フィールド・各フィールドの型だけを検証する。失敗したら `details` のない 400 を返す。値の範囲は5でまとめて検証する（範囲のエラーを入力欄ごとに表示できるようにするため）
 3. `timezone` を `time.LoadLocation` で解釈する。失敗したら `INVALID_TIMEZONE` を `details[]` に追加する（以降の `timezone` が要るエラー判定は飛ばす）
 4. アプリケーション層で現在時刻 `now` を1回取得し、以降のすべての判定（「今日」・`expiresAt` の有効性・展開した時間帯の過去判定）に同じ値を使う
 5. 検出可能なエラーをすべて `details[]` にまとめ、1件以上あれば 400 を返す
-   - 必須・形式・範囲のエラー（`START_DATE_PAST`・`END_BEFORE_START`・`PERIOD_TOO_LONG`・`NO_WEEKDAY_SELECTED`・`INVALID_WEEKDAYS`・`INVALID_TIME_WINDOW`・`EXPIRES_AT_NOT_IN_FUTURE`・`EXPIRES_AT_AFTER_PERIOD`・`NOTE_TOO_LONG`）
+   - 範囲のエラー（`START_DATE_PAST`・`END_BEFORE_START`・`PERIOD_TOO_LONG`・`NO_WEEKDAY_SELECTED`・`INVALID_WEEKDAYS`・`INVALID_TIME_WINDOW`・`EXPIRES_AT_NOT_IN_FUTURE`・`EXPIRES_AT_AFTER_PERIOD`・`NOTE_TOO_LONG`）
    - 3が成功し、かつ `END_BEFORE_START`・`PERIOD_TOO_LONG`・`NO_WEEKDAY_SELECTED`・`INVALID_WEEKDAYS`・`INVALID_TIME_WINDOW` のどれもなければ、期間・曜日・時間帯を `timezone` で UTC に展開する（展開の前提が成り立たないときに、`NO_MATCHING_DAY` を重ねて返さないため）。展開した結果が0件なら `NO_MATCHING_DAY` を、1件以上あり、`EXPIRES_AT_NOT_IN_FUTURE`・`EXPIRES_AT_AFTER_PERIOD` がなく、「終了が `nowCeil`（`now` の分未満を切り上げた時刻。閲覧の手順7と同じ）より後」かつ「開始が `expiresAt` より前」の時間帯が0件なら `NO_FUTURE_WINDOW` を追加する
 6. `token = base64url(crypto/rand.Read(32))`、`tokenHash = sha256(token)` を生成する
 7. `TransactionManager.RunInTx`（[ADR-024](../adr/ADR-024-transaction-management.md)・[ADR-047](../adr/ADR-047-repository-writes-require-transaction.md)）の中で `INSERT INTO free_busy_links (...)` を実行し COMMIT して 201 を返す。平文の `token` はレスポンスでのみ返す
