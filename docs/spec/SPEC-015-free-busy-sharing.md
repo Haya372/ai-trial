@@ -104,7 +104,7 @@
 - 有効期限は必須で、発行時点より後、かつ期間の終了日の翌日0:00（リンクのタイムゾーン）以前とする。有効期限ちょうどの時刻は失効扱いとする（有効期限を含まない）
 - タイムゾーンは、発行時の端末のタイムゾーンのIANA名（`Intl.DateTimeFormat().resolvedOptions().timeZone`）とし、`time.LoadLocation` で解釈できる値でなければならない
 - 発行後、リンクの期間・曜日・時間帯・有効期限・宛先メモ・タイムゾーンは変更できない。変えたい場合は無効にして発行し直す
-- 発行時に、サーバーが期間・曜日・時間帯を展開した結果、「終了が発行時点より後」かつ「開始が有効期限より前」の時間帯が1件以上なければ発行を拒否する（開いても1件も空き時間を表示できないリンクになるため）
+- 発行時に、サーバーが期間・曜日・時間帯を展開した結果、「終了が発行時点を分単位に切り上げた時刻より後」かつ「開始が有効期限より前」の時間帯が1件以上なければ発行を拒否する（開いても1件も空き時間を表示できないリンクになるため。閲覧時と同じく、現在時刻は分単位に切り上げて比べる。切り上げずに比べると、17:59:30 に今日だけ・9:00〜18:00 で発行したリンクが、閲覧時には何も表示できない）
 - トークンは推測困難なランダム値とし、DBにはハッシュだけを保存する（[ADR-028](../adr/ADR-028-event-share-token.md) と同じ方式）。平文のトークンを含むURLは発行時のレスポンスで一度だけ返す
 - 埋まりの判定には、発行者のカレンダー（SPEC-002 `GET /events`）に表示されるすべての予定を使う。自分で作成した予定（繰り返しの各回を含む）と、共有から追加した予定（SPEC-004）を含む
 - 閲覧のレスポンスには、枠の開始日時・終了日時・空き/埋まりの区別、日付、発行者の表示名、タイムゾーンだけを含める。予定のID・タイトル・場所・メモ・URL・タグ・件数は含めない（PRDの非機能要件）
@@ -134,7 +134,7 @@
 - 時間帯が0:00〜24:00 → 発行できる（その日すべて）
 - 期間にサマータイムが終わる日を含み、時間帯が0:00〜24:00 → 発行できる。その日の時間帯は、サーバーの展開でその日の長さ（例: 1時間ずれる地域では25時間）のUTC時間帯になる
 - 期間に、リンクのタイムゾーンで「翌日0:00が存在しない日」を含む（例: Santiago のサマータイム開始で、ある日の0:00から1:00に飛ぶ）→ サーバーはその0:00を切り替えの瞬間（1:00）として扱う。前の日の時間帯の終了が 24:00 のときは、その日の最後の枠を「24:00」と表示する（閲覧画面は閲覧APIが返す `endMinute` で判定する）。0:00に始まる時間帯は、その日は1:00から始まる
-- 展開したすべての時間帯の終了が発行時点以前（例: 15:00に、今日だけ・9:00〜10:00で発行）または開始が有効期限以降 → 時間帯の下に「期間と時間帯の中に、これから先の時間がありません。」を表示し、発行しない
+- 展開したすべての時間帯の終了が発行時点を分単位に切り上げた時刻以前（例: 15:00に、今日だけ・9:00〜10:00で発行。17:59:30 に、今日だけ・9:00〜18:00で発行）または開始が有効期限以降 → 時間帯の下に「期間と時間帯の中に、これから先の時間がありません。」を表示し、発行しない
 - 有効期限が空 → 「有効期限を入力してください。」を表示し、発行しない
 - 有効期限が現在時刻以前 → 有効期限の下に「有効期限は現在より後の日時を指定してください。」を表示し、発行しない
 - 有効期限が期間の終了日の翌日0:00より後 → 有効期限の下に「有効期限は期間の終了日の翌日0:00までの日時を指定してください。」を表示し、発行しない
@@ -264,7 +264,7 @@
 | body | expiresAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`（[ADR-036](../adr/ADR-036-api-datetime-utc.md)）。発行時点より後、かつ `endDate` の翌日 0:00（`timezone`）以前 | 有効期限（UTC） |
 
 - 「`startDate` が今日以降か」「`expiresAt` が期間の終了日の翌日 0:00 以前か」は、サーバーが `timezone` で解釈して判定する（画面も同じ判定をして入力欄にエラーを出すが、最終判定はサーバー）
-- サーバーは期間・曜日・時間帯を `timezone` で展開し、「終了が発行時点より後」かつ「開始が `expiresAt` より前」の時間帯が1件以上なければ 400 を返す（開いても1件も空き時間を表示できないリンクを作らせないため）
+- サーバーは期間・曜日・時間帯を `timezone` で展開し、「終了が発行時点を分単位に切り上げた時刻より後」かつ「開始が `expiresAt` より前」の時間帯が1件以上なければ 400 を返す（開いても1件も空き時間を表示できないリンクを作らせないため）
 - 「ローカル時刻→UTCの変換」はすべて、制約条件のサマータイムの扱いに従う（存在しない時刻は切り替えの瞬間、重複する時刻は1回目、存在しない日はその日を除く）
 
 ##### レスポンス（201 Created）
@@ -293,7 +293,7 @@
 | 400 | VALIDATION_ERROR | END_BEFORE_START | `endDate` が `startDate` より前 |
 | 400 | VALIDATION_ERROR | PERIOD_TOO_LONG | 期間（`startDate`〜`endDate`、両端を含む）が 60 日を超える |
 | 400 | VALIDATION_ERROR | NO_MATCHING_DAY | 期間・曜日・時間帯を展開した結果が0件（期間の中に `weekdays` の日がない、またはサマータイムで長さ0になる日・存在しない日を除くと残らない） |
-| 400 | VALIDATION_ERROR | NO_FUTURE_WINDOW | 展開した結果は1件以上あるが、「終了が発行時点より後」かつ「開始が `expiresAt` より前」のものが1件もない |
+| 400 | VALIDATION_ERROR | NO_FUTURE_WINDOW | 展開した結果は1件以上あるが、「終了が発行時点を分単位に切り上げた時刻より後」かつ「開始が `expiresAt` より前」のものが1件もない |
 | 400 | VALIDATION_ERROR | INVALID_TIMEZONE | `timezone` が空、100 文字を超える、または `time.LoadLocation` で解釈できない |
 | 400 | VALIDATION_ERROR | NO_WEEKDAY_SELECTED | `weekdays` が空 |
 | 400 | VALIDATION_ERROR | INVALID_WEEKDAYS | `weekdays` が 1〜7 以外の値・重複を含む（画面の操作では起きないため、入力欄に対応しないエラーとして扱う） |
@@ -315,7 +315,7 @@
 4. アプリケーション層で現在時刻 `now` を1回取得し、以降のすべての判定（「今日」・`expiresAt` の有効性・展開した時間帯の過去判定）に同じ値を使う
 5. 検出可能なエラーをすべて `details[]` にまとめ、1件以上あれば 400 を返す
    - 必須・形式・範囲のエラー（`START_DATE_PAST`・`END_BEFORE_START`・`PERIOD_TOO_LONG`・`NO_WEEKDAY_SELECTED`・`INVALID_WEEKDAYS`・`INVALID_TIME_WINDOW`・`EXPIRES_AT_NOT_IN_FUTURE`・`EXPIRES_AT_AFTER_PERIOD`・`NOTE_TOO_LONG`）
-   - 3が成功し、かつ `END_BEFORE_START`・`PERIOD_TOO_LONG`・`NO_WEEKDAY_SELECTED`・`INVALID_WEEKDAYS`・`INVALID_TIME_WINDOW` のどれもなければ、期間・曜日・時間帯を `timezone` で UTC に展開する（展開の前提が成り立たないときに、`NO_MATCHING_DAY` を重ねて返さないため）。展開した結果が0件なら `NO_MATCHING_DAY` を、1件以上あり、`EXPIRES_AT_NOT_IN_FUTURE`・`EXPIRES_AT_AFTER_PERIOD` がなく、「終了が `now` より後」かつ「開始が `expiresAt` より前」の時間帯が0件なら `NO_FUTURE_WINDOW` を追加する
+   - 3が成功し、かつ `END_BEFORE_START`・`PERIOD_TOO_LONG`・`NO_WEEKDAY_SELECTED`・`INVALID_WEEKDAYS`・`INVALID_TIME_WINDOW` のどれもなければ、期間・曜日・時間帯を `timezone` で UTC に展開する（展開の前提が成り立たないときに、`NO_MATCHING_DAY` を重ねて返さないため）。展開した結果が0件なら `NO_MATCHING_DAY` を、1件以上あり、`EXPIRES_AT_NOT_IN_FUTURE`・`EXPIRES_AT_AFTER_PERIOD` がなく、「終了が `nowCeil`（`now` の分未満を切り上げた時刻。閲覧の手順7と同じ）より後」かつ「開始が `expiresAt` より前」の時間帯が0件なら `NO_FUTURE_WINDOW` を追加する
 6. `token = base64url(crypto/rand.Read(32))`、`tokenHash = sha256(token)` を生成する
 7. `TransactionManager.RunInTx`（[ADR-024](../adr/ADR-024-transaction-management.md)・[ADR-047](../adr/ADR-047-repository-writes-require-transaction.md)）の中で `INSERT INTO free_busy_links (...)` を実行し COMMIT して 201 を返す。平文の `token` はレスポンスでのみ返す
 
@@ -408,7 +408,7 @@ SPA の空き時間表示画面（`/free-busy/{token}`）が、表示時・再�
 | startMinute | integer | 否 | リンクの時間帯の開始（0:00 を基準にした分） |
 | endMinute | integer | 否 | リンクの時間帯の終了（0:00 を基準にした分）。`1440` のとき、画面は各日の最後の枠の終了を「24:00」と表示する（詳細仕様「空き時間の閲覧」） |
 | days | array | 否（0 件のときは空配列） | 日ごとの枠の一覧。`days[].date` の昇順 |
-| days[].date | string(date) | 否 | リンクのタイムゾーンのローカル日付（`YYYY-MM-DD`）。期間内で `weekdays` に該当し、UTC展開したあとサマータイムで長さ0にならず、少なくとも1つの枠が閲覧時点より後に終わる日だけを含める |
+| days[].date | string(date) | 否 | リンクのタイムゾーンのローカル日付（`YYYY-MM-DD`）。期間内で `weekdays` に該当し、UTC展開したあとサマータイムで長さ0にならず、閲覧時点を分単位に切り上げた時刻（`nowCeil`）より後に終わる日だけを含める |
 | days[].slots | array | 否（1 件以上） | その日の時間帯を区切った枠。`slots[].startAt` の昇順。隣接・重複する「埋まり」は1つの枠にまとめる |
 | days[].slots[].startAt | string(date-time) | 否 | 枠の開始（UTC）。閲覧時点をまたぐ枠は開始を閲覧時点（分未満を切り上げ）に置き換える |
 | days[].slots[].endAt | string(date-time) | 否 | 枠の終了（UTC）。`startAt < endAt` |

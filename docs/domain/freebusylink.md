@@ -50,7 +50,7 @@
 ### 有効期限と発行可否
 
 - `ExpiresAt` は発行時点より後、かつ期間の終了日の翌日 0:00（`Timezone`）以前とする。`ExpiresAt` ちょうどの時刻は失効扱い（有効期限を含まない）
-- 発行時に、期間・曜日・時間帯を展開した結果、「終了が発行時点より後」かつ「開始が `ExpiresAt` より前」の時間帯が1件以上なければ発行を拒否する（開いても1件も空き時間を表示できないリンクは作らせないため）
+- 発行時に、期間・曜日・時間帯を展開した結果、「終了が発行時点を分単位に切り上げた時刻より後」かつ「開始が `ExpiresAt` より前」の時間帯が1件以上なければ発行を拒否する（開いても1件も空き時間を表示できないリンクは作らせないため）
 - 有効なリンクの件数に上限は設けない
 
 ### 変更・削除
@@ -75,7 +75,7 @@
 | `ErrFreeBusyLinkEndBeforeStart` | `EndDate` が `StartDate` より前 |
 | `ErrFreeBusyLinkPeriodTooLong` | 期間が 60 日を超える |
 | `ErrFreeBusyLinkNoMatchingDay` | 期間・曜日・時間帯を展開した結果が0件 |
-| `ErrFreeBusyLinkNoFutureWindow` | 展開した時間帯のうち「終了が発行時点より後」かつ「開始が `ExpiresAt` より前」のものが1件もない |
+| `ErrFreeBusyLinkNoFutureWindow` | 展開した時間帯のうち「終了が発行時点を分単位に切り上げた時刻より後」かつ「開始が `ExpiresAt` より前」のものが1件もない |
 | `ErrFreeBusyLinkNoWeekdaySelected` | `Weekdays` が空 |
 | `ErrFreeBusyLinkWeekdaysInvalid` | `Weekdays` が月〜日以外の値・重複を含む |
 | `ErrFreeBusyLinkTimeWindowInvalid` | `StartMinute`・`EndMinute` が 0〜1440 の 30 分刻みでない、または `StartMinute >= EndMinute` |
