@@ -6,11 +6,7 @@ import {
 import { hasDetailCode } from '../../../lib/errorMessage'
 
 export type ConfirmEmailChangeState =
-  | 'ready'
-  | 'submitting'
-  | 'succeeded'
-  | 'gone'
-  | 'taken'
+  'ready' | 'submitting' | 'succeeded' | 'gone' | 'taken'
 
 export function useConfirmEmailChange(token: string | null) {
   const [state, setState] = useState<ConfirmEmailChangeState>('ready')
