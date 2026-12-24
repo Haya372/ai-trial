@@ -94,7 +94,12 @@ Dev Container 内では `bubblewrap` によるファイルシステム・ネッ�
 |---|---|
 | `git` | 認証・TLSを使う `push`・`fetch`・`pull`・`ls-remote` だけをサンドボックスの外で実行する。`commit`・`checkout`・`log --output` 等はサンドボックス内で動き、書き込み範囲の外には書けない |
 | `docker` | ソケットに接続するためサンドボックスの外で実行する。自動許可は読み取りだけのサブコマンド（`docker ps`・`docker logs`・`docker compose ps`・`docker compose logs`）に限る。`docker run`・`docker compose run/exec/up` はホストのディレクトリをマウントできるため、プロンプトで確認する。環境の起動・停止は `bash scripts/dev-env.sh` を使う |
-| `gh` | サンドボックスの外で実行する。`sandbox-command-guard.sh` が、ファイルを読むオプション（`--body-file`・`-F`・`--input` 等）と入力リダイレクトのパスを検査し、プロジェクト配下（`.env`・`secrets` を除く）・`$TMPDIR`・スクラッチパッド（`/tmp/claude*`）以外なら拒否する |
+| `gh` | サンドボックスの外で実行する。読み書きするファイルを `sandbox-command-guard.sh` で検査する（下記） |
+
+`sandbox-command-guard.sh` は、gh の次の書き方を拒否する（判定は `.claude/hooks/sandbox-command-guard-gh.pl`）。gh に渡すファイルは、プロジェクト配下かこのプロジェクトのスクラッチパッドに置き、パスをそのまま書く。
+
+- シェルの展開（コマンド置換・プロセス置換・glob・ブレース・`~user`・`$HOME`・`$CLAUDE_PROJECT_DIR`・`$PWD` 以外の変数）と、入力リダイレクト
+- 引数が指す既存のファイルや出力リダイレクトの書き込み先が、プロジェクト配下（`.env`・`secrets` を除く）とこのプロジェクトのスクラッチパッドの外にあるもの
 
 `git push`・`git pull` はサンドボックスの外で lefthook の hook を実行し、hook が呼ぶ `lefthook.yml`・`scripts/` はサンドボックス内から書き換えられる。プロンプトには実行される hook の内容が表示されず、確認しても書き換えに気付けないため、自動許可を続ける（#278 と同じ種類の経路）。
 
