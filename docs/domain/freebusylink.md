@@ -36,7 +36,7 @@
 
 ### タイムゾーンとUTC展開
 
-- `Timezone` は `time.LoadLocation` で解釈できる IANA タイムゾーン名でなければならない。`"Local"` は解釈できても受け付けない（`time.LoadLocation` は `"Local"` をサーバーのタイムゾーンとして解釈し、エラーにしないため。繰り返し予定の `NewSeriesTimezone` と同じ）。バックエンドのバイナリは `time/tzdata` を埋め込んで実行環境のタイムゾーンデータベースに依存しない（[ADR-037](../adr/ADR-037-recurrence-timezone-calculation.md) 決定5、[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md)）
+- `Timezone` は `time.LoadLocation` で解釈できる IANA タイムゾーン名でなければならない。空文字列と `"Local"` は解釈できても受け付けない（`time.LoadLocation` は `""` を UTC、`"Local"` をサーバーのタイムゾーンとして解釈し、エラーにしないため。繰り返し予定の `NewSeriesTimezone` と同じ）。バックエンドのバイナリは `time/tzdata` を埋め込んで実行環境のタイムゾーンデータベースに依存しない（[ADR-037](../adr/ADR-037-recurrence-timezone-calculation.md) 決定5、[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md)）
 - 期間・曜日・時間帯のUTC展開はサーバーが発行時（検証）・閲覧時（埋まり判定）に行う。保存するのは入力値（期間・曜日・時間帯・`Timezone`）だけで、展開結果はキャッシュしない
 - サマータイムの切り替えで、ローカル時刻→UTCへの変換が一意に決まらない場合は、次のとおり扱う（[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md)）。Go の `time.Date` はこれらの時刻をゾーンごとに異なる向きに解決するため、そのまま使わない
   - ローカル時刻に存在しない時刻（サマータイムの切り替えでとばされる時刻）に当たった場合は、切り替えの瞬間（とばされた時刻の直後の、存在する最初の時刻）として扱う（例: `America/New_York` の 2027-03-14 の 2:30 は 3:00 EDT（07:00Z）、`America/Santiago` の 2027-09-05 の 0:00 は 1:00（04:00Z））。時間帯は「見せる範囲」なので、切り替え後に実在する時間を範囲から落とさないため。繰り返し予定（[SPEC-009](../spec/SPEC-009-recurring-events.md)）の「切り替え前のオフセットで解釈する」とは異なる
