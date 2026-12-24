@@ -6,8 +6,8 @@ import (
 )
 
 // ExpandParams is a link's period, weekdays and time window in its timezone.
-// The FreeBusyLink aggregate validates the values; StartMinute and EndMinute
-// are within 0 to 1440, and Location is not nil.
+// Callers pass validated values: StartMinute and EndMinute within 0 to 1440,
+// and Location not nil.
 type ExpandParams struct {
 	StartDate   LocalDate
 	EndDate     LocalDate
@@ -27,9 +27,11 @@ type DayWindow struct {
 
 // ExpandWindows returns the time window of each date in the period that falls
 // on one of the weekdays, in date order (ADR-050 decision 5). A date whose
-// window has no length after DST adjustment has no window. That covers a
-// date the timezone skipped entirely too: every reading on it, 24:00
-// included, falls in one gap and moves to the same transition.
+// window has no length after DST adjustment has no window. That also drops a
+// date the timezone skipped entirely, so the SPEC-015 rule for a skipped
+// start date needs no separate check: every reading on it falls in the same
+// gap and resolves to the transition that ends it, and 24:00 is either in
+// that gap too or is the transition itself.
 func ExpandWindows(p ExpandParams) []DayWindow {
 	var windows []DayWindow
 	for d := p.StartDate; !d.After(p.EndDate); d = d.AddDays(1) {
@@ -47,8 +49,8 @@ func ExpandWindows(p ExpandParams) []DayWindow {
 }
 
 // PeriodEnd returns 0:00 of the day after endDate in loc: the latest a link
-// may expire. When that date does not exist, it is 0:00 of the next date
-// that does.
+// may expire. When that date does not exist, it is the transition that ends
+// the skipped date (0:00 of 2011-12-31 for Pacific/Apia's 2011-12-30).
 func PeriodEnd(endDate LocalDate, loc *time.Location) time.Time {
 	return wallClockToUTC(endDate.AddDays(1), 0, loc)
 }
