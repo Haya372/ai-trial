@@ -20,6 +20,13 @@ const (
 	EmailKindEmailChangeNotification EmailKind = "email_change_notification"
 )
 
+// Email kind constants defined per SPEC-016.
+const (
+	EmailKindTwoFactorEnabled               EmailKind = "two_factor_enabled"
+	EmailKindTwoFactorDisabled              EmailKind = "two_factor_disabled"
+	EmailKindTwoFactorRecoveryCodesReissued EmailKind = "two_factor_recovery_codes_reissued"
+)
+
 var errEmptyEmailKind = errors.New("email kind must not be empty")
 
 func NewEmailKind(s string) (EmailKind, error) {
