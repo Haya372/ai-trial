@@ -1,9 +1,7 @@
 import pg from 'pg'
 
 type EmailKind =
-  | 'password_reset'
-  | 'email_change_confirmation'
-  | 'email_change_notification'
+  'password_reset' | 'email_change_confirmation' | 'email_change_notification'
 
 // 送信ワーカー（EMAIL_SENDER_WORKER_ENABLED）は E2E では動かさないため、メールは pending のまま
 // template_params にリンクなどの差し込み値が残る。送信の実装（#465）が入るまでは、受信の代わりにここから読む

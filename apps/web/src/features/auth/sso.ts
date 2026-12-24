@@ -24,11 +24,7 @@ export type SSOErrorKind =
  * them to through the history state.
  */
 type SSOReauthErrorKind =
-  | 'expired'
-  | 'identityMismatch'
-  | 'stale'
-  | 'passwordSet'
-  | 'failed'
+  'expired' | 'identityMismatch' | 'stale' | 'passwordSet' | 'failed'
 
 export type SSOCallbackParams =
   | { kind: 'none' }
