@@ -270,6 +270,15 @@ func TestRestore_acceptsValidParams(t *testing.T) {
 	}
 }
 
+func recoveryCode(t *testing.T, hash string, version totp.KeyVersion) twofactorcredential.RecoveryCode {
+	t.Helper()
+	h, err := twofactorcredential.NewCodeHash(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return twofactorcredential.NewRecoveryCode(h, version, now)
+}
+
 func TestRestore_rejectsBrokenInvariants(t *testing.T) {
 	f := newFixture(t)
 
@@ -287,7 +296,13 @@ func TestRestore_rejectsBrokenInvariants(t *testing.T) {
 			func(p *twofactorcredential.RestoreParams) { p.LastUsedTimeStep = -1 },
 		},
 		{"more recovery codes than RecoveryCodeCount", func(p *twofactorcredential.RestoreParams) {
-			p.RecoveryCodes = append(p.RecoveryCodes, p.RecoveryCodes[0])
+			p.RecoveryCodes = append(p.RecoveryCodes, recoveryCode(t, "extra", 1))
+		}},
+		{"recovery code with zero key version", func(p *twofactorcredential.RestoreParams) {
+			p.RecoveryCodes[0] = recoveryCode(t, "zero-version", 0)
+		}},
+		{"duplicate recovery code hash", func(p *twofactorcredential.RestoreParams) {
+			p.RecoveryCodes[1] = p.RecoveryCodes[0]
 		}},
 	}
 	for _, tt := range tests {

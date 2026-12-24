@@ -135,6 +135,18 @@ func Restore(p RestoreParams) (TwoFactorCredential, error) {
 			c.userID,
 		)
 	}
+	seen := make(map[CodeHash]bool, len(c.recoveryCodes))
+	for _, rc := range c.recoveryCodes {
+		// ConsumeRecoveryCode hashes with each code's version, so one bad
+		// version would turn every recovery code login into an error.
+		if _, err := totp.NewKeyVersion(int(rc.keyVersion)); err != nil {
+			return nil, fmt.Errorf("%w: recovery code %w (user %s)", errBrokenInvariant, err, c.userID)
+		}
+		if seen[rc.hash] {
+			return nil, fmt.Errorf("%w: duplicate recovery code hash (user %s)", errBrokenInvariant, c.userID)
+		}
+		seen[rc.hash] = true
+	}
 	return c, nil
 }
 

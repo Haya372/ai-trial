@@ -39,6 +39,7 @@
 - `EncryptedSecret` は空にできない
 - `LastUsedTimeStep` は負の値にできない（`>= 0`）
 - 未使用の `RecoveryCode` は0個以上10個以下（有効化・再発行直後は10個、ログインで使うたびに1個減る）
+- 未使用の `RecoveryCode` どうしで `CodeHash` は重複しない。各 `RecoveryCode` の `KeyVersion` は1以上
 - `(UserID)` はシステム全体で一意
 
 ## エラー
