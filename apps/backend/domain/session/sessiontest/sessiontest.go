@@ -12,11 +12,11 @@ import (
 
 // New returns a password-issued session and fails the test if the
 // constructor rejects it.
-func New(t testing.TB, id, userID uuid.UUID, expiresAt time.Time) session.Session {
-	t.Helper()
+func New(tb testing.TB, id, userID uuid.UUID, expiresAt time.Time) session.Session {
+	tb.Helper()
 	s, err := session.New(id, userID, expiresAt, session.IssuedViaPassword)
 	if err != nil {
-		t.Fatalf("session.New: %v", err)
+		tb.Fatalf("session.New: %v", err)
 	}
 	return s
 }

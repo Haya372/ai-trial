@@ -56,7 +56,8 @@ func newEmailChangeFixture(t *testing.T) *emailChangeFixture {
 		t.Fatalf("NewWebAppOrigin() unexpected error: %v", err)
 	}
 	u := f.user(t, uuid.New(), userState{})
-	sess := sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).MarkReauthenticated(fixedNow.Add(-time.Minute))
+	sess := sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).
+		MarkReauthenticated(fixedNow.Add(-time.Minute))
 	logs := &bytes.Buffer{}
 	ef := &emailChangeFixture{
 		loginFixture: f,

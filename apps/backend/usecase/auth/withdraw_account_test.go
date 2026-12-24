@@ -31,7 +31,8 @@ func newWithdrawAccountFixture(t *testing.T) *withdrawAccountFixture {
 	t.Helper()
 	f := newLoginFixture(t)
 	u := user.NewWithoutPassword(uuid.New(), f.email, "U")
-	sess := sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).MarkReauthenticated(fixedNow.Add(-time.Minute))
+	sess := sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).
+		MarkReauthenticated(fixedNow.Add(-time.Minute))
 	return &withdrawAccountFixture{
 		loginFixture: f,
 		cmd:          authuc.NewWithdrawAccountCommand(f.users, f.sessions, f.tx, testutil.FixedClock{Time: fixedNow}),

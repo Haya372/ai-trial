@@ -35,7 +35,8 @@ func newSetupPasswordFixture(t *testing.T, reauthAgo time.Duration) *setupPasswo
 	f := newLoginFixture(t)
 	changes := changemock.NewMockRepository(gomock.NewController(t))
 	u := user.NewWithoutPassword(uuid.New(), f.email, "U")
-	sess := sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).MarkReauthenticated(fixedNow.Add(-reauthAgo))
+	sess := sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).
+		MarkReauthenticated(fixedNow.Add(-reauthAgo))
 	return &setupPasswordFixture{
 		loginFixture: f,
 		changes:      changes,

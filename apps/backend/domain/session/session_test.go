@@ -42,8 +42,10 @@ func newSession(t *testing.T, id, userID uuid.UUID, expiresAt time.Time) session
 	return s
 }
 
+const unknownIssuedVia = "magic_link"
+
 func TestNew_rejectsUnknownIssuedVia(t *testing.T) {
-	for _, v := range []session.IssuedVia{"", "magic_link", "Password"} {
+	for _, v := range []session.IssuedVia{"", unknownIssuedVia, "Password"} {
 		t.Run(string(v), func(t *testing.T) {
 			s, err := session.New(uuid.New(), uuid.New(), time.Now().Add(time.Hour), v)
 			if err == nil {
@@ -54,7 +56,7 @@ func TestNew_rejectsUnknownIssuedVia(t *testing.T) {
 }
 
 func TestRestore_rejectsUnknownIssuedVia(t *testing.T) {
-	for _, v := range []session.IssuedVia{"", "magic_link", "SSO"} {
+	for _, v := range []session.IssuedVia{"", unknownIssuedVia, "SSO"} {
 		t.Run(string(v), func(t *testing.T) {
 			s, err := session.Restore(session.RestoreParams{
 				ID: uuid.New(), UserID: uuid.New(), ExpiresAt: time.Now().Add(time.Hour), IssuedVia: v,
@@ -75,7 +77,7 @@ func TestNewIssuedVia(t *testing.T) {
 		{"password", session.IssuedViaPassword, false},
 		{"sso", session.IssuedViaSSO, false},
 		{"", "", true},
-		{"magic_link", "", true},
+		{unknownIssuedVia, "", true},
 		{"SSO", "", true},
 	}
 	for _, tc := range cases {
