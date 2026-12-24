@@ -1,6 +1,7 @@
 package session
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,6 +24,7 @@ type Session interface {
 	IsReauthenticated(now time.Time) bool
 	// ReauthenticatedUntil is nil unless IsReauthenticated(now).
 	ReauthenticatedUntil(now time.Time) *time.Time
+	IssuedVia() IssuedVia
 }
 
 type sessionEntity struct {
@@ -30,10 +32,14 @@ type sessionEntity struct {
 	userID            uuid.UUID
 	expiresAt         time.Time
 	reauthenticatedAt *time.Time
+	issuedVia         IssuedVia
 }
 
-func New(id, userID uuid.UUID, expiresAt time.Time) Session {
-	return &sessionEntity{id: id, userID: userID, expiresAt: expiresAt}
+func New(id, userID uuid.UUID, expiresAt time.Time, issuedVia IssuedVia) (Session, error) {
+	if _, err := NewIssuedVia(string(issuedVia)); err != nil {
+		return nil, err
+	}
+	return &sessionEntity{id: id, userID: userID, expiresAt: expiresAt, issuedVia: issuedVia}, nil
 }
 
 type RestoreParams struct {
@@ -41,21 +47,28 @@ type RestoreParams struct {
 	UserID            uuid.UUID
 	ExpiresAt         time.Time
 	ReauthenticatedAt *time.Time
+	IssuedVia         IssuedVia
 }
 
-func Restore(p RestoreParams) Session {
+func Restore(p RestoreParams) (Session, error) {
+	if _, err := NewIssuedVia(string(p.IssuedVia)); err != nil {
+		return nil, fmt.Errorf("restore session %s: %w", p.ID, err)
+	}
 	return &sessionEntity{
 		id:                p.ID,
 		userID:            p.UserID,
 		expiresAt:         p.ExpiresAt,
 		reauthenticatedAt: copyTime(p.ReauthenticatedAt),
-	}
+		issuedVia:         p.IssuedVia,
+	}, nil
 }
 
 func (s *sessionEntity) ID() uuid.UUID        { return s.id }
 func (s *sessionEntity) UserID() uuid.UUID    { return s.userID }
 func (s *sessionEntity) ExpiresAt() time.Time { return s.expiresAt }
 func (s *sessionEntity) IsExpired() bool      { return time.Now().After(s.expiresAt) }
+
+func (s *sessionEntity) IssuedVia() IssuedVia { return s.issuedVia }
 
 func (s *sessionEntity) ReauthenticatedAt() *time.Time { return copyTime(s.reauthenticatedAt) }
 

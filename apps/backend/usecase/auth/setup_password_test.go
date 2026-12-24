@@ -12,6 +12,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain"
 	changemock "github.com/Haya372/ai-trial/backend/domain/emailchangerequest/generated"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	"github.com/Haya372/ai-trial/backend/usecase/testutil"
@@ -34,7 +35,8 @@ func newSetupPasswordFixture(t *testing.T, reauthAgo time.Duration) *setupPasswo
 	f := newLoginFixture(t)
 	changes := changemock.NewMockRepository(gomock.NewController(t))
 	u := user.NewWithoutPassword(uuid.New(), f.email, "U")
-	sess := session.New(uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).MarkReauthenticated(fixedNow.Add(-reauthAgo))
+	sess := sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).
+		MarkReauthenticated(fixedNow.Add(-reauthAgo))
 	return &setupPasswordFixture{
 		loginFixture: f,
 		changes:      changes,
@@ -107,7 +109,7 @@ func TestSetupPasswordCommand_Execute_NotReauthenticated_ReturnsReauthRequired(t
 		password string
 	}{
 		{caseNeverReauthenticated, func(f *setupPasswordFixture) session.Session {
-			return session.New(f.sess.ID(), f.user.ID(), session.ExpiresAt(fixedNow))
+			return sessiontest.New(t, f.sess.ID(), f.user.ID(), session.ExpiresAt(fixedNow))
 		}, newPassword},
 		{caseExpiredExactlyNow, func(f *setupPasswordFixture) session.Session {
 			return f.sess.MarkReauthenticated(fixedNow.Add(-session.ReauthenticationWindow))

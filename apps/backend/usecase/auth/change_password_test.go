@@ -14,6 +14,7 @@ import (
 	changemock "github.com/Haya372/ai-trial/backend/domain/emailchangerequest/generated"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	"github.com/Haya372/ai-trial/backend/usecase/testutil"
@@ -50,7 +51,7 @@ func newChangePasswordFixture(t *testing.T, s userState) *changePasswordFixture 
 			f.users, f.sessions, changes, f.notifs, f.tx, testutil.FixedClock{Time: fixedNow}, registry, origin,
 		),
 		user: u,
-		sess: session.New(uuid.New(), u.ID(), session.ExpiresAt(fixedNow)),
+		sess: sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)),
 	}
 }
 

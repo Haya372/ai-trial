@@ -11,6 +11,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
 	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
@@ -100,7 +101,7 @@ func TestOptionalAuth_userNotFound_callsNextWithoutUser(t *testing.T) {
 	token := session.NewToken("test-session-token")
 	userID := uuid.New()
 
-	sess := session.New(sessID, userID, time.Now().Add(time.Hour))
+	sess := sessiontest.New(t, sessID, userID, time.Now().Add(time.Hour))
 	sessRepo := sessionmock.NewMockRepository(ctrl)
 	userRepo := usermock.NewMockRepository(ctrl)
 	sessRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), token.Hash()).Return(sess, nil)
