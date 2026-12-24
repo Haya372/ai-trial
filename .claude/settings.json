@@ -125,6 +125,7 @@
       "Bash(docker ps *)",
       "Bash(docker logs *)"
     ],
+    "ask": ["Bash(bash scripts/dev-env.sh *)"],
     "deny": [
       "Bash(gh config *)",
       "Bash(gh auth *)",
