@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -183,7 +184,16 @@ func TestTwoFactorCredentialRepository_FindByUserIDForUpdate_BlocksConcurrentLoc
 			return nil
 		})
 	}()
-	<-locked
+	select {
+	case <-locked:
+	case err := <-done:
+		t.Fatalf("first tx ended before locking: %v", err)
+	}
+	releaseOnce := sync.OnceFunc(func() { close(release) })
+	// Registered after setupTest, so it runs before the TRUNCATE cleanup,
+	// which would otherwise wait on the lock the first tx still holds when
+	// the test fails early.
+	t.Cleanup(releaseOnce)
 
 	second := make(chan error, 1)
 	go func() {
@@ -197,7 +207,7 @@ func TestTwoFactorCredentialRepository_FindByUserIDForUpdate_BlocksConcurrentLoc
 		t.Fatalf("second FindByUserIDForUpdate returned while the row was locked: %v", err)
 	case <-time.After(200 * time.Millisecond):
 	}
-	close(release)
+	releaseOnce()
 	if err := <-done; err != nil {
 		t.Fatalf("first tx: %v", err)
 	}
