@@ -40,6 +40,7 @@ import (
 	infraredis "github.com/Haya372/ai-trial/backend/infrastructure/redis"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	"github.com/Haya372/ai-trial/backend/infrastructure/telemetry"
+	"github.com/Haya372/ai-trial/backend/infrastructure/twofactorcrypto"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
 	mw "github.com/Haya372/ai-trial/backend/interface/middleware"
 	"github.com/Haya372/ai-trial/backend/interface/worker"
@@ -84,6 +85,11 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 	if err := c.Invoke(func(*redis.Client) {}); err != nil {
 		return nil, fmt.Errorf("validate REDIS_URL: %w", err)
 	}
+	// Without the master keys no two-factor user can sign in, so a missing
+	// or malformed value stops the backend at startup (ADR-051 decision 6).
+	if err := c.Invoke(func(twofactorcrypto.MasterKeys) {}); err != nil {
+		return nil, fmt.Errorf("validate TWO_FACTOR_MASTER_KEYS: %w", err)
+	}
 	return c, nil
 }
 
@@ -124,6 +130,10 @@ func providers(ctx context.Context) []any {
 		repository.NewUserIdentityRepository,
 		repository.NewSSOLinkRequestRepository,
 		repository.NewEmailChangeRequestRepository,
+		repository.NewTwoFactorCredentialRepository,
+		newTwoFactorMasterKeys,
+		twofactorcrypto.NewSecretCipher,
+		twofactorcrypto.NewRecoveryCodeHasher,
 		emailnotification.NewDefaultTemplateRegistry,
 		ownedevent.NewFinder,
 		occurrencetarget.NewLocker,
@@ -258,6 +268,14 @@ func newSignupExecutor(
 	clock usecase.Clock,
 ) handler.SignupExecutor {
 	return authuc.NewSignupCommand(ur, sr, tx, clock)
+}
+
+func newTwoFactorMasterKeys() (twofactorcrypto.MasterKeys, error) {
+	k, err := twofactorcrypto.ParseMasterKeys(os.Getenv("TWO_FACTOR_MASTER_KEYS"))
+	if err != nil {
+		return twofactorcrypto.MasterKeys{}, fmt.Errorf("load two-factor master keys: %w", err)
+	}
+	return k, nil
 }
 
 func newWebAppOrigin() (authuc.WebAppOrigin, error) {

@@ -9,6 +9,7 @@
 | `DATABASE_URL` | ✓ | PostgreSQL接続URL（`postgresql://` 形式） |
 | `REDIS_URL` | ✓ | Redis接続URL（`redis://` 形式） |
 | `WEB_APP_ORIGIN` | ✓ | フロントエンドのオリジン（`https://example.com` 形式） |
+| `TWO_FACTOR_MASTER_KEYS` | ✓ | 2要素認証の秘密鍵の暗号化とリカバリーコードのHMACに使うマスター鍵。`世代:base64url（パディングなし）の32バイトの鍵` をカンマ区切りで並べる（例: `1:xxxx,2:yyyy`）。新しい暗号化には最大の世代を使う（ADR-051）。本番では `.env.example` と別の値を使う |
 | `TRUSTED_PROXIES` | - | 信頼するプロキシのCIDR、カンマ区切り（例: `10.0.0.0/8,192.168.0.1`）。未設定時はプロキシなし |
 | `PORT` | - | リッスンポート（デフォルト: `8080`） |
 | `METRICS_BEARER_TOKEN` | - | `/metrics` エンドポイントのBearerトークン |
