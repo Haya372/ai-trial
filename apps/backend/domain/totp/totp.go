@@ -115,6 +115,11 @@ var validateOpts = pqtotp.ValidateOpts{
 // totp.Validate is not used because it does not tell which step matched
 // (ADR-053).
 func MatchTimeStep(secret Secret, plainCode string, now time.Time, lastUsed int64) (int64, bool) {
+	// The zero Secret would compute codes with an empty HMAC key, which
+	// anyone can reproduce.
+	if len(secret.b) != SecretLength {
+		return 0, false
+	}
 	code := strings.TrimSpace(plainCode)
 	if !isSixDigits(code) {
 		return 0, false

@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pquerna/otp"
+	pqtotp "github.com/pquerna/otp/totp"
+
 	"github.com/Haya372/ai-trial/backend/domain/totp"
 )
 
@@ -197,5 +200,20 @@ func TestMatchTimeStep_trimsSurroundingSpaceAndRejectsMalformed(t *testing.T) {
 func TestMatchTimeStep_rejectsWrongCode(t *testing.T) {
 	if _, ok := totp.MatchTimeStep(rfcSecret, "000000", time.Unix(1111111109, 0), 0); ok {
 		t.Error("ok = true for a wrong code, want false")
+	}
+}
+
+func TestMatchTimeStep_rejectsZeroSecret(t *testing.T) {
+	now := time.Unix(1111111109, 0)
+	var empty totp.Secret
+	code, err := pqtotp.GenerateCodeCustom("", now, pqtotp.ValidateOpts{
+		Period: totp.PeriodSeconds, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok := totp.MatchTimeStep(empty, code, now, 0); ok {
+		t.Error("ok = true for the code of an empty key, want false")
 	}
 }
