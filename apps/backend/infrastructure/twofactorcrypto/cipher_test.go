@@ -40,9 +40,10 @@ func TestSecretCipher_RoundTrip(t *testing.T) {
 	if version != 2 {
 		t.Errorf("version = %d, want newest 2", version)
 	}
-	// ADR-051 decision 1: nonce(12) || ciphertext(20) || tag(16).
-	if got := len(enc.Bytes()); got != 48 {
-		t.Errorf("len(encrypted) = %d, want 48", got)
+	// ADR-051 decision 1: nonce || ciphertext || tag.
+	const nonceSize, tagSize = 12, 16
+	if got, want := len(enc.Bytes()), nonceSize+totp.SecretLength+tagSize; got != want {
+		t.Errorf("len(encrypted) = %d, want %d", got, want)
 	}
 	got, err := c.Decrypt(userID, enc, version)
 	if err != nil {
