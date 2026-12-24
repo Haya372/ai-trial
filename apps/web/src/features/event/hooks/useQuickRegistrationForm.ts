@@ -14,8 +14,7 @@ import {
 import { DEFAULT_EVENT_DURATION_MS, toCreateEventRequest } from '../utils'
 
 export type QuickRegistrationPhase =
-  | { status: 'input' }
-  | { status: 'success'; event: EventResponse }
+  { status: 'input' } | { status: 'success'; event: EventResponse }
 
 export function useQuickRegistrationForm(start: Date) {
   const { t } = useTranslation(['event', 'common'])

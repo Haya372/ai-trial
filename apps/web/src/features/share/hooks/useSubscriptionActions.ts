@@ -5,10 +5,7 @@ import { deleteSubscription, subscribeToShare } from '../../../api/generated'
 import { getSubscribeErrorMessage, getUnsubscribeErrorMessage } from '../utils'
 
 export type SubscriptionStatus =
-  | 'notSubscribed'
-  | 'subscribing'
-  | 'subscribed'
-  | 'unsubscribing'
+  'notSubscribed' | 'subscribing' | 'subscribed' | 'unsubscribing'
 
 export function useSubscriptionActions(
   token: string,
