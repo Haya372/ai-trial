@@ -10,6 +10,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	"github.com/Haya372/ai-trial/backend/usecase/testutil"
@@ -30,7 +31,8 @@ func newWithdrawAccountFixture(t *testing.T) *withdrawAccountFixture {
 	t.Helper()
 	f := newLoginFixture(t)
 	u := user.NewWithoutPassword(uuid.New(), f.email, "U")
-	sess := session.New(uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).MarkReauthenticated(fixedNow.Add(-time.Minute))
+	sess := sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).
+		MarkReauthenticated(fixedNow.Add(-time.Minute))
 	return &withdrawAccountFixture{
 		loginFixture: f,
 		cmd:          authuc.NewWithdrawAccountCommand(f.users, f.sessions, f.tx, testutil.FixedClock{Time: fixedNow}),
@@ -82,7 +84,7 @@ func TestWithdrawAccountCommand_Execute_NotReauthenticated_ReturnsReauthRequired
 		sess func(f *withdrawAccountFixture) session.Session
 	}{
 		{caseNeverReauthenticated, func(f *withdrawAccountFixture) session.Session {
-			return session.New(f.sess.ID(), f.user.ID(), session.ExpiresAt(fixedNow))
+			return sessiontest.New(t, f.sess.ID(), f.user.ID(), session.ExpiresAt(fixedNow))
 		}},
 		{caseExpiredExactlyNow, func(f *withdrawAccountFixture) session.Session {
 			return f.sess.MarkReauthenticated(fixedNow.Add(-session.ReauthenticationWindow))

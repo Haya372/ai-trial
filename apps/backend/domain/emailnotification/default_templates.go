@@ -18,6 +18,14 @@ const (
 	ParamChangedAt       = "changedAt"
 )
 
+// Parameter key constants for the default templates (SPEC-016). The
+// templates also take ParamResetRequestURL.
+const (
+	ParamActivatedAt = "activatedAt"
+	ParamDisabledAt  = "disabledAt"
+	ParamReissuedAt  = "reissuedAt"
+)
+
 // The template texts live in separate files so that the Japanese copy stays
 // out of Go source (gosmopolitan). Subject files must not end with a newline:
 // NewEmailTemplate rejects subjects containing line breaks (ADR-041). Body
@@ -40,6 +48,18 @@ var (
 	emailChangeNotificationSubject string
 	//go:embed templates/email_change_notification_body.txt
 	emailChangeNotificationBody string
+	//go:embed templates/two_factor_enabled_subject.txt
+	twoFactorEnabledSubject string
+	//go:embed templates/two_factor_enabled_body.txt
+	twoFactorEnabledBody string
+	//go:embed templates/two_factor_disabled_subject.txt
+	twoFactorDisabledSubject string
+	//go:embed templates/two_factor_disabled_body.txt
+	twoFactorDisabledBody string
+	//go:embed templates/two_factor_recovery_codes_reissued_subject.txt
+	twoFactorRecoveryCodesReissuedSubject string
+	//go:embed templates/two_factor_recovery_codes_reissued_body.txt
+	twoFactorRecoveryCodesReissuedBody string
 )
 
 // NewDefaultTemplateRegistry builds the TemplateRegistry that ships with the
@@ -82,10 +102,40 @@ func NewDefaultTemplateRegistry() (TemplateRegistry, error) {
 		return TemplateRegistry{}, fmt.Errorf("build email_change_notification template: %w", err)
 	}
 
+	twoFactorEnabledTmpl, err := NewEmailTemplate(
+		twoFactorEnabledSubject,
+		twoFactorEnabledBody,
+		[]string{ParamActivatedAt, ParamResetRequestURL},
+	)
+	if err != nil {
+		return TemplateRegistry{}, fmt.Errorf("build two_factor_enabled template: %w", err)
+	}
+
+	twoFactorDisabledTmpl, err := NewEmailTemplate(
+		twoFactorDisabledSubject,
+		twoFactorDisabledBody,
+		[]string{ParamDisabledAt, ParamResetRequestURL},
+	)
+	if err != nil {
+		return TemplateRegistry{}, fmt.Errorf("build two_factor_disabled template: %w", err)
+	}
+
+	twoFactorRecoveryCodesReissuedTmpl, err := NewEmailTemplate(
+		twoFactorRecoveryCodesReissuedSubject,
+		twoFactorRecoveryCodesReissuedBody,
+		[]string{ParamReissuedAt, ParamResetRequestURL},
+	)
+	if err != nil {
+		return TemplateRegistry{}, fmt.Errorf("build two_factor_recovery_codes_reissued template: %w", err)
+	}
+
 	return NewTemplateRegistry(map[EmailKind]EmailTemplate{
-		EmailKindAccountLocked:           accountLockedTmpl,
-		EmailKindPasswordReset:           passwordResetTmpl,
-		EmailKindEmailChangeConfirmation: emailChangeConfirmationTmpl,
-		EmailKindEmailChangeNotification: emailChangeNotificationTmpl,
+		EmailKindAccountLocked:                  accountLockedTmpl,
+		EmailKindPasswordReset:                  passwordResetTmpl,
+		EmailKindEmailChangeConfirmation:        emailChangeConfirmationTmpl,
+		EmailKindEmailChangeNotification:        emailChangeNotificationTmpl,
+		EmailKindTwoFactorEnabled:               twoFactorEnabledTmpl,
+		EmailKindTwoFactorDisabled:              twoFactorDisabledTmpl,
+		EmailKindTwoFactorRecoveryCodesReissued: twoFactorRecoveryCodesReissuedTmpl,
 	}), nil
 }

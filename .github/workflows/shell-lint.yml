@@ -34,6 +34,8 @@ jobs:
       - name: Test dev-env.sh
         run: bash scripts/dev-env.test.sh
       - name: Test Claude Code hooks
-        run: bash .claude/hooks/require-japanese-response.test.sh
+        run: |
+          bash .claude/hooks/require-japanese-response.test.sh
+          bash .claude/hooks/sandbox-command-guard.test.sh
       - name: Run shellcheck
         run: mise exec -- bash scripts/lint-shell.sh

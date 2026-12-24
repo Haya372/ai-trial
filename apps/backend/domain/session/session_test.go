@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 )
 
 func TestNewSession_returnsAccessibleFields(t *testing.T) {
@@ -14,7 +15,10 @@ func TestNewSession_returnsAccessibleFields(t *testing.T) {
 	userID := uuid.New()
 	expiresAt := time.Now().Add(24 * time.Hour).Truncate(time.Second)
 
-	s := session.New(id, userID, expiresAt)
+	s, err := session.New(id, userID, expiresAt, session.IssuedViaSSO)
+	if err != nil {
+		t.Fatalf("New error = %v", err)
+	}
 
 	if s.ID() != id {
 		t.Errorf("ID() = %v, want %v", s.ID(), id)
@@ -25,17 +29,71 @@ func TestNewSession_returnsAccessibleFields(t *testing.T) {
 	if !s.ExpiresAt().Equal(expiresAt) {
 		t.Errorf("ExpiresAt() = %v, want %v", s.ExpiresAt(), expiresAt)
 	}
+	if s.IssuedVia() != session.IssuedViaSSO {
+		t.Errorf("IssuedVia() = %q, want %q", s.IssuedVia(), session.IssuedViaSSO)
+	}
+}
+
+const unknownIssuedVia = "magic_link"
+
+func TestNew_rejectsUnknownIssuedVia(t *testing.T) {
+	for _, v := range []session.IssuedVia{"", unknownIssuedVia, "Password"} {
+		t.Run(string(v), func(t *testing.T) {
+			s, err := session.New(uuid.New(), uuid.New(), time.Now().Add(time.Hour), v)
+			if err == nil {
+				t.Fatalf("New(%q) = %v, want error", v, s)
+			}
+		})
+	}
+}
+
+func TestRestore_rejectsUnknownIssuedVia(t *testing.T) {
+	for _, v := range []session.IssuedVia{"", unknownIssuedVia, "SSO"} {
+		t.Run(string(v), func(t *testing.T) {
+			s, err := session.Restore(session.RestoreParams{
+				ID: uuid.New(), UserID: uuid.New(), ExpiresAt: time.Now().Add(time.Hour), IssuedVia: v,
+			})
+			if err == nil {
+				t.Fatalf("Restore(%q) = %v, want error", v, s)
+			}
+		})
+	}
+}
+
+func TestNewIssuedVia(t *testing.T) {
+	cases := []struct {
+		in      string
+		want    session.IssuedVia
+		wantErr bool
+	}{
+		{"password", session.IssuedViaPassword, false},
+		{"sso", session.IssuedViaSSO, false},
+		{"", "", true},
+		{unknownIssuedVia, "", true},
+		{"SSO", "", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.in, func(t *testing.T) {
+			got, err := session.NewIssuedVia(tc.in)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("NewIssuedVia(%q) error = %v, wantErr %v", tc.in, err, tc.wantErr)
+			}
+			if got != tc.want {
+				t.Errorf("NewIssuedVia(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
 }
 
 func TestSession_IsExpired_notExpired(t *testing.T) {
-	s := session.New(uuid.New(), uuid.New(), time.Now().Add(time.Hour))
+	s := sessiontest.New(t, uuid.New(), uuid.New(), time.Now().Add(time.Hour))
 	if s.IsExpired() {
 		t.Error("IsExpired() = true, want false for future expiry")
 	}
 }
 
 func TestSession_IsExpired_expired(t *testing.T) {
-	s := session.New(uuid.New(), uuid.New(), time.Now().Add(-time.Second))
+	s := sessiontest.New(t, uuid.New(), uuid.New(), time.Now().Add(-time.Second))
 	if !s.IsExpired() {
 		t.Error("IsExpired() = false, want true for past expiry")
 	}
@@ -55,7 +113,7 @@ func TestExpiresAt_isThirtyDaysAfterIssue(t *testing.T) {
 var reauthTestNow = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 
 func TestNewSession_isNotReauthenticated(t *testing.T) {
-	s := session.New(uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
+	s := sessiontest.New(t, uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
 
 	if s.ReauthenticatedAt() != nil {
 		t.Errorf("ReauthenticatedAt() = %v, want nil", s.ReauthenticatedAt())
@@ -71,12 +129,16 @@ func TestRestore_returnsStoredValues(t *testing.T) {
 	expiresAt := session.ExpiresAt(reauthTestNow)
 	reauthenticatedAt := reauthTestNow.Add(-time.Minute)
 
-	s := session.Restore(session.RestoreParams{
+	s, err := session.Restore(session.RestoreParams{
 		ID:                id,
 		UserID:            userID,
 		ExpiresAt:         expiresAt,
 		ReauthenticatedAt: &reauthenticatedAt,
+		IssuedVia:         session.IssuedViaSSO,
 	})
+	if err != nil {
+		t.Fatalf("Restore error = %v", err)
+	}
 
 	if s.ID() != id || s.UserID() != userID || !s.ExpiresAt().Equal(expiresAt) {
 		t.Errorf("got id=%v userID=%v expiresAt=%v", s.ID(), s.UserID(), s.ExpiresAt())
@@ -84,14 +146,20 @@ func TestRestore_returnsStoredValues(t *testing.T) {
 	if got := s.ReauthenticatedAt(); got == nil || !got.Equal(reauthenticatedAt) {
 		t.Errorf("ReauthenticatedAt() = %v, want %v", got, reauthenticatedAt)
 	}
+	if got := s.IssuedVia(); got != session.IssuedViaSSO {
+		t.Errorf("IssuedVia() = %q, want %q", got, session.IssuedViaSSO)
+	}
 }
 
 func TestRestore_copiesReauthenticatedAt(t *testing.T) {
 	reauthenticatedAt := reauthTestNow
-	s := session.Restore(session.RestoreParams{
+	s, err := session.Restore(session.RestoreParams{
 		ID: uuid.New(), UserID: uuid.New(), ExpiresAt: session.ExpiresAt(reauthTestNow),
-		ReauthenticatedAt: &reauthenticatedAt,
+		ReauthenticatedAt: &reauthenticatedAt, IssuedVia: session.IssuedViaPassword,
 	})
+	if err != nil {
+		t.Fatalf("Restore error = %v", err)
+	}
 
 	reauthenticatedAt = reauthTestNow.Add(-time.Hour)
 	*s.ReauthenticatedAt() = reauthTestNow.Add(-time.Hour)
@@ -102,16 +170,17 @@ func TestRestore_copiesReauthenticatedAt(t *testing.T) {
 }
 
 func TestMarkReauthenticated_setsTimeAndLeavesReceiverUnchanged(t *testing.T) {
-	s := session.New(uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
+	s := sessiontest.New(t, uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
 
 	marked := s.MarkReauthenticated(reauthTestNow)
 
 	if got := marked.ReauthenticatedAt(); got == nil || !got.Equal(reauthTestNow) {
 		t.Errorf("ReauthenticatedAt() = %v, want %v", got, reauthTestNow)
 	}
-	if marked.ID() != s.ID() || marked.UserID() != s.UserID() || !marked.ExpiresAt().Equal(s.ExpiresAt()) {
-		t.Errorf("other fields changed: id=%v userID=%v expiresAt=%v",
-			marked.ID(), marked.UserID(), marked.ExpiresAt())
+	if marked.ID() != s.ID() || marked.UserID() != s.UserID() || !marked.ExpiresAt().Equal(s.ExpiresAt()) ||
+		marked.IssuedVia() != s.IssuedVia() {
+		t.Errorf("other fields changed: id=%v userID=%v expiresAt=%v issuedVia=%q",
+			marked.ID(), marked.UserID(), marked.ExpiresAt(), marked.IssuedVia())
 	}
 	if s.ReauthenticatedAt() != nil {
 		t.Errorf("receiver changed: ReauthenticatedAt() = %v", s.ReauthenticatedAt())
@@ -119,7 +188,7 @@ func TestMarkReauthenticated_setsTimeAndLeavesReceiverUnchanged(t *testing.T) {
 }
 
 func TestIsReauthenticated(t *testing.T) {
-	s := session.New(uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow)).
+	s := sessiontest.New(t, uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow)).
 		MarkReauthenticated(reauthTestNow)
 
 	cases := []struct {
@@ -144,7 +213,7 @@ func TestIsReauthenticated(t *testing.T) {
 }
 
 func TestReauthenticatedUntil(t *testing.T) {
-	notReauthenticated := session.New(uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
+	notReauthenticated := sessiontest.New(t, uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
 	reauthenticated := notReauthenticated.MarkReauthenticated(reauthTestNow)
 	end := reauthTestNow.Add(session.ReauthenticationWindow)
 

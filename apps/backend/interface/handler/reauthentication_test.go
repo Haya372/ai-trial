@@ -18,6 +18,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
@@ -56,7 +57,7 @@ func postReauthentication(t *testing.T, body string, err error) *reauthTest {
 		exec:   &stubReauthenticatePasswordExec{err: err},
 		reader: reader,
 		user:   u,
-		sess:   session.New(uuid.New(), u.ID(), time.Now().Add(time.Hour)),
+		sess:   sessiontest.New(t, uuid.New(), u.ID(), time.Now().Add(time.Hour)),
 		rec:    httptest.NewRecorder(),
 	}
 	ctx := context.WithValue(t.Context(), ctxkey.User, rt.user)
@@ -209,7 +210,7 @@ func TestReauthenticationHandler_ReauthenticateWithPassword_failure_logsUserWith
 			logger, logs := newBufferLogger()
 			u := user.NewWithoutPassword(uuid.New(), user.Email(testAliceEmail), "Alice")
 			ctx := context.WithValue(t.Context(), ctxkey.User, u)
-			ctx = context.WithValue(ctx, ctxkey.Session, session.New(uuid.New(), u.ID(), time.Now().Add(time.Hour)))
+			ctx = context.WithValue(ctx, ctxkey.Session, sessiontest.New(t, uuid.New(), u.ID(), time.Now().Add(time.Hour)))
 
 			handler.NewReauthenticationHandler(&stubReauthenticatePasswordExec{err: tt.err}, mp, logger).
 				ReauthenticateWithPassword(httptest.NewRecorder(),

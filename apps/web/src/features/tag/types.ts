@@ -24,5 +24,4 @@ export function createTagFormSchema(t: TFunction<'tag'>) {
 export type TagFormValues = z.output<ReturnType<typeof createTagFormSchema>>
 
 export type TagEditorTarget =
-  | { mode: 'create' }
-  | { mode: 'edit'; tag: TagResponse }
+  { mode: 'create' } | { mode: 'edit'; tag: TagResponse }

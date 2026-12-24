@@ -19,6 +19,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/emailchangerequest"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
@@ -68,7 +69,7 @@ func postRequestEmailChange(t *testing.T, body string, exec *stubRequestEmailCha
 		exec:   exec,
 		reader: reader,
 		user:   u,
-		sess:   session.New(uuid.New(), u.ID(), time.Now().Add(time.Hour)),
+		sess:   sessiontest.New(t, uuid.New(), u.ID(), time.Now().Add(time.Hour)),
 		rec:    httptest.NewRecorder(),
 	}
 	ctx := context.WithValue(t.Context(), ctxkey.User, et.user)

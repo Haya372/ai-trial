@@ -18,6 +18,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
@@ -189,7 +190,7 @@ func TestNewRouter_ssoAuthorizationRouteResolvesSessionForReauth(t *testing.T) {
 	sessRepo := sessionmock.NewMockRepository(ctrl)
 	userRepo := usermock.NewMockRepository(ctrl)
 	sessRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), token.Hash()).
-		Return(session.New(uuid.New(), userID, time.Now().Add(time.Hour)), nil)
+		Return(sessiontest.New(t, uuid.New(), userID, time.Now().Add(time.Hour)), nil)
 	userRepo.EXPECT().FindByID(gomock.Any(), userID).Return(u, nil)
 
 	reader := sdkmetric.NewManualReader()

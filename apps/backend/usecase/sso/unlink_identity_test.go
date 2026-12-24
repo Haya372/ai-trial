@@ -11,6 +11,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
@@ -50,7 +51,7 @@ func newUnlinkFixture(t *testing.T) *unlinkFixture {
 		unlinkTestProvider: ssomock.NewMockIdentityProvider(ctrl),
 	})
 	u := newUnlinkUserWithPassword(t, uuid.New())
-	sess := session.New(uuid.New(), u.ID(), session.ExpiresAt(unlinkNow)).
+	sess := sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(unlinkNow)).
 		MarkReauthenticated(unlinkNow.Add(-time.Minute))
 	return &unlinkFixture{
 		userRepo: ur,
@@ -107,7 +108,7 @@ func TestUnlinkIdentityCommand_Execute_NotReauthenticated_ReturnsReauthRequired(
 		provider string
 	}{
 		{"never reauthenticated", func(f *unlinkFixture) session.Session {
-			return session.New(f.sess.ID(), f.user.ID(), session.ExpiresAt(unlinkNow))
+			return sessiontest.New(t, f.sess.ID(), f.user.ID(), session.ExpiresAt(unlinkNow))
 		}, unlinkTestProvider},
 		{"expired exactly now", func(f *unlinkFixture) session.Session {
 			return f.sess.MarkReauthenticated(unlinkNow.Add(-session.ReauthenticationWindow))

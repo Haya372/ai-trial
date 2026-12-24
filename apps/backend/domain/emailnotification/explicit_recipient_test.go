@@ -40,6 +40,9 @@ func TestEmailKind_AllowsExplicitRecipient(t *testing.T) {
 		{emailnotification.EmailKindPasswordReset, false},
 		{emailnotification.EmailKindEmailChangeConfirmation, true},
 		{emailnotification.EmailKindEmailChangeNotification, false},
+		{emailnotification.EmailKindTwoFactorEnabled, false},
+		{emailnotification.EmailKindTwoFactorDisabled, false},
+		{emailnotification.EmailKindTwoFactorRecoveryCodesReissued, false},
 		{"unknown_kind", false},
 	}
 	for _, tt := range tests {

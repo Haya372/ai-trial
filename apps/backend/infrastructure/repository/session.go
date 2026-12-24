@@ -42,7 +42,11 @@ func (r *sessionRepository) Create(
 	if err != nil {
 		return nil, err
 	}
-	return session.New(uuid.UUID(row.ID.Bytes), uuid.UUID(row.UserID.Bytes), row.ExpiresAt.Time), nil
+	// sessions has no issued_via column (#676) and Create takes no issued-via
+	// argument, so SSO-issued sessions are built as password-issued too. That
+	// is the stricter side: disabling two-factor authentication still requires
+	// a code, never the password alone.
+	return session.New(uuid.UUID(row.ID.Bytes), uuid.UUID(row.UserID.Bytes), row.ExpiresAt.Time, session.IssuedViaPassword)
 }
 
 func (r *sessionRepository) FindActiveByTokenHash(
@@ -59,7 +63,9 @@ func (r *sessionRepository) FindActiveByTokenHash(
 		UserID:            uuid.UUID(row.UserID.Bytes),
 		ExpiresAt:         row.ExpiresAt.Time,
 		ReauthenticatedAt: fromPgTimestamptz(row.ReauthenticatedAt),
-	}), nil
+		// See Create: sessions has no issued_via column (#676).
+		IssuedVia: session.IssuedViaPassword,
+	})
 }
 
 func (r *sessionRepository) Update(ctx context.Context, s session.Session) error {
