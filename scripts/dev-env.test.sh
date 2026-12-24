@@ -246,6 +246,15 @@ else
   ng "ps が開始時刻の後ろを空白で埋めても、記録したプロセスは起動中とみなす"
 fi
 
+# Claude Code のサンドボックスでは ps を実行できない。そのときに動いているサーバーの
+# PIDファイルを消すと、down で止められなくなる
+printf '#!/bin/sh\nexit 1\n' > "$FAKE_BIN/ps"
+if ! PATH="$FAKE_BIN:$PATH" in_script "$MAIN" pid_of backend > /dev/null && [[ -e "$MAIN/.dev-env/backend.pid" ]]; then
+  echo "ok: ps を使えないときは、PIDファイルを消さない"
+else
+  ng "ps を使えないときは、PIDファイルを消さない"
+fi
+
 # mise.toml の既定値が dev-env.sh の番号0のポートと一致していないと、
 # ports.env がないworktreeで別のポートを使ってしまう
 main_ports=$(run_ports "$MAIN" | grep -v -e '^DEV_ENV_SLOT=' -e '^COMPOSE_PROJECT_NAME=')

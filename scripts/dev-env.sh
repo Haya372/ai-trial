@@ -151,6 +151,9 @@ pid_of() {
     echo "$pid"
     return 0
   fi
+  # Claude Code のサンドボックスでは ps を実行できず、動いているかを判断できない。
+  # そのまま消すと、動いているサーバーを down で止められなくなるため残す
+  ps -o pid= -p $$ > /dev/null 2>&1 || return 1
   rm -f "$pid_file"
   return 1
 }
