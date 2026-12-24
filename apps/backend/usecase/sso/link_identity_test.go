@@ -476,10 +476,12 @@ func captureSessionCreateSSO(
 ) *session.TokenHash {
 	var got session.TokenHash
 	repo.EXPECT().
-		Create(ctx, userID, gomock.Any(), session.ExpiresAt(now)).
-		DoAndReturn(func(_ context.Context, uid uuid.UUID, h session.TokenHash, exp time.Time) (session.Session, error) {
+		Create(ctx, userID, gomock.Any(), session.ExpiresAt(now), gomock.Any()).
+		DoAndReturn(func(
+			_ context.Context, uid uuid.UUID, h session.TokenHash, exp time.Time, via session.IssuedVia,
+		) (session.Session, error) {
 			got = h
-			return session.New(uuid.New(), uid, exp, session.IssuedViaPassword)
+			return session.New(uuid.New(), uid, exp, via)
 		})
 	return &got
 }

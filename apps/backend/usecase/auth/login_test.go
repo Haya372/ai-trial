@@ -175,10 +175,12 @@ func captureSessionCreateMatching(
 ) *session.TokenHash {
 	var got session.TokenHash
 	repo.EXPECT().
-		Create(ctx, userID, gomock.Any(), expiresAt).
-		DoAndReturn(func(_ context.Context, uid uuid.UUID, h session.TokenHash, exp time.Time) (session.Session, error) {
+		Create(ctx, userID, gomock.Any(), expiresAt, session.IssuedViaPassword).
+		DoAndReturn(func(
+			_ context.Context, uid uuid.UUID, h session.TokenHash, exp time.Time, via session.IssuedVia,
+		) (session.Session, error) {
 			got = h
-			return session.New(uuid.New(), uid, exp, session.IssuedViaPassword)
+			return session.New(uuid.New(), uid, exp, via)
 		})
 	return &got
 }
@@ -505,7 +507,7 @@ func TestLoginCommand_Execute_StorageFailsInTransaction_ReturnsError(t *testing.
 		{"create session", testPassword, func(f *loginFixture, u user.User) {
 			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, u.ID()).Return(u, nil)
 			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(nil)
-			f.sessions.EXPECT().Create(inTxMatcher{}, u.ID(), gomock.Any(), gomock.Any()).Return(nil, errDBFailure)
+			f.sessions.EXPECT().Create(inTxMatcher{}, u.ID(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, errDBFailure)
 		}},
 	}
 	for _, tt := range tests {
