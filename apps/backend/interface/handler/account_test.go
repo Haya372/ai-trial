@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
@@ -50,8 +51,9 @@ func getAccount(
 	return rec
 }
 
-func newAccountTestSession() session.Session {
-	return session.New(uuid.New(), uuid.New(), time.Now().Add(time.Hour))
+func newAccountTestSession(t *testing.T) session.Session {
+	t.Helper()
+	return sessiontest.New(t, uuid.New(), uuid.New(), time.Now().Add(time.Hour))
 }
 
 func assertJSONBody(t *testing.T, rec *httptest.ResponseRecorder, want string) {
@@ -71,7 +73,7 @@ func assertJSONBody(t *testing.T, rec *httptest.ResponseRecorder, want string) {
 func TestAccountHandler_GetAccount_fullAccount_returnsAllFieldsInUTC(t *testing.T) {
 	jst := time.FixedZone("JST", 9*60*60)
 	until := time.Date(2026, 12, 11, 19, 10, 0, 0, jst)
-	rec := getAccount(t, newAccountTestSession(), accountuc.GetAccountOutput{
+	rec := getAccount(t, newAccountTestSession(t), accountuc.GetAccountOutput{
 		Account: accountuc.AccountReadModel{
 			ID:          uuid.MustParse("dddddddd-dddd-dddd-dddd-dddddddddddd"),
 			Email:       testAliceEmail,
@@ -98,7 +100,7 @@ func TestAccountHandler_GetAccount_fullAccount_returnsAllFieldsInUTC(t *testing.
 }
 
 func TestAccountHandler_GetAccount_noIdentities_notReauthenticated_returnsEmptyArrayAndOmitsField(t *testing.T) {
-	rec := getAccount(t, newAccountTestSession(), accountuc.GetAccountOutput{
+	rec := getAccount(t, newAccountTestSession(t), accountuc.GetAccountOutput{
 		Account: accountuc.AccountReadModel{
 			ID:          uuid.MustParse("dddddddd-dddd-dddd-dddd-dddddddddddd"),
 			Email:       testAliceEmail,
@@ -126,7 +128,7 @@ func TestAccountHandler_GetAccount_storedEmailRejectedByNetMail_returnsItAsIs(t 
 	if err != nil {
 		t.Fatalf("user.NewEmail(%q): %v", raw, err)
 	}
-	rec := getAccount(t, newAccountTestSession(), accountuc.GetAccountOutput{
+	rec := getAccount(t, newAccountTestSession(t), accountuc.GetAccountOutput{
 		Account: accountuc.AccountReadModel{Email: string(email)},
 	}, nil)
 
@@ -157,11 +159,11 @@ func TestAccountHandler_GetAccount_errors(t *testing.T) {
 			`{"code": "UNAUTHORIZED", "message": "Authentication required"}`,
 		},
 		{
-			"user deleted after the session was resolved", newAccountTestSession(), user.ErrUserNotFound,
+			"user deleted after the session was resolved", newAccountTestSession(t), user.ErrUserNotFound,
 			http.StatusUnauthorized, `{"code": "UNAUTHORIZED", "message": "Authentication required"}`,
 		},
 		{
-			"unexpected error", newAccountTestSession(), errInternal, http.StatusInternalServerError,
+			"unexpected error", newAccountTestSession(t), errInternal, http.StatusInternalServerError,
 			`{"code": "INTERNAL_ERROR", "message": "Internal server error"}`,
 		},
 	}
@@ -179,7 +181,7 @@ func TestAccountHandler_GetAccount_errors(t *testing.T) {
 func TestAccountHandler_GetAccount_errors_logUserID(t *testing.T) {
 	for _, execErr := range []error{user.ErrUserNotFound, errInternal} {
 		t.Run(execErr.Error(), func(t *testing.T) {
-			sess := newAccountTestSession()
+			sess := newAccountTestSession(t)
 			exec := &stubGetAccountExec{fn: func(context.Context, session.Session) (accountuc.GetAccountOutput, error) {
 				return accountuc.GetAccountOutput{}, execErr
 			}}

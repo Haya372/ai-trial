@@ -12,6 +12,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
 	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
@@ -31,7 +32,7 @@ func setupValidSessionMocks(t *testing.T, ctrl *gomock.Controller) (
 	sessID := uuid.New()
 	token := session.NewToken("test-session-token")
 	userID := uuid.New()
-	sess := session.New(sessID, userID, time.Now().Add(time.Hour))
+	sess := sessiontest.New(t, sessID, userID, time.Now().Add(time.Hour))
 	email, err := user.NewEmail("u@ex.com")
 	if err != nil {
 		t.Fatalf("user.NewEmail: %v", err)
@@ -177,7 +178,7 @@ func TestRequireAuth_userNotFound_returns401(t *testing.T) {
 	token := session.NewToken("test-session-token")
 	userID := uuid.New()
 
-	sess := session.New(sessID, userID, time.Now().Add(time.Hour))
+	sess := sessiontest.New(t, sessID, userID, time.Now().Add(time.Hour))
 	mockSessRepo := sessionmock.NewMockRepository(ctrl)
 	mockUserRepo := usermock.NewMockRepository(ctrl)
 	mockSessRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), token.Hash()).Return(sess, nil)
@@ -203,7 +204,7 @@ func TestRequireAuth_userNilWithNoError_returns401(t *testing.T) {
 	token := session.NewToken("test-session-token")
 	userID := uuid.New()
 
-	sess := session.New(sessID, userID, time.Now().Add(time.Hour))
+	sess := sessiontest.New(t, sessID, userID, time.Now().Add(time.Hour))
 	mockSessRepo := sessionmock.NewMockRepository(ctrl)
 	mockUserRepo := usermock.NewMockRepository(ctrl)
 	mockSessRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), token.Hash()).Return(sess, nil)

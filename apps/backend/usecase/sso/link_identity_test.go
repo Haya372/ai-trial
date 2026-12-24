@@ -479,7 +479,7 @@ func captureSessionCreateSSO(
 		Create(ctx, userID, gomock.Any(), session.ExpiresAt(now)).
 		DoAndReturn(func(_ context.Context, uid uuid.UUID, h session.TokenHash, exp time.Time) (session.Session, error) {
 			got = h
-			return session.New(uuid.New(), uid, exp), nil
+			return session.New(uuid.New(), uid, exp, session.IssuedViaPassword)
 		})
 	return &got
 }

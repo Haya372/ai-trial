@@ -12,6 +12,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	"github.com/Haya372/ai-trial/backend/usecase/testutil"
@@ -45,7 +46,7 @@ func newReauthFixture(t *testing.T, s userState) *reauthFixture {
 			f.users, f.sessions, f.notifs, f.tx, testutil.FixedClock{Time: fixedNow}, registry, origin,
 		),
 		user: u,
-		sess: session.New(uuid.New(), u.ID(), session.ExpiresAt(fixedNow)),
+		sess: sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)),
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 	changemock "github.com/Haya372/ai-trial/backend/domain/emailchangerequest/generated"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
@@ -55,7 +56,7 @@ func newEmailChangeFixture(t *testing.T) *emailChangeFixture {
 		t.Fatalf("NewWebAppOrigin() unexpected error: %v", err)
 	}
 	u := f.user(t, uuid.New(), userState{})
-	sess := session.New(uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).MarkReauthenticated(fixedNow.Add(-time.Minute))
+	sess := sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).MarkReauthenticated(fixedNow.Add(-time.Minute))
 	logs := &bytes.Buffer{}
 	ef := &emailChangeFixture{
 		loginFixture: f,
@@ -209,7 +210,7 @@ func TestRequestEmailChangeCommand_Execute_NotReauthenticated_ReturnsReauthRequi
 		newEmail string
 	}{
 		{caseNeverReauthenticated, func(f *emailChangeFixture) session.Session {
-			return session.New(f.sess.ID(), f.user.ID(), session.ExpiresAt(fixedNow))
+			return sessiontest.New(t, f.sess.ID(), f.user.ID(), session.ExpiresAt(fixedNow))
 		}, changeNewEmail},
 		{caseExpiredExactlyNow, func(f *emailChangeFixture) session.Session {
 			return f.sess.MarkReauthenticated(fixedNow.Add(-session.ReauthenticationWindow))

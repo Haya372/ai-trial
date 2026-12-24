@@ -12,6 +12,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	ssoauthmock "github.com/Haya372/ai-trial/backend/domain/ssoauthorization/generated"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
@@ -353,7 +354,7 @@ func TestCompleteAuthorization_LinkedIdentity_ReturnsLoggedIn(t *testing.T) {
 
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
-		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
 		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
@@ -392,7 +393,7 @@ func TestCompleteAuthorization_LinkedIdentity_EmailUnverifiedAndInvalid_StillLog
 
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
-		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
 		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
@@ -437,7 +438,7 @@ func TestCompleteAuthorization_LinkedIdentity_AccountLocked_StillLoggedIn(t *tes
 
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
-		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
 		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
@@ -543,7 +544,7 @@ func TestCompleteAuthorization_Unlinked_RecheckFindsLinked_ReturnsLoggedIn(t *te
 
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
-		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
 		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
@@ -573,7 +574,7 @@ func TestCompleteAuthorization_Unlinked_LockOrder(t *testing.T) {
 
 	sessRepo := sessionmock.NewMockRepository(ctrl)
 	sessRepo.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(session.New(uuid.New(), cbUserID, cbNow), nil).AnyTimes()
+		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil).AnyTimes()
 
 	gomock.InOrder(
 		identityRepo.EXPECT().FindByProviderSubject(gomock.Any(), cbProvider, cbSubABC).
@@ -659,7 +660,7 @@ func TestCompleteAuthorization_Unlinked_NoMatch_ReturnsRegistered(t *testing.T) 
 
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
-		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
 		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
@@ -702,7 +703,7 @@ func TestCompleteAuthorization_Unlinked_NoMatch_LongName_UsesLocalPart(t *testin
 	identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 	sessionRepo.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
 		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
@@ -1002,7 +1003,7 @@ func TestCompleteAuthorization_Unlinked_NoMatch_LocalPart51Chars_TruncatesTo50(t
 	identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 	sessionRepo.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(session.New(uuid.New(), cbUserID, cbNow), nil)
+		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
 		ssolinkrequestmock.NewMockRepository(ctrl), authRepo, idp)
@@ -1027,7 +1028,7 @@ func buildReauthAuthorization(t *testing.T) ssoauthorization.SSOAuthorization {
 // buildSession returns a session for cbUserID.
 func buildSession(t *testing.T) session.Session {
 	t.Helper()
-	return session.New(uuid.New(), cbUserID, cbNow.Add(24*time.Hour))
+	return sessiontest.New(t, uuid.New(), cbUserID, cbNow.Add(24*time.Hour))
 }
 
 // cbSessionToken is the plaintext session token for reauth tests.
@@ -1145,7 +1146,7 @@ func TestCompleteAuthorizationCommand_Reauth_UserMismatch_ReturnsStateInvalid(t 
 	authRepo := setupReauthAuthMocks(ctrl, auth)
 
 	otherUserID := uuid.MustParse("00000000-0000-0000-0000-000000000099")
-	sess := session.New(uuid.New(), otherUserID, cbNow.Add(24*time.Hour))
+	sess := sessiontest.New(t, uuid.New(), otherUserID, cbNow.Add(24*time.Hour))
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
 	sessionRepo.EXPECT().FindActiveByTokenHash(gomock.Any(), gomock.Any()).Return(sess, nil)
 
