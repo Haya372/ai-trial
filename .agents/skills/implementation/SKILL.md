@@ -72,11 +72,11 @@ HTTPハンドラーを実装したとき、またはどの層の変更であっ�
 
 画面の見た目や挙動に関わる変更を行った場合、テストのパス確認だけでなく、Playwright MCPを使って実際にブラウザ上で動作確認する。
 
-1. `cd apps/backend && go run ./cmd/server` でバックエンドを起動する
-2. `mise exec -- pnpm dev:web` で `apps/web` を起動する
-3. Playwright MCPの `browser_navigate` で対象ページに遷移し、`browser_snapshot` 等で意図通り表示・動作しているか確認する
+1. `bash scripts/dev-env.sh up` を単独で実行し、自分のworktreeの環境一式を起動する。起動済みでGoのコードを変えた場合は `bash scripts/dev-env.sh restart-backend` を実行する
+2. Playwright MCPの `browser_navigate` で、`bash scripts/dev-env.sh up` が出力した `http://localhost:<WEB_PORT>` の対象ページに遷移し、`browser_snapshot` 等で意図通り表示・動作しているか確認する
+3. 確認が終わったら `bash scripts/dev-env.sh down` で停止する
 
-詳細は `docs/guidelines/playwright-mcp-guide.md` を参照。
+`make dev/*` ではなくスクリプトを直接実行する理由と、複数のworktreeで並列に確認するときの注意は、`docs/guidelines/playwright-mcp-guide.md` を参照。
 
 ---
 
