@@ -31,15 +31,22 @@ type fixture struct {
 	hasher twofactortest.Hasher
 }
 
+// fixedSecret keeps the VerifyCode tests deterministic: with a random secret,
+// codes of different steps can collide and make a test fail by chance.
+var fixedSecret = func() totp.Secret {
+	s, err := totp.NewSecret([]byte("12345678901234567890"))
+	if err != nil {
+		panic(err)
+	}
+	return s
+}()
+
 func newFixture(t *testing.T) fixture {
 	t.Helper()
-	secret, err := totp.GenerateSecret()
-	if err != nil {
-		t.Fatal(err)
-	}
+	windowCodes(t, fixedSecret)
 	return fixture{
 		userID: uuid.New(),
-		secret: secret,
+		secret: fixedSecret,
 		cipher: twofactortest.Cipher{Current: 1},
 		hasher: twofactortest.Hasher{Current: 1},
 	}
@@ -65,6 +72,20 @@ func (f fixture) enable(
 		t.Fatalf("Enable() error = %v", err)
 	}
 	return c, codes
+}
+
+// windowCodes returns the codes of the steps two before to two after now and
+// fails the test unless they all differ, which the VerifyCode tests rely on.
+func windowCodes(t *testing.T, s totp.Secret) map[string]bool {
+	t.Helper()
+	codes := map[string]bool{}
+	for offset := -2; offset <= 2; offset++ {
+		codes[codeAt(t, s, now.Add(time.Duration(offset)*period))] = true
+	}
+	if len(codes) != 5 {
+		t.Fatalf("codes around now are not distinct: %v", codes)
+	}
+	return codes
 }
 
 func codeAt(t *testing.T, s totp.Secret, at time.Time) string {
@@ -362,6 +383,9 @@ func TestVerifyCode_rejectsMalformedAndWrongCodes(t *testing.T) {
 	c, _ := f.enable(t, 0)
 	good := codeAt(t, f.secret, now)
 	wrong := good[:5] + string(rune('0'+(good[5]-'0'+1)%10))
+	if windowCodes(t, f.secret)[wrong] {
+		t.Fatalf("wrong code %s equals a code around now", wrong)
+	}
 
 	for _, code := range []string{"", "12345", "abcdef", good + "0", wrong} {
 		_, err := c.VerifyCode(f.cipher, code, now)
