@@ -12,7 +12,9 @@ import (
 // Repository stores sessions keyed by the hash of their plaintext token (ADR-033).
 // Implementations never receive or persist the plaintext token.
 type Repository interface {
-	Create(ctx context.Context, userID uuid.UUID, tokenHash TokenHash, expiresAt time.Time) (Session, error)
+	Create(
+		ctx context.Context, userID uuid.UUID, tokenHash TokenHash, expiresAt time.Time, issuedVia IssuedVia,
+	) (Session, error)
 	// FindActiveByTokenHash returns the session only if it exists and has not expired.
 	// Returns nil, nil when the session does not exist or is expired.
 	FindActiveByTokenHash(ctx context.Context, tokenHash TokenHash) (Session, error)

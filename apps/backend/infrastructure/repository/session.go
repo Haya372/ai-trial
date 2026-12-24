@@ -27,7 +27,13 @@ func NewSessionRepository(pool *pgxpool.Pool, tp trace.TracerProvider) session.R
 
 func (r *sessionRepository) Create(
 	ctx context.Context, userID uuid.UUID, tokenHash session.TokenHash, expiresAt time.Time,
+	issuedVia session.IssuedVia,
 ) (session.Session, error) {
+	// The column has no CHECK constraint (ADR-019), so reject an unknown
+	// value before it is stored.
+	if _, err := session.NewIssuedVia(string(issuedVia)); err != nil {
+		return nil, fmt.Errorf("create session: %w", err)
+	}
 	q, err := r.txQuerier(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
@@ -37,16 +43,15 @@ func (r *sessionRepository) Create(
 		UserID:    toPgUUID(userID),
 		TokenHash: tokenHash.String(),
 		ExpiresAt: pgtype.Timestamptz{Time: expiresAt, Valid: true},
+		IssuedVia: string(issuedVia),
 	})
 	endDBSpan(span, err)
 	if err != nil {
 		return nil, err
 	}
-	// sessions has no issued_via column (#676) and Create takes no issued-via
-	// argument, so SSO-issued sessions are built as password-issued too. That
-	// is the stricter side: disabling two-factor authentication still requires
-	// a code, never the password alone.
-	return session.New(uuid.UUID(row.ID.Bytes), uuid.UUID(row.UserID.Bytes), row.ExpiresAt.Time, session.IssuedViaPassword)
+	return session.New(
+		uuid.UUID(row.ID.Bytes), uuid.UUID(row.UserID.Bytes), row.ExpiresAt.Time, session.IssuedVia(row.IssuedVia),
+	)
 }
 
 func (r *sessionRepository) FindActiveByTokenHash(
@@ -63,8 +68,7 @@ func (r *sessionRepository) FindActiveByTokenHash(
 		UserID:            uuid.UUID(row.UserID.Bytes),
 		ExpiresAt:         row.ExpiresAt.Time,
 		ReauthenticatedAt: fromPgTimestamptz(row.ReauthenticatedAt),
-		// See Create: sessions has no issued_via column (#676).
-		IssuedVia: session.IssuedViaPassword,
+		IssuedVia:         session.IssuedVia(row.IssuedVia),
 	})
 }
 

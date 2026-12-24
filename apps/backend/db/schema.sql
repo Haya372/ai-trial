@@ -13,7 +13,8 @@ CREATE TABLE sessions (
     expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     token_hash TEXT        NOT NULL UNIQUE,
-    reauthenticated_at TIMESTAMPTZ
+    reauthenticated_at TIMESTAMPTZ,
+    issued_via TEXT        NOT NULL DEFAULT 'password'
 );
 
 CREATE TABLE events (

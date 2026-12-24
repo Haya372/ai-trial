@@ -440,7 +440,11 @@ func (c *CompleteAuthorizationCommand) register(
 	if err != nil {
 		return CompleteAuthorizationOutput{}, fmt.Errorf("generate session token: %w", err)
 	}
-	if _, err := c.sessionRepo.Create(ctx, u.ID(), token.Hash(), session.ExpiresAt(now)); err != nil {
+	// Issued as password until #686 records sso; that is the stricter side
+	// for disabling two-factor authentication.
+	if _, err := c.sessionRepo.Create(
+		ctx, u.ID(), token.Hash(), session.ExpiresAt(now), session.IssuedViaPassword,
+	); err != nil {
 		return CompleteAuthorizationOutput{}, fmt.Errorf("create session: %w", err)
 	}
 	return CompleteAuthorizationOutput{Status: StatusRegistered, SessionToken: token}, nil
@@ -505,7 +509,11 @@ func (c *CompleteAuthorizationCommand) issueSessionInTx(
 	if err != nil {
 		return CompleteAuthorizationOutput{}, fmt.Errorf("generate session token: %w", err)
 	}
-	if _, err := c.sessionRepo.Create(ctx, u.ID(), token.Hash(), session.ExpiresAt(now)); err != nil {
+	// Issued as password until #686 records sso; that is the stricter side
+	// for disabling two-factor authentication.
+	if _, err := c.sessionRepo.Create(
+		ctx, u.ID(), token.Hash(), session.ExpiresAt(now), session.IssuedViaPassword,
+	); err != nil {
 		return CompleteAuthorizationOutput{}, fmt.Errorf("create session: %w", err)
 	}
 	return CompleteAuthorizationOutput{Status: StatusLoggedIn, SessionToken: token}, nil
