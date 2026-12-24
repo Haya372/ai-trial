@@ -61,6 +61,7 @@ git fetch origin <baseRefName> pull/<PR番号>/head
 | 観点 | 確認方法 |
 |---|---|
 | 要件・スコープ | Issueの要件・受け入れ条件をすべて満たしているか。要件と無関係な変更が含まれていないか |
+| 振る舞いの確認結果 | `feat`・`fix` のPRで、Issueの受け入れ条件ごとに、PR本文の「振る舞いの確認結果」に行があるか。行のない受け入れ条件、確認方法が受け入れ条件の結果を確かめていない行（例: 画面の表示が結果なのに、APIのテストだけを書いている）、理由のない「未確認」を指摘する。指摘はPR本文の行ではなく、その受け入れ条件を実装した変更行にインラインで書く |
 | 仕様 | 振る舞いが仕様書の記述に沿っているか |
 | 正しさ | Claude Codeでは `code-review` スキルを `--comment` なしで呼ぶ（例: `code-review high <PR番号>`）。`--max-findings` は指定しない（指定すると、`--max-findings default` を渡すまで以降の `/code-review` にも設定が残る）。それ以外のツールでは、対象の差分の変更ごとに、境界値・null・エラー時の分岐・並行実行で誤った結果になる入力がないかをコードを辿って確認する |
 | セキュリティ | Claude Codeで、現在のブランチ（`git branch --show-current`）が `headRefName` と一致し、HEADが `headRefOid` と一致する場合は `/security-review` を実行する（`/security-review` は現在のブランチの差分をレビューする）。それ以外の場合は、対象の差分を、変更したファイルが当たる下表の行の参照先にある「セキュリティ」に沿って確認する。当たる行の参照先のどれにも「セキュリティ」がないファイル（どの行にも当たらないファイルを含む）は、`docs/guidelines/tooling-review-criteria.md` の「セキュリティ」に沿って確認する |
@@ -164,6 +165,7 @@ gh api repos/{owner}/{repo}/pulls/<PR番号>/reviews --method POST --input "<pay
 
 - [ ] Issueの要件・受け入れ条件、仕様書、既存スレッドを読んだか
 - [ ] 2回目以降は、差分の起点を `last_review_commit_id` から決めたか
+- [ ] `feat`・`fix` のPRで、確認結果のない受け入れ条件を指摘したか
 - [ ] 変更したコードの呼び出し元・依存先を確認したか
 - [ ] 正しさを確認したか（Claude Codeでは `code-review` を `--comment` なしで呼んだか）
 - [ ] 返信済みスレッドと同じ指摘を除いたか
