@@ -81,6 +81,18 @@ func countTwoFactorRows(t *testing.T, table string, userID uuid.UUID) int {
 	return n
 }
 
+// requireStoredTwoFactorRows fails unless both tables hold the user's rows,
+// so a later "deleted" assertion cannot pass because nothing was stored.
+func requireStoredTwoFactorRows(t *testing.T, userID uuid.UUID) {
+	t.Helper()
+	if n := countTwoFactorRows(t, "user_totp_credentials", userID); n != 1 {
+		t.Fatalf("user_totp_credentials rows before delete = %d, want 1", n)
+	}
+	if n := countTwoFactorRows(t, "user_recovery_codes", userID); n != twofactorcredential.RecoveryCodeCount {
+		t.Fatalf("user_recovery_codes rows before delete = %d, want %d", n, twofactorcredential.RecoveryCodeCount)
+	}
+}
+
 func assertSameCredential(t *testing.T, got, want twofactorcredential.TwoFactorCredential) {
 	t.Helper()
 	if got.UserID() != want.UserID() {
@@ -173,6 +185,11 @@ func TestTwoFactorCredentialRepository_FindByUserIDForUpdate_BlocksConcurrentLoc
 
 	locked := make(chan struct{})
 	release := make(chan struct{})
+	releaseOnce := sync.OnceFunc(func() { close(release) })
+	// Registered after setupTest, so it runs before the TRUNCATE cleanup,
+	// which would otherwise wait on the lock the first tx still holds when
+	// the test fails early.
+	t.Cleanup(releaseOnce)
 	done := make(chan error, 1)
 	go func() {
 		done <- runTx(func(ctx context.Context) error {
@@ -189,11 +206,6 @@ func TestTwoFactorCredentialRepository_FindByUserIDForUpdate_BlocksConcurrentLoc
 	case err := <-done:
 		t.Fatalf("first tx ended before locking: %v", err)
 	}
-	releaseOnce := sync.OnceFunc(func() { close(release) })
-	// Registered after setupTest, so it runs before the TRUNCATE cleanup,
-	// which would otherwise wait on the lock the first tx still holds when
-	// the test fails early.
-	t.Cleanup(releaseOnce)
 
 	second := make(chan error, 1)
 	go func() {
@@ -362,6 +374,7 @@ func TestTwoFactorCredentialRepository_DeleteByUserID_DeletesOnlyThatUser(t *tes
 	otherID := createTwoFactorTestUserID(t)
 	createTwoFactor(t, repo, userID)
 	createTwoFactor(t, repo, otherID)
+	requireStoredTwoFactorRows(t, userID)
 
 	inTx(t, func(ctx context.Context) error { return repo.DeleteByUserID(ctx, userID) })
 
@@ -383,6 +396,7 @@ func TestTwoFactorCredentialRepository_DeletingUser_CascadesToBothTables(t *test
 	setupTest(t)
 	userID := createTwoFactorTestUserID(t)
 	createTwoFactor(t, newTwoFactorRepo(), userID)
+	requireStoredTwoFactorRows(t, userID)
 
 	inTx(t, func(ctx context.Context) error {
 		return repository.NewUserRepository(testPool, testTracerProvider).Delete(ctx, userID)
