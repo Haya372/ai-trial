@@ -249,11 +249,20 @@ fi
 # Claude Code のサンドボックスでは ps を実行できない。そのときに動いているサーバーの
 # PIDファイルを消すと、down で止められなくなる
 printf '#!/bin/sh\nexit 1\n' > "$FAKE_BIN/ps"
+printf '12345\nSun Dec 20 21:50:44 2026\n' > "$MAIN/.dev-env/backend.pid"
 if ! PATH="$FAKE_BIN:$PATH" in_script "$MAIN" pid_of backend > /dev/null && [[ -e "$MAIN/.dev-env/backend.pid" ]]; then
   echo "ok: ps を使えないときは、PIDファイルを消さない"
 else
   ng "ps を使えないときは、PIDファイルを消さない"
 fi
+printf '12345\nSun Dec 20 21:50:44 2026\n' > "$MAIN/.dev-env/backend.pid"
+PATH="$FAKE_BIN:$PATH" in_script "$MAIN" stop_server backend > /dev/null
+if [[ -e "$MAIN/.dev-env/backend.pid" ]]; then
+  echo "ok: ps を使えないときは、停止の処理でもPIDファイルを消さない"
+else
+  ng "ps を使えないときは、停止の処理でもPIDファイルを消さない"
+fi
+rm -f "$MAIN/.dev-env/backend.pid"
 
 # mise.toml の既定値が dev-env.sh の番号0のポートと一致していないと、
 # ports.env がないworktreeで別のポートを使ってしまう

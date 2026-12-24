@@ -206,8 +206,9 @@ stop_server() {
     done
     kill -9 "$pid" 2>/dev/null || true
     echo "$name: stopped"
+    rm -f "$STATE_DIR/$name.pid"
   fi
-  rm -f "$STATE_DIR/$name.pid"
+  # 見つからなかった場合のPIDファイルの扱い（消すか残すか）は pid_of が決める
 }
 
 cmd_ports() {
