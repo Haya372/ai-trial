@@ -1,7 +1,7 @@
 # SSOログイン 仕様書
 
 - 作成日: 2026-11-30
-- 更新日: 2026-12-20（[SPEC-015](./SPEC-015-free-busy-sharing.md) により、`status = "logged_in"`・`status = "registered"` の遷移先を `redirect` に従う場合を参照として追記）、2026-12-20（[SPEC-016](./SPEC-016-two-factor-authentication.md) により、2要素認証が有効なアカウントの連携画面での認証コードの入力と表示、SSOで発行したセッションの発行方法の記録を追記）、2026-12-07（[SPEC-014](./SPEC-014-account-management.md) により、本人確認用（`purpose = reauth`）の認可リクエストと、callback の本人確認の分岐、`IdentityProvider` ポートの `auth_time` と認可URLのオプションを追加。計測の `provider` ラベルに入る値を明記）
+- 更新日: 2026-12-24（[SPEC-015](./SPEC-015-free-busy-sharing.md) により、IdPのキャンセル・エラーでログイン画面へ戻る場合の遷移先を参照として追記し、`redirect` を保存する画面にサインアップ画面を加えた）、2026-12-20（[SPEC-015](./SPEC-015-free-busy-sharing.md) により、`status = "logged_in"`・`status = "registered"` の遷移先を `redirect` に従う場合を参照として追記）、2026-12-20（[SPEC-016](./SPEC-016-two-factor-authentication.md) により、2要素認証が有効なアカウントの連携画面での認証コードの入力と表示、SSOで発行したセッションの発行方法の記録を追記）、2026-12-07（[SPEC-014](./SPEC-014-account-management.md) により、本人確認用（`purpose = reauth`）の認可リクエストと、callback の本人確認の分岐、`IdentityProvider` ポートの `auth_time` と認可URLのオプションを追加。計測の `provider` ラベルに入る値を明記）
 - ステータス: 承認済
 
 ## PRD参照
