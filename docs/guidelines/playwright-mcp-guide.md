@@ -63,12 +63,14 @@ Claude Codeでは `.mcp.json` の設定により、セッション起動時に�
 | Dockerのソケット（`~/.docker/run/docker.sock`）に接続できない。`sandbox.excludedCommands` の `docker *` は、`mise exec -- docker compose` のように他のコマンドから呼ぶと効かない | PostgreSQL・Redis・mock IdPの起動 |
 | `ps` を実行できず、前のコマンドで起動したプロセスを見られない | `status`・`down`・`restart-backend` がサーバーを見つけられない |
 
-このため `.claude/settings.json` の `sandbox.excludedCommands` で、`bash scripts/dev-env.sh *` をサンドボックスの外で実行している。Claude Codeでは次のとおり実行する。
+このため `.claude/settings.json` の `sandbox.excludedCommands` で、`bash scripts/dev-env.sh *` をサンドボックスの外で実行している。このコマンドはworktreeのコード（`scripts/dev-env.sh`・バックエンド・フロントエンドなど）をサンドボックスの外で動かすため、`permissions.ask` で実行のたびにユーザーに確認する。ユーザーは、エージェントがこれらのファイルを意図しない内容に書き換えていないかを確かめてから許可する。
+
+Claude Codeでは次のとおり実行する。
 
 - `bash scripts/dev-env.sh <サブコマンド>` を、他のコマンドと連結せず単独で実行する。`excludedCommands` はコマンド単独で実行したときだけ効く
 - `make dev/*` は使わない。`excludedCommands` のパターンに一致せずサンドボックスの中で動くうえ、Preztoのように `make` をzshの自動読み込みの関数にしている環境では、Claude Codeのシェルで `make` が `function definition file not found` で失敗する
 
-E2Eテスト（`mise exec -- pnpm --filter e2e test`）も、起動済みの環境がなければPlaywrightがサーバーを起動するため、ポートの待ち受けで失敗する。先に `bash scripts/dev-env.sh up` で環境を起動しておく。
+E2Eテスト（`mise exec -- pnpm --filter e2e test`）は、Claude Codeのサンドボックスの中では実行できない。サンドボックスの中からは `localhost` のサーバーに接続できず、起動済みの環境があってもPlaywrightが自分でサーバーを起動しようとして、ポートの待ち受けで失敗するため。E2Eテストはユーザーにターミナルで実行するよう依頼する。
 
 ## トラブルシューティング
 
