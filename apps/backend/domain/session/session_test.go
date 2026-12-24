@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 )
 
 func TestNewSession_returnsAccessibleFields(t *testing.T) {
@@ -31,15 +32,6 @@ func TestNewSession_returnsAccessibleFields(t *testing.T) {
 	if s.IssuedVia() != session.IssuedViaSSO {
 		t.Errorf("IssuedVia() = %q, want %q", s.IssuedVia(), session.IssuedViaSSO)
 	}
-}
-
-func newSession(t *testing.T, id, userID uuid.UUID, expiresAt time.Time) session.Session {
-	t.Helper()
-	s, err := session.New(id, userID, expiresAt, session.IssuedViaPassword)
-	if err != nil {
-		t.Fatalf("New error = %v", err)
-	}
-	return s
 }
 
 const unknownIssuedVia = "magic_link"
@@ -94,14 +86,14 @@ func TestNewIssuedVia(t *testing.T) {
 }
 
 func TestSession_IsExpired_notExpired(t *testing.T) {
-	s := newSession(t, uuid.New(), uuid.New(), time.Now().Add(time.Hour))
+	s := sessiontest.New(t, uuid.New(), uuid.New(), time.Now().Add(time.Hour))
 	if s.IsExpired() {
 		t.Error("IsExpired() = true, want false for future expiry")
 	}
 }
 
 func TestSession_IsExpired_expired(t *testing.T) {
-	s := newSession(t, uuid.New(), uuid.New(), time.Now().Add(-time.Second))
+	s := sessiontest.New(t, uuid.New(), uuid.New(), time.Now().Add(-time.Second))
 	if !s.IsExpired() {
 		t.Error("IsExpired() = false, want true for past expiry")
 	}
@@ -121,7 +113,7 @@ func TestExpiresAt_isThirtyDaysAfterIssue(t *testing.T) {
 var reauthTestNow = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 
 func TestNewSession_isNotReauthenticated(t *testing.T) {
-	s := newSession(t, uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
+	s := sessiontest.New(t, uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
 
 	if s.ReauthenticatedAt() != nil {
 		t.Errorf("ReauthenticatedAt() = %v, want nil", s.ReauthenticatedAt())
@@ -178,7 +170,7 @@ func TestRestore_copiesReauthenticatedAt(t *testing.T) {
 }
 
 func TestMarkReauthenticated_setsTimeAndLeavesReceiverUnchanged(t *testing.T) {
-	s := newSession(t, uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
+	s := sessiontest.New(t, uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
 
 	marked := s.MarkReauthenticated(reauthTestNow)
 
@@ -196,7 +188,7 @@ func TestMarkReauthenticated_setsTimeAndLeavesReceiverUnchanged(t *testing.T) {
 }
 
 func TestIsReauthenticated(t *testing.T) {
-	s := newSession(t, uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow)).
+	s := sessiontest.New(t, uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow)).
 		MarkReauthenticated(reauthTestNow)
 
 	cases := []struct {
@@ -221,7 +213,7 @@ func TestIsReauthenticated(t *testing.T) {
 }
 
 func TestReauthenticatedUntil(t *testing.T) {
-	notReauthenticated := newSession(t, uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
+	notReauthenticated := sessiontest.New(t, uuid.New(), uuid.New(), session.ExpiresAt(reauthTestNow))
 	reauthenticated := notReauthenticated.MarkReauthenticated(reauthTestNow)
 	end := reauthTestNow.Add(session.ReauthenticationWindow)
 
