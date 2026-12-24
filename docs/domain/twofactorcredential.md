@@ -12,7 +12,7 @@
 | Secret | TOTPの秘密鍵。20バイト（160ビット。RFC 4226 推奨値）のランダム値 |
 | EncryptedSecret | `Secret` を AES-256-GCM で暗号化したバイト列（ノンス・認証タグを含む。AAD はユーザーIDと `KeyVersion`）。DBにはこれだけを保存する（[ADR-051](../adr/ADR-051-two-factor-secret-encryption.md)） |
 | KeyVersion | 暗号化に使ったマスター鍵の世代（[ADR-051](../adr/ADR-051-two-factor-secret-encryption.md)） |
-| LastUsedTimeStep | 直近に受け付けた認証アプリのコードの時間ステップ番号（`floor(unix / 30)`）。初期値は `0`。これ以前の時間ステップのコードは正しくても受け付けない（再利用防止） |
+| LastUsedTimeStep | 直近に受け付けた認証アプリのコードの時間ステップ番号（`floor(unix / 30)`）。有効化では、確定に使ったコードの時間ステップを初期値にする（DBの既定値 `0` は値を渡さない場合だけ使われる）。これ以前の時間ステップのコードは正しくても受け付けない（再利用防止） |
 | EnabledAt | 2要素認証を有効にした時刻。アカウント設定画面の「有効（{YYYY年M月D日}に有効化）」の表示に使う |
 | RecoveryCode | 1個のリカバリーコード。Crockford Base32（`0-9`・`a-z` から `i`・`l`・`o`・`u` を除いた32文字）から選んだ10文字（50ビット）。`CodeHash` としてだけDBに保存し、平文は保存しない |
 | CodeHash | リカバリーコードの HMAC-SHA256 の値（ユーザーIDを入力に含める）。HMAC の鍵の世代 `KeyVersion` と組で保存する（[ADR-052](../adr/ADR-052-recovery-code-hashing.md)） |
@@ -23,7 +23,7 @@
 
 - `Secret` は `crypto/rand` による20バイトのランダム値を生成し、画面にはBase32（パディングなし、英大文字）として渡す。DBには AES-256-GCM で暗号化したバイト列だけを保存する（[SPEC-016](../spec/SPEC-016-two-factor-authentication.md) の「秘密情報の扱い」）。平文の `Secret` は、生成直後と、コードの照合のために復号した直後だけメモリで扱う（QRコード・Base32を返すのは登録の開始の応答だけ）
 - 認証アプリのコードの照合は、現在の時間ステップ `T = floor(unix / 30)` と、その前後1ステップ（`T-1`・`T+1`）のコードを受け付ける（合わせて90秒の幅。端末とサーバーの時計のずれを許容するため）
-- 照合で一致した時間ステップ `T'` が `LastUsedTimeStep` 以下の場合は、受け付けずに不一致として扱う（詳細仕様「認証アプリ」の再利用防止）。一致を返す場合は `LastUsedTimeStep` を `T'` に更新した新しい `TwoFactorCredential` を返す
+- 照合で一致した時間ステップ `T'` が `LastUsedTimeStep` 以下の場合は、受け付けずに不一致として扱う（詳細仕様「認証アプリ」の再利用防止）。一致を返す場合は `LastUsedTimeStep` を `T'` に更新した新しい `TwoFactorCredential` を返す。同じコードが複数の時間ステップで一致した場合は、最も新しい時間ステップを `T'` とする（古いほうを記録すると、新しいほうのステップで同じコードを再び受け付けてしまうため）
 - `Enable` は、有効化を確定したコードの時間ステップを `LastUsedTimeStep` の初期値として受け取り、`RecoveryCode` を10個生成した `TwoFactorCredential` と平文のリカバリーコード10個を返す
 - `VerifyCode(cipher, plainCode, now)` は、コードが一致し、集約の `KeyVersion` が `SecretCipher` の最新の世代より古い場合、最新の世代で暗号化し直した `EncryptedSecret`・`KeyVersion` を持つ集約を返す（[ADR-051](../adr/ADR-051-two-factor-secret-encryption.md) の決定7）。復号の失敗は `ErrTotpCodeMismatch` ではなく内部エラーとして返す
 - `VerifyCode(cipher, plainCode, now)` は、`plainCode` の前後の空白を除去した値が半角数字6桁でない場合は不一致として扱う（画面は送らないが、API直叩き向けの既定の振る舞い）
