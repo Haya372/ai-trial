@@ -27,6 +27,7 @@ Codex・Gemini CLIは `.agents/skills/` を自動で読み込む。Claude Code�
 | 要件定義・PRD作成 | `.agents/skills/requirements-definition/SKILL.md` |
 | Issue起票 | `.agents/skills/create-issue/SKILL.md` |
 | 仕様定義 | `.agents/skills/specification/SKILL.md` |
+| 画面モック発行 | `.agents/skills/ui-mock/SKILL.md` |
 | 詳細設計 | `.agents/skills/detailed-design/SKILL.md` |
 | ADR作成 | `.agents/skills/write-adr/SKILL.md` |
 | テスト設計 | `.agents/skills/test-design/SKILL.md` |
