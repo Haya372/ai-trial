@@ -220,7 +220,7 @@ git push
 
 `gh pr-artifact list <PR番号> --commit all` に `SPEC-XXX 画面モック`・`SPEC-XXX 画面遷移` があるPRでは、push の後に `ui-mock` スキルのステップ5で発行し直す。
 
-push の後に、`verify-behavior` スキルのステップ6で、結果が変わりうる振る舞いを確認し直し、`振る舞いの確認結果` のartifactを発行し直す。
+push の後に、`verify-behavior` スキルのステップ6を行う。
 
 ---
 
