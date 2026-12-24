@@ -16,7 +16,17 @@
     "autoAllowBashIfSandboxed": true,
     "allowUnsandboxedCommands": false,
     "enableWeakerNetworkIsolation": true,
-    "excludedCommands": ["docker *", "gh *", "git *", "make test-coverage TAGS=integration", "go test*", "bash scripts/dev-env.sh *"],
+    "excludedCommands": [
+      "docker *",
+      "gh *",
+      "git push *",
+      "git fetch *",
+      "git pull *",
+      "git ls-remote *",
+      "make test-coverage TAGS=integration",
+      "go test*",
+      "bash scripts/dev-env.sh *"
+    ],
     "credentials": {
       "files": [
         { "path": "~/.aws/credentials", "mode": "deny" },
@@ -121,7 +131,8 @@
       "Bash(go vet *)",
       "Bash(gh api repos/Haya372/ai-trial/pulls/*/comments)",
       "Bash(gh api repos/Haya372/ai-trial/pulls/*/comments/*/replies *)",
-      "Bash(docker compose *)",
+      "Bash(docker compose ps *)",
+      "Bash(docker compose logs *)",
       "Bash(docker ps *)",
       "Bash(docker logs *)"
     ],

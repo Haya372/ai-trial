@@ -73,7 +73,7 @@ Dev Container 内では `bubblewrap` によるファイルシステム・ネッ�
 | `sandbox.autoAllowBashIfSandboxed` | `true` | サンドボックス内で実行されるBashコマンドは許可プロンプトを省略 |
 | `sandbox.allowUnsandboxedCommands` | `false` | `dangerouslyDisableSandbox` によるサンドボックス回避を禁止し、全コマンドをサンドボックス経由に強制 |
 | `sandbox.enableWeakerNetworkIsolation` | `true` | TLS証明書検証などで`trustd`へのアクセスが必要なツール（gh/gcloud等）のために分離を緩和 |
-| `sandbox.excludedCommands` | `["docker *", "gh *", "git *"]` | sandbox 非対応またはTLS問題があるコマンドを除外 |
+| `sandbox.excludedCommands` | `docker *`・`gh *`・`git push/fetch/pull/ls-remote *`・統合テスト・`bash scripts/dev-env.sh *` | Dockerのソケット・認証・TLSを使うため、サンドボックスの外で実行するコマンド |
 | `sandbox.credentials.files` | `~/.aws`, `~/.ssh` | クレデンシャルファイルを読み取り禁止 |
 | `sandbox.network.allowedDomains` | GitHub, npm, Go など | Bash コマンドが到達できるドメイン |
 | `sandbox.filesystem.allowRead` | `["./.env.example"]` | `.env.*` の読み取り拒否のうち、mise が環境変数解決に使う `.env.example` のみ許可 |
@@ -82,6 +82,23 @@ Dev Container 内では `bubblewrap` によるファイルシステム・ネッ�
 `hooks.PreToolUse`（matcher: `Bash`）には、`git commit -m "$(cat <<EOF ... EOF)"` のようなheredoc×コマンド置換パターンを検知してブロックするhook（`.claude/hooks/sandbox-command-guard.sh`）を設定しています。このパターンはサンドボックス環境によって不安定になることがあるため、`$TMPDIR` 配下に一時ファイルを書いて `git commit -F <file>` / `gh pr create --body-file <file>` を使う方式に誘導します。
 
 同じhookで、`git push` / `git fetch` / `git pull` / `git ls-remote` / `gh` をパイプ・`&&`・`;`・改行で他のコマンドと連結することもブロックします。`sandbox.excludedCommands` はコマンド単独で実行したときだけ効き、連結するとコマンド全体がサンドボックス内で実行されて認証やTLSで失敗するためです。
+
+### `excludedCommands` と `permissions.allow`
+
+- `sandbox.excludedCommands`: サンドボックスの外で実行するかを決める。外で動くコマンドは `autoAllowBashIfSandboxed` の対象にならず、`permissions.allow` に一致しなければ実行前にプロンプトが出る
+- `permissions.allow`: プロンプトなしで実行するかを決める
+
+`excludedCommands` のコマンドはサンドボックスのファイル制限（`~/.ssh` の読み取り拒否・書き込み範囲）を受けないため、`excludedCommands` と `permissions.allow` の両方に入れるのは、制限を迂回できない操作だけにする。
+
+| コマンド | 方針 |
+|---|---|
+| `git` | 認証・TLSを使う `push`・`fetch`・`pull`・`ls-remote` だけをサンドボックスの外で実行する。`commit`・`checkout`・`log --output` 等はサンドボックス内で動き、書き込み範囲の外には書けない |
+| `docker` | ソケットに接続するためサンドボックスの外で実行する。自動許可は読み取りだけのサブコマンド（`docker ps`・`docker logs`・`docker compose ps`・`docker compose logs`）に限る。`docker run`・`docker compose run/exec/up` はホストのディレクトリをマウントできるため、プロンプトで確認する。環境の起動・停止は `bash scripts/dev-env.sh` を使う |
+| `gh` | サンドボックスの外で実行する。`sandbox-command-guard.sh` が、ファイルを読むオプション（`--body-file`・`-F`・`--input` 等）と入力リダイレクトのパスを検査し、プロジェクト配下（`.env`・`secrets` を除く）・`$TMPDIR`・スクラッチパッド（`/tmp/claude*`）以外なら拒否する |
+
+`git push`・`git pull` はサンドボックスの外で lefthook の hook を実行し、hook が呼ぶ `lefthook.yml`・`scripts/` はサンドボックス内から書き換えられる。プロンプトには実行される hook の内容が表示されず、確認しても書き換えに気付けないため、自動許可を続ける（#278 と同じ種類の経路）。
+
+`git checkout`・`git switch` はサンドボックス内で動くため、`.agents/skills`・`.claude/settings.json`・`.claude/hooks` に差分があるブランチへの切り替えは `Operation not permitted` で失敗する。この場合は、ユーザーにプロンプトで `! git checkout <ブランチ>` を実行するよう依頼する。
 
 `enableWeakerNestedSandbox: true` は `postCreateCommand` によってコンテナ内の `.claude/settings.local.json` にのみ書き込まれます。ホスト直実行時には適用されません。
 
