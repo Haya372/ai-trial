@@ -4,6 +4,7 @@
   "autoCompactEnabled": true,
   "autoCompactWindow": 500000,
   "dangerouslyDisableSandbox": false,
+  "enabledMcpjsonServers": ["playwright"],
   "enabledPlugins": {
     "code-review@claude-plugins-official": true,
     "pr-review-toolkit@claude-plugins-official": true,
