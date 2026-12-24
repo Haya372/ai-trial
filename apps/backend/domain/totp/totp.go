@@ -120,8 +120,8 @@ var validateOpts = pqtotp.ValidateOpts{
 	Algorithm: otp.AlgorithmSHA1,
 }
 
-// MatchTimeStep reports the time step, among the current one and one step on
-// either side (SPEC-016), whose code equals plainCode. Steps at or before
+// MatchTimeStep reports the newest time step, among the current one and one
+// step on either side (SPEC-016), whose code equals plainCode. Steps at or before
 // lastUsed are skipped so an accepted code cannot be reused.
 //
 // totp.Validate is not used because it does not tell which step matched
@@ -136,7 +136,11 @@ func MatchTimeStep(secret Secret, plainCode string, now time.Time, lastUsed int6
 	if !isSixDigits(code) {
 		return 0, false
 	}
+	// Every step is checked and the newest match wins: if a code is valid for
+	// two steps, recording the older one would let it be accepted again for
+	// the newer one.
 	current := TimeStepAt(now)
+	matched, ok := int64(0), false
 	for step := current - 1; step <= current+1; step++ {
 		if step <= lastUsed {
 			continue
@@ -150,10 +154,10 @@ func MatchTimeStep(secret Secret, plainCode string, now time.Time, lastUsed int6
 			return 0, false
 		}
 		if subtle.ConstantTimeCompare([]byte(want), []byte(code)) == 1 {
-			return step, true
+			matched, ok = step, true
 		}
 	}
-	return 0, false
+	return matched, ok
 }
 
 func isSixDigits(s string) bool {

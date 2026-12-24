@@ -214,3 +214,20 @@ func TestMatchTimeStep_rejectsZeroSecret(t *testing.T) {
 		t.Error("ok = true for the code of an empty key, want false")
 	}
 }
+
+// collidingSecret's codes for the steps before and at 1111111109 are both
+// 279833; it was found by searching 20-byte secrets.
+var collidingSecret = mustSecret(append(make([]byte, 16), 0x00, 0x2f, 0xfe, 0x5b))
+
+func TestMatchTimeStep_returnsNewestMatchingStepSoTheCodeCannotBeReused(t *testing.T) {
+	now := time.Unix(1111111109, 0)
+	current := totp.TimeStepAt(now)
+
+	step, ok := totp.MatchTimeStep(collidingSecret, "279833", now, 0)
+	if !ok || step != current {
+		t.Fatalf("MatchTimeStep() = %d, %v, want the current step %d", step, ok, current)
+	}
+	if _, ok := totp.MatchTimeStep(collidingSecret, "279833", now, step); ok {
+		t.Error("the same code was accepted again within the same step")
+	}
+}
