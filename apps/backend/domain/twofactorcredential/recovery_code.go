@@ -76,9 +76,11 @@ func (PlainRecoveryCode) String() string { return totp.Redacted }
 
 // Format prints the placeholder for every verb, as totp.Secret does.
 func (PlainRecoveryCode) Format(f fmt.State, _ rune) {
-	// fmt.State writes to fmt's in-memory buffer, which never returns an
-	// error.
-	_, _ = f.Write([]byte(totp.Redacted)) //nolint:errcheck // see above
+	// fmt.State writes to fmt's in-memory buffer, which never fails, and
+	// Format has no way to report an error anyway.
+	if _, err := f.Write([]byte(totp.Redacted)); err != nil {
+		return
+	}
 }
 
 func generatePlainRecoveryCode() (PlainRecoveryCode, error) {

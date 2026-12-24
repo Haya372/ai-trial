@@ -69,9 +69,11 @@ func (Secret) String() string { return Redacted }
 // Format prints the placeholder for every verb: String alone is skipped by
 // verbs such as %d and %x, which would print the bytes.
 func (Secret) Format(f fmt.State, _ rune) {
-	// fmt.State writes to fmt's in-memory buffer, which never returns an
-	// error.
-	_, _ = f.Write([]byte(Redacted)) //nolint:errcheck // see above
+	// fmt.State writes to fmt's in-memory buffer, which never fails, and
+	// Format has no way to report an error anyway.
+	if _, err := f.Write([]byte(Redacted)); err != nil {
+		return
+	}
 }
 
 // EncryptedSecret is a Secret encrypted by a SecretCipher (ADR-051).
