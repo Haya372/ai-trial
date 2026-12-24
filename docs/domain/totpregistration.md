@@ -23,7 +23,7 @@
 - 有効化の確定は、本人確認の有効期限を確認しない（開始の時点で確認しており、開始から確定までにQRコードの読み取りで10分近くかかっても確定できるようにするため。詳細仕様）
 - 有効化の確定でのコードの誤入力は、失敗回数に加算しない（ログイン中のセッションと本人確認が済んだ状態での操作で、パスワードを知った第三者が2つ目の要素を試す経路にならないため。詳細仕様）
 - `VerifyCode(cipher, plainCode, now)` は、登録待ちの `EncryptedSecret` を復号し、現在の時間ステップ `T` と前後1ステップ（`T-1`・`T+1`）のどれかで `plainCode` と一致するかを確認し、一致したステップを返す。確定用途のため `LastUsedTimeStep` は保持しない。復号の失敗は `ErrTotpCodeMismatch` ではなく内部エラーとして返す
-- `Enable(timeStep, hasher, now)` は、登録待ちの `EncryptedSecret`・`KeyVersion` を引き継ぎ、`VerifyCode` が返したステップを `LastUsedTimeStep` の初期値とする `TwoFactorCredential` を、リカバリーコード10個とともに生成する（確定に使ったコードをログインで再利用させないため）
+- `Confirm({SessionID, PlainCode, Now}, cipher, hasher)` は、セッションと有効期限を確認し（`ErrTotpRegistrationSessionMismatch`・`ErrTotpRegistrationExpired`）、`VerifyCode` と同じ照合でコードを確かめてから、一致したステップを `LastUsedTimeStep` の初期値とする `TwoFactorCredential` をリカバリーコード10個とともに生成する（確定に使ったコードをログインで再利用させないため）。登録待ちの `KeyVersion` が `SecretCipher` の最新の世代より古い場合は、復号した秘密鍵を最新の世代で暗号化し直す（[ADR-051](../adr/ADR-051-two-factor-secret-encryption.md) の決定5・7）
 - セッションが削除された場合は、登録待ちも削除する（DBの `ON DELETE CASCADE`。[SPEC-016](../spec/SPEC-016-two-factor-authentication.md) のDB設計）
 - 秘密鍵をログ・トレースに出さない（[情報取り扱いガイドライン](../guidelines/data-handling-guidelines.md)）
 

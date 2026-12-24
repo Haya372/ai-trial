@@ -378,20 +378,20 @@ func (b brokenCipher) Decrypt(
 	return b.Cipher.Decrypt(userID, encrypted, b.Current)
 }
 
-// --- Enable ---
+// --- Confirm ---
 
-func TestEnable_createsCredentialFromRegistration(t *testing.T) {
+func confirmParams(f fixture, code string) totpregistration.ConfirmParams {
+	return totpregistration.ConfirmParams{SessionID: f.sessionID, PlainCode: code, Now: now}
+}
+
+func TestConfirm_createsCredentialFromRegistration(t *testing.T) {
 	f := newFixture()
 	r := f.restoreWithFixedSecret(t, now)
-	step, err := r.VerifyCode(f.cipher, codeAt(t, fixedSecret, now), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	enabledAt := now.Add(time.Minute)
+	code := codeAt(t, fixedSecret, now)
 
-	c, codes, err := r.Enable(step, f.hasher, enabledAt)
+	c, codes, err := r.Confirm(confirmParams(f, code), f.cipher, f.hasher)
 	if err != nil {
-		t.Fatalf("Enable() error = %v", err)
+		t.Fatalf("Confirm() error = %v", err)
 	}
 
 	if c.UserID() != f.userID {
@@ -403,11 +403,11 @@ func TestEnable_createsCredentialFromRegistration(t *testing.T) {
 	if c.KeyVersion() != r.KeyVersion() {
 		t.Errorf("KeyVersion() = %d, want %d", c.KeyVersion(), r.KeyVersion())
 	}
-	if c.LastUsedTimeStep() != step {
-		t.Errorf("LastUsedTimeStep() = %d, want %d", c.LastUsedTimeStep(), step)
+	if want := totp.TimeStepAt(now); c.LastUsedTimeStep() != want {
+		t.Errorf("LastUsedTimeStep() = %d, want %d", c.LastUsedTimeStep(), want)
 	}
-	if !c.EnabledAt().Equal(enabledAt) {
-		t.Errorf("EnabledAt() = %v, want %v", c.EnabledAt(), enabledAt)
+	if !c.EnabledAt().Equal(now) {
+		t.Errorf("EnabledAt() = %v, want %v", c.EnabledAt(), now)
 	}
 	if len(codes) != twofactorcredential.RecoveryCodeCount {
 		t.Errorf("len(codes) = %d, want %d", len(codes), twofactorcredential.RecoveryCodeCount)
@@ -420,8 +420,68 @@ func TestEnable_createsCredentialFromRegistration(t *testing.T) {
 		)
 	}
 	// The confirming code must not be accepted again for sign-in (SPEC-016).
-	if _, err := c.VerifyCode(f.cipher, codeAt(t, fixedSecret, now), now); err == nil {
+	if _, err := c.VerifyCode(f.cipher, code, now); err == nil {
 		t.Error("credential accepted the code that confirmed the registration")
+	}
+}
+
+func TestConfirm_reencryptsWithNewestKeyVersion(t *testing.T) {
+	f := newFixture()
+	r := f.restoreWithFixedSecret(t, now)
+	newer := twofactortest.Cipher{Current: 2}
+
+	c, _, err := r.Confirm(confirmParams(f, codeAt(t, fixedSecret, now)), newer, f.hasher)
+	if err != nil {
+		t.Fatalf("Confirm() error = %v", err)
+	}
+
+	if c.KeyVersion() != 2 {
+		t.Errorf("KeyVersion() = %d, want 2", c.KeyVersion())
+	}
+	decrypted, err := newer.Decrypt(f.userID, c.EncryptedSecret(), c.KeyVersion())
+	if err != nil {
+		t.Fatalf("EncryptedSecret() does not decrypt with the newest key: %v", err)
+	}
+	if decrypted.Base32() != fixedSecret.Base32() {
+		t.Error("re-encrypted secret differs from the registration's")
+	}
+}
+
+func TestConfirm_rejectsUnconfirmableRegistrationsAndWrongCodes(t *testing.T) {
+	f := newFixture()
+	r := f.restoreWithFixedSecret(t, now)
+	code := codeAt(t, fixedSecret, now)
+
+	tests := []struct {
+		name     string
+		params   totpregistration.ConfirmParams
+		wantCode string
+	}{
+		{
+			name:     "other session",
+			params:   totpregistration.ConfirmParams{SessionID: uuid.New(), PlainCode: code, Now: now},
+			wantCode: totpregistration.CodeTotpRegistrationSessionMismatch,
+		},
+		{
+			name: "expired",
+			params: totpregistration.ConfirmParams{
+				SessionID: f.sessionID,
+				PlainCode: codeAt(t, fixedSecret, now.Add(10*time.Minute)),
+				Now:       now.Add(10 * time.Minute),
+			},
+			wantCode: totpregistration.CodeTotpRegistrationExpired,
+		},
+		{
+			name:     "wrong code",
+			params:   confirmParams(f, codeAt(t, fixedSecret, now.Add(2*period))),
+			wantCode: twofactorcredential.CodeTotpCodeMismatch,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, err := r.Confirm(tt.params, f.cipher, f.hasher)
+			assertDomainCode(t, err, tt.wantCode)
+		})
 	}
 }
 

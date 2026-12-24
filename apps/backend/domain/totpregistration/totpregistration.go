@@ -37,14 +37,23 @@ type TotpRegistration interface {
 	// VerifyCode returns the time step whose code equals plainCode, among
 	// the current one and one on either side, or ErrTotpCodeMismatch.
 	VerifyCode(cipher totp.SecretCipher, plainCode string, now time.Time) (int64, error)
-	// Enable creates the credential from this registration with
-	// RecoveryCodeCount new recovery codes. timeStep is the step VerifyCode
-	// returned, so the confirming code cannot be used again to sign in.
-	Enable(
-		timeStep int64,
+	// Confirm checks CheckConfirmable and VerifyCode, then creates the
+	// credential with RecoveryCodeCount new recovery codes. Its
+	// LastUsedTimeStep is the matched step, so the confirming code cannot be
+	// used again to sign in. If KeyVersion is older than cipher's newest, the
+	// credential holds the secret re-encrypted with the newest key (SPEC-016,
+	// ADR-051 decisions 5 and 7).
+	Confirm(
+		p ConfirmParams,
+		cipher totp.SecretCipher,
 		hasher twofactorcredential.RecoveryCodeHasher,
-		now time.Time,
 	) (twofactorcredential.TwoFactorCredential, []twofactorcredential.PlainRecoveryCode, error)
+}
+
+type ConfirmParams struct {
+	SessionID uuid.UUID
+	PlainCode string
+	Now       time.Time
 }
 
 type registrationEntity struct {
@@ -145,28 +154,58 @@ func (r *registrationEntity) VerifyCode(
 	plainCode string,
 	now time.Time,
 ) (int64, error) {
+	secret, err := r.decrypt(cipher)
+	if err != nil {
+		return 0, err
+	}
+	return matchStep(secret, plainCode, now)
+}
+
+func (r *registrationEntity) Confirm(
+	p ConfirmParams,
+	cipher totp.SecretCipher,
+	hasher twofactorcredential.RecoveryCodeHasher,
+) (twofactorcredential.TwoFactorCredential, []twofactorcredential.PlainRecoveryCode, error) {
+	if err := r.CheckConfirmable(p.SessionID, p.Now); err != nil {
+		return nil, nil, err
+	}
+	secret, err := r.decrypt(cipher)
+	if err != nil {
+		return nil, nil, err
+	}
+	step, err := matchStep(secret, p.PlainCode, p.Now)
+	if err != nil {
+		return nil, nil, err
+	}
+	enc, version := r.encryptedSecret, r.keyVersion
+	if version < cipher.CurrentKeyVersion() {
+		enc, version, err = cipher.Encrypt(r.userID, secret)
+		if err != nil {
+			return nil, nil, fmt.Errorf("re-encrypt TOTP secret (user %s): %w", r.userID, err)
+		}
+	}
+	return twofactorcredential.Enable(twofactorcredential.EnableParams{
+		UserID:           r.userID,
+		EncryptedSecret:  enc,
+		KeyVersion:       version,
+		LastUsedTimeStep: step,
+		Now:              p.Now,
+	}, hasher)
+}
+
+func (r *registrationEntity) decrypt(cipher totp.SecretCipher) (totp.Secret, error) {
 	secret, err := cipher.Decrypt(r.userID, r.encryptedSecret, r.keyVersion)
 	if err != nil {
-		return 0, fmt.Errorf("decrypt TOTP registration secret (user %s): %w", r.userID, err)
+		return totp.Secret{}, fmt.Errorf("decrypt TOTP registration secret (user %s): %w", r.userID, err)
 	}
+	return secret, nil
+}
+
+func matchStep(secret totp.Secret, plainCode string, now time.Time) (int64, error) {
 	// No code has been used with this secret yet, so no step is skipped.
 	step, ok := totp.MatchTimeStep(secret, plainCode, now, math.MinInt64)
 	if !ok {
 		return 0, twofactorcredential.ErrTotpCodeMismatch
 	}
 	return step, nil
-}
-
-func (r *registrationEntity) Enable(
-	timeStep int64,
-	hasher twofactorcredential.RecoveryCodeHasher,
-	now time.Time,
-) (twofactorcredential.TwoFactorCredential, []twofactorcredential.PlainRecoveryCode, error) {
-	return twofactorcredential.Enable(twofactorcredential.EnableParams{
-		UserID:           r.userID,
-		EncryptedSecret:  r.encryptedSecret,
-		KeyVersion:       r.keyVersion,
-		LastUsedTimeStep: timeStep,
-		Now:              now,
-	}, hasher)
 }
