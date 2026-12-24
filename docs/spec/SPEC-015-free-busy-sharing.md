@@ -565,10 +565,14 @@ sequenceDiagram
     else SSOでログイン
         Note over Login: sessionStorage に残っている遷移先のパスを削除し、redirect を保存して IdP へ遷移（SPEC-012）
         Note over Login: IdPから /sso/callback 画面に戻り、保存したパスを読み出して削除する
-        Login->>API: POST /auth/sso/{provider}/callback（SPEC-012）
-        API-->>Login: 200 { status: "logged_in" } または { status: "registered" }
-        Login->>UI: 保存した redirect のパスへ遷移
-        UI->>API: GET /free-busy/{token}（上の「空き時間の閲覧」へ）
+        alt IdPで認証した
+            Login->>API: POST /auth/sso/{provider}/callback（SPEC-012）
+            API-->>Login: 200 { status: "logged_in" } または { status: "registered" }
+            Login->>UI: 保存した redirect のパスへ遷移
+            UI->>API: GET /free-busy/{token}（上の「空き時間の閲覧」へ）
+        else IdPでキャンセル（error=access_denied）・それ以外の error・コールバックAPIのエラー
+            Login->>Login: /login?redirect=<保存したパス> へ遷移（SPEC-012 のとおり、エラーならメッセージを表示）
+        end
     else アカウントを作成
         Login->>Login: /signup?redirect=/free-busy/{token} へ遷移
         Login->>API: POST /auth/signup（SPEC-001）
