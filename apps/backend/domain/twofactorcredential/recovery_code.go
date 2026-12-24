@@ -3,6 +3,7 @@ package twofactorcredential
 import (
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -60,8 +61,8 @@ func (r RecoveryCode) KeyVersion() totp.KeyVersion { return r.keyVersion }
 func (r RecoveryCode) CreatedAt() time.Time        { return r.createdAt }
 
 // PlainRecoveryCode is a newly issued recovery code, handed out only in the
-// response that issued it (SPEC-016). Formatting it with fmt prints a
-// placeholder so it never reaches logs (data-handling-guidelines).
+// response that issued it (SPEC-016). Formatting it with fmt prints
+// totp.Redacted so it never reaches logs (data-handling-guidelines).
 type PlainRecoveryCode struct {
 	value string
 }
@@ -71,9 +72,13 @@ func (p PlainRecoveryCode) Display() string {
 	return p.value[:RecoveryCodeLength/2] + "-" + p.value[RecoveryCodeLength/2:]
 }
 
-func (PlainRecoveryCode) String() string { return "[REDACTED]" }
-func (PlainRecoveryCode) GoString() string {
-	return "twofactorcredential.PlainRecoveryCode{[REDACTED]}"
+func (PlainRecoveryCode) String() string { return totp.Redacted }
+
+// Format prints the placeholder for every verb, as totp.Secret does.
+func (PlainRecoveryCode) Format(f fmt.State, _ rune) {
+	// fmt.State writes to fmt's in-memory buffer, which never returns an
+	// error.
+	_, _ = f.Write([]byte(totp.Redacted)) //nolint:errcheck // see above
 }
 
 func generatePlainRecoveryCode() (PlainRecoveryCode, error) {

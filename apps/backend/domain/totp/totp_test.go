@@ -3,7 +3,6 @@ package totp_test
 import (
 	"encoding/base32"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -69,14 +68,12 @@ func TestSecret_Base32_isUppercaseWithoutPadding(t *testing.T) {
 	}
 }
 
-func TestSecret_formattingDoesNotRevealValue(t *testing.T) {
-	for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
-		if got := fmt.Sprintf(
-			verb,
-			rfcSecret,
-		); strings.Contains(got, rfcSecret.Base32()) ||
-			strings.Contains(got, "1234567890") {
-			t.Errorf("Sprintf(%q, secret) = %q, want the value hidden", verb, got)
+func TestSecret_formattingPrintsOnlyPlaceholder(t *testing.T) {
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%d", "%o", "%x", "%X"} {
+		for _, arg := range []any{rfcSecret, &rfcSecret} {
+			if got := fmt.Sprintf(verb, arg); got != "[REDACTED]" {
+				t.Errorf("Sprintf(%q, %T) = %q, want [REDACTED]", verb, arg, got)
+			}
 		}
 	}
 }

@@ -223,15 +223,15 @@ func TestPlainRecoveryCodes_areCrockfordInGroupsOfFiveAndDistinct(t *testing.T) 
 	}
 }
 
-func TestPlainRecoveryCode_formattingDoesNotRevealValue(t *testing.T) {
+func TestPlainRecoveryCode_formattingPrintsOnlyPlaceholder(t *testing.T) {
 	f := newFixture(t)
 	_, codes := f.enable(t, 0)
-	plain := strings.ReplaceAll(codes[0].Display(), "-", "")
 
-	for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
-		got := fmt.Sprintf(verb, codes[0])
-		if strings.Contains(got, plain[:5]) || strings.Contains(got, plain[5:]) {
-			t.Errorf("Sprintf(%q, code) = %q, want the value hidden", verb, got)
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%d", "%o", "%x", "%X"} {
+		for _, arg := range []any{codes[0], &codes[0]} {
+			if got := fmt.Sprintf(verb, arg); got != "[REDACTED]" {
+				t.Errorf("Sprintf(%q, %T) = %q, want [REDACTED]", verb, arg, got)
+			}
 		}
 	}
 }

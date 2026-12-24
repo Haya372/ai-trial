@@ -33,8 +33,11 @@ var (
 
 var base32NoPadding = base32.StdEncoding.WithPadding(base32.NoPadding)
 
-// Secret is a plaintext TOTP secret. Formatting it with fmt prints a
-// placeholder so it never reaches logs (data-handling-guidelines).
+// Redacted is what fmt prints for a Secret or a plaintext recovery code.
+const Redacted = "[REDACTED]"
+
+// Secret is a plaintext TOTP secret. Formatting it with fmt prints Redacted
+// so it never reaches logs (data-handling-guidelines).
 type Secret struct {
 	b []byte
 }
@@ -61,8 +64,15 @@ func (s Secret) Bytes() []byte { return append([]byte(nil), s.b...) }
 // (SPEC-016: uppercase, no padding).
 func (s Secret) Base32() string { return base32NoPadding.EncodeToString(s.b) }
 
-func (Secret) String() string   { return "[REDACTED]" }
-func (Secret) GoString() string { return "totp.Secret{[REDACTED]}" }
+func (Secret) String() string { return Redacted }
+
+// Format prints the placeholder for every verb: String alone is skipped by
+// verbs such as %d and %x, which would print the bytes.
+func (Secret) Format(f fmt.State, _ rune) {
+	// fmt.State writes to fmt's in-memory buffer, which never returns an
+	// error.
+	_, _ = f.Write([]byte(Redacted)) //nolint:errcheck // see above
+}
 
 // EncryptedSecret is a Secret encrypted by a SecretCipher (ADR-051).
 type EncryptedSecret struct {
