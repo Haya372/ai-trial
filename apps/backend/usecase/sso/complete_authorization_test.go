@@ -353,7 +353,7 @@ func TestCompleteAuthorization_LinkedIdentity_ReturnsLoggedIn(t *testing.T) {
 	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
 
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
-	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
+	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
@@ -392,7 +392,7 @@ func TestCompleteAuthorization_LinkedIdentity_EmailUnverifiedAndInvalid_StillLog
 	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
 
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
-	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
+	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
@@ -437,7 +437,7 @@ func TestCompleteAuthorization_LinkedIdentity_AccountLocked_StillLoggedIn(t *tes
 	// Update must NOT be called (lock state must not change).
 
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
-	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
+	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
@@ -543,7 +543,7 @@ func TestCompleteAuthorization_Unlinked_RecheckFindsLinked_ReturnsLoggedIn(t *te
 	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
 
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
-	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
+	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
@@ -573,7 +573,7 @@ func TestCompleteAuthorization_Unlinked_LockOrder(t *testing.T) {
 	userRepo := usermock.NewMockRepository(ctrl)
 
 	sessRepo := sessionmock.NewMockRepository(ctrl)
-	sessRepo.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+	sessRepo.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil).AnyTimes()
 
 	gomock.InOrder(
@@ -659,7 +659,7 @@ func TestCompleteAuthorization_Unlinked_NoMatch_ReturnsRegistered(t *testing.T) 
 	identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
-	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any()).
+	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
@@ -702,7 +702,7 @@ func TestCompleteAuthorization_Unlinked_NoMatch_LongName_UsesLocalPart(t *testin
 
 	identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
-	sessionRepo.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+	sessionRepo.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
@@ -1002,7 +1002,7 @@ func TestCompleteAuthorization_Unlinked_NoMatch_LocalPart51Chars_TruncatesTo50(t
 
 	identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
-	sessionRepo.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+	sessionRepo.EXPECT().Create(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,

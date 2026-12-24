@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -41,7 +42,7 @@ func TestSessionRepository_Create_and_FindActiveByTokenHash(t *testing.T) {
 	token := session.NewToken("create-find-token")
 	expiresAt := time.Now().Add(30 * 24 * time.Hour).UTC().Truncate(time.Microsecond)
 	sess := inTxValue(t, func(ctx context.Context) (session.Session, error) {
-		return sessRepo.Create(ctx, u.ID(), token.Hash(), expiresAt)
+		return sessRepo.Create(ctx, u.ID(), token.Hash(), expiresAt, session.IssuedViaPassword)
 	})
 	if sess.UserID() != u.ID() {
 		t.Errorf("expected user ID %v, got %v", u.ID(), sess.UserID())
@@ -67,7 +68,7 @@ func TestSessionRepository_Create_storesOnlyTheHash(t *testing.T) {
 	token := session.NewToken("plaintext-must-not-be-stored")
 	expiresAt := time.Now().Add(time.Hour)
 	inTxValue(t, func(ctx context.Context) (session.Session, error) {
-		return sessRepo.Create(ctx, u.ID(), token.Hash(), expiresAt)
+		return sessRepo.Create(ctx, u.ID(), token.Hash(), expiresAt, session.IssuedViaPassword)
 	})
 
 	var plaintextRows int
@@ -113,7 +114,7 @@ func TestSessionRepository_FindActiveByTokenHash_plaintextToken_returnsNil(t *te
 
 	token := session.NewToken("lookup-by-plaintext")
 	inTxValue(t, func(ctx context.Context) (session.Session, error) {
-		return sessRepo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour))
+		return sessRepo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour), session.IssuedViaPassword)
 	})
 
 	// Looking up by the plaintext value (as if it were a hash) must not match.
@@ -134,7 +135,7 @@ func TestSessionRepository_FindActiveByTokenHash_expiredSession_returnsNil(t *te
 	token := session.NewToken("expired-token")
 	expiresAt := time.Now().Add(-1 * time.Hour).UTC().Truncate(time.Microsecond)
 	inTxValue(t, func(ctx context.Context) (session.Session, error) {
-		return sessRepo.Create(ctx, u.ID(), token.Hash(), expiresAt)
+		return sessRepo.Create(ctx, u.ID(), token.Hash(), expiresAt, session.IssuedViaPassword)
 	})
 
 	found, err := sessRepo.FindActiveByTokenHash(context.Background(), token.Hash())
@@ -153,7 +154,7 @@ func TestSessionRepository_DeleteByTokenHash_removesSession(t *testing.T) {
 
 	token := session.NewToken("delete-token")
 	inTxValue(t, func(ctx context.Context) (session.Session, error) {
-		return sessRepo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour))
+		return sessRepo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour), session.IssuedViaPassword)
 	})
 
 	inTx(t, func(ctx context.Context) error {
@@ -178,7 +179,7 @@ func TestSessionRepository_DeleteByTokenHash_onlyRemovesMatchingSession(t *testi
 	remove := session.NewToken("remove-token")
 	for _, tk := range []session.Token{keep, remove} {
 		inTxValue(t, func(ctx context.Context) (session.Session, error) {
-			return sessRepo.Create(ctx, u.ID(), tk.Hash(), time.Now().Add(time.Hour))
+			return sessRepo.Create(ctx, u.ID(), tk.Hash(), time.Now().Add(time.Hour), session.IssuedViaPassword)
 		})
 	}
 
@@ -202,10 +203,10 @@ func TestSessionRepository_Create_duplicateTokenHash_returnsError(t *testing.T) 
 
 	token := session.NewToken("duplicate-token")
 	inTxValue(t, func(ctx context.Context) (session.Session, error) {
-		return sessRepo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour))
+		return sessRepo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour), session.IssuedViaPassword)
 	})
 	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
-		_, err := sessRepo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour))
+		_, err := sessRepo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour), session.IssuedViaPassword)
 		return err
 	})
 	if err == nil {
@@ -222,12 +223,12 @@ func TestSessionRepository_DeleteByUserID_keepsOtherUsersSessions(t *testing.T) 
 	mine := []session.Token{session.NewToken("user-token-1"), session.NewToken("user-token-2")}
 	for _, tk := range mine {
 		inTxValue(t, func(ctx context.Context) (session.Session, error) {
-			return sessRepo.Create(ctx, u.ID(), tk.Hash(), time.Now().Add(time.Hour))
+			return sessRepo.Create(ctx, u.ID(), tk.Hash(), time.Now().Add(time.Hour), session.IssuedViaPassword)
 		})
 	}
 	otherToken := session.NewToken("other-user-token")
 	inTxValue(t, func(ctx context.Context) (session.Session, error) {
-		return sessRepo.Create(ctx, other.ID(), otherToken.Hash(), time.Now().Add(time.Hour))
+		return sessRepo.Create(ctx, other.ID(), otherToken.Hash(), time.Now().Add(time.Hour), session.IssuedViaPassword)
 	})
 
 	inTx(t, func(ctx context.Context) error {
@@ -255,7 +256,7 @@ func TestSessionRepository_DeleteByUserID_keepsOtherUsersSessions(t *testing.T) 
 func createTestSession(t *testing.T, repo session.Repository, u user.User, token session.Token) session.Session {
 	t.Helper()
 	return inTxValue(t, func(ctx context.Context) (session.Session, error) {
-		return repo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour))
+		return repo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour), session.IssuedViaPassword)
 	})
 }
 
@@ -463,7 +464,7 @@ func TestSessionRepository_Create_outsideTransaction_returnsErrorAndWritesNothin
 	u := createSessionTestUser(t, "outside-tx@example.com")
 
 	hash := session.NewToken("outside-tx").Hash()
-	_, err := sessRepo.Create(context.Background(), u.ID(), hash, time.Now().Add(time.Hour))
+	_, err := sessRepo.Create(context.Background(), u.ID(), hash, time.Now().Add(time.Hour), session.IssuedViaPassword)
 	if err == nil || !strings.Contains(err.Error(), "must be called inside a transaction") {
 		t.Fatalf("expected the no-transaction error, got %v", err)
 	}
@@ -476,5 +477,169 @@ func TestSessionRepository_Create_outsideTransaction_returnsErrorAndWritesNothin
 	}
 	if count != 0 {
 		t.Errorf("expected no session written, got %d", count)
+	}
+}
+
+func TestSessionRepository_Create_PersistsIssuedVia(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createSessionTestUser(t, "issued-via@example.com")
+
+	for _, via := range []session.IssuedVia{session.IssuedViaPassword, session.IssuedViaSSO} {
+		t.Run(string(via), func(t *testing.T) {
+			token := session.NewToken("issued-via-" + string(via))
+			created := inTxValue(t, func(ctx context.Context) (session.Session, error) {
+				return repo.Create(ctx, u.ID(), token.Hash(), time.Now().Add(time.Hour), via)
+			})
+			if got := created.IssuedVia(); got != via {
+				t.Errorf("created: IssuedVia() = %q, want %q", got, via)
+			}
+
+			var stored string
+			if err := testPool.QueryRow(context.Background(),
+				`SELECT issued_via FROM sessions WHERE id = $1`, created.ID(),
+			).Scan(&stored); err != nil {
+				t.Fatalf("select issued_via: %v", err)
+			}
+			if stored != string(via) {
+				t.Errorf("stored issued_via = %q, want %q", stored, via)
+			}
+
+			found := findTestSession(t, repo, token)
+			if found == nil {
+				t.Fatal("expected session, got nil")
+			}
+			if got := found.IssuedVia(); got != via {
+				t.Errorf("found: IssuedVia() = %q, want %q", got, via)
+			}
+		})
+	}
+}
+
+func TestSessionRepository_Create_UnknownIssuedVia_ReturnsErrorAndWritesNothing(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createSessionTestUser(t, "unknown-issued-via@example.com")
+
+	err := db.NewPgxTxManager(testPool).RunInTx(context.Background(), func(ctx context.Context) error {
+		_, err := repo.Create(ctx, u.ID(), session.NewToken("unknown-issued-via").Hash(),
+			time.Now().Add(time.Hour), session.IssuedVia("magic_link"))
+		return err
+	})
+	if err == nil {
+		t.Fatal("expected an error for an unknown issued_via")
+	}
+
+	var count int
+	if err := testPool.QueryRow(context.Background(),
+		`SELECT COUNT(*) FROM sessions WHERE user_id = $1`, u.ID(),
+	).Scan(&count); err != nil {
+		t.Fatalf("count sessions: %v", err)
+	}
+	if count != 0 {
+		t.Errorf("expected no session written, got %d", count)
+	}
+}
+
+// Rows written before the column existed are filled with the default
+// (SPEC-016: they were all issued by password login).
+func TestSessionRepository_FindActiveByTokenHash_RowWithoutIssuedVia_IsPassword(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createSessionTestUser(t, "default-issued-via@example.com")
+	token := session.NewToken("default-issued-via")
+	if _, err := testPool.Exec(context.Background(),
+		`INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
+		u.ID(), token.Hash().String(), time.Now().Add(time.Hour),
+	); err != nil {
+		t.Fatalf("insert session: %v", err)
+	}
+
+	found := findTestSession(t, repo, token)
+	if found == nil {
+		t.Fatal("expected session, got nil")
+	}
+	if got := found.IssuedVia(); got != session.IssuedViaPassword {
+		t.Errorf("IssuedVia() = %q, want %q", got, session.IssuedViaPassword)
+	}
+}
+
+const sessionsIssuedViaMigrationVersion = 20
+
+type sessionsColumn struct {
+	columnDefault string
+	isNullable    string
+}
+
+// findIssuedViaColumn returns nil when sessions has no issued_via column.
+func findIssuedViaColumn(t *testing.T) *sessionsColumn {
+	t.Helper()
+	var c sessionsColumn
+	err := testPool.QueryRow(context.Background(),
+		`SELECT column_default, is_nullable FROM information_schema.columns
+		 WHERE table_name = 'sessions' AND column_name = 'issued_via'`).Scan(&c.columnDefault, &c.isNullable)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		t.Fatalf("select column: %v", err)
+	}
+	return &c
+}
+
+func TestSessionsIssuedViaMigration_UpFillsExistingRowsAndDownDropsColumn(t *testing.T) {
+	setupTest(t)
+	mg, err := migrate.New("file://../../db/migrations", testMigrateDSN)
+	if err != nil {
+		t.Fatalf("create migrate: %v", err)
+	}
+	t.Cleanup(func() {
+		upErr := mg.Up()
+		srcErr, dbErr := mg.Close()
+		if upErr != nil && !errors.Is(upErr, migrate.ErrNoChange) {
+			t.Fatalf("migrate up: %v", upErr)
+		}
+		if srcErr != nil || dbErr != nil {
+			t.Errorf("close migrate: source %v, database %v", srcErr, dbErr)
+		}
+	})
+
+	if err := mg.Migrate(sessionsIssuedViaMigrationVersion - 1); err != nil {
+		t.Fatalf("migrate down: %v", err)
+	}
+	if findIssuedViaColumn(t) != nil {
+		t.Fatal("expected sessions.issued_via to be dropped after down")
+	}
+
+	u := createSessionTestUser(t, "issued-via-migration@example.com")
+	var id string
+	if err := testPool.QueryRow(context.Background(),
+		`INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3) RETURNING id`,
+		u.ID(), session.NewToken("issued-via-migration").Hash().String(), time.Now().Add(time.Hour),
+	).Scan(&id); err != nil {
+		t.Fatalf("insert session: %v", err)
+	}
+
+	if err := mg.Migrate(sessionsIssuedViaMigrationVersion); err != nil {
+		t.Fatalf("migrate up: %v", err)
+	}
+	col := findIssuedViaColumn(t)
+	if col == nil {
+		t.Fatal("expected sessions.issued_via after up")
+	}
+	if col.isNullable != "NO" {
+		t.Errorf("is_nullable = %q, want NO", col.isNullable)
+	}
+	if col.columnDefault != "'password'::text" {
+		t.Errorf("column_default = %q, want 'password'::text", col.columnDefault)
+	}
+	var issuedVia string
+	if err := testPool.QueryRow(context.Background(),
+		`SELECT issued_via FROM sessions WHERE id = $1`, id,
+	).Scan(&issuedVia); err != nil {
+		t.Fatalf("select issued_via: %v", err)
+	}
+	if issuedVia != "password" {
+		t.Errorf("existing row issued_via = %q, want password", issuedVia)
 	}
 }

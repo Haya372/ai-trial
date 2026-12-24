@@ -135,7 +135,9 @@ func (c *LoginCommand) succeed(ctx context.Context, current user.User, now time.
 		return nil, fmt.Errorf("generate session token: %w", err)
 	}
 	// Only the token's hash is stored (ADR-033).
-	if _, err := c.sessionRepo.Create(ctx, current.ID(), token.Hash(), session.ExpiresAt(now)); err != nil {
+	if _, err := c.sessionRepo.Create(
+		ctx, current.ID(), token.Hash(), session.ExpiresAt(now), session.IssuedViaPassword,
+	); err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}
 	return &AuthOutput{User: current, SessionToken: token}, nil

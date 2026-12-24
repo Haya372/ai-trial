@@ -210,7 +210,11 @@ func (c *LinkIdentityCommand) link(
 		return nil, fmt.Errorf("generate session token: %w", err)
 	}
 	// Only the token's hash is stored (ADR-033).
-	if _, err := c.sessRepo.Create(ctx, current.ID(), token.Hash(), session.ExpiresAt(now)); err != nil {
+	// Issued as password until #686 records sso; that is the stricter side
+	// for disabling two-factor authentication.
+	if _, err := c.sessRepo.Create(
+		ctx, current.ID(), token.Hash(), session.ExpiresAt(now), session.IssuedViaPassword,
+	); err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}
 	return &authuc.AuthOutput{User: current, SessionToken: token}, nil
