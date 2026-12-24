@@ -7,7 +7,7 @@ description: 仕様書のPRに、画面モック・画面遷移のHTMLをPR arti
 
 ## 目的
 
-仕様書（`docs/spec/SPEC-XXX-*.md`）の基本フローを、画面モックと画面遷移のHTMLにして、仕様書のPRの「成果物」タブ（[Pull request artifacts](https://docs.github.com/ja/pull-requests/reference/pull-request-artifacts)）に添付する。レビュアーが、画面の構成・文言・遷移を仕様書の本文と見比べて確認できるようにする。
+仕様書（`docs/spec/SPEC-XXX-*.md`）の基本フローとエッジケース・境界値の画面を、画面モックと画面遷移のHTMLにして、仕様書のPRの「成果物」タブ（[Pull request artifacts](https://docs.github.com/ja/pull-requests/reference/pull-request-artifacts)）に添付する。レビュアーが、画面の構成・文言・遷移を仕様書の本文と見比べて確認できるようにする。
 
 ## 前提
 
@@ -45,8 +45,8 @@ description: 仕様書のPRに、画面モック・画面遷移のHTMLをPR arti
 両ファイルに共通するルール:
 
 - 1ファイルで完結させる。CSSは `<style>` に書き、外部のCSS・フォント・画像・スクリプト（CDNを含む）を読み込まない。JavaScriptは使わない
-- 色・角丸・フォント・余白は `packages/ui/src/tokens.css` の `:root`（ライトモード）のCSS変数を `<style>` にコピーして使う。`.dark` は使わない
-- ボタンの variant は `docs/guidelines/design-tokens.md` の「アクションカラーの使い分け」で選ぶ（`primary` は1画面に1つ、破壊的な操作の最終確認は `destructive`）。variant ごとの背景・文字色・枠線は、`packages/ui/src/Button.tsx` の `buttonVariants` のクラス（`dark:` と `hover:` を除く）が指すCSS変数を使う
+- 色・角丸・フォント・余白は `packages/ui/src/tokens.css` の `:root`（ライトモード）のCSS変数と、`@theme inline` の `--radius-*` を `<style>` の `:root` にコピーして使う。`.dark` は使わない
+- ボタンの variant は `docs/guidelines/design-tokens.md` の「アクションカラーの使い分け」で選ぶ（`primary` は1画面に1つ、破壊的な操作の最終確認は `destructive`）。variant ごとの背景・文字色・枠線は、`packages/ui/src/Button.tsx` の `buttonVariants` のクラス（`dark:` と `hover:` を除く）が指すCSS変数を使う。クラスに `/NN` の不透明度が付いている場合は、不透明度も写す（例: `bg-destructive/10` → `background: color-mix(in oklch, var(--destructive) 10%, transparent)`）
 - 各モック・ノードに、対応する仕様書の見出し（例: `基本フロー > 空き時間のリンクの発行 3`）を添える
 - 冒頭に、仕様書のファイル名と「画面の文言・要素・遷移は仕様書と一致させています。レイアウト・余白・サイズは実装と異なります。」を書く
 
@@ -63,6 +63,7 @@ description: 仕様書のPRに、画面モック・画面遷移のHTMLをPR arti
 - ノードは画面・状態ごとに1つとし、ステップ1で付けた名前とURLを書く
 - 矢印には、遷移のきっかけ（「『発行』をクリック（成功）」「閲覧APIが401」など）をラベルとして書く
 - 図は、ノードを `<div>`、矢印をインラインの `<svg>` で描く。基本フローの操作ごとに1行（左から右へ進む）に並べ、行の見出しに基本フローの `####` 見出しを書く。基本フローに `####` 見出しがない仕様書では、基本フロー全体を1行にし、行の見出しを「基本フロー」にする
+- エッジケース・境界値の状態は、その状態に至る操作の行に分岐として置く。至る操作が基本フローにない状態は、最後に「エッジケース・境界値」という見出しの行を作って置く
 
 ### ステップ 3: 仕様書と突き合わせる
 
@@ -77,7 +78,7 @@ description: 仕様書のPRに、画面モック・画面遷移のHTMLをPR arti
 artifact名は `SPEC-XXX 画面モック`・`SPEC-XXX 画面遷移` とする（同じ名前で発行すると、既存のartifactの新しい版になる）。ファイルは `<ファイルの絶対パス>#<artifact名>` の形で渡す。
 
 ```bash
-gh pr-artifact publish <PR番号> "<scratchpad>/ui-mock/SPEC-XXX/screens.html#SPEC-XXX 画面モック" "<scratchpad>/ui-mock/SPEC-XXX/flow.html#SPEC-XXX 画面遷移"
+gh pr-artifact publish <PR番号> "<作業ディレクトリ>/ui-mock/SPEC-XXX/screens.html#SPEC-XXX 画面モック" "<作業ディレクトリ>/ui-mock/SPEC-XXX/flow.html#SPEC-XXX 画面遷移"
 ```
 
 - Claude Codeでは `gh` はsandbox外で実行されるため、ファイルはスクラッチパッドの絶対パスで渡す（`$TMPDIR` はsandbox内と値が異なる）。パイプ・`&&`・`;` で他のコマンドと連結すると、コマンド全体がsandbox内で実行されて認証に失敗するため、単独で実行する
@@ -89,7 +90,7 @@ gh pr-artifact publish <PR番号> "<scratchpad>/ui-mock/SPEC-XXX/screens.html#SP
 
 仕様書のPRにコミットをpushしたら、以下を行う。
 
-1. スクラッチパッドにHTMLがない場合（別のセッションで発行した場合）は、発行済みの版を取り出す
+1. 作業ディレクトリにHTMLがない場合（別のセッションで発行した場合）は、発行済みの版を取り出す
 
    ```bash
    gh pr-artifact list <PR番号> --commit all --json number,name
