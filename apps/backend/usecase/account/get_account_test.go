@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/usecase/account"
 	"github.com/Haya372/ai-trial/backend/usecase/testutil"
 )
@@ -28,7 +29,7 @@ func (s *stubQueryService) FindByUserID(ctx context.Context, userID uuid.UUID) (
 }
 
 func TestGetAccountQuery_Execute_ReturnsAccountOfSessionUser(t *testing.T) {
-	sess := session.New(uuid.New(), uuid.New(), session.ExpiresAt(testNow))
+	sess := sessiontest.New(t, uuid.New(), uuid.New(), session.ExpiresAt(testNow))
 	want := account.AccountReadModel{
 		ID:          sess.UserID(),
 		Email:       "alice@example.com",
@@ -54,7 +55,7 @@ func TestGetAccountQuery_Execute_ReturnsAccountOfSessionUser(t *testing.T) {
 
 func TestGetAccountQuery_Execute_ReauthenticatedUntil(t *testing.T) {
 	end := testNow.Add(session.ReauthenticationWindow)
-	notReauthenticated := session.New(uuid.New(), uuid.New(), session.ExpiresAt(testNow))
+	notReauthenticated := sessiontest.New(t, uuid.New(), uuid.New(), session.ExpiresAt(testNow))
 	reauthenticated := notReauthenticated.MarkReauthenticated(testNow)
 
 	cases := []struct {
@@ -87,7 +88,7 @@ func TestGetAccountQuery_Execute_QueryError(t *testing.T) {
 	qs := &stubQueryService{fn: func(context.Context, uuid.UUID) (account.AccountReadModel, error) {
 		return account.AccountReadModel{}, errDBFailure
 	}}
-	sess := session.New(uuid.New(), uuid.New(), session.ExpiresAt(testNow))
+	sess := sessiontest.New(t, uuid.New(), uuid.New(), session.ExpiresAt(testNow))
 
 	_, err := account.NewGetAccountQuery(qs, testutil.FixedClock{Time: testNow}).Execute(t.Context(), sess)
 	if !errors.Is(err, errDBFailure) {

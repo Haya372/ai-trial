@@ -18,6 +18,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
@@ -82,7 +83,7 @@ func newPasswordTest(t *testing.T, err error) (*passwordTest, *handler.PasswordH
 		setup:  &stubSetupPasswordExec{err: err},
 		reader: reader,
 		user:   u,
-		sess:   session.New(uuid.New(), u.ID(), time.Now().Add(time.Hour)),
+		sess:   sessiontest.New(t, uuid.New(), u.ID(), time.Now().Add(time.Hour)),
 		rec:    httptest.NewRecorder(),
 	}
 	ctx := context.WithValue(t.Context(), ctxkey.User, pt.user)
@@ -378,7 +379,7 @@ func servePasswordWithLogger(
 	logger, logs := newBufferLogger()
 	u := user.NewWithoutPassword(uuid.New(), user.Email(testAliceEmail), "Alice")
 	ctx := context.WithValue(t.Context(), ctxkey.User, u)
-	ctx = context.WithValue(ctx, ctxkey.Session, session.New(uuid.New(), u.ID(), time.Now().Add(time.Hour)))
+	ctx = context.WithValue(ctx, ctxkey.Session, sessiontest.New(t, uuid.New(), u.ID(), time.Now().Add(time.Hour)))
 	h := handler.NewPasswordHandler(&stubChangePasswordExec{err: err}, &stubSetupPasswordExec{err: err}, mp, logger)
 
 	serve(h)(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodPost, path, strings.NewReader(body)))

@@ -2,6 +2,7 @@ package emailnotification_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -276,5 +277,103 @@ func TestNewDefaultTemplateRegistry_emailChangeExpiryMatchesDomainConstant(t *te
 	want := fmt.Sprintf("有効期限は%d時間です", int(emailchangerequest.ExpiryDuration.Hours()))
 	if !strings.Contains(got.Body, want) {
 		t.Errorf("Body does not mention %q:\n%s", want, got.Body)
+	}
+}
+
+const (
+	testTwoFactorResetRequestURL = "https://app.example.com/password-reset/request?foo=1&bar=2"
+	testTwoFactorOperatedAt      = "2026-12-24 10:30 JST"
+)
+
+func TestEmailKind_twoFactorKindValues(t *testing.T) {
+	tests := []struct {
+		kind emailnotification.EmailKind
+		want string
+	}{
+		{emailnotification.EmailKindTwoFactorEnabled, "two_factor_enabled"},
+		{emailnotification.EmailKindTwoFactorDisabled, "two_factor_disabled"},
+		{emailnotification.EmailKindTwoFactorRecoveryCodesReissued, "two_factor_recovery_codes_reissued"},
+	}
+	for _, tt := range tests {
+		if got := string(tt.kind); got != tt.want {
+			t.Errorf("kind = %q, want %q", got, tt.want)
+		}
+	}
+}
+
+// Only the operation time and the reset request link are parameters, so the
+// secret, the recovery codes and the registration URI cannot reach the
+// email (SPEC-016).
+func TestNewDefaultTemplateRegistry_twoFactorRender(t *testing.T) {
+	registry, err := emailnotification.NewDefaultTemplateRegistry()
+	if err != nil {
+		t.Fatalf("NewDefaultTemplateRegistry error = %v", err)
+	}
+	tests := []struct {
+		kind        emailnotification.EmailKind
+		timeKey     string
+		wantKeys    []string
+		wantSubject string
+		wantBody    string
+	}{
+		{
+			kind:        emailnotification.EmailKindTwoFactorEnabled,
+			timeKey:     "activatedAt",
+			wantKeys:    []string{"activatedAt", emailnotification.ParamResetRequestURL},
+			wantSubject: "2要素認証が有効になりました",
+			wantBody: "お使いのアカウントで2要素認証が有効になりました。\n" +
+				"有効にした日時: " + testTwoFactorOperatedAt + "\n\n" +
+				"ご自身で操作した覚えがない場合、第三者にアカウントを使われている可能性があります。\n" +
+				"以下のページからパスワードの再設定を申請してください。\n" +
+				testTwoFactorResetRequestURL + "\n",
+		},
+		{
+			kind:        emailnotification.EmailKindTwoFactorDisabled,
+			timeKey:     "disabledAt",
+			wantKeys:    []string{"disabledAt", emailnotification.ParamResetRequestURL},
+			wantSubject: "2要素認証が無効になりました",
+			wantBody: "お使いのアカウントで2要素認証が無効になりました。\n" +
+				"無効にした日時: " + testTwoFactorOperatedAt + "\n\n" +
+				"ご自身で操作した覚えがない場合、第三者にアカウントを使われている可能性があります。\n" +
+				"以下のページからパスワードの再設定を申請してください。\n" +
+				testTwoFactorResetRequestURL + "\n",
+		},
+		{
+			kind:        emailnotification.EmailKindTwoFactorRecoveryCodesReissued,
+			timeKey:     "reissuedAt",
+			wantKeys:    []string{"reissuedAt", emailnotification.ParamResetRequestURL},
+			wantSubject: "リカバリーコードが再発行されました",
+			wantBody: "お使いのアカウントで2要素認証のリカバリーコードが再発行されました。\n" +
+				"今までのリカバリーコードは使えなくなりました。\n" +
+				"再発行した日時: " + testTwoFactorOperatedAt + "\n\n" +
+				"ご自身で操作した覚えがない場合、第三者にアカウントを使われている可能性があります。\n" +
+				"以下のページからパスワードの再設定を申請してください。\n" +
+				testTwoFactorResetRequestURL + "\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.kind), func(t *testing.T) {
+			tmpl, err := registry.Template(tt.kind)
+			if err != nil {
+				t.Fatalf("Template(%q) error = %v", tt.kind, err)
+			}
+			if got := tmpl.Keys(); !slices.Equal(got, tt.wantKeys) {
+				t.Errorf("Keys() = %q, want %q", got, tt.wantKeys)
+			}
+			got, err := tmpl.Render(emailnotification.NewTemplateParams(map[string]string{
+				tt.timeKey:                             testTwoFactorOperatedAt,
+				emailnotification.ParamResetRequestURL: testTwoFactorResetRequestURL,
+			}))
+			if err != nil {
+				t.Fatalf("Render error = %v", err)
+			}
+			if got.Subject != tt.wantSubject {
+				t.Errorf("Subject = %q, want %q", got.Subject, tt.wantSubject)
+			}
+			// The URL contains "&", so an exact match also shows it is not escaped.
+			if got.Body != tt.wantBody {
+				t.Errorf("Body =\n%q\nwant\n%q", got.Body, tt.wantBody)
+			}
+		})
 	}
 }

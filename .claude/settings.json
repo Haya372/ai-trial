@@ -4,6 +4,7 @@
   "autoCompactEnabled": true,
   "autoCompactWindow": 500000,
   "dangerouslyDisableSandbox": false,
+  "enabledMcpjsonServers": ["playwright"],
   "enabledPlugins": {
     "code-review@claude-plugins-official": true,
     "pr-review-toolkit@claude-plugins-official": true,
@@ -15,7 +16,7 @@
     "autoAllowBashIfSandboxed": true,
     "allowUnsandboxedCommands": false,
     "enableWeakerNetworkIsolation": true,
-    "excludedCommands": ["docker *", "gh *", "git *", "make test-coverage TAGS=integration", "go test*"],
+    "excludedCommands": ["docker *", "gh *", "git *", "make test-coverage TAGS=integration", "go test*", "bash scripts/dev-env.sh *"],
     "credentials": {
       "files": [
         { "path": "~/.aws/credentials", "mode": "deny" },
@@ -124,6 +125,7 @@
       "Bash(docker ps *)",
       "Bash(docker logs *)"
     ],
+    "ask": ["Bash(bash scripts/dev-env.sh *)"],
     "deny": [
       "Bash(gh config *)",
       "Bash(gh auth *)",

@@ -7,11 +7,7 @@ export type { ReauthOperation } from '../../lib/reauthStorage'
  * to SSOReauthErrorKind in features/auth/sso.ts; the route type-checks them.
  */
 export type ReauthCallbackError =
-  | 'expired'
-  | 'identityMismatch'
-  | 'stale'
-  | 'passwordSet'
-  | 'failed'
+  'expired' | 'identityMismatch' | 'stale' | 'passwordSet' | 'failed'
 
 // Only decides whether to skip the reauth dialog; the operation APIs check
 // the expiry on the server (SPEC-014). Exactly at the expiry counts as

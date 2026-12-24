@@ -32,3 +32,15 @@ if printf '%s' "$CMD" | perl -0ne '
 '; then
   deny 'git push/fetch/pull/ls-remote と gh は sandbox.excludedCommands の対象ですが、パイプ・&&・;・改行で他のコマンドと連結するとコマンド全体がsandbox内で実行され、認証やTLSで失敗します。他のコマンドと連結せず単独で実行してください（ghの出力整形は --jq を使ってください）。'
 fi
+
+# 3. scripts/dev-env.sh を他のコマンドと連結する
+# 2と同じく、連結するとsandbox内で実行され、ポートの待ち受け・Dockerへの接続・ps が使えずに失敗する。
+# sandbox内で status・down を実行すると、動いているサーバーを止まっていると誤って判断することもある。
+if printf '%s' "$CMD" | perl -0ne '
+  s/'\''[^'\'']*'\''|"(?:\\.|[^"\\])*"//g;
+  s/[0-9]*[<>]&[0-9-]+|&>>?//g;
+  my $target = qr/(?:^|[|;&(\n])\s*(?:\w+=\S*\s+)*bash\s+scripts\/dev-env\.sh(?:\s|$)/;
+  exit((/$target/ && /[|;&\n]/) ? 0 : 1);
+'; then
+  deny 'bash scripts/dev-env.sh は sandbox.excludedCommands の対象ですが、パイプ・&&・;・改行で他のコマンドと連結するとコマンド全体がsandbox内で実行され、ポートの待ち受け・Dockerへの接続・ps が使えずに失敗します。他のコマンドと連結せず単独で実行してください（docs/guidelines/playwright-mcp-guide.md を参照）。'
+fi

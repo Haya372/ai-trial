@@ -131,7 +131,9 @@ port_of() {
 
 process_start() {
   # $1: PID。プロセスの開始時刻を出力する。PIDが再利用されても、開始時刻で別のプロセスと区別できる
-  ps -o lstart= -p "$1" 2>/dev/null
+  # macOS の ps は列の幅まで空白で埋めるが、PIDファイルを読む read は末尾の空白を落とすため、
+  # 比べられるよう末尾の空白を除く
+  ps -o lstart= -p "$1" 2>/dev/null | sed 's/[[:space:]]*$//'
 }
 
 record_pid() {
@@ -149,6 +151,9 @@ pid_of() {
     echo "$pid"
     return 0
   fi
+  # Claude Code のサンドボックスでは ps を実行できず、動いているかを判断できない。
+  # そのまま消すと、動いているサーバーを down で止められなくなるため残す
+  ps -o pid= -p $$ > /dev/null 2>&1 || return 1
   rm -f "$pid_file"
   return 1
 }
@@ -201,8 +206,9 @@ stop_server() {
     done
     kill -9 "$pid" 2>/dev/null || true
     echo "$name: stopped"
+    rm -f "$STATE_DIR/$name.pid"
   fi
-  rm -f "$STATE_DIR/$name.pid"
+  # 見つからなかった場合のPIDファイルの扱い（消すか残すか）は pid_of が決める
 }
 
 cmd_ports() {
