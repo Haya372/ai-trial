@@ -42,9 +42,10 @@ func (r *sessionRepository) Create(
 	if err != nil {
 		return nil, err
 	}
-	// sessions has no issued_via column yet (#676), so every session is
-	// treated as password-issued, which is what the SSO paths still record
-	// until they are changed (SPEC-016).
+	// sessions has no issued_via column (#676) and Create takes no issued-via
+	// argument, so SSO-issued sessions are built as password-issued too. That
+	// is the stricter side: disabling two-factor authentication still requires
+	// a code, never the password alone.
 	return session.New(uuid.UUID(row.ID.Bytes), uuid.UUID(row.UserID.Bytes), row.ExpiresAt.Time, session.IssuedViaPassword)
 }
 
@@ -62,7 +63,7 @@ func (r *sessionRepository) FindActiveByTokenHash(
 		UserID:            uuid.UUID(row.UserID.Bytes),
 		ExpiresAt:         row.ExpiresAt.Time,
 		ReauthenticatedAt: fromPgTimestamptz(row.ReauthenticatedAt),
-		// See Create: issued_via is not stored until #676.
+		// See Create: sessions has no issued_via column (#676).
 		IssuedVia: session.IssuedViaPassword,
 	})
 }
