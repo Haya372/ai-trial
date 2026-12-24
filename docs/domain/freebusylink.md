@@ -16,7 +16,7 @@
 | 期間 (StartDate / EndDate) | リンクが対象とする日付の範囲。どちらも `Timezone` のローカル日付 |
 | 曜日 (Weekdays) | 期間の中で対象とする曜日の集合。月〜日から1つ以上を選ぶ |
 | 時間帯 (StartMinute / EndMinute) | 1日の中で対象とする時刻の範囲。0:00 を基準にした分で表し、30 分刻みで `StartMinute < EndMinute`。`Timezone` の壁時計時刻として扱う |
-| タイムゾーン (Timezone) | 発行時の端末のIANAタイムゾーン名（例: `Asia/Tokyo`）を表す値オブジェクト。`time.LoadLocation` で解釈できる1〜100文字の文字列。期間・曜日・時間帯の解釈と、閲覧時の表示に使う |
+| タイムゾーン (Timezone) | 発行時の端末のIANAタイムゾーン名（例: `Asia/Tokyo`）を表す値オブジェクト。`time.LoadLocation` で解釈できる1〜100文字の文字列で、`"Local"` ではない。期間・曜日・時間帯の解釈と、閲覧時の表示に使う |
 | 宛先メモ (RecipientNote) | 発行者だけが一覧で見る、誰に渡したかのメモ。前後の空白を除去したうえで、Unicode のコードポイント数で 0〜50 文字 |
 | 有効期限 (ExpiresAt) | リンクが閲覧できる期限。`ExpiresAt` ちょうどの時刻は失効扱いとする |
 
@@ -36,7 +36,7 @@
 
 ### タイムゾーンとUTC展開
 
-- `Timezone` は `time.LoadLocation` で解釈できる IANA タイムゾーン名でなければならない。バックエンドのバイナリは `time/tzdata` を埋め込んで実行環境のタイムゾーンデータベースに依存しない（[ADR-037](../adr/ADR-037-recurrence-timezone-calculation.md) 決定5、[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md)）
+- `Timezone` は `time.LoadLocation` で解釈できる IANA タイムゾーン名でなければならない。`"Local"` は解釈できても受け付けない（`time.LoadLocation` は `"Local"` をサーバーのタイムゾーンとして解釈し、エラーにしないため。繰り返し予定の `NewSeriesTimezone` と同じ）。バックエンドのバイナリは `time/tzdata` を埋め込んで実行環境のタイムゾーンデータベースに依存しない（[ADR-037](../adr/ADR-037-recurrence-timezone-calculation.md) 決定5、[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md)）
 - 期間・曜日・時間帯のUTC展開はサーバーが発行時（検証）・閲覧時（埋まり判定）に行う。保存するのは入力値（期間・曜日・時間帯・`Timezone`）だけで、展開結果はキャッシュしない
 - サマータイムの切り替えで、ローカル時刻→UTCへの変換が一意に決まらない場合は、次のとおり扱う（[ADR-050](../adr/ADR-050-free-busy-timezone-calculation.md)）。Go の `time.Date` はこれらの時刻をゾーンごとに異なる向きに解決するため、そのまま使わない
   - ローカル時刻に存在しない時刻（サマータイムの切り替えでとばされる時刻）に当たった場合は、切り替えの瞬間（とばされた時刻の直後の、存在する最初の時刻）として扱う（例: `America/New_York` の 2027-03-14 の 2:30 は 3:00 EDT（07:00Z）、`America/Santiago` の 2027-09-05 の 0:00 は 1:00（04:00Z））。時間帯は「見せる範囲」なので、切り替え後に実在する時間を範囲から落とさないため。繰り返し予定（[SPEC-009](../spec/SPEC-009-recurring-events.md)）の「切り替え前のオフセットで解釈する」とは異なる
@@ -81,7 +81,7 @@
 | `ErrFreeBusyLinkTimeWindowInvalid` | `StartMinute`・`EndMinute` が 0〜1440 の 30 分刻みでない、または `StartMinute >= EndMinute` |
 | `ErrFreeBusyLinkExpiresAtNotInFuture` | `ExpiresAt` が発行時点以前 |
 | `ErrFreeBusyLinkExpiresAtAfterPeriod` | `ExpiresAt` が期間の終了日の翌日 0:00（`Timezone`）より後 |
-| `ErrFreeBusyLinkTimezoneInvalid` | `Timezone` が空、100 文字を超える、または `time.LoadLocation` で解釈できない |
+| `ErrFreeBusyLinkTimezoneInvalid` | `Timezone` が空、100 文字を超える、`"Local"`、または `time.LoadLocation` で解釈できない |
 
 ## 関連ドキュメント
 

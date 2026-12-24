@@ -102,7 +102,7 @@
 - 変換の結果、ある日の時間帯の開始と終了が同じ時刻になった場合（時間帯の開始・終了がどちらも、とばされる時刻の中か切り替えの瞬間に当たる日。例: `America/New_York` の 2027-03-14 の 2:00〜3:00）は、その日の時間帯を展開から除く
 - 時間帯1件の長さに固定の上限は設けない（サマータイムの切り替えの日は1日の長さが地域ごとに変わり、0:00〜24:00の時間帯は 23 時間・25 時間などになるため）
 - 有効期限は必須で、発行時点より後、かつ期間の終了日の翌日0:00（リンクのタイムゾーン）以前とする。有効期限ちょうどの時刻は失効扱いとする（有効期限を含まない）
-- タイムゾーンは、発行時の端末のタイムゾーンのIANA名（`Intl.DateTimeFormat().resolvedOptions().timeZone`）とし、`time.LoadLocation` で解釈できる値でなければならない
+- タイムゾーンは、発行時の端末のタイムゾーンのIANA名（`Intl.DateTimeFormat().resolvedOptions().timeZone`）とし、`time.LoadLocation` で解釈できる値でなければならない。`"Local"` は解釈できても受け付けない（`time.LoadLocation` は `"Local"` をサーバーのタイムゾーンとして解釈し、エラーにしないため。繰り返し予定の `NewSeriesTimezone` と同じ）
 - 発行後、リンクの期間・曜日・時間帯・有効期限・宛先メモ・タイムゾーンは変更できない。変えたい場合は無効にして発行し直す
 - 発行時に、サーバーが期間・曜日・時間帯を展開した結果、「終了が発行時点を分単位に切り上げた時刻より後」かつ「開始が有効期限より前」の時間帯が1件以上なければ発行を拒否する（開いても1件も空き時間を表示できないリンクになるため。閲覧時と同じく、現在時刻は分単位に切り上げて比べる。切り上げずに比べると、17:59:30 に今日だけ・9:00〜18:00 で発行したリンクが、閲覧時には何も表示できない）
 - トークンは推測困難なランダム値とし、DBにはハッシュだけを保存する（[ADR-028](../adr/ADR-028-event-share-token.md) と同じ方式）。平文のトークンを含むURLは発行時のレスポンスで一度だけ返す
@@ -144,7 +144,7 @@
 - 別のタブ・端末で発行してから、この画面で発行した → 発行自体は成功する。一覧には、再読み込みするまで別のタブ・端末で発行したリンクは表示されない
 - 画面を開いたまま日付が変わってから発行した → 画面・サーバーのどちらも発行時点のリンクのタイムゾーンの現在日付で判定し、開始日が今日より前ならエラーを表示する
 - 端末のタイムゾーンを `Intl.DateTimeFormat().resolvedOptions().timeZone` で取得できなかった → ダイアログ内に「タイムゾーンを判別できなかったため、発行できませんでした。」を表示し、発行しない（サーバーへは送らない）
-- 端末のタイムゾーン名をサーバーが `time.LoadLocation` で解釈できない（埋め込み `time/tzdata` にない名前）→ 400 `VALIDATION_ERROR`（`details[].code = INVALID_TIMEZONE`）。入力欄に対応しないエラーのため、ダイアログ内に「リンクを発行できませんでした。入力内容と端末の日時を確認して、再度お試しください。」を表示する
+- 端末のタイムゾーン名をサーバーが `time.LoadLocation` で解釈できない（埋め込み `time/tzdata` にない名前）、または `"Local"` → 400 `VALIDATION_ERROR`（`details[].code = INVALID_TIMEZONE`）。入力欄に対応しないエラーのため、ダイアログ内に「リンクを発行できませんでした。入力内容と端末の日時を確認して、再度お試しください。」を表示する
 - 発行APIが400を返し、`details[].code` に入力欄に対応しないもの（`INVALID_TIMEZONE`・`INVALID_WEEKDAYS`）を含む、または `details` のない 400 → 入力欄に対応する `details` は、画面の判定では通った場合（端末の時計がずれている場合など）も、API設計の対応表のとおりその入力欄の下に表示し、それ以外（`details` のない 400 を含む）はダイアログ内に「リンクを発行できませんでした。入力内容と端末の日時を確認して、再度お試しください。」を表示する。ダイアログは開いたまま入力値を保持する
 - 発行APIがサーバーエラー（5xx）・ネットワークエラーで失敗した → ダイアログ内に「リンクを発行できませんでした。時間をおいて再度お試しください。」を表示し、ダイアログは開いたまま入力値を保持する
 - 発行APIが401を返した（別の端末でログアウトした・退会した）→ SPEC-001の「未ログイン時のアクセス」と同じくログイン画面へ遷移する
@@ -219,7 +219,7 @@
 | free_busy_links | weekday_mask | SMALLINT | NOT NULL | 選択した曜日のビットマスク。`bit 0 = 月`〜`bit 6 = 日`。1件以上選択する制約条件を満たすため1〜127 |
 | free_busy_links | start_minute | SMALLINT | NOT NULL | 時間帯の開始（0:00 を基準にした分）。0〜1410、30 の倍数 |
 | free_busy_links | end_minute | SMALLINT | NOT NULL | 時間帯の終了（分）。30〜1440、30 の倍数 |
-| free_busy_links | timezone | TEXT | NOT NULL | 発行時の端末のIANAタイムゾーン名。`time.LoadLocation` で解釈できる値（検証はアプリケーション層。[ADR-019](../adr/ADR-019-enum-management.md) に合わせDBには値域の制約を置かない） |
+| free_busy_links | timezone | TEXT | NOT NULL | 発行時の端末のIANAタイムゾーン名。`time.LoadLocation` で解釈できる、`"Local"` 以外の値（検証はアプリケーション層。[ADR-019](../adr/ADR-019-enum-management.md) に合わせDBには値域の制約を置かない） |
 | free_busy_links | expires_at | TIMESTAMPTZ | NOT NULL | 有効期限（UTC、[ADR-036](../adr/ADR-036-api-datetime-utc.md)）。`expires_at` ちょうどの時刻は失効扱い |
 | free_busy_links | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT `NOW()` | 発行日時。発行APIは、検証に使った現在時刻（アプリケーション層で取得した `now`）を明示して入れる（DEFAULT は直接の INSERT に備えたもの） |
 | free_busy_links | （チェック制約） | - | CHECK (`end_date >= start_date AND end_date - start_date <= 59`) | 期間は1日以上60日以下（開始日・終了日を含む） |
@@ -262,7 +262,7 @@
 | body | weekdays | integer[] | 必須 | 1〜7（1 = 月〜7 = 日）の整数の配列、1 件以上、重複なし | 対象とする曜日 |
 | body | startMinute | integer | 必須 | 0〜1410、30 の倍数、`endMinute` より小さい | 時間帯の開始（0:00 を基準にした分） |
 | body | endMinute | integer | 必須 | 30〜1440、30 の倍数、`startMinute` より大きい | 時間帯の終了（0:00 を基準にした分） |
-| body | timezone | string | 必須 | 1〜100 文字。`time.LoadLocation` で解釈できる IANA タイムゾーン名 | 発行時の端末のタイムゾーン |
+| body | timezone | string | 必須 | 1〜100 文字。`time.LoadLocation` で解釈できる IANA タイムゾーン名。`"Local"` は不可 | 発行時の端末のタイムゾーン |
 | body | expiresAt | string(date-time) | 必須 | RFC 3339、末尾 `Z`（[ADR-036](../adr/ADR-036-api-datetime-utc.md)）。発行時点より後、かつ `endDate` の翌日 0:00（`timezone`）以前 | 有効期限（UTC） |
 
 - 「`startDate` が今日以降か」「`expiresAt` が期間の終了日の翌日 0:00 以前か」は、サーバーが `timezone` で解釈して判定する（画面も同じ判定をして入力欄にエラーを出すが、最終判定はサーバー）
@@ -296,7 +296,7 @@
 | 400 | VALIDATION_ERROR | PERIOD_TOO_LONG | 期間（`startDate`〜`endDate`、両端を含む）が 60 日を超える |
 | 400 | VALIDATION_ERROR | NO_MATCHING_DAY | 期間・曜日・時間帯を展開した結果が0件（期間の中に `weekdays` の日がない、またはサマータイムで長さ0になる日・存在しない日を除くと残らない） |
 | 400 | VALIDATION_ERROR | NO_FUTURE_WINDOW | 展開した結果は1件以上あるが、「終了が発行時点を分単位に切り上げた時刻より後」かつ「開始が `expiresAt` より前」のものが1件もない |
-| 400 | VALIDATION_ERROR | INVALID_TIMEZONE | `timezone` が空、100 文字を超える、または `time.LoadLocation` で解釈できない |
+| 400 | VALIDATION_ERROR | INVALID_TIMEZONE | `timezone` が空、100 文字を超える、`"Local"`、または `time.LoadLocation` で解釈できない |
 | 400 | VALIDATION_ERROR | NO_WEEKDAY_SELECTED | `weekdays` が空 |
 | 400 | VALIDATION_ERROR | INVALID_WEEKDAYS | `weekdays` が 1〜7 以外の値・重複を含む（画面の操作では起きないため、入力欄に対応しないエラーとして扱う） |
 | 400 | VALIDATION_ERROR | INVALID_TIME_WINDOW | `startMinute`・`endMinute` が 0〜1440 の 30 分刻みでない、または `startMinute >= endMinute` |
@@ -313,7 +313,7 @@
 
 1. Cookie `session_id` から現在のセッションとユーザーを解決する（未解決は 401 `UNAUTHORIZED`）
 2. リクエストボディを受け取り、JSON のデコード・必須フィールド・各フィールドの型だけを検証する。失敗したら `details` のない 400 を返す。値の範囲は5でまとめて検証する（範囲のエラーを入力欄ごとに表示できるようにするため）
-3. `timezone` を `time.LoadLocation` で解釈する。失敗したら `INVALID_TIMEZONE` を `details[]` に追加する（以降の `timezone` が要るエラー判定は飛ばす）
+3. `timezone` を `time.LoadLocation` で解釈する。`"Local"` のとき、または失敗したら `INVALID_TIMEZONE` を `details[]` に追加する（以降の `timezone` が要るエラー判定は飛ばす）
 4. アプリケーション層で現在時刻 `now` を1回取得し、以降のすべての判定（「今日」・`expiresAt` の有効性・展開した時間帯の過去判定）に同じ値を使う
 5. 検出可能なエラーをすべて `details[]` にまとめ、1件以上あれば 400 を返す
    - 範囲のエラー（`START_DATE_PAST`・`END_BEFORE_START`・`PERIOD_TOO_LONG`・`NO_WEEKDAY_SELECTED`・`INVALID_WEEKDAYS`・`INVALID_TIME_WINDOW`・`EXPIRES_AT_NOT_IN_FUTURE`・`EXPIRES_AT_AFTER_PERIOD`・`NOTE_TOO_LONG`）
