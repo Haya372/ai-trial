@@ -35,7 +35,7 @@ description: 仕様書のPRに、画面モック・画面遷移のHTMLをPR arti
 
 ### ステップ 2: HTMLを作成する
 
-スクラッチパッドディレクトリ（システムプロンプトに記載の絶対パス）の `ui-mock/SPEC-XXX/` に、以下の2ファイルを作成する。リポジトリにはコミットしない（モックの正は仕様書の本文であり、PR artifactの版履歴で発行済みの内容を取り出せるため）。
+作業ディレクトリ（Claude Codeではスクラッチパッドディレクトリ（システムプロンプトに記載の絶対パス）、それ以外のツールでは `$TMPDIR`）の `ui-mock/SPEC-XXX/` に、以下の2ファイルを作成する。リポジトリにはコミットしない（モックの正は仕様書の本文であり、PR artifactの版履歴で発行済みの内容を取り出せるため）。
 
 | ファイル | 内容 |
 |---|---|
@@ -45,8 +45,8 @@ description: 仕様書のPRに、画面モック・画面遷移のHTMLをPR arti
 両ファイルに共通するルール:
 
 - 1ファイルで完結させる。CSSは `<style>` に書き、外部のCSS・フォント・画像・スクリプト（CDNを含む）を読み込まない。JavaScriptは使わない
-- 色・角丸・フォント・余白は `packages/ui/src/tokens.css` の `:root` のCSS変数を `<style>` にコピーして使う
-- ボタンの見た目は `docs/guidelines/design-tokens.md` の「アクションカラーの使い分け」の variant に合わせる（`primary` は1画面に1つ、破壊的な操作の最終確認は `destructive`）
+- 色・角丸・フォント・余白は `packages/ui/src/tokens.css` の `:root`（ライトモード）のCSS変数を `<style>` にコピーして使う。`.dark` は使わない
+- ボタンの variant は `docs/guidelines/design-tokens.md` の「アクションカラーの使い分け」で選ぶ（`primary` は1画面に1つ、破壊的な操作の最終確認は `destructive`）。variant ごとの背景・文字色・枠線は、`packages/ui/src/Button.tsx` の `buttonVariants` のクラス（`dark:` と `hover:` を除く）が指すCSS変数を使う
 - 各モック・ノードに、対応する仕様書の見出し（例: `基本フロー > 空き時間のリンクの発行 3`）を添える
 - 冒頭に、仕様書のファイル名と「画面の文言・要素・遷移は仕様書と一致させています。レイアウト・余白・サイズは実装と異なります。」を書く
 
@@ -62,7 +62,7 @@ description: 仕様書のPRに、画面モック・画面遷移のHTMLをPR arti
 
 - ノードは画面・状態ごとに1つとし、ステップ1で付けた名前とURLを書く
 - 矢印には、遷移のきっかけ（「『発行』をクリック（成功）」「閲覧APIが401」など）をラベルとして書く
-- 図は、ノードを `<div>`、矢印をインラインの `<svg>` で描く。基本フローの操作ごとに1行（左から右へ進む）に並べ、行の見出しに基本フローの `####` 見出しを書く
+- 図は、ノードを `<div>`、矢印をインラインの `<svg>` で描く。基本フローの操作ごとに1行（左から右へ進む）に並べ、行の見出しに基本フローの `####` 見出しを書く。基本フローに `####` 見出しがない仕様書では、基本フロー全体を1行にし、行の見出しを「基本フロー」にする
 
 ### ステップ 3: 仕様書と突き合わせる
 
@@ -70,7 +70,7 @@ description: 仕様書のPRに、画面モック・画面遷移のHTMLをPR arti
 
 - ステップ1で洗い出した画面・状態・遷移が、すべてモック・図にある
 - モックの文言が、仕様書の本文と一致している
-- 仕様書にない要素・文言・遷移がない
+- 仕様書にない要素・文言・遷移がない（ステップ2で埋めた具体的な値、冒頭に書く文言、モックの下の注記は対象にしない）
 
 ### ステップ 4: PR artifactとして発行する
 
@@ -80,7 +80,7 @@ artifact名は `SPEC-XXX 画面モック`・`SPEC-XXX 画面遷移` とする（
 gh pr-artifact publish <PR番号> "<scratchpad>/ui-mock/SPEC-XXX/screens.html#SPEC-XXX 画面モック" "<scratchpad>/ui-mock/SPEC-XXX/flow.html#SPEC-XXX 画面遷移"
 ```
 
-- `gh` はsandbox外で実行されるため、ファイルはスクラッチパッドの絶対パスで渡す（`$TMPDIR` はsandbox内と値が異なる）。パイプ・`&&`・`;` で他のコマンドと連結すると、コマンド全体がsandbox内で実行されて認証に失敗するため、単独で実行する
+- Claude Codeでは `gh` はsandbox外で実行されるため、ファイルはスクラッチパッドの絶対パスで渡す（`$TMPDIR` はsandbox内と値が異なる）。パイプ・`&&`・`;` で他のコマンドと連結すると、コマンド全体がsandbox内で実行されて認証に失敗するため、単独で実行する
 - 発行したartifactは、発行時点のPRのheadコミットに紐づく。`gh pr-artifact list` と「成果物」タブは、headコミットに紐づく版を表示する
 
 発行後、`gh pr-artifact list <PR番号> --json number,name,url` で2件が表示されることを確認し、artifactのURLをユーザーに伝える。
@@ -96,7 +96,7 @@ gh pr-artifact publish <PR番号> "<scratchpad>/ui-mock/SPEC-XXX/screens.html#SP
    gh pr-artifact view <PR番号> <artifact番号> --json body --jq .body
    ```
 
-   出力をWriteツールでスクラッチパッドの `ui-mock/SPEC-XXX/` に保存する
+   出力をステップ2の作業ディレクトリの `ui-mock/SPEC-XXX/` に保存する（Claude CodeではWriteツールで保存する）
 2. 仕様書の変更が画面・状態・遷移・文言に関わる場合は、ステップ1〜3をやり直してHTMLを直す
 3. ステップ4と同じ名前で発行する（画面に関わらない変更でも、新しいheadコミットに紐づけるために発行する）
 
