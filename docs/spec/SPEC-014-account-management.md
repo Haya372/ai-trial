@@ -1106,7 +1106,7 @@ sequenceDiagram
         API-->>UI: 204 + Set-Cookie: session_id=; Max-Age=0
     else users 行がある
         UC->>DB: DELETE FROM users WHERE id=?
-        Note over UC,DB: 外部キーの ON DELETE CASCADE で<br/>sessions・events・event_subscriptions・tags・<br/>recurring_event_series・email_notifications・<br/>password_reset_tokens・user_identities・<br/>sso_link_requests・sso_authorizations（purpose='reauth' の user_id）・<br/>email_change_requests を同じトランザクションで削除
+        Note over UC,DB: 外部キーの ON DELETE CASCADE で<br/>sessions・events・event_subscriptions・tags・<br/>recurring_event_series・email_notifications・<br/>password_reset_tokens・user_identities・<br/>sso_link_requests・sso_authorizations（purpose='reauth' の user_id）・<br/>email_change_requests・free_busy_links を同じトランザクションで削除
         UC->>DB: COMMIT
         API-->>UI: 204 + Set-Cookie: session_id=; Max-Age=0
     end
