@@ -161,6 +161,35 @@ func TestTwoFactorCredentialRepository_FindByUserIDForUpdate_RestoresAllFields(t
 	assertSameCredential(t, got, want)
 }
 
+// Every recovery code can be used up, which leaves the credential with none
+// (SPEC-016).
+func TestTwoFactorCredentialRepository_Find_NoRecoveryCodesLeft_RestoresWithNone(t *testing.T) {
+	setupTest(t)
+	repo := newTwoFactorRepo()
+	c := createTwoFactor(t, repo, createTwoFactorTestUserID(t))
+	if _, err := testPool.Exec(context.Background(),
+		"DELETE FROM user_recovery_codes WHERE user_id = $1", c.UserID()); err != nil {
+		t.Fatalf("delete recovery codes: %v", err)
+	}
+
+	got, err := repo.FindByUserID(context.Background(), c.UserID())
+	if err != nil {
+		t.Fatalf("FindByUserID: %v", err)
+	}
+	if n := len(got.RecoveryCodes()); n != 0 {
+		t.Errorf("FindByUserID recovery codes = %d, want 0", n)
+	}
+	locked := inTxValue(t, func(ctx context.Context) (twofactorcredential.TwoFactorCredential, error) {
+		return repo.FindByUserIDForUpdate(ctx, c.UserID())
+	})
+	if n := len(locked.RecoveryCodes()); n != 0 {
+		t.Errorf("FindByUserIDForUpdate recovery codes = %d, want 0", n)
+	}
+	if locked.UserID() != c.UserID() {
+		t.Errorf("FindByUserIDForUpdate UserID = %v, want %v", locked.UserID(), c.UserID())
+	}
+}
+
 func TestTwoFactorCredentialRepository_Find_NotEnabled_ReturnsErrTwoFactorNotEnabled(t *testing.T) {
 	setupTest(t)
 	repo := newTwoFactorRepo()

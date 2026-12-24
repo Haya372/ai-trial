@@ -30,17 +30,13 @@ func (r *twoFactorCredentialRepository) FindByUserID(
 	ctx context.Context,
 	userID uuid.UUID,
 ) (twofactorcredential.TwoFactorCredential, error) {
-	q := r.querier(ctx)
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", twoFactorTable)
-	row, err := q.FindTwoFactorCredentialByUserID(spanCtx, toPgUUID(userID))
-	endDBSpanNotFound(span, err)
-	if notFound, wasNoRows, mappedErr := checkNotFound(err, twofactorcredential.ErrTwoFactorNotEnabled); notFound {
-		if wasNoRows {
-			return nil, mappedErr
-		}
-		return nil, fmt.Errorf("find two-factor credential: %w", mappedErr)
+	rows, err := r.querier(spanCtx).FindTwoFactorCredentialByUserID(spanCtx, toPgUUID(userID))
+	endDBSpan(span, err)
+	if err != nil {
+		return nil, fmt.Errorf("find two-factor credential: %w", err)
 	}
-	return r.restore(ctx, q, row)
+	return credentialFromRows(rows)
 }
 
 func (r *twoFactorCredentialRepository) FindByUserIDForUpdate(
@@ -52,17 +48,16 @@ func (r *twoFactorCredentialRepository) FindByUserIDForUpdate(
 		return nil, fmt.Errorf("find two-factor credential for update: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", twoFactorTable)
-	row, err := q.FindTwoFactorCredentialByUserIDForUpdate(spanCtx, toPgUUID(userID))
-	endDBSpanNotFound(span, err)
-	if notFound, wasNoRows, mappedErr := checkNotFound(err, twofactorcredential.ErrTwoFactorNotEnabled); notFound {
-		if wasNoRows {
-			return nil, mappedErr
-		}
-		return nil, fmt.Errorf("find two-factor credential for update: %w", mappedErr)
+	rows, err := q.FindTwoFactorCredentialByUserIDForUpdate(spanCtx, toPgUUID(userID))
+	endDBSpan(span, err)
+	if err != nil {
+		return nil, fmt.Errorf("find two-factor credential for update: %w", err)
 	}
-	// The recovery codes are not locked themselves: every write to them goes
-	// through a use case that holds this row's lock first (SPEC-016).
-	return r.restore(ctx, q, row)
+	converted := make([]query.FindTwoFactorCredentialByUserIDRow, len(rows))
+	for i, row := range rows {
+		converted[i] = query.FindTwoFactorCredentialByUserIDRow(row)
+	}
+	return credentialFromRows(converted)
 }
 
 func (r *twoFactorCredentialRepository) Create(ctx context.Context, c twofactorcredential.TwoFactorCredential) error {
@@ -180,41 +175,6 @@ func (r *twoFactorCredentialRepository) DeleteByUserID(ctx context.Context, user
 	return nil
 }
 
-func (r *twoFactorCredentialRepository) restore(
-	ctx context.Context,
-	q *query.Queries,
-	row query.UserTotpCredential,
-) (twofactorcredential.TwoFactorCredential, error) {
-	spanCtx, span := r.startDBSpan(ctx, "SELECT", userRecoveryCodesTable)
-	codeRows, err := q.ListRecoveryCodesByUserID(spanCtx, row.UserID)
-	endDBSpan(span, err)
-	if err != nil {
-		return nil, fmt.Errorf("list recovery codes: %w", err)
-	}
-	codes := make([]twofactorcredential.RecoveryCode, 0, len(codeRows))
-	for _, cr := range codeRows {
-		hash, err := twofactorcredential.NewCodeHash(cr.CodeHash)
-		if err != nil {
-			return nil, fmt.Errorf("restore recovery code (user %s): %w", uuid.UUID(row.UserID.Bytes), err)
-		}
-		// Converted without totp.NewKeyVersion because Restore validates it.
-		codes = append(codes, twofactorcredential.NewRecoveryCode(hash, totp.KeyVersion(cr.KeyVersion), cr.CreatedAt.Time))
-	}
-	enc, err := totp.NewEncryptedSecret(row.EncryptedSecret)
-	if err != nil {
-		return nil, fmt.Errorf("restore encrypted secret (user %s): %w", uuid.UUID(row.UserID.Bytes), err)
-	}
-	return twofactorcredential.Restore(twofactorcredential.RestoreParams{
-		UserID:           uuid.UUID(row.UserID.Bytes),
-		EncryptedSecret:  enc,
-		KeyVersion:       totp.KeyVersion(row.KeyVersion),
-		LastUsedTimeStep: row.LastUsedTimeStep,
-		EnabledAt:        row.EnabledAt.Time,
-		CreatedAt:        row.CreatedAt.Time,
-		RecoveryCodes:    codes,
-	})
-}
-
 func (r *twoFactorCredentialRepository) insertRecoveryCodes(
 	ctx context.Context,
 	c twofactorcredential.TwoFactorCredential,
@@ -251,4 +211,45 @@ func (r *twoFactorCredentialRepository) deleteRecoveryCodes(ctx context.Context,
 		return fmt.Errorf("delete recovery codes: %w", err)
 	}
 	return nil
+}
+
+// credentialFromRows rebuilds a credential from the joined rows: one per
+// recovery code, or a single row with NULL code columns when none is left.
+func credentialFromRows(
+	rows []query.FindTwoFactorCredentialByUserIDRow,
+) (twofactorcredential.TwoFactorCredential, error) {
+	if len(rows) == 0 {
+		return nil, twofactorcredential.ErrTwoFactorNotEnabled
+	}
+	row := rows[0]
+	userID := uuid.UUID(row.UserID.Bytes)
+	codes := make([]twofactorcredential.RecoveryCode, 0, len(rows))
+	for _, cr := range rows {
+		if !cr.CodeHash.Valid {
+			continue
+		}
+		hash, err := twofactorcredential.NewCodeHash(cr.CodeHash.String)
+		if err != nil {
+			return nil, fmt.Errorf("restore recovery code (user %s): %w", userID, err)
+		}
+		// Converted without totp.NewKeyVersion because Restore validates it.
+		codes = append(codes, twofactorcredential.NewRecoveryCode(
+			hash,
+			totp.KeyVersion(cr.CodeKeyVersion.Int16),
+			cr.CodeCreatedAt.Time,
+		))
+	}
+	enc, err := totp.NewEncryptedSecret(row.EncryptedSecret)
+	if err != nil {
+		return nil, fmt.Errorf("restore encrypted secret (user %s): %w", userID, err)
+	}
+	return twofactorcredential.Restore(twofactorcredential.RestoreParams{
+		UserID:           userID,
+		EncryptedSecret:  enc,
+		KeyVersion:       totp.KeyVersion(row.KeyVersion),
+		LastUsedTimeStep: row.LastUsedTimeStep,
+		EnabledAt:        row.EnabledAt.Time,
+		CreatedAt:        row.CreatedAt.Time,
+		RecoveryCodes:    codes,
+	})
 }
