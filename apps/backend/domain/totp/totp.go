@@ -36,8 +36,10 @@ var base32NoPadding = base32.StdEncoding.WithPadding(base32.NoPadding)
 // Redacted is what fmt prints for a Secret or a plaintext recovery code.
 const Redacted = "[REDACTED]"
 
-// Secret is a plaintext TOTP secret. Formatting it with fmt prints Redacted
-// so it never reaches logs (data-handling-guidelines).
+// Secret is a plaintext TOTP secret. Formatting the value itself with fmt
+// prints Redacted (data-handling-guidelines). fmt cannot call methods on
+// unexported struct fields, so keep a Secret out of unexported fields of
+// values that may be formatted or logged.
 type Secret struct {
 	b []byte
 }

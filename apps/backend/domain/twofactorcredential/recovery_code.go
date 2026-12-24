@@ -61,8 +61,9 @@ func (r RecoveryCode) KeyVersion() totp.KeyVersion { return r.keyVersion }
 func (r RecoveryCode) CreatedAt() time.Time        { return r.createdAt }
 
 // PlainRecoveryCode is a newly issued recovery code, handed out only in the
-// response that issued it (SPEC-016). Formatting it with fmt prints
-// totp.Redacted so it never reaches logs (data-handling-guidelines).
+// response that issued it (SPEC-016). Formatting the value itself with fmt
+// prints totp.Redacted; as with totp.Secret, keep it out of unexported
+// fields of values that may be formatted or logged.
 type PlainRecoveryCode struct {
 	value string
 }
