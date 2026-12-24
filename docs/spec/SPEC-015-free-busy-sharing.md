@@ -213,7 +213,7 @@
 | free_busy_links | id | UUID | PRIMARY KEY, DEFAULT `uuid_generate_v4()` | リンクID。`DELETE /free-busy-links/{id}` のパスパラメータに使う |
 | free_busy_links | user_id | UUID | NOT NULL, REFERENCES `users(id)` ON DELETE CASCADE | 発行者。退会でリンクも削除（[SPEC-014](./SPEC-014-account-management.md) 退会） |
 | free_busy_links | token_hash | TEXT | NOT NULL, UNIQUE | 平文トークンの SHA-256（[ADR-028](../adr/ADR-028-event-share-token.md) と同じパターン）。平文トークンは保存しない |
-| free_busy_links | recipient_note | TEXT | NOT NULL, DEFAULT `''` | 宛先メモ。前後の空白を除去した値。未入力は空文字列。長さ上限はアプリケーション層で検証（Unicode のコードポイント数で 50 まで）。DB の `VARCHAR(n)` は PostgreSQL ではバイト数ではなく文字数だが、画面・サーバー・DB で同じ単位を維持するため TEXT + CHECK を使う |
+| free_busy_links | recipient_note | TEXT | NOT NULL, DEFAULT `''` | 宛先メモ。前後の空白を除去した値。未入力は空文字列。長さ上限はアプリケーション層で検証（Unicode のコードポイント数で 50 まで）。型は、既存のテーブルの自由入力の文字列（`users.display_name`・`events.title` など）と同じく TEXT とし、長さは下のチェック制約で制限する |
 | free_busy_links | start_date | DATE | NOT NULL | 期間の開始日（リンクのタイムゾーンのローカル日付） |
 | free_busy_links | end_date | DATE | NOT NULL | 期間の終了日（同上） |
 | free_busy_links | weekday_mask | SMALLINT | NOT NULL | 選択した曜日のビットマスク。`bit 0 = 月`〜`bit 6 = 日`。1件以上選択する制約条件を満たすため1〜127 |
