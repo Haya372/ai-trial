@@ -46,7 +46,13 @@ describe('/settings/account', () => {
     useAuthStore.setState({ user })
     vi.mocked(getAccount).mockResolvedValueOnce({
       status: 200,
-      data: { ...user, hasPassword: true, identities: [] },
+      data: {
+        ...user,
+        hasPassword: true,
+        identities: [],
+        twoFactor: { enabled: false },
+        sessionIssuedVia: 'password',
+      },
       headers: new Headers(),
     })
 
