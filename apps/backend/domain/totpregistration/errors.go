@@ -24,3 +24,13 @@ var (
 		"TOTP registration was started by another session",
 	)
 )
+
+const CodePasswordRequired = "PASSWORD_REQUIRED"
+
+// ErrPasswordRequired rejects starting a registration on an account without
+// a password: only users with a password can enable two-factor
+// authentication (SPEC-016).
+var ErrPasswordRequired = domain.NewDomainError(
+	CodePasswordRequired,
+	"a password is required to enable two-factor authentication",
+)
