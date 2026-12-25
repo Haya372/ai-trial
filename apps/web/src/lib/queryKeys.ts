@@ -39,3 +39,7 @@ export const ssoKeys = {
 export const accountKeys = {
   detail: ['account'] as const,
 }
+
+export const freeBusyLinksKeys = {
+  list: ['freeBusyLinks', 'list'] as const,
+}

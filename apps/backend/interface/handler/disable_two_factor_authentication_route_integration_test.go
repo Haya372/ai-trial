@@ -9,26 +9,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pquerna/otp"
-	pqtotp "github.com/pquerna/otp/totp"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
-	"github.com/Haya372/ai-trial/backend/domain/totp"
 )
-
-func (e enabledTwoFactor) currentCode(t *testing.T) string {
-	t.Helper()
-	code, err := pqtotp.GenerateCodeCustom(e.secret.Base32(), time.Now(), pqtotp.ValidateOpts{
-		Period: totp.PeriodSeconds, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1,
-	})
-	if err != nil {
-		t.Fatalf("GenerateCodeCustom: %v", err)
-	}
-	return code
-}
 
 func deleteTwoFactorRoute(
 	t *testing.T, router *chi.Mux, cookie *http.Cookie, body map[string]string,

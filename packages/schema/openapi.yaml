@@ -119,6 +119,8 @@ components:
       $ref: "./components/schemas/ConflictErrorResponse.yaml"
     TagConflictErrorResponse:
       $ref: "./components/schemas/TagConflictErrorResponse.yaml"
+    PayloadTooLargeErrorResponse:
+      $ref: "./components/schemas/PayloadTooLargeErrorResponse.yaml"
     InternalErrorResponse:
       $ref: "./components/schemas/InternalErrorResponse.yaml"
     NotFoundErrorResponse:

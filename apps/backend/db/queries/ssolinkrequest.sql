@@ -25,3 +25,14 @@ DELETE FROM sso_link_requests WHERE token_hash = $1;
 
 -- name: DeleteSSOLinkRequestsByUserID :exec
 DELETE FROM sso_link_requests WHERE user_id = $1;
+
+-- name: FindCurrentSSOLinkByTokenHash :one
+SELECT
+    r.user_id,
+    r.email,
+    r.expires_at,
+    EXISTS (
+        SELECT 1 FROM user_totp_credentials c WHERE c.user_id = r.user_id
+    ) AS two_factor_enabled
+FROM sso_link_requests r
+WHERE r.token_hash = $1;

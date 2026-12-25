@@ -23,6 +23,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
+	mw "github.com/Haya372/ai-trial/backend/interface/middleware"
 	"github.com/Haya372/ai-trial/backend/usecase"
 	"github.com/Haya372/ai-trial/backend/usecase/sso"
 )
@@ -281,5 +282,20 @@ func TestNewRouter_withdrawalRouteRequiresAuth(t *testing.T) {
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", rec.Code)
+	}
+}
+
+// The body limit runs before RequireAuth, so an oversized body is rejected
+// without a session and never reaches the nil handler (ADR-054).
+func TestNewRouter_oversizedBodyReturns413(t *testing.T) {
+	r := newNilHandlerTestRouter(t, routerTestToken)
+
+	body := strings.NewReader(strings.Repeat("a", int(mw.MaxRequestBodyBytes)+1))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/events", body)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want 413", rec.Code)
 	}
 }

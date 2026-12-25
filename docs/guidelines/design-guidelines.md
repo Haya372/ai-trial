@@ -32,6 +32,7 @@
 | 404 Not Found | `NOT_FOUND` | リソースが存在しない |
 | 409 Conflict | `CONFLICT` | 一意制約違反など競合状態 |
 | 410 Gone | `GONE` | 期限切れなど、以前は存在したが現在はアクセスできないリソース |
+| 413 Content Too Large | `PAYLOAD_TOO_LARGE` | リクエストボディが上限を超えた（[ADR-054](../adr/ADR-054-request-body-size-limit.md)） |
 | 500 Internal Server Error | `INTERNAL_ERROR` | サーバー内部エラー（詳細はログに記録） |
 
 この表には、複数のAPIで共通に使うエラーコードだけを載せる。共通のエラーコードを新しく追加した場合はこの表を更新する。

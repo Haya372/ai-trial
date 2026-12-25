@@ -24,6 +24,8 @@ import (
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/pquerna/otp"
+	pqtotp "github.com/pquerna/otp/totp"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/trace"
@@ -138,7 +140,9 @@ func buildRouteTestRouter() *chi.Mux {
 	idRepo := repository.NewUserIdentityRepository(routeTestPool, testTracerProvider)
 	linkIdentity := newRouteTestLinkIdentityCommand(userRepo, sessRepo, linkRepo, idRepo, txMgr)
 	ssoLink := handler.NewSSOLinkHandler(
-		ssouc.NewGetCurrentLinkQuery(linkRepo, usecase.RealClock{}),
+		ssouc.NewGetCurrentLinkQuery(
+			repository.NewSSOLinkQueryRepository(routeTestPool, testTracerProvider), usecase.RealClock{},
+		),
 		ssouc.NewCancelLinkCommand(linkRepo, txMgr),
 		linkIdentity,
 		testMeterProvider,
@@ -316,6 +320,31 @@ func sessionRowCount(t *testing.T, cookieValue string) int {
 		t.Fatalf("query session: %v", err)
 	}
 	return count
+}
+
+func assertSessionIssuedViaSSO(t *testing.T, cookieValue string) {
+	t.Helper()
+	var got string
+	err := routeTestPool.QueryRow(context.Background(),
+		"SELECT issued_via FROM sessions WHERE token_hash = $1",
+		session.NewToken(cookieValue).Hash().String()).Scan(&got)
+	if err != nil {
+		t.Fatalf("query session issued_via: %v", err)
+	}
+	if session.IssuedVia(got) != session.IssuedViaSSO {
+		t.Errorf("sessions.issued_via = %q, want %q", got, session.IssuedViaSSO)
+	}
+}
+
+func sessionCookieValue(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == testSessionCookieName {
+			return c.Value
+		}
+	}
+	t.Fatal("session cookie not set")
+	return ""
 }
 
 func assertSessionExistsInDB(t *testing.T, cookieValue string) {
@@ -884,10 +913,16 @@ func newRouteTestLinkIdentityCommand(
 	idRepo useridentity.Repository,
 	txMgr usecase.TransactionManager,
 ) *ssouc.LinkIdentityCommand {
+	keys, err := routeTestTwoFactorKeys()
+	if err != nil {
+		panic("parse two-factor master keys: " + err.Error())
+	}
 	templates, origin := newRouteTestEmailDeps()
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
 	return ssouc.NewLinkIdentityCommand(
-		linkRepo, userRepo, idRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
+		linkRepo, userRepo, idRepo, sessRepo, notifRepo,
+		repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
+		txMgr, usecase.RealClock{}, twofactorcrypto.NewSecretCipher(keys), templates, origin,
 	)
 }
 
@@ -1153,6 +1188,7 @@ func buildFreeBusyLinksTestRouter() *chi.Mux {
 	)
 
 	r := chi.NewRouter()
+	r.Use(mw.LimitRequestBody(mw.MaxRequestBodyBytes))
 	r.Post("/auth/signup", auth.Signup)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy-links", fbl.ListFreeBusyLinks)
@@ -1192,6 +1228,19 @@ func insertFreeBusyLinksTestLink(
 	return id
 }
 
+// currentTOTPCode returns the current 6-digit TOTP code for the given secret,
+// using the same defaults (SHA-1, 30 s, 6 digits) as the domain validator.
+func currentTOTPCode(t *testing.T, secret totp.Secret) string {
+	t.Helper()
+	// pqtotp.GenerateCode uses SHA-1, 30 s period, 6 digits — the same defaults
+	// as totp.validateOpts so a code generated here is accepted by VerifyCode.
+	code, err := pqtotp.GenerateCode(secret.Base32(), time.Now())
+	if err != nil {
+		t.Fatalf("GenerateCode: %v", err)
+	}
+	return code
+}
+
 // enabledTwoFactor holds a user's ID and the second factors (TOTP secret,
 // recovery codes) the user holds after enabling two-factor authentication
 // through the repository.
@@ -1229,4 +1278,15 @@ func enableRouteTestTwoFactor(t *testing.T, userID string) enabledTwoFactor {
 		t.Fatalf("create credential: %v", err)
 	}
 	return enabledTwoFactor{userID: userID, secret: secret, codes: codes}
+}
+
+func (e enabledTwoFactor) currentCode(t *testing.T) string {
+	t.Helper()
+	code, err := pqtotp.GenerateCodeCustom(e.secret.Base32(), time.Now(), pqtotp.ValidateOpts{
+		Period: totp.PeriodSeconds, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1,
+	})
+	if err != nil {
+		t.Fatalf("GenerateCodeCustom: %v", err)
+	}
+	return code
 }

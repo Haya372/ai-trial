@@ -32,8 +32,32 @@ func TestRoute_GetCurrentSSOLink_validRequest_returns200WithItsEmail(t *testing.
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}
-	if len(body) != 1 || body[fieldEmail] != "alice-link@ex.com" {
-		t.Errorf("body = %v, want only email alice-link@ex.com", body)
+	if len(body) != 2 || body[fieldEmail] != "alice-link@ex.com" || body["twoFactorEnabled"] != false {
+		t.Errorf("body = %v, want only email alice-link@ex.com and twoFactorEnabled false", body)
+	}
+}
+
+func TestRoute_GetCurrentSSOLink_twoFactorEnabled_returnsTrue(t *testing.T) {
+	setupRouteTest(t)
+	router := buildRouteTestRouter()
+
+	userID := getUserIDFromCookie(t, router, signupAndGetCookie(t, router, "alice-link@ex.com"))
+	token := insertRouteTestLinkRequest(t, userID, "alice-link@ex.com", time.Now())
+	execRouteTestSQL(t, `INSERT INTO user_totp_credentials (user_id, encrypted_secret, key_version, enabled_at)
+		VALUES ($1, '\x00', 1, NOW())`, userID)
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, ssoLinkRouteRequest(t, http.MethodGet, &token))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body["twoFactorEnabled"] != true {
+		t.Errorf("twoFactorEnabled = %v, want true", body["twoFactorEnabled"])
 	}
 }
 

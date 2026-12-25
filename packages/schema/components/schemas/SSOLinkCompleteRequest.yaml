@@ -6,3 +6,7 @@ properties:
     type: string
     description: The account password to confirm ownership before linking the SSO identity
     example: "SecurePass1!"
+  code:
+    type: string
+    description: The authenticator code. Required when the account has two-factor authentication enabled, and ignored otherwise
+    example: "123456"
