@@ -185,6 +185,7 @@ func buildRouteTestRouter() *chi.Mux {
 			repository.NewTotpRegistrationRepository(routeTestPool, testTracerProvider),
 			routeTestCipher, txMgr, usecase.RealClock{},
 		),
+		newRouteTestEnableTwoFactorCommand(userRepo, notifRepo, txMgr),
 		nil,
 		newRouteTestDisableTwoFactorCommand(userRepo, notifRepo, txMgr),
 		testMeterProvider, testLogger,
@@ -213,6 +214,7 @@ func buildRouteTestRouter() *chi.Mux {
 		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
 		Post(startRegistrationPath, twoFactor.StartRegistration)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(twoFactorPath, twoFactor.EnableTwoFactor)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Delete(twoFactorPath, twoFactor.DisableTwoFactor)
 	return r
 }
@@ -227,6 +229,24 @@ var routeTestTwoFactorKeys = sync.OnceValues(func() (twofactorcrypto.MasterKeys,
 		"1:" + base64.RawURLEncoding.EncodeToString([]byte("route-test-two-factor-master-key")),
 	)
 })
+
+// routeTestHasher hashes the recovery codes that enabling issues, so a test
+// can look a returned code up in storage.
+var routeTestHasher = twofactortest.Hasher{Current: 1}
+
+// newRouteTestEnableTwoFactorCommand uses routeTestCipher, which starting a
+// registration encrypts with, so it can decrypt what the start route stored.
+func newRouteTestEnableTwoFactorCommand(
+	userRepo user.Repository, notifRepo emailnotification.Repository, txMgr usecase.TransactionManager,
+) *twofactoruc.EnableCommand {
+	templates, origin := newRouteTestEmailDeps()
+	return twofactoruc.NewEnableCommand(
+		userRepo,
+		repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
+		repository.NewTotpRegistrationRepository(routeTestPool, testTracerProvider),
+		notifRepo, routeTestCipher, routeTestHasher, templates, origin, txMgr, usecase.RealClock{},
+	)
+}
 
 func newRouteTestDisableTwoFactorCommand(
 	userRepo user.Repository, notifRepo emailnotification.Repository, txMgr usecase.TransactionManager,
@@ -1282,4 +1302,33 @@ func (e enabledTwoFactor) currentCode(t *testing.T) string {
 		t.Fatalf("GenerateCodeCustom: %v", err)
 	}
 	return code
+}
+
+type startRegistrationRouteResult struct {
+	code       int
+	body       string
+	secret     string
+	otpauthURI string
+}
+
+func postStartRegistrationRoute(t *testing.T, router *chi.Mux, cookie *http.Cookie) startRegistrationRouteResult {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, startRegistrationPath, nil)
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	res := startRegistrationRouteResult{code: rec.Code, body: strings.TrimSpace(rec.Body.String())}
+	if rec.Code == http.StatusOK {
+		var body struct {
+			Secret     string `json:"secret"`
+			OtpauthURI string `json:"otpauthUri"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode body %q: %v", res.body, err)
+		}
+		res.secret, res.otpauthURI = body.Secret, body.OtpauthURI
+	}
+	return res
 }

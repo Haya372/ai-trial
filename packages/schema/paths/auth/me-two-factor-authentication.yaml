@@ -1,3 +1,75 @@
+post:
+  operationId: enableTwoFactorAuthentication
+  summary: Enable two-factor authentication of the current account
+  description: >-
+    Confirms the pending registration that this session started with a code
+    of its secret. On a match it saves the two-factor settings, issues 10
+    recovery codes, requests the notification email and deletes the pending
+    registration, in one transaction. A wrong code keeps the pending
+    registration and does not count toward the account lock. The
+    reauthentication is not checked again.
+  tags:
+    - auth
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../components/schemas/EnableTwoFactorAuthenticationRequest.yaml"
+  responses:
+    "200":
+      description: >-
+        Two-factor authentication is enabled. The recovery codes are returned
+        only in this response.
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/RecoveryCodesResponse.yaml"
+    "400":
+      description: >-
+        The body is malformed or the code is empty (no details), the code is
+        not six digits (details code INVALID_FORMAT), or the code does not
+        match the pending secret (details code CODE_MISMATCH).
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+              - $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "409":
+      description: >-
+        Two-factor authentication is already enabled (details code
+        TWO_FACTOR_ALREADY_ENABLED).
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/TwoFactorRegistrationConflictErrorResponse.yaml"
+    "410":
+      description: >-
+        There is no pending registration, it has expired, or another session
+        started it.
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/GoneErrorResponse.yaml"
+    "413":
+      description: Request body larger than 1 MiB
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/PayloadTooLargeErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"
 delete:
   operationId: disableTwoFactorAuthentication
   summary: Disable two-factor authentication of the current account

@@ -45,7 +45,7 @@ func buildReissueRouteTestRouter(t *testing.T) (*chi.Mux, func(email string) (*h
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
 
 	twoFactor := handler.NewTwoFactorHandler(
-		nil,
+		nil, nil,
 		authuc.NewReissueRecoveryCodesCommand(
 			userRepo, tfcRepo, notifRepo, txMgr, usecase.RealClock{}, cipher, hasher, templates, origin,
 		),

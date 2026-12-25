@@ -80,8 +80,10 @@ func NewEnableCommand(
 
 // Execute does not check the reauthentication: starting checked it, and
 // scanning the QR code may take most of the registration's 10 minutes
-// (SPEC-016). A wrong code is not counted as a failed login, so every
-// rejection writes nothing and rolls back.
+// (SPEC-016). A wrong code is not counted as a failed login, because a
+// signed-in, reauthenticated session is no path for a third party to guess
+// the second factor (SPEC-016), so a mismatch rolls back instead of
+// committing a failure count.
 func (c *EnableCommand) Execute(ctx context.Context, in EnableInput) (EnableOutput, error) {
 	code := strings.TrimSpace(in.Code)
 	if err := validateCode(code); err != nil {

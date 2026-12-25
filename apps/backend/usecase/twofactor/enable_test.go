@@ -81,8 +81,8 @@ func newEnableFixture(t *testing.T) *enableFixture {
 	return f
 }
 
-// registration returns the pending registration of f.secret, encrypted with
-// key version 1, started by sessionID createdAgo before fixedNow.
+// registration encrypts f.secret with key version 1, older than
+// cipher.Current, so confirming it re-encrypts the secret.
 func (f *enableFixture) registration(
 	t *testing.T, sessionID uuid.UUID, createdAgo time.Duration,
 ) totpregistration.TotpRegistration {
@@ -113,8 +113,6 @@ func (f *enableFixture) codeAt(t *testing.T, at time.Time) string {
 	return code
 }
 
-// expectPending expects the lookups that come before the code is checked:
-// the users row lock, no credential yet, and the locked registration.
 func (f *enableFixture) expectPending(reg totpregistration.TotpRegistration) {
 	f.users.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(f.user, nil)
 	f.credentials.EXPECT().FindByUserID(testutil.InTx{}, f.user.ID()).
