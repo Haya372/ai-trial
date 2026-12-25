@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -407,6 +409,94 @@ func TestSessionRepository_ExistsByID(t *testing.T) {
 				t.Errorf("ExistsByID() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSessionRepository_LockByID(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createSessionTestUser(t, "lock@example.com")
+	kept, deleted := session.NewToken("lock-kept"), session.NewToken("lock-deleted")
+	keptSession := createTestSession(t, repo, u, kept)
+	deletedSession := createTestSession(t, repo, u, deleted)
+	inTx(t, func(ctx context.Context) error {
+		return repo.DeleteByTokenHash(ctx, deleted.Hash())
+	})
+
+	for _, tt := range []struct {
+		name string
+		s    session.Session
+		want bool
+	}{
+		{"stored session", keptSession, true},
+		{"deleted session", deletedSession, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var got bool
+			inTx(t, func(ctx context.Context) error {
+				var err error
+				got, err = repo.LockByID(ctx, tt.s.ID())
+				return err
+			})
+			if got != tt.want {
+				t.Errorf("LockByID() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// The lock is what keeps a concurrent logout from deleting the session
+// before a row referencing it is saved (SPEC-016).
+func TestSessionRepository_LockByID_blocksDeleteUntilCommit(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createSessionTestUser(t, "lock-block@example.com")
+	s := createTestSession(t, repo, u, session.NewToken("lock-block"))
+
+	inTx(t, func(ctx context.Context) error {
+		if locked, err := repo.LockByID(ctx, s.ID()); err != nil || !locked {
+			t.Fatalf("LockByID() = %v, %v, want true", locked, err)
+		}
+		var pgErr *pgconn.PgError
+		if err := deleteSessionWithLockTimeout(t, s.ID()); !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
+			t.Errorf("delete while locked error = %v, want lock_not_available (55P03)", err)
+		}
+		return nil
+	})
+
+	if err := deleteSessionWithLockTimeout(t, s.ID()); err != nil {
+		t.Errorf("delete after commit error = %v, want nil", err)
+	}
+}
+
+// deleteSessionWithLockTimeout deletes the session on another connection,
+// giving up quickly instead of waiting for a lock.
+func deleteSessionWithLockTimeout(t *testing.T, id uuid.UUID) error {
+	t.Helper()
+	tx, err := testPool.Begin(context.Background())
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() {
+		if err := tx.Rollback(context.Background()); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			t.Errorf("rollback: %v", err)
+		}
+	}()
+	if _, err := tx.Exec(context.Background(), "SET LOCAL lock_timeout = '100ms'"); err != nil {
+		t.Fatalf("set lock_timeout: %v", err)
+	}
+	if _, err := tx.Exec(context.Background(), "DELETE FROM sessions WHERE id = $1", id); err != nil {
+		return err
+	}
+	return tx.Commit(context.Background())
+}
+
+func TestSessionRepository_LockByID_requiresTransaction(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+
+	if _, err := repo.LockByID(context.Background(), uuid.New()); err == nil {
+		t.Error("LockByID outside a transaction error = nil, want an error")
 	}
 }
 
