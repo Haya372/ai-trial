@@ -34,6 +34,10 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
+	"github.com/Haya372/ai-trial/backend/domain/totp"
+	"github.com/Haya372/ai-trial/backend/domain/totpregistration"
+	"github.com/Haya372/ai-trial/backend/domain/twofactorchallenge"
+	"github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
@@ -155,6 +159,7 @@ func providers(ctx context.Context) []any {
 		newReauthenticatePasswordExecutor,
 		newChangePasswordExecutor,
 		newSetupPasswordExecutor,
+		newDisableTwoFactorExecutor,
 		newWithdrawAccountExecutor,
 		newRequestEmailChangeExecutor,
 		newConfirmEmailChangeExecutor,
@@ -191,6 +196,7 @@ func providers(ctx context.Context) []any {
 		handler.NewSSOCallbackHandler,
 		handler.NewReauthenticationHandler,
 		handler.NewPasswordHandler,
+		handler.NewTwoFactorHandler,
 		handler.NewEmailChangeHandler,
 		handler.NewWithdrawalHandler,
 		handler.NewIdentityHandler,
@@ -371,6 +377,25 @@ func newChangePasswordExecutor(
 	origin authuc.WebAppOrigin,
 ) handler.ChangePasswordExecutor {
 	return authuc.NewChangePasswordCommand(ur, sr, cr, nr, tx, clock, templates, origin)
+}
+
+func newDisableTwoFactorExecutor(
+	ur user.Repository,
+	cr twofactorcredential.Repository,
+	rr totpregistration.Repository,
+	chr twofactorchallenge.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+	cipher totp.SecretCipher,
+	hasher twofactorcredential.RecoveryCodeHasher,
+) handler.DisableTwoFactorExecutor {
+	return authuc.NewDisableTwoFactorCommand(authuc.DisableTwoFactorDeps{
+		Users: ur, Credentials: cr, Registrations: rr, Challenges: chr, Notifications: nr,
+		Tx: tx, Clock: clock, Templates: templates, Origin: origin, Cipher: cipher, Hasher: hasher,
+	})
 }
 
 func newSetupPasswordExecutor(
@@ -614,6 +639,7 @@ func newRouter(
 	ssoCallback *handler.SSOCallbackHandler,
 	reauth *handler.ReauthenticationHandler,
 	password *handler.PasswordHandler,
+	twoFactor *handler.TwoFactorHandler,
 	emailChange *handler.EmailChangeHandler,
 	withdrawal *handler.WithdrawalHandler,
 	identity *handler.IdentityHandler,
@@ -652,6 +678,8 @@ func newRouter(
 		Post("/auth/me/reauthentications", reauth.ReauthenticateWithPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password", password.ChangePassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password-setup", password.SetupPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Delete("/auth/me/two-factor-authentication", twoFactor.DisableTwoFactor)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Post("/auth/me/email-change-requests", emailChange.RequestEmailChange)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/auth/me", withdrawal.WithdrawAccount)

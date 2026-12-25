@@ -5,6 +5,7 @@ package handler_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,6 +41,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
+	"github.com/Haya372/ai-trial/backend/infrastructure/twofactorcrypto"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
 	mw "github.com/Haya372/ai-trial/backend/interface/middleware"
 	"github.com/Haya372/ai-trial/backend/usecase"
@@ -166,6 +168,9 @@ func buildRouteTestRouter() *chi.Mux {
 		providers, testMeterProvider, testLogger,
 	)
 
+	twoFactor := handler.NewTwoFactorHandler(newRouteTestDisableTwoFactorCommand(userRepo, notifRepo, txMgr),
+		testMeterProvider, testLogger)
+
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
@@ -187,7 +192,34 @@ func buildRouteTestRouter() *chi.Mux {
 	).WithdrawAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
 		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Delete(twoFactorPath, twoFactor.DisableTwoFactor)
 	return r
+}
+
+// routeTestTwoFactorKeys is one 32-byte master key generation, so the route
+// tests encrypt and hash with the real algorithms (ADR-051, ADR-052).
+var routeTestTwoFactorKeys = sync.OnceValues(func() (twofactorcrypto.MasterKeys, error) {
+	return twofactorcrypto.ParseMasterKeys(
+		"1:" + base64.RawURLEncoding.EncodeToString([]byte("route-test-two-factor-master-key")),
+	)
+})
+
+func newRouteTestDisableTwoFactorCommand(
+	userRepo user.Repository, notifRepo emailnotification.Repository, txMgr usecase.TransactionManager,
+) *authuc.DisableTwoFactorCommand {
+	keys, err := routeTestTwoFactorKeys()
+	if err != nil {
+		panic("parse two-factor master keys: " + err.Error())
+	}
+	templates, origin := newRouteTestEmailDeps()
+	return authuc.NewDisableTwoFactorCommand(authuc.DisableTwoFactorDeps{
+		Users:         userRepo,
+		Credentials:   repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
+		Registrations: repository.NewTotpRegistrationRepository(routeTestPool, testTracerProvider),
+		Challenges:    repository.NewTwoFactorChallengeRepository(routeTestPool, testTracerProvider),
+		Notifications: notifRepo, Tx: txMgr, Clock: usecase.RealClock{}, Templates: templates, Origin: origin,
+		Cipher: twofactorcrypto.NewSecretCipher(keys), Hasher: twofactorcrypto.NewRecoveryCodeHasher(keys),
+	})
 }
 
 // routeTestIdentityProvider is the only provider registered in the route test
