@@ -48,7 +48,7 @@ git fetch origin <baseRefName> pull/<PR番号>/head
 | 条件 | 対象 |
 |---|---|
 | `last_review_commit_id` が `null`（初回） | `git diff origin/<baseRefName>...<headRefOid>` |
-| `git fetch origin <last_review_commit_id>` が失敗する | `git diff origin/<baseRefName>...<headRefOid>` と、未解決のスレッド |
+| `git cat-file -e <last_review_commit_id>` が失敗し、`git fetch origin <last_review_commit_id>` も失敗する（force-pushで消えたコミットを取得できない） | `git diff origin/<baseRefName>...<headRefOid>` と、未解決のスレッド |
 | `git merge-base --is-ancestor <last_review_commit_id> <headRefOid>` が失敗する（リベース・force-push後）、または `git log --merges <last_review_commit_id>..<headRefOid>` が1件以上出力する（ベースブランチをmerge済み） | 下記の「PRの差分の変化」と、未解決のスレッド |
 | 上のどれにも当たらない | `git diff <last_review_commit_id>..<headRefOid>` と、未解決のスレッド |
 
@@ -134,7 +134,7 @@ git diff --no-index "$TMPDIR/pr-<PR番号>-prev.diff" "$TMPDIR/pr-<PR番号>-cur
 
 指摘が、前回までの `pr-review` の指摘への修正で生じたもの（修正したコミットの変更行への指摘）の場合は、本文に元のスレッドのURLを書く。`review-response` スキルは、これを見て修正の方式を見直す。
 
-今回そのような必須の指摘がある場合は、前回の `pr-review` のインラインの指摘（`threads[].comments[0].body` が `<!-- pr-review -->` で始まり、前回のレビューで投稿したもの）に、`[必須]` で元のスレッドのURLを持つものがあるかを確かめる。あれば、ステップ6で方式の見直しを提案する。
+今回そのような必須の指摘がある場合は、前回の `pr-review` のインラインの指摘（`threads[].comments[0].body` が `<!-- pr-review -->` で始まり、`comments[0].original_commit_id` が `last_review_commit_id` と一致するもの）に、`[必須]` で元のスレッドのURLを持つものがあるかを確かめる。あれば、ステップ6で方式の見直しを提案する。
 
 ### ステップ 5: 投稿する
 
@@ -154,7 +154,7 @@ git diff --no-index "$TMPDIR/pr-<PR番号>-prev.diff" "$TMPDIR/pr-<PR番号>-cur
 | 上に当たらず、「保留した指摘」に書いた指摘、または仕様への質問がある | 「保留した指摘・仕様への質問の確認が済むまで、マージ可否を保留します」 |
 | 上のどれにも当たらない | 「マージを止める指摘はありません。任意の指摘への対応後、再レビューは不要です」 |
 
-未解決のスレッドのうち、`[必須]`・`[任意]` の印がないもの（人のレビュワーのコメントなど）は、その指摘の内容に上の重要度の基準を当てはめてから数える。
+未解決のスレッドのうち、`[必須]`・`[任意]` の印がないもの（人のレビュワーのコメントなど）は、その指摘の内容にステップ4の重要度の基準を当てはめる。必須に当たれば、1行目の「マージを止める指摘」の件数に含める。
 
 ステップ4で「保留した指摘」「除外した指摘」に書くと決めた指摘があれば、`body` の末尾にその見出しを置き、1件ずつ `<ファイルパス>:<行>` と指摘の要約を書く。次回のレビューは、この本文と照合して同じ指摘を見分ける。
 
