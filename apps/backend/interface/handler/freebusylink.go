@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -114,8 +115,13 @@ var errIssueFreeBusyLinkFieldMissing = errors.New("required field is missing")
 // carries no field: SPEC-015 answers it with a 400 without details, unlike
 // the out-of-range values the use case lists in details.
 func decodeIssueFreeBusyLinkInput(r *http.Request) (freebusylinkuc.IssueLinkInput, error) {
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		return freebusylinkuc.IssueLinkInput{}, err
+	}
+	// json.Unmarshal, unlike json.Decoder, rejects data after the object.
 	var body issueFreeBusyLinkBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := json.Unmarshal(raw, &body); err != nil {
 		return freebusylinkuc.IssueLinkInput{}, err
 	}
 	if !body.hasRequiredFields() {
@@ -130,7 +136,6 @@ func decodeIssueFreeBusyLinkInput(r *http.Request) (freebusylinkuc.IssueLinkInpu
 	if body.RecipientNote != nil {
 		in.RecipientNote = *body.RecipientNote
 	}
-	var err error
 	if in.StartDate, err = parseFreeBusyLocalDate(*body.StartDate); err != nil {
 		return freebusylinkuc.IssueLinkInput{}, err
 	}

@@ -232,6 +232,14 @@ func TestFreeBusyLinkHandler_IssueFreeBusyLink_MalformedBody_Returns400WithoutDe
 		{name: "not JSON", body: func(*testing.T) string { return "{" }},
 		{name: "empty body", body: func(*testing.T) string { return "" }},
 		{name: "JSON null", body: func(*testing.T) string { return "null" }},
+		{name: "trailing data after the object", body: func(t *testing.T) string {
+			t.Helper()
+			return issueFreeBusyLinkBody(t, nil) + "xyz"
+		}},
+		{name: "two concatenated objects", body: func(t *testing.T) string {
+			t.Helper()
+			return issueFreeBusyLinkBody(t, nil) + issueFreeBusyLinkBody(t, nil)
+		}},
 	}
 	requiredFields := []string{
 		keyStartDate, keyEndDate, keyWeekdays, keyStartMinute, keyEndMinute, keyTimezone, keyExpiresAt,
