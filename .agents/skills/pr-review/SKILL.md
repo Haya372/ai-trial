@@ -48,21 +48,19 @@ git fetch origin <baseRefName> pull/<PR番号>/head
 | 条件 | 対象 |
 |---|---|
 | `last_review_commit_id` が `null`（初回） | `git diff origin/<baseRefName>...<headRefOid>` |
-| `git cat-file -e <last_review_commit_id>` が失敗し、`git fetch origin <last_review_commit_id>` も失敗する（force-pushで消えたコミットを取得できない） | `git diff origin/<baseRefName>...<headRefOid>` と、未解決のスレッド |
-| `git merge-base --is-ancestor <last_review_commit_id> <headRefOid>` が失敗する（リベース・force-push後）、または `git log --merges <last_review_commit_id>..<headRefOid>` が1件以上出力する（ベースブランチをmerge済み） | 下記の「PRの差分の変化」と、未解決のスレッド |
+| `git merge-base --is-ancestor <last_review_commit_id> <headRefOid>` が失敗する（リベース・force-push後） | `git diff origin/<baseRefName>...<headRefOid>` と、未解決のスレッド |
+| `git log --merges <last_review_commit_id>..<headRefOid>` が1件以上出力する（ベースブランチをmerge済み） | 下記の「merge後の対象」と、未解決のスレッド |
 | 上のどれにも当たらない | `git diff <last_review_commit_id>..<headRefOid>` と、未解決のスレッド |
 
-リベース・mergeの後も差分全体を対象にしない。前回までのレビューで対象にした行を毎回読み直すと、そのたびに新しい指摘が出て、レビューが収束しない。
+merge後も差分全体を対象にしない。前回までのレビューで対象にした行を毎回読み直すと、そのたびに新しい指摘が出て、レビューが収束しない。
 
-PRの差分の変化は、前回のレビュー時点のPRの差分と、今回のPRの差分を比べて求める。ベースブランチから取り込んだ変更は両方の差分に出ないので除かれ、PRが前回以降に追加・削除・取り消した変更が残る。
+merge後の対象は、次の3つである。
 
-```bash
-git diff $(git merge-base origin/<baseRefName> <last_review_commit_id>) <last_review_commit_id> >| "$TMPDIR/pr-<PR番号>-prev.diff"
-git diff origin/<baseRefName>...<headRefOid> >| "$TMPDIR/pr-<PR番号>-curr.diff"
-git diff --no-index "$TMPDIR/pr-<PR番号>-prev.diff" "$TMPDIR/pr-<PR番号>-curr.diff"
-```
-
-最後の出力で `+`・`-` の付いた差分の行が、レビューの対象になる変更である。指摘する行番号は、`git diff origin/<baseRefName>...<headRefOid>` の同じ変更の行で確かめる。
+| 対象 | 求め方 |
+|---|---|
+| 前回のレビュー以降に、PRのブランチで作ったコミットの変更 | `git log --first-parent --no-merges -p <last_review_commit_id>..<headRefOid>` |
+| mergeの衝突の解消 | `git log --first-parent --merges --format=%H <last_review_commit_id>..<headRefOid>` の各コミットを `git show --remerge-diff <コミット>` で表示する |
+| ベースブランチの変更で壊れるPRの記述・コード | `git diff --name-only $(git merge-base origin/<baseRefName> <last_review_commit_id>) $(git merge-base origin/<baseRefName> <headRefOid>)` で、取り込んだ変更のファイルを出す。PRの変更行（`git diff origin/<baseRefName>...<headRefOid>`）が、そのファイルや、そのファイルで変わった関数・パス・規則を参照していないか確かめる |
 
 2回目以降で `last_review_commit_id` からの差分を対象にする場合も、変更した関数・コンポーネント・型の呼び出し元と依存先を `git grep` で探し、変更による影響（共有の状態・フック・インターフェースの変化）を確認する。
 
@@ -200,7 +198,7 @@ gh api repos/{owner}/{repo}/pulls/<PR番号>/reviews --method POST --input "<pay
 ## チェックリスト
 
 - [ ] Issueの要件・受け入れ条件、仕様書、既存スレッドを読んだか
-- [ ] 2回目以降は、差分の起点を `last_review_commit_id` から決めたか（リベース・merge後も、PRの差分の変化だけを対象にしたか）
+- [ ] 2回目以降は、差分の起点を `last_review_commit_id` から決めたか（merge後は、PRのブランチのコミット・衝突の解消・取り込んだ変更の影響だけを対象にしたか）
 - [ ] 確認結果のない受け入れ条件と、`fix` のPRで修正前の結果のない行を指摘したか
 - [ ] 変更したコードの呼び出し元・依存先を確認したか
 - [ ] 正しさを確認したか（Claude Codeでは `code-review` を `--comment` なしで呼んだか）
