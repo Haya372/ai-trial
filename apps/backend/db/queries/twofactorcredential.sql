@@ -9,16 +9,20 @@ LEFT JOIN user_recovery_codes r ON r.user_id = c.user_id
 WHERE c.user_id = $1
 ORDER BY r.created_at, r.id;
 
--- name: FindTwoFactorCredentialByUserIDForUpdate :many
--- Only the credential row is locked: every write to the recovery codes runs
--- after taking this lock (SPEC-016).
-SELECT c.user_id, c.encrypted_secret, c.key_version, c.last_used_time_step, c.enabled_at, c.created_at,
-       r.code_hash, r.key_version AS code_key_version, r.created_at AS code_created_at
-FROM user_totp_credentials c
-LEFT JOIN user_recovery_codes r ON r.user_id = c.user_id
-WHERE c.user_id = $1
-ORDER BY r.created_at, r.id
-FOR UPDATE OF c;
+-- name: FindTwoFactorCredentialByUserIDForUpdate :one
+-- The recovery codes are read by a separate statement after this lock is
+-- taken: a statement that waited on the lock still reads joined rows from the
+-- snapshot it started with, which would miss codes the lock holder committed.
+SELECT user_id, encrypted_secret, key_version, last_used_time_step, enabled_at, created_at
+FROM user_totp_credentials
+WHERE user_id = $1
+FOR UPDATE;
+
+-- name: ListRecoveryCodesByUserID :many
+SELECT code_hash, key_version, created_at
+FROM user_recovery_codes
+WHERE user_id = $1
+ORDER BY created_at, id;
 
 -- name: InsertTwoFactorCredential :exec
 INSERT INTO user_totp_credentials (user_id, encrypted_secret, key_version, last_used_time_step, enabled_at, created_at)

@@ -49,16 +49,51 @@ func (r *twoFactorCredentialRepository) FindByUserIDForUpdate(
 		return nil, fmt.Errorf("find two-factor credential for update: %w", err)
 	}
 	spanCtx, span := r.startDBSpan(ctx, "SELECT", twoFactorTable)
-	rows, err := q.FindTwoFactorCredentialByUserIDForUpdate(spanCtx, toPgUUID(userID))
+	cred, err := q.FindTwoFactorCredentialByUserIDForUpdate(spanCtx, toPgUUID(userID))
+	endDBSpanNotFound(span, err)
+	if notFound, wasNoRows, mappedErr := checkNotFound(err, twofactorcredential.ErrTwoFactorNotEnabled); notFound {
+		if wasNoRows {
+			return nil, mappedErr
+		}
+		return nil, fmt.Errorf("find two-factor credential for update: %w", mappedErr)
+	}
+	// Read after the lock is held, in a statement of its own, so the codes are
+	// the ones the previous lock holder committed.
+	spanCtx, span = r.startDBSpan(ctx, "SELECT", userRecoveryCodesTable)
+	codeRows, err := q.ListRecoveryCodesByUserID(spanCtx, cred.UserID)
 	endDBSpan(span, err)
 	if err != nil {
-		return nil, fmt.Errorf("find two-factor credential for update: %w", err)
+		return nil, fmt.Errorf("list recovery codes: %w", err)
 	}
-	converted := make([]query.FindTwoFactorCredentialByUserIDRow, len(rows))
-	for i, row := range rows {
-		converted[i] = query.FindTwoFactorCredentialByUserIDRow(row)
+	return credentialFromRows(joinedRows(cred, codeRows))
+}
+
+// joinedRows shapes the locked credential and its codes like the rows of
+// FindTwoFactorCredentialByUserID, so both reads share credentialFromRows.
+func joinedRows(
+	cred query.UserTotpCredential,
+	codeRows []query.ListRecoveryCodesByUserIDRow,
+) []query.FindTwoFactorCredentialByUserIDRow {
+	base := query.FindTwoFactorCredentialByUserIDRow{
+		UserID:           cred.UserID,
+		EncryptedSecret:  cred.EncryptedSecret,
+		KeyVersion:       cred.KeyVersion,
+		LastUsedTimeStep: cred.LastUsedTimeStep,
+		EnabledAt:        cred.EnabledAt,
+		CreatedAt:        cred.CreatedAt,
 	}
-	return credentialFromRows(converted)
+	if len(codeRows) == 0 {
+		return []query.FindTwoFactorCredentialByUserIDRow{base}
+	}
+	rows := make([]query.FindTwoFactorCredentialByUserIDRow, len(codeRows))
+	for i, cr := range codeRows {
+		row := base
+		row.CodeHash = pgtype.Text{String: cr.CodeHash, Valid: true}
+		row.CodeKeyVersion = pgtype.Int2{Int16: cr.KeyVersion, Valid: true}
+		row.CodeCreatedAt = cr.CreatedAt
+		rows[i] = row
+	}
+	return rows
 }
 
 func (r *twoFactorCredentialRepository) Create(ctx context.Context, c twofactorcredential.TwoFactorCredential) error {
