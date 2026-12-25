@@ -23,6 +23,8 @@ paths:
     $ref: "./paths/auth/me-password-setup.yaml"
   /auth/me/email-change-requests:
     $ref: "./paths/auth/me-email-change-requests.yaml"
+  /auth/me/two-factor-authentication/recovery-codes:
+    $ref: "./paths/auth/me-two-factor-authentication-recovery-codes.yaml"
   /auth/me/identities/{provider}:
     $ref: "./paths/auth/me-identities-provider.yaml"
   /auth/email-change:
@@ -161,6 +163,12 @@ components:
       $ref: "./components/schemas/RecurrenceSpec.yaml"
     RecurringSeriesResponse:
       $ref: "./components/schemas/RecurringSeriesResponse.yaml"
+    ReissueRecoveryCodesRequest:
+      $ref: "./components/schemas/ReissueRecoveryCodesRequest.yaml"
+    RecoveryCodesResponse:
+      $ref: "./components/schemas/RecoveryCodesResponse.yaml"
+    TwoFactorNotEnabledErrorResponse:
+      $ref: "./components/schemas/TwoFactorNotEnabledErrorResponse.yaml"
     FreeBusyLinkSummary:
       $ref: "./components/schemas/FreeBusyLinkSummary.yaml"
     FreeBusyLinksListResponse:
