@@ -35,3 +35,6 @@ DELETE FROM sessions WHERE user_id = @user_id AND id <> @keep_id;
 
 -- name: SessionExistsByID :one
 SELECT EXISTS (SELECT 1 FROM sessions WHERE id = $1);
+
+-- name: LockSessionByID :many
+SELECT id FROM sessions WHERE id = $1 FOR KEY SHARE;

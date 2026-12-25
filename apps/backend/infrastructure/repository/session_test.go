@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
@@ -407,6 +408,48 @@ func TestSessionRepository_ExistsByID(t *testing.T) {
 				t.Errorf("ExistsByID() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSessionRepository_LockByID(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+	u := createSessionTestUser(t, "lock@example.com")
+	kept, deleted := session.NewToken("lock-kept"), session.NewToken("lock-deleted")
+	keptSession := createTestSession(t, repo, u, kept)
+	deletedSession := createTestSession(t, repo, u, deleted)
+	inTx(t, func(ctx context.Context) error {
+		return repo.DeleteByTokenHash(ctx, deleted.Hash())
+	})
+
+	for _, tt := range []struct {
+		name string
+		s    session.Session
+		want bool
+	}{
+		{"stored session", keptSession, true},
+		{"deleted session", deletedSession, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var got bool
+			inTx(t, func(ctx context.Context) error {
+				var err error
+				got, err = repo.LockByID(ctx, tt.s.ID())
+				return err
+			})
+			if got != tt.want {
+				t.Errorf("LockByID() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSessionRepository_LockByID_requiresTransaction(t *testing.T) {
+	setupTest(t)
+	repo := repository.NewSessionRepository(testPool, testTracerProvider)
+
+	if _, err := repo.LockByID(context.Background(), uuid.New()); err == nil {
+		t.Error("LockByID outside a transaction error = nil, want an error")
 	}
 }
 

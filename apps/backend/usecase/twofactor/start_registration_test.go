@@ -73,7 +73,7 @@ func newStartFixture(t *testing.T, reauthAgo time.Duration) *startFixture {
 
 func (f *startFixture) expectLocked(u user.User) {
 	f.users.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(u, nil)
-	f.sessions.EXPECT().ExistsByID(testutil.InTx{}, f.sess.ID()).Return(true, nil)
+	f.sessions.EXPECT().LockByID(testutil.InTx{}, f.sess.ID()).Return(true, nil)
 }
 
 func (f *startFixture) expectNotEnabled() {
@@ -171,7 +171,7 @@ func TestStartRegistrationCommand_Execute_rejectsUserWithTwoFactorEnabled(t *tes
 func TestStartRegistrationCommand_Execute_rejectsSessionDeletedBeforeTheLock(t *testing.T) {
 	f := newStartFixture(t, time.Minute)
 	f.users.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(f.user, nil)
-	f.sessions.EXPECT().ExistsByID(testutil.InTx{}, f.sess.ID()).Return(false, nil)
+	f.sessions.EXPECT().LockByID(testutil.InTx{}, f.sess.ID()).Return(false, nil)
 
 	if _, err := f.execute(); !errors.Is(err, session.ErrSessionNotFound) {
 		t.Errorf("Execute error = %v, want ErrSessionNotFound", err)
@@ -182,6 +182,10 @@ func TestStartRegistrationCommand_Execute_returnsStorageErrors(t *testing.T) {
 	cases := map[string]func(f *startFixture){
 		"lock user": func(f *startFixture) {
 			f.users.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(nil, errDB)
+		},
+		"check session": func(f *startFixture) {
+			f.users.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(f.user, nil)
+			f.sessions.EXPECT().LockByID(testutil.InTx{}, f.sess.ID()).Return(false, errDB)
 		},
 		"find credential": func(f *startFixture) {
 			f.expectLocked(f.user)

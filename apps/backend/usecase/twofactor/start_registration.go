@@ -72,11 +72,11 @@ func (c *StartRegistrationCommand) Execute(
 		if err != nil {
 			return fmt.Errorf("lock user: %w", err)
 		}
-		// A password change, setup or reset that committed first deleted this
-		// session under this lock; saving would then fail on the session
-		// foreign key, so the request is answered as signed out instead
-		// (SPEC-016, SPEC-014).
-		exists, err := c.sessionRepo.ExistsByID(ctx, in.Session.ID())
+		// The registration references the session, so the session is locked
+		// against deletion: a logout, which does not take the users row lock,
+		// would otherwise delete it before the save and fail the foreign key.
+		// One already deleted is answered as signed out (SPEC-016).
+		exists, err := c.sessionRepo.LockByID(ctx, in.Session.ID())
 		if err != nil {
 			return fmt.Errorf("check session: %w", err)
 		}
