@@ -1,0 +1,9 @@
+type: object
+required:
+  - status
+properties:
+  status:
+    type: string
+    enum:
+      - two_factor_required
+    description: The password matched and two-factor authentication is enabled, so the second step is required

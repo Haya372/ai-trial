@@ -134,7 +134,7 @@ func buildRouteTestRouter() *chi.Mux {
 		changeRepo, challengeRepo, txMgr, usecase.RealClock{},
 	)
 
-	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
+	auth := handler.NewAuthHandler(signup, login, logout, testMeterProvider, testLogger)
 	pwReset := handler.NewPasswordResetHandler(requestReset, resetPassword, testLogger)
 	linkRepo := repository.NewSSOLinkRequestRepository(routeTestPool, testTracerProvider)
 	idRepo := repository.NewUserIdentityRepository(routeTestPool, testTracerProvider)
@@ -269,7 +269,12 @@ func newRouteTestLoginCommand(
 ) *authuc.LoginCommand {
 	templates, origin := newRouteTestEmailDeps()
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
-	return authuc.NewLoginCommand(userRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin)
+	return authuc.NewLoginCommand(authuc.LoginDeps{
+		Users: userRepo, Sessions: sessRepo, Notifications: notifRepo,
+		Credentials: repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
+		Challenges:  repository.NewTwoFactorChallengeRepository(routeTestPool, testTracerProvider),
+		Tx:          txMgr, Clock: usecase.RealClock{}, Templates: templates, Origin: origin,
+	})
 }
 
 func newRouteTestReauthenticatePasswordCommand(
@@ -577,7 +582,7 @@ func buildEventTestRouter() *chi.Mux {
 	deleteEvent := eventuc.NewDeleteEventCommand(eventRepo, seriesRepo, target, exclusion, txMgr)
 	searchEvents := eventuc.NewSearchEventsQuery(eventQueryRepo)
 
-	auth := handler.NewAuthHandler(signup, login, logout, logger)
+	auth := handler.NewAuthHandler(signup, login, logout, testMeterProvider, logger)
 	ev := handler.NewEventHandler(listEvents, createEvent, updateEvent, deleteEvent, logger)
 	evSearch := handler.NewEventSearchHandler(searchEvents, logger)
 
@@ -793,7 +798,8 @@ func buildEventSubscriptionTestRouter() eventSubscriptionTestDeps {
 	deleteSubscription := eventsubscriptionuc.NewDeleteSubscriptionCommand(subsRepo, txMgr, logger)
 
 	auth := handler.NewAuthHandler(
-		signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr), authuc.NewLogoutCommand(sessRepo, txMgr), logger,
+		signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr), authuc.NewLogoutCommand(sessRepo, txMgr),
+		testMeterProvider, logger,
 	)
 	sub := handler.NewEventSubscriptionHandler(subscribeToShare, deleteSubscription, logger)
 
@@ -859,7 +865,7 @@ func buildTagTestRouter() *chi.Mux {
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
 	logout := authuc.NewLogoutCommand(sessRepo, txMgr)
 
-	auth := handler.NewAuthHandler(signup, login, logout, logger)
+	auth := handler.NewAuthHandler(signup, login, logout, testMeterProvider, logger)
 	tg := handler.NewTagHandler(
 		taguc.NewListTagsQuery(repository.NewTagQueryRepository(routeTestPool, logger, testTracerProvider)),
 		taguc.NewCreateTagCommand(tagRepo, txMgr),
@@ -1170,7 +1176,7 @@ func buildFreeBusyLinksTestRouter() *chi.Mux {
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	auth := handler.NewAuthHandler(signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr),
-		authuc.NewLogoutCommand(sessRepo, txMgr), logger)
+		authuc.NewLogoutCommand(sessRepo, txMgr), testMeterProvider, logger)
 	fblRepo := repository.NewFreeBusyLinkRepository(routeTestPool, testTracerProvider)
 	fbl := handler.NewFreeBusyLinkHandler(
 		freebusylinkuc.NewListLinksQuery(
@@ -1235,8 +1241,9 @@ func currentTOTPCode(t *testing.T, secret totp.Secret) string {
 	return code
 }
 
-// enabledTwoFactor is a user whose two-factor authentication was enabled
-// through the repository, with what the user would hold to disable it.
+// enabledTwoFactor holds a user's ID and the second factors (TOTP secret,
+// recovery codes) the user holds after enabling two-factor authentication
+// through the repository.
 type enabledTwoFactor struct {
 	userID string
 	secret totp.Secret
