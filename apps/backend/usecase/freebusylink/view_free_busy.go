@@ -52,18 +52,10 @@ func (q *ViewFreeBusyQuery) Execute(ctx context.Context, token freebusylink.Toke
 		return out, nil
 	}
 	// ExpandWindows returns the windows in date order, each within its own
-	// date, so the last one bounds every window. The range starts no earlier
-	// than now rounded up because BuildDaySlots drops everything before it,
-	// which keeps the query small as the period goes by (SPEC-015).
-	from := windows[0].StartAt
-	if nowCeil := freebusylink.CeilMinute(now); from.Before(nowCeil) {
-		from = nowCeil
-	}
-	to := windows[len(windows)-1].EndAt
-	if !from.Before(to) {
-		return out, nil
-	}
-	events, err := q.busyQuery.ListBusyIntervals(ctx, l.UserID(), from, to)
+	// date, so the first and last bound every window. SPEC-015 fetches
+	// exactly that range (processing step 6).
+	events, err := q.busyQuery.ListBusyIntervals(
+		ctx, l.UserID(), windows[0].StartAt, windows[len(windows)-1].EndAt)
 	if err != nil {
 		return ViewFreeBusyOutput{}, fmt.Errorf("list busy intervals: %w", err)
 	}

@@ -163,14 +163,14 @@ func TestViewFreeBusyQuery_Execute_StartsSlotsAtClockNowRoundedUp(t *testing.T) 
 	}
 }
 
-// Events before now would be dropped by BuildDaySlots anyway, so fetching
-// them only slows the viewing API down.
-func TestViewFreeBusyQuery_Execute_FetchesEventsFromClockNowRoundedUp(t *testing.T) {
+// SPEC-015 fetches events from the first window's start (processing step 6),
+// even after that window has begun.
+func TestViewFreeBusyQuery_Execute_FetchesEventsFromFirstWindowStartAfterItBegan(t *testing.T) {
 	now := time.Date(2026, time.December, 28, 3, 15, 30, 0, time.UTC)
 	busy := &stubBusyQueryService{
 		fn: func(_ context.Context, _ uuid.UUID, from, to time.Time) ([]freebusylink.Interval, error) {
-			if !from.Equal(utc(28, 3, 16)) || !to.Equal(utc(29, 9, 0)) {
-				t.Errorf("range: got [%v, %v), want [%v, %v)", from, to, utc(28, 3, 16), utc(29, 9, 0))
+			if !from.Equal(utc(28, 0, 0)) || !to.Equal(utc(29, 9, 0)) {
+				t.Errorf("range: got [%v, %v), want [%v, %v)", from, to, utc(28, 0, 0), utc(29, 9, 0))
 			}
 			return nil, nil
 		},
@@ -182,21 +182,6 @@ func TestViewFreeBusyQuery_Execute_FetchesEventsFromClockNowRoundedUp(t *testing
 	).Execute(context.Background(), freebusylink.NewToken("plain-token"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-// The last window ends exactly at now, so nothing is left to show although
-// the link has not expired.
-func TestViewFreeBusyQuery_Execute_AllWindowsEnded_ReturnsEmptyDaysWithoutFetchingEvents(t *testing.T) {
-	got, err := freebusylinkuc.NewViewFreeBusyQuery(
-		viewQueryService(viewLink(t, uuid.New(), viewMondayAndTuesday, utc(30, 0, 0))),
-		unexpectedBusyCall, testutil.FixedClock{Time: utc(29, 9, 0)},
-	).Execute(context.Background(), freebusylink.NewToken("plain-token"))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got.Days == nil || len(got.Days) != 0 {
-		t.Errorf("days: got %#v, want an empty non-nil slice", got.Days)
 	}
 }
 
