@@ -1,0 +1,43 @@
+{
+  "page": {
+    "title": "空き時間の共有",
+    "backToCalendar": "カレンダーへ戻る",
+    "issueButton": "リンクを発行"
+  },
+  "list": {
+    "loading": "読み込み中...",
+    "fetchError": "空き時間のリンクを取得できませんでした。",
+    "reload": "再読み込み",
+    "empty": "発行中の空き時間のリンクはありません。",
+    "noRecipientNote": "宛先メモなし",
+    "period": "{{start}}〜{{end}}",
+    "expiresAt": "{{dateTime}}まで",
+    "createdAt": "{{dateTime}}に発行",
+    "timeWindow": "{{start}}〜{{end}}",
+    "timeZoneLabel": "（{{timeZone}}）",
+    "timeZoneUnsupported": "（{{timeZone}}を解釈できないため、有効期限と発行日時は端末のタイムゾーンで表示しています）",
+    "revoke": "無効にする",
+    "revokeAriaLabel": "{{name}}のリンクを無効にする",
+    "revokeAriaLabelWithNote": "{{note}}（{{period}}）のリンクを無効にする"
+  },
+  "date": "{{year}}年{{month}}月{{day}}日",
+  "dateTime": "{{year}}年{{month}}月{{day}}日 {{hour}}:{{minute}}",
+  "weekday": {
+    "1": "月",
+    "2": "火",
+    "3": "水",
+    "4": "木",
+    "5": "金",
+    "6": "土",
+    "7": "日"
+  },
+  "weekdaySeparator": "・",
+  "revoke": {
+    "title": "このリンクを無効にしますか？",
+    "description": "無効にすると、このリンクを開いても空き時間が表示されなくなります。元に戻せません。",
+    "confirm": "無効にする",
+    "cancel": "キャンセル",
+    "success": "リンクを無効にしました",
+    "error": "リンクを無効にできませんでした。時間をおいて再度お試しください。"
+  }
+}

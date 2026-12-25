@@ -39,6 +39,7 @@
     "deleteScopeAll": "Delete all events"
   },
   "page": {
+    "freeBusyLinksLink": "Share availability",
     "accountSettingsLink": "Account settings",
     "createButton": "Create",
     "loading": "Loading...",
