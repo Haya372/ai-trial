@@ -17,7 +17,8 @@
     "timeZoneLabel": "（{{timeZone}}）",
     "timeZoneUnsupported": "（{{timeZone}}を解釈できないため、有効期限と発行日時は端末のタイムゾーンで表示しています）",
     "revoke": "無効にする",
-    "revokeAriaLabel": "{{name}}のリンクを無効にする"
+    "revokeAriaLabel": "{{name}}のリンクを無効にする",
+    "revokeAriaLabelWithNote": "{{note}}（{{period}}）のリンクを無効にする"
   },
   "date": "{{year}}年{{month}}月{{day}}日",
   "dateTime": "{{year}}年{{month}}月{{day}}日 {{hour}}:{{minute}}",

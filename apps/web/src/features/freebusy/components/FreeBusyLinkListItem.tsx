@@ -35,9 +35,14 @@ export default function FreeBusyLinkListItem({
       </div>
       <Button
         variant="outline"
-        aria-label={t('list.revokeAriaLabel', {
-          name: link.recipientNote || f.period,
-        })}
+        aria-label={
+          link.recipientNote
+            ? t('list.revokeAriaLabelWithNote', {
+                note: link.recipientNote,
+                period: f.period,
+              })
+            : t('list.revokeAriaLabel', { name: f.period })
+        }
         onClick={() => onRevoke(link)}
       >
         {t('list.revoke')}

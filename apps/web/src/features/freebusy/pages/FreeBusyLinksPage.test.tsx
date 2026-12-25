@@ -147,6 +147,33 @@ describe('FreeBusyLinksPage', () => {
     expect(r.getByText('2026年12月25日 1:30に発行')).toBeInTheDocument()
   })
 
+  it('同じ宛先メモのリンクでも「無効にする」ボタンを期間で区別できる', async () => {
+    await renderLoadedPage([
+      tanaka,
+      {
+        ...suzuki,
+        recipientNote: '田中さん',
+        startDate: '2027-01-11',
+        endDate: '2027-01-17',
+      },
+      {
+        ...tanaka,
+        id: '00000000-0000-4000-8000-000000000003',
+        recipientNote: '',
+      },
+    ])
+
+    expect(
+      screen
+        .getAllByRole('button', { name: /無効にする/ })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual([
+      '田中さん（2027年1月4日〜2027年1月10日）のリンクを無効にする',
+      '田中さん（2027年1月11日〜2027年1月17日）のリンクを無効にする',
+      '2027年1月4日〜2027年1月10日のリンクを無効にする',
+    ])
+  })
+
   it('サーバーが返した順に行を並べる', async () => {
     await renderLoadedPage([suzuki, tanaka])
 

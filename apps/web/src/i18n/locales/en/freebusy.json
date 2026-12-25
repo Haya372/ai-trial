@@ -17,7 +17,8 @@
     "timeZoneLabel": " ({{timeZone}})",
     "timeZoneUnsupported": "(Expiry and creation times are shown in this device's time zone because {{timeZone}} is not supported.)",
     "revoke": "Revoke",
-    "revokeAriaLabel": "Revoke the link for {{name}}"
+    "revokeAriaLabel": "Revoke the link for {{name}}",
+    "revokeAriaLabelWithNote": "Revoke the link for {{note}} ({{period}})"
   },
   "date": "{{month}}/{{day}}/{{year}}",
   "dateTime": "{{month}}/{{day}}/{{year}} {{hour}}:{{minute}}",
