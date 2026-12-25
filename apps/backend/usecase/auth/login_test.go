@@ -615,7 +615,7 @@ func TestLoginCommand_Execute_TwoFactorEnabled_IssuesChallengeWithoutSession(t *
 			if c.UserID() != u.ID() {
 				t.Errorf("challenge UserID() = %v, want %v", c.UserID(), u.ID())
 			}
-			if want := fixedNow.Add(5 * time.Minute); !c.ExpiresAt().Equal(want) {
+			if want := fixedNow.Add(twofactorchallenge.ExpiryDuration); !c.ExpiresAt().Equal(want) {
 				t.Errorf("challenge ExpiresAt() = %v, want %v", c.ExpiresAt(), want)
 			}
 			if out.ChallengeToken.String() == "" {
