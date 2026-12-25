@@ -207,6 +207,71 @@ func TestTwoFactorCredentialRepository_Find_NotEnabled_ReturnsErrTwoFactorNotEna
 	}
 }
 
+// A caller that waited for the lock must see the recovery codes the lock
+// holder committed, or a just-reissued code would be rejected.
+func TestTwoFactorCredentialRepository_FindByUserIDForUpdate_AfterWaiting_SeesCommittedRecoveryCodes(t *testing.T) {
+	setupTest(t)
+	repo := newTwoFactorRepo()
+	c := createTwoFactor(t, repo, createTwoFactorTestUserID(t))
+	reissued, _, err := c.ReissueRecoveryCodes(testHasher, time.Now().Truncate(time.Microsecond))
+	if err != nil {
+		t.Fatalf("reissue: %v", err)
+	}
+
+	locked := make(chan struct{})
+	release := make(chan struct{})
+	releaseOnce := sync.OnceFunc(func() { close(release) })
+	// Registered after setupTest, so it runs before the TRUNCATE cleanup.
+	t.Cleanup(releaseOnce)
+	done := make(chan error, 1)
+	go func() {
+		done <- runTx(func(ctx context.Context) error {
+			if _, err := repo.FindByUserIDForUpdate(ctx, c.UserID()); err != nil {
+				return err
+			}
+			if err := repo.ReplaceRecoveryCodes(ctx, reissued); err != nil {
+				return err
+			}
+			close(locked)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-locked:
+	case err := <-done:
+		t.Fatalf("first tx ended before reissuing: %v", err)
+	}
+
+	type result struct {
+		c   twofactorcredential.TwoFactorCredential
+		err error
+	}
+	second := make(chan result, 1)
+	go func() {
+		got, err := runTxValue(func(ctx context.Context) (twofactorcredential.TwoFactorCredential, error) {
+			return repo.FindByUserIDForUpdate(ctx, c.UserID())
+		})
+		second <- result{got, err}
+	}()
+	// Let the second statement start and wait on the lock before the first
+	// transaction commits, so its snapshot predates the reissue.
+	select {
+	case r := <-second:
+		t.Fatalf("second FindByUserIDForUpdate returned while the row was locked: %v", r.err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	releaseOnce()
+	if err := <-done; err != nil {
+		t.Fatalf("first tx: %v", err)
+	}
+	r := <-second
+	if r.err != nil {
+		t.Fatalf("second tx: %v", r.err)
+	}
+	assertSameRecoveryCodes(t, r.c.RecoveryCodes(), reissued.RecoveryCodes())
+}
+
 func TestTwoFactorCredentialRepository_FindByUserIDForUpdate_BlocksConcurrentLock(t *testing.T) {
 	setupTest(t)
 	repo := newTwoFactorRepo()
