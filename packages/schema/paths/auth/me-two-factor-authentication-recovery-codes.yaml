@@ -1,0 +1,52 @@
+post:
+  operationId: reissueRecoveryCodes
+  summary: Reissue two-factor recovery codes
+  description: >-
+    Replaces all recovery codes with 10 new ones. Requires the current password
+    and a valid TOTP code. A wrong password, wrong code, or locked account all
+    return the same 400 (PASSWORD_OR_CODE_MISMATCH) so the response does not
+    reveal which check failed.
+  tags:
+    - auth
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../components/schemas/ReissueRecoveryCodesRequest.yaml"
+  responses:
+    "200":
+      description: New recovery codes
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/RecoveryCodesResponse.yaml"
+    "400":
+      description: >-
+        The body is malformed or either field is empty (no details), or
+        (details code PASSWORD_OR_CODE_MISMATCH) the password or code is wrong
+        or the account is locked, which are indistinguishable by design.
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+              - $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "409":
+      description: Two-factor authentication is not enabled
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/TwoFactorNotEnabledErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"
