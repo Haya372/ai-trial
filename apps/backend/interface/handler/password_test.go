@@ -264,7 +264,7 @@ func TestPasswordHandler_invalidJSON_returns400WithoutExecute(t *testing.T) {
 		changeBody string
 		setupBody  string
 	}{
-		{caseNotJSON, caseNotJSON, caseNotJSON},
+		{caseNotJSON, notJSONBody, notJSONBody},
 		{caseTrailingData, changePasswordBody + "xyz", setupPasswordBody + "xyz"},
 	}
 	for _, tt := range tests {

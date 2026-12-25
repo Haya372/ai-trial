@@ -181,7 +181,7 @@ func TestEmailChangeHandler_RequestEmailChange_limitReached_setsRetryAfterRounde
 // skips that parsing and must be answered the same way.
 func TestEmailChangeHandler_RequestEmailChange_undecodableBody_returns400WithoutExecute(t *testing.T) {
 	for name, body := range map[string]string{
-		caseNotJSON:       "not json",
+		caseNotJSON:       notJSONBody,
 		caseTrailingData:  emailChangeBody + "xyz",
 		"unparsable":      `{"newEmail": "not an address"}`,
 		"empty address":   `{"newEmail": ""}`,

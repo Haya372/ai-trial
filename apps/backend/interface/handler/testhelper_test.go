@@ -37,6 +37,9 @@ const (
 	caseMalformed    = "malformed"
 	caseTrailingData = "trailing data"
 
+	// notJSONBody is a request body that is not JSON at all.
+	notJSONBody = "not json"
+
 	// Recurrence JSON field keys and common values used across handler tests.
 	keyRecurrence        = "recurrence"
 	keyPattern           = "pattern"
