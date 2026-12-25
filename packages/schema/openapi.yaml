@@ -93,6 +93,12 @@ components:
       $ref: "./components/schemas/RequestPasswordResetRequest.yaml"
     UserResponse:
       $ref: "./components/schemas/UserResponse.yaml"
+    LoginResponse:
+      $ref: "./components/schemas/LoginResponse.yaml"
+    LoggedInLoginResponse:
+      $ref: "./components/schemas/LoggedInLoginResponse.yaml"
+    TwoFactorRequiredLoginResponse:
+      $ref: "./components/schemas/TwoFactorRequiredLoginResponse.yaml"
     AccountResponse:
       $ref: "./components/schemas/AccountResponse.yaml"
     AccountIdentityResponse:
