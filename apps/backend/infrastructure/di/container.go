@@ -34,6 +34,9 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
+	"github.com/Haya372/ai-trial/backend/domain/totp"
+	"github.com/Haya372/ai-trial/backend/domain/totpregistration"
+	"github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
@@ -53,6 +56,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 	"github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
+	"github.com/Haya372/ai-trial/backend/usecase/twofactor"
 )
 
 const serviceName = "ai-trial-backend"
@@ -172,6 +176,7 @@ func providers(ctx context.Context) []any {
 		newLinkIdentityExecutor,
 		newCompleteAuthorizationExecutor,
 		newUnlinkIdentityExecutor,
+		newStartRegistrationExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
 		handler.NewAccountHandler,
@@ -190,6 +195,7 @@ func providers(ctx context.Context) []any {
 		handler.NewEmailChangeHandler,
 		handler.NewWithdrawalHandler,
 		handler.NewIdentityHandler,
+		handler.NewTwoFactorHandler,
 		newRouter,
 	}
 }
@@ -414,6 +420,18 @@ func newUnlinkIdentityExecutor(
 	return sso.NewUnlinkIdentityCommand(registry, ur, sr, ir, tx, clock)
 }
 
+func newStartRegistrationExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	cr twofactorcredential.Repository,
+	rr totpregistration.Repository,
+	cipher totp.SecretCipher,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.StartRegistrationExecutor {
+	return twofactor.NewStartRegistrationCommand(ur, sr, cr, rr, cipher, tx, clock)
+}
+
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
 	return eventuc.NewListEventsQuery(s)
 }
@@ -606,6 +624,7 @@ func newRouter(
 	emailChange *handler.EmailChangeHandler,
 	withdrawal *handler.WithdrawalHandler,
 	identity *handler.IdentityHandler,
+	twoFactor *handler.TwoFactorHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -646,6 +665,8 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/auth/me", withdrawal.WithdrawAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Post("/auth/me/two-factor-authentication/registrations", twoFactor.StartRegistration)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events/search", evSearch.SearchEvents)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)

@@ -36,6 +36,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
+	"github.com/Haya372/ai-trial/backend/domain/twofactortest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
@@ -49,6 +50,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 	ssouc "github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
+	twofactoruc "github.com/Haya372/ai-trial/backend/usecase/twofactor"
 )
 
 const (
@@ -166,6 +168,16 @@ func buildRouteTestRouter() *chi.Mux {
 		providers, testMeterProvider, testLogger,
 	)
 
+	twoFactor := handler.NewTwoFactorHandler(
+		twofactoruc.NewStartRegistrationCommand(
+			userRepo, sessRepo,
+			repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
+			repository.NewTotpRegistrationRepository(routeTestPool, testTracerProvider),
+			routeTestCipher, txMgr, usecase.RealClock{},
+		),
+		testMeterProvider, testLogger,
+	)
+
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
@@ -187,8 +199,13 @@ func buildRouteTestRouter() *chi.Mux {
 	).WithdrawAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
 		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
+		Post(startRegistrationPath, twoFactor.StartRegistration)
 	return r
 }
+
+// routeTestCipher lets a test decrypt what the route stored.
+var routeTestCipher = twofactortest.Cipher{Current: 1}
 
 // routeTestIdentityProvider is the only provider registered in the route test
 // router. Its IdentityProvider is nil: unlinking only checks registration.
