@@ -7,6 +7,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/emailchangerequest"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/twofactorchallenge"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/usecase"
 )
@@ -20,21 +21,25 @@ type SetupPasswordInput struct {
 }
 
 type SetupPasswordCommand struct {
-	userRepo    user.Repository
-	sessionRepo session.Repository
-	changeRepo  emailchangerequest.Repository
-	tx          usecase.TransactionManager
-	clock       usecase.Clock
+	userRepo      user.Repository
+	sessionRepo   session.Repository
+	changeRepo    emailchangerequest.Repository
+	challengeRepo twofactorchallenge.Repository
+	tx            usecase.TransactionManager
+	clock         usecase.Clock
 }
 
 func NewSetupPasswordCommand(
 	ur user.Repository,
 	sr session.Repository,
 	cr emailchangerequest.Repository,
+	chr twofactorchallenge.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) *SetupPasswordCommand {
-	return &SetupPasswordCommand{userRepo: ur, sessionRepo: sr, changeRepo: cr, tx: tx, clock: clock}
+	return &SetupPasswordCommand{
+		userRepo: ur, sessionRepo: sr, changeRepo: cr, challengeRepo: chr, tx: tx, clock: clock,
+	}
 }
 
 // Execute judges the reauthentication before the password, so an expired
@@ -91,6 +96,11 @@ func (c *SetupPasswordCommand) setup(ctx context.Context, in SetupPasswordInput,
 	}
 	if err := c.changeRepo.DeleteByUserID(ctx, current.ID()); err != nil {
 		return fmt.Errorf("delete email change request: %w", err)
+	}
+	// SPEC-016 clears pending second login steps on every password update,
+	// setup included, the same as change and reset.
+	if err := c.challengeRepo.DeleteByUserID(ctx, current.ID()); err != nil {
+		return fmt.Errorf("delete two-factor challenges: %w", err)
 	}
 	return nil
 }

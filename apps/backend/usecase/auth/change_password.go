@@ -9,6 +9,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/emailchangerequest"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/twofactorchallenge"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/usecase"
 )
@@ -28,6 +29,7 @@ type ChangePasswordCommand struct {
 	userRepo         user.Repository
 	sessionRepo      session.Repository
 	changeRepo       emailchangerequest.Repository
+	challengeRepo    twofactorchallenge.Repository
 	notificationRepo emailnotification.Repository
 	tx               usecase.TransactionManager
 	clock            usecase.Clock
@@ -39,6 +41,7 @@ func NewChangePasswordCommand(
 	ur user.Repository,
 	sr session.Repository,
 	cr emailchangerequest.Repository,
+	chr twofactorchallenge.Repository,
 	nr emailnotification.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
@@ -46,7 +49,7 @@ func NewChangePasswordCommand(
 	origin WebAppOrigin,
 ) *ChangePasswordCommand {
 	return &ChangePasswordCommand{
-		userRepo: ur, sessionRepo: sr, changeRepo: cr, notificationRepo: nr,
+		userRepo: ur, sessionRepo: sr, changeRepo: cr, challengeRepo: chr, notificationRepo: nr,
 		tx: tx, clock: clock, templates: templates, origin: origin,
 	}
 }
@@ -149,6 +152,11 @@ func (c *ChangePasswordCommand) succeed(
 	}
 	if err := c.changeRepo.DeleteByUserID(ctx, current.ID()); err != nil {
 		return fmt.Errorf("delete email change request: %w", err)
+	}
+	// A challenge issued with the old password must not let its holder finish
+	// signing in (SPEC-016).
+	if err := c.challengeRepo.DeleteByUserID(ctx, current.ID()); err != nil {
+		return fmt.Errorf("delete two-factor challenges: %w", err)
 	}
 	return nil
 }

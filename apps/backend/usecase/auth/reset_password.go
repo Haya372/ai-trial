@@ -11,6 +11,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/emailchangerequest"
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain/twofactorchallenge"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/usecase"
 )
@@ -21,12 +22,13 @@ type ResetPasswordInput struct {
 }
 
 type ResetPasswordCommand struct {
-	userRepo    user.Repository
-	tokenRepo   passwordresettoken.Repository
-	sessionRepo session.Repository
-	changeRepo  emailchangerequest.Repository
-	tx          usecase.TransactionManager
-	clock       usecase.Clock
+	userRepo      user.Repository
+	tokenRepo     passwordresettoken.Repository
+	sessionRepo   session.Repository
+	changeRepo    emailchangerequest.Repository
+	challengeRepo twofactorchallenge.Repository
+	tx            usecase.TransactionManager
+	clock         usecase.Clock
 }
 
 func NewResetPasswordCommand(
@@ -34,10 +36,13 @@ func NewResetPasswordCommand(
 	tr passwordresettoken.Repository,
 	sr session.Repository,
 	cr emailchangerequest.Repository,
+	chr twofactorchallenge.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) *ResetPasswordCommand {
-	return &ResetPasswordCommand{userRepo: ur, tokenRepo: tr, sessionRepo: sr, changeRepo: cr, tx: tx, clock: clock}
+	return &ResetPasswordCommand{
+		userRepo: ur, tokenRepo: tr, sessionRepo: sr, changeRepo: cr, challengeRepo: chr, tx: tx, clock: clock,
+	}
 }
 
 // Execute validates the password before looking at the token, so a malformed
@@ -105,6 +110,11 @@ func (c *ResetPasswordCommand) reset(
 	// be recovering a hijacked account (SPEC-014).
 	if err := c.changeRepo.DeleteByUserID(ctx, u.ID()); err != nil {
 		return fmt.Errorf("delete email change request: %w", err)
+	}
+	// A challenge issued with the old password must not let its holder finish
+	// signing in (SPEC-016).
+	if err := c.challengeRepo.DeleteByUserID(ctx, u.ID()); err != nil {
+		return fmt.Errorf("delete two-factor challenges: %w", err)
 	}
 	if err := c.tokenRepo.Delete(ctx, token.ID()); err != nil {
 		return fmt.Errorf("delete password reset token: %w", err)
