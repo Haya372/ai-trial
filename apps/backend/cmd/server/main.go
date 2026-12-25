@@ -28,6 +28,18 @@ const (
 	shutdownTimeout = 5 * time.Second
 )
 
+// newHTTPServer bounds how long a client may take to send a request.
+// ReadTimeout also covers the body that LimitRequestBody reads before
+// authentication, so a client trickling it cannot hold a connection (ADR-054).
+func newHTTPServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+	}
+}
+
 func main() {
 	if err := start(); err != nil {
 		slog.Error("fatal", "error", err)
@@ -76,11 +88,7 @@ func run(
 	if port == "" {
 		port = defaultPort
 	}
-	srv := &http.Server{
-		Addr:              ":" + port,
-		Handler:           r,
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	srv := newHTTPServer(":"+port, r)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
