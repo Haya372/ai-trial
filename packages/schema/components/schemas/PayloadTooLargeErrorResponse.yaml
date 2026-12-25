@@ -1,0 +1,13 @@
+type: object
+description: The request body is larger than the limit for every route (1 MiB).
+required:
+  - code
+  - message
+properties:
+  code:
+    type: string
+    enum: ["PAYLOAD_TOO_LARGE"]
+    example: "PAYLOAD_TOO_LARGE"
+  message:
+    type: string
+    example: "Request body too large"
