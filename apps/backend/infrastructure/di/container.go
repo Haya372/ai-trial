@@ -34,6 +34,8 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
+	"github.com/Haya372/ai-trial/backend/domain/totp"
+	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
@@ -175,6 +177,7 @@ func providers(ctx context.Context) []any {
 		newLinkIdentityExecutor,
 		newCompleteAuthorizationExecutor,
 		newUnlinkIdentityExecutor,
+		newReissueRecoveryCodesExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
 		handler.NewAccountHandler,
@@ -194,6 +197,7 @@ func providers(ctx context.Context) []any {
 		handler.NewEmailChangeHandler,
 		handler.NewWithdrawalHandler,
 		handler.NewIdentityHandler,
+		handler.NewTwoFactorHandler,
 		newRouter,
 	}
 }
@@ -358,6 +362,20 @@ func newReauthenticatePasswordExecutor(
 	origin authuc.WebAppOrigin,
 ) handler.ReauthenticatePasswordExecutor {
 	return authuc.NewReauthenticatePasswordCommand(ur, sr, nr, tx, clock, templates, origin)
+}
+
+func newReissueRecoveryCodesExecutor(
+	ur user.Repository,
+	cr tfc.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	cipher totp.SecretCipher,
+	hasher tfc.RecoveryCodeHasher,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+) handler.ReissueRecoveryCodesExecutor {
+	return authuc.NewReissueRecoveryCodesCommand(ur, cr, nr, tx, clock, cipher, hasher, templates, origin)
 }
 
 func newChangePasswordExecutor(
@@ -617,6 +635,7 @@ func newRouter(
 	emailChange *handler.EmailChangeHandler,
 	withdrawal *handler.WithdrawalHandler,
 	identity *handler.IdentityHandler,
+	twoFactor *handler.TwoFactorHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -654,6 +673,8 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password-setup", password.SetupPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Post("/auth/me/email-change-requests", emailChange.RequestEmailChange)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Post("/auth/me/two-factor-authentication/recovery-codes", twoFactor.ReissueRecoveryCodes)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/auth/me", withdrawal.WithdrawAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
