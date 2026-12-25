@@ -1,0 +1,9 @@
+type: object
+required:
+  - code
+properties:
+  code:
+    type: string
+    description: >-
+      The code the authenticator app shows for the secret of the pending
+      registration. Six ASCII digits once surrounding spaces are trimmed.
