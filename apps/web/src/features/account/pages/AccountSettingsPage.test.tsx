@@ -210,7 +210,7 @@ describe('AccountSettingsPage', () => {
     const withdrawal = section('退会')
     expect(
       withdrawal.getByText(
-        '退会すると、予定・タグ・共有リンクがすべて削除されます。',
+        '退会すると、予定・タグ・共有リンク・空き時間のリンクがすべて削除されます。',
       ),
     ).toBeInTheDocument()
     expect(

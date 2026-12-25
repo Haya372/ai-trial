@@ -85,11 +85,11 @@
   },
   "withdrawal": {
     "title": "Delete account",
-    "description": "Deleting your account deletes all your events, tags and share links.",
+    "description": "Deleting your account deletes all your events, tags, share links and availability links.",
     "button": "Delete account",
     "confirm": {
       "title": "Delete your account?",
-      "description": "Deleting your account permanently removes all your events, tags and share links. Events you have shared will also disappear from the calendars of anyone who added them.",
+      "description": "Deleting your account permanently removes all your events, tags, share links and availability links. Events you have shared will also disappear from the calendars of anyone who added them.",
       "submit": "Delete account",
       "cancel": "Cancel",
       "success": "Your account has been deleted",
