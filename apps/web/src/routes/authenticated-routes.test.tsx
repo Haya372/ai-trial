@@ -40,7 +40,13 @@ function renderAt(url: string) {
 function mockAccountOk() {
   vi.mocked(getAccount).mockResolvedValue({
     status: 200,
-    data: { ...user, hasPassword: true, identities: [] },
+    data: {
+      ...user,
+      hasPassword: true,
+      identities: [],
+      twoFactor: { enabled: false },
+      sessionIssuedVia: 'password',
+    },
     headers: new Headers(),
   })
 }
