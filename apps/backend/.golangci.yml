@@ -128,7 +128,7 @@ linters:
           - contextcheck
       # Domain aggregates are interfaces with one accessor per field, and the
       # series repository bundles the bulk operations on its occurrences.
-      - path: domain/(user/user|event/event|emailnotification/emailnotification|recurringeventseries/repository)\.go
+      - path: domain/(user/user|event/event|emailnotification/emailnotification|freebusylink/link|recurringeventseries/repository)\.go
         linters:
           - interfacebloat
       # One port per usecase: two ports can share a shape by coincidence.
