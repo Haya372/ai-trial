@@ -4,7 +4,6 @@ package handler_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,55 +12,12 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"github.com/pquerna/otp"
 	pqtotp "github.com/pquerna/otp/totp"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/totp"
-	"github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
-	"github.com/Haya372/ai-trial/backend/infrastructure/db"
-	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
-	"github.com/Haya372/ai-trial/backend/infrastructure/twofactorcrypto"
 )
-
-// enabledTwoFactor is a user whose two-factor authentication was enabled
-// through the repository, with what the user would hold to disable it.
-type enabledTwoFactor struct {
-	userID string
-	secret totp.Secret
-	codes  []twofactorcredential.PlainRecoveryCode
-}
-
-func enableRouteTestTwoFactor(t *testing.T, userID string) enabledTwoFactor {
-	t.Helper()
-	keys, err := routeTestTwoFactorKeys()
-	if err != nil {
-		t.Fatalf("parse master keys: %v", err)
-	}
-	id := uuid.MustParse(userID)
-	secret, err := totp.GenerateSecret()
-	if err != nil {
-		t.Fatalf("GenerateSecret: %v", err)
-	}
-	enc, version, err := twofactorcrypto.NewSecretCipher(keys).Encrypt(id, secret)
-	if err != nil {
-		t.Fatalf("Encrypt: %v", err)
-	}
-	cred, codes, err := twofactorcredential.Enable(twofactorcredential.EnableParams{
-		UserID: id, EncryptedSecret: enc, KeyVersion: version, Now: time.Now(),
-	}, twofactorcrypto.NewRecoveryCodeHasher(keys))
-	if err != nil {
-		t.Fatalf("Enable: %v", err)
-	}
-	repo := repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider)
-	if err := db.NewPgxTxManager(routeTestPool).RunInTx(t.Context(), func(ctx context.Context) error {
-		return repo.Create(ctx, cred)
-	}); err != nil {
-		t.Fatalf("create credential: %v", err)
-	}
-	return enabledTwoFactor{userID: userID, secret: secret, codes: codes}
-}
 
 func (e enabledTwoFactor) currentCode(t *testing.T) string {
 	t.Helper()

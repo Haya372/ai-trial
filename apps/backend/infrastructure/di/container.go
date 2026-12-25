@@ -309,12 +309,17 @@ func newLoginExecutor(
 	ur user.Repository,
 	sr session.Repository,
 	nr emailnotification.Repository,
+	tcr tfc.Repository,
+	chr twofactorchallenge.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 	templates emailnotification.TemplateRegistry,
 	origin authuc.WebAppOrigin,
 ) handler.LoginExecutor {
-	return authuc.NewLoginCommand(ur, sr, nr, tx, clock, templates, origin)
+	return authuc.NewLoginCommand(authuc.LoginDeps{
+		Users: ur, Sessions: sr, Notifications: nr, Credentials: tcr, Challenges: chr,
+		Tx: tx, Clock: clock, Templates: templates, Origin: origin,
+	})
 }
 
 func newLogoutExecutor(sr session.Repository, tx usecase.TransactionManager) handler.LogoutExecutor {
