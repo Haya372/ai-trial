@@ -112,11 +112,11 @@ func TestRoute_ListFreeBusyLinks_returnsOwnUnexpiredLinksNewestFirst(t *testing.
 	otherID := getUserIDFromCookie(t, router, otherCookie)
 
 	now := time.Now().UTC().Truncate(time.Second)
-	// Inserted oldest last so that insertion order alone cannot pass.
+	// Inserted oldest first so that insertion order alone cannot pass.
+	older := insertListFreeBusyLinksTestLink(t, userID, "hash-older", "", now.Add(time.Hour), now.Add(-2*time.Hour))
 	newer := insertListFreeBusyLinksTestLink(
 		t, userID, "hash-newer", testFreeBusyNote, now.Add(24*time.Hour), now.Add(-time.Hour),
 	)
-	older := insertListFreeBusyLinksTestLink(t, userID, "hash-older", "", now.Add(time.Hour), now.Add(-2*time.Hour))
 	insertListFreeBusyLinksTestLink(t, userID, "hash-expired", "expired", now.Add(-time.Minute), now.Add(-3*time.Hour))
 	insertListFreeBusyLinksTestLink(t, otherID, "hash-other", "other", now.Add(time.Hour), now.Add(-30*time.Minute))
 
