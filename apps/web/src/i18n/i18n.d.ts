@@ -7,6 +7,7 @@ import type eventshareJa from './locales/ja/eventshare.json'
 import type shareJa from './locales/ja/share.json'
 import type tagJa from './locales/ja/tag.json'
 import type accountJa from './locales/ja/account.json'
+import type freebusyJa from './locales/ja/freebusy.json'
 
 declare module 'i18next' {
   interface CustomTypeOptions {
@@ -20,6 +21,7 @@ declare module 'i18next' {
       share: typeof shareJa
       tag: typeof tagJa
       account: typeof accountJa
+      freebusy: typeof freebusyJa
     }
   }
 }
