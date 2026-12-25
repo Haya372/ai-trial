@@ -25,6 +25,7 @@ const (
 	codeUnauthorized      = "UNAUTHORIZED"
 	testSSOProvider       = "mock"
 	codeGone              = "GONE"
+	codeNotFound          = "NOT_FOUND"
 	// codeSSOEmailAnotherMethod is the detail code of the SSO 409 responses.
 	codeSSOEmailAnotherMethod = "SSO_EMAIL_ANOTHER_METHOD"
 	codeInvalidDateRange      = "INVALID_DATE_RANGE"

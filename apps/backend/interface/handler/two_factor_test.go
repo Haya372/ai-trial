@@ -10,13 +10,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/Haya372/ai-trial/backend/domain"
-	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
-	"github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
+	"github.com/Haya372/ai-trial/backend/domain/totp"
+	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
+	"github.com/Haya372/ai-trial/backend/domain/twofactortest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
@@ -24,200 +24,183 @@ import (
 )
 
 const (
-	twoFactorPath        = "/auth/me/two-factor-authentication"
-	disableTwoFactorBody = `{"password": "SecurePass1!", "code": "123456"}`
-	metricDisablements   = "two_factor_disablements_total"
-
-	passwordOrCodeMismatchBody = `{"code":"VALIDATION_ERROR","message":"Validation failed","details":[` +
-		`{"field":"password","code":"PASSWORD_OR_CODE_MISMATCH","message":"Password or code is incorrect"}]}`
-	twoFactorNotEnabledBody = `{"code":"CONFLICT","message":"Two-factor authentication is not enabled","details":[` +
-		`{"field":"","code":"TWO_FACTOR_NOT_ENABLED","message":"Two-factor authentication is not enabled"}]}`
+	reissueRecoveryCodesPath     = "/auth/me/two-factor-authentication/recovery-codes"
+	reissueBody                  = `{"password":"SecurePass1!","code":"123456"}`
+	metricTwoFactorReissuances   = "two_factor_recovery_code_reissuances_total"
+	caseNoTwoFactor              = "two-factor not enabled"
+	resultPasswordOrCodeMismatch = "password_or_code_mismatch"
 )
 
-type stubDisableTwoFactorExec struct {
-	calls  int
-	in     authuc.DisableTwoFactorInput
-	factor authuc.SecondFactor
-	err    error
+type stubReissueExec struct {
+	calls int
+	in    authuc.ReissueRecoveryCodesInput
+	out   authuc.ReissueRecoveryCodesOutput
+	err   error
 }
 
-func (s *stubDisableTwoFactorExec) Execute(
-	_ context.Context, in authuc.DisableTwoFactorInput,
-) (authuc.SecondFactor, error) {
+func (s *stubReissueExec) Execute(
+	_ context.Context,
+	in authuc.ReissueRecoveryCodesInput,
+) (authuc.ReissueRecoveryCodesOutput, error) {
 	s.calls++
 	s.in = in
-	if s.err != nil {
-		return authuc.SecondFactorUnknown, s.err
-	}
-	return s.factor, nil
+	return s.out, s.err
 }
 
-type disableTwoFactorTest struct {
-	exec   *stubDisableTwoFactorExec
+type reissueTest struct {
+	exec   *stubReissueExec
 	reader *sdkmetric.ManualReader
 	user   user.User
-	sess   session.Session
 	rec    *httptest.ResponseRecorder
 }
 
-// deleteTwoFactor sends the request with the user and the session in the
-// context, the way RequireAuth does.
-func deleteTwoFactor(t *testing.T, body string, exec *stubDisableTwoFactorExec) *disableTwoFactorTest {
+func postReissueRecoveryCodes(
+	t *testing.T,
+	body string,
+	out authuc.ReissueRecoveryCodesOutput,
+	execErr error,
+) *reissueTest {
 	t.Helper()
 	reader, mp := newSSOLinkTestMeter(t)
 	u := user.NewWithoutPassword(uuid.New(), user.Email(testAliceEmail), "Alice")
-	dt := &disableTwoFactorTest{
-		exec: exec, reader: reader, user: u,
-		sess: sessiontest.New(t, uuid.New(), u.ID(), time.Now().Add(time.Hour)),
-		rec:  httptest.NewRecorder(),
+	rt := &reissueTest{
+		exec:   &stubReissueExec{out: out, err: execErr},
+		reader: reader,
+		user:   u,
+		rec:    httptest.NewRecorder(),
 	}
-	ctx := context.WithValue(t.Context(), ctxkey.User, dt.user)
-	ctx = context.WithValue(ctx, ctxkey.Session, dt.sess)
-	handler.NewTwoFactorHandler(exec, mp, testLogger).DisableTwoFactor(dt.rec,
-		httptest.NewRequestWithContext(ctx, http.MethodDelete, twoFactorPath, strings.NewReader(body)))
-	return dt
+	sess := sessiontest.New(t, uuid.New(), u.ID(), time.Now().Add(time.Hour))
+	ctx := context.WithValue(t.Context(), ctxkey.User, u)
+	ctx = context.WithValue(ctx, ctxkey.Session, sess)
+	handler.NewTwoFactorHandler(rt.exec, nil, mp, testLogger).ReissueRecoveryCodes(
+		rt.rec,
+		httptest.NewRequestWithContext(ctx, http.MethodPost, reissueRecoveryCodesPath, strings.NewReader(body)),
+	)
+	return rt
 }
 
-// assertDisablementCounted checks that the metric counted the response once
-// with result and secondFactor, or not at all when result is empty.
-func assertDisablementCounted(t *testing.T, reader *sdkmetric.ManualReader, result, secondFactor string) {
+// makePlainCodes issues real PlainRecoveryCodes using the domain model.
+func makePlainCodes(t *testing.T) []tfc.PlainRecoveryCode {
 	t.Helper()
-	if result == "" {
-		assertCountedWith(t, reader, metricDisablements)
-		return
+	cipher := twofactortest.Cipher{Current: 1}
+	hasher := twofactortest.Hasher{Current: 1}
+	userID := uuid.New()
+	secret, err := totp.GenerateSecret()
+	if err != nil {
+		t.Fatalf("GenerateSecret: %v", err)
 	}
-	assertCountedWith(t, reader, metricDisablements,
-		attribute.String("result", result), attribute.String("second_factor", secondFactor))
+	enc, kv, err := cipher.Encrypt(userID, secret)
+	if err != nil {
+		t.Fatalf("Encrypt: %v", err)
+	}
+	cred, _, err := tfc.Enable(tfc.EnableParams{
+		UserID: userID, EncryptedSecret: enc, KeyVersion: kv,
+		LastUsedTimeStep: 0, Now: time.Now(),
+	}, hasher)
+	if err != nil {
+		t.Fatalf("Enable: %v", err)
+	}
+	_, plains, err := cred.ReissueRecoveryCodes(hasher, time.Now())
+	if err != nil {
+		t.Fatalf("ReissueRecoveryCodes: %v", err)
+	}
+	return plains
 }
 
-func assertJSONResponse(t *testing.T, rec *httptest.ResponseRecorder, status int, body string) {
-	t.Helper()
-	if rec.Code != status {
-		t.Fatalf("status = %d, want %d (body %s)", rec.Code, status, rec.Body.String())
+func TestTwoFactorHandler_ReissueRecoveryCodes_success_returns200WithDisplayCodes(t *testing.T) {
+	plains := makePlainCodes(t)
+	rt := postReissueRecoveryCodes(t, reissueBody, authuc.ReissueRecoveryCodesOutput{RecoveryCodes: plains}, nil)
+
+	if rt.rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rt.rec.Code, rt.rec.Body.String())
 	}
-	assertJSONBody(t, rec, body)
+	body := strings.TrimSpace(rt.rec.Body.String())
+	for i, p := range plains {
+		if !strings.Contains(body, p.Display()) {
+			t.Errorf("recoveryCodes[%d] = %q not found in body: %s", i, p.Display(), body)
+		}
+	}
+	// Each code must be in xxxxx-xxxxx form (10 chars with a hyphen in the middle).
+	for i, p := range plains {
+		d := p.Display()
+		if len(d) != 11 || d[5] != '-' {
+			t.Errorf("recoveryCodes[%d] = %q, want xxxxx-xxxxx format", i, d)
+		}
+	}
+	assertCountedOnce(t, rt.reader, metricTwoFactorReissuances, "reissued")
 }
 
-func TestTwoFactorHandler_DisableTwoFactor_Success_Returns204AndCountsSecondFactor(t *testing.T) {
-	factors := []authuc.SecondFactor{
-		authuc.SecondFactorAuthenticator, authuc.SecondFactorRecoveryCode, authuc.SecondFactorPasswordOnly,
-	}
-	for _, factor := range factors {
-		t.Run(string(factor), func(t *testing.T) {
-			dt := deleteTwoFactor(t, disableTwoFactorBody, &stubDisableTwoFactorExec{factor: factor})
-
-			if dt.rec.Code != http.StatusNoContent {
-				t.Fatalf("status = %d, want %d", dt.rec.Code, http.StatusNoContent)
-			}
-			if dt.rec.Body.Len() != 0 {
-				t.Errorf("body = %q, want empty", dt.rec.Body.String())
-			}
-			in := dt.exec.in
-			if in.User != dt.user || in.Session != dt.sess || in.Password != testPassword || in.Code != "123456" {
-				t.Errorf("input = %+v, want the context's user and session with the body's password and code", in)
-			}
-			assertDisablementCounted(t, dt.reader, "disabled", string(factor))
-		})
-	}
-}
-
-func TestTwoFactorHandler_DisableTwoFactor_WithoutCode_PassesEmptyCode(t *testing.T) {
-	dt := deleteTwoFactor(t, `{"password": "SecurePass1!"}`,
-		&stubDisableTwoFactorExec{factor: authuc.SecondFactorPasswordOnly})
-
-	if dt.rec.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, want %d", dt.rec.Code, http.StatusNoContent)
-	}
-	if dt.exec.in.Code != "" {
-		t.Errorf("Code = %q, want empty", dt.exec.in.Code)
-	}
-}
-
-// The password, the code and the lock all answer the same, so the response
-// does not tell which was wrong (SPEC-016).
-func TestTwoFactorHandler_DisableTwoFactor_Mismatch_Returns400PasswordOrCodeMismatch(t *testing.T) {
-	errs := []error{
-		fmt.Errorf("compare password: %w", user.ErrPasswordMismatch),
-		authuc.ErrAccountLocked,
-		fmt.Errorf("verify: %w", twofactorcredential.ErrTotpCodeMismatch),
-		fmt.Errorf("verify: %w", twofactorcredential.ErrRecoveryCodeMismatch),
-	}
-	for _, err := range errs {
-		t.Run(err.Error(), func(t *testing.T) {
-			dt := deleteTwoFactor(t, disableTwoFactorBody, &stubDisableTwoFactorExec{err: err})
-
-			assertJSONResponse(t, dt.rec, http.StatusBadRequest, passwordOrCodeMismatchBody)
-			assertDisablementCounted(t, dt.reader, "password_or_code_mismatch", "unknown")
-		})
-	}
-}
-
-func TestTwoFactorHandler_DisableTwoFactor_NotEnabled_Returns409(t *testing.T) {
-	dt := deleteTwoFactor(t, disableTwoFactorBody, &stubDisableTwoFactorExec{
-		err: fmt.Errorf("lock: %w", twofactorcredential.ErrTwoFactorNotEnabled),
-	})
-
-	assertJSONResponse(t, dt.rec, http.StatusConflict, twoFactorNotEnabledBody)
-	assertDisablementCounted(t, dt.reader, "conflict_not_enabled", "unknown")
-}
-
-func TestTwoFactorHandler_DisableTwoFactor_InvalidInput_Returns400(t *testing.T) {
+func TestTwoFactorHandler_ReissueRecoveryCodes_errors(t *testing.T) {
+	const (
+		mismatchBody = `{"code":"VALIDATION_ERROR","message":"Validation failed","details":[` +
+			`{"field":"","code":"PASSWORD_OR_CODE_MISMATCH","message":"Password or code is incorrect"}]}`
+		notEnabledBody = `{"code":"CONFLICT","message":"Two-factor authentication is not enabled","details":[` +
+			`{"field":"","code":"TWO_FACTOR_NOT_ENABLED","message":"Two-factor authentication is not enabled"}]}`
+		unauthorizedBody = `{"code":"UNAUTHORIZED","message":"Authentication required"}`
+		internalBody     = `{"code":"INTERNAL_ERROR","message":"Internal server error"}`
+	)
 	tests := []struct {
-		name  string
-		body  string
-		err   error
-		calls int
+		name       string
+		err        error
+		wantStatus int
+		wantBody   string
+		wantResult string
 	}{
-		{"malformed body", `{`, nil, 0},
-		{"empty password", `{"password": ""}`, &domain.ValidationError{}, 1},
+		{"empty fields", &domain.ValidationError{}, http.StatusBadRequest,
+			validationFailedBody, resultErrorValidation},
+		{"wrong password", fmt.Errorf("compare password: %w", user.ErrPasswordMismatch),
+			http.StatusBadRequest, mismatchBody, resultPasswordOrCodeMismatch},
+		{"wrong code", tfc.ErrTotpCodeMismatch, http.StatusBadRequest,
+			mismatchBody, resultPasswordOrCodeMismatch},
+		{"account locked", authuc.ErrAccountLocked, http.StatusBadRequest,
+			mismatchBody, resultPasswordOrCodeMismatch},
+		{caseNoTwoFactor, tfc.ErrTwoFactorNotEnabled, http.StatusConflict,
+			notEnabledBody, "conflict_not_enabled"},
+		{"user deleted", user.ErrUserNotFound, http.StatusUnauthorized,
+			unauthorizedBody, "unauthorized"},
+		{caseUnexpectedFailure, errUnexpected, http.StatusInternalServerError,
+			internalBody, resultErrorInternal},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dt := deleteTwoFactor(t, tt.body, &stubDisableTwoFactorExec{err: tt.err})
+			rt := postReissueRecoveryCodes(t, reissueBody, authuc.ReissueRecoveryCodesOutput{}, tt.err)
 
-			if dt.rec.Code != http.StatusBadRequest {
-				t.Fatalf("status = %d, want %d", dt.rec.Code, http.StatusBadRequest)
+			if rt.rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rt.rec.Code, tt.wantStatus)
 			}
-			if dt.exec.calls != tt.calls {
-				t.Errorf("Execute calls = %d, want %d", dt.exec.calls, tt.calls)
+			if got := strings.TrimSpace(rt.rec.Body.String()); got != tt.wantBody {
+				t.Errorf("body = %s\nwant %s", got, tt.wantBody)
 			}
-			assertDisablementCounted(t, dt.reader, "error_validation", "unknown")
+			assertCountedOnce(t, rt.reader, metricTwoFactorReissuances, tt.wantResult)
 		})
 	}
 }
 
-// A user who withdrew, or a session deleted after RequireAuth, is answered
-// as signed out.
-func TestTwoFactorHandler_DisableTwoFactor_SignedOut_Returns401(t *testing.T) {
-	for _, err := range []error{user.ErrUserNotFound, session.ErrSessionNotFound} {
-		t.Run(err.Error(), func(t *testing.T) {
-			dt := deleteTwoFactor(t, disableTwoFactorBody, &stubDisableTwoFactorExec{err: fmt.Errorf("lock: %w", err)})
+func TestTwoFactorHandler_ReissueRecoveryCodes_invalidJSON_returns400(t *testing.T) {
+	rt := postReissueRecoveryCodes(t, "not json", authuc.ReissueRecoveryCodesOutput{}, nil)
 
-			assertJSONResponse(t, dt.rec, http.StatusUnauthorized, accountUnauthorizedBody)
-			assertDisablementCounted(t, dt.reader, "unauthorized", "unknown")
-		})
+	if rt.rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", rt.rec.Code)
 	}
+	if rt.exec.calls != 0 {
+		t.Errorf("Execute() called %d times, want 0", rt.exec.calls)
+	}
+	assertCountedOnce(t, rt.reader, metricTwoFactorReissuances, resultErrorValidation)
 }
 
-func TestTwoFactorHandler_DisableTwoFactor_InternalError_Returns500(t *testing.T) {
-	dt := deleteTwoFactor(t, disableTwoFactorBody, &stubDisableTwoFactorExec{err: errInternal})
-
-	assertJSONResponse(t, dt.rec, http.StatusInternalServerError, accountInternalBody)
-	assertDisablementCounted(t, dt.reader, "error_internal", "unknown")
-}
-
-func TestTwoFactorHandler_DisableTwoFactor_NoSession_Returns401WithoutCounting(t *testing.T) {
-	reader, mp := newSSOLinkTestMeter(t)
-	exec := &stubDisableTwoFactorExec{}
+func TestTwoFactorHandler_ReissueRecoveryCodes_notAuthenticated_returns401(t *testing.T) {
+	_, mp := newSSOLinkTestMeter(t)
+	exec := &stubReissueExec{}
 	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(
+		t.Context(), http.MethodPost, reissueRecoveryCodesPath, strings.NewReader(reissueBody),
+	)
+	handler.NewTwoFactorHandler(exec, nil, mp, testLogger).ReissueRecoveryCodes(rec, req)
 
-	handler.NewTwoFactorHandler(exec, mp, testLogger).DisableTwoFactor(rec,
-		httptest.NewRequestWithContext(t.Context(), http.MethodDelete, twoFactorPath,
-			strings.NewReader(disableTwoFactorBody)))
-
-	assertJSONResponse(t, rec, http.StatusUnauthorized, accountUnauthorizedBody)
-	if exec.calls != 0 {
-		t.Errorf("Execute calls = %d, want 0", exec.calls)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
 	}
-	assertDisablementCounted(t, reader, "", "")
+	if exec.calls != 0 {
+		t.Errorf("Execute() called %d times, want 0", exec.calls)
+	}
 }

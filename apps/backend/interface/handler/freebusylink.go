@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/Haya372/ai-trial/backend/domain/freebusylink"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	api "github.com/Haya372/ai-trial/backend/interface/api/generated"
 	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
@@ -21,13 +23,21 @@ type ListFreeBusyLinksExecutor interface {
 	Execute(ctx context.Context, userID uuid.UUID) ([]freebusylinkuc.LinkReadModel, error)
 }
 
-type FreeBusyLinkHandler struct {
-	listLinks ListFreeBusyLinksExecutor
-	logger    *slog.Logger
+// DeleteFreeBusyLinkExecutor is satisfied by freebusylinkuc.DeleteLinkCommand.
+type DeleteFreeBusyLinkExecutor interface {
+	Execute(ctx context.Context, userID, id uuid.UUID) error
 }
 
-func NewFreeBusyLinkHandler(l ListFreeBusyLinksExecutor, logger *slog.Logger) *FreeBusyLinkHandler {
-	return &FreeBusyLinkHandler{listLinks: l, logger: logger}
+type FreeBusyLinkHandler struct {
+	listLinks  ListFreeBusyLinksExecutor
+	deleteLink DeleteFreeBusyLinkExecutor
+	logger     *slog.Logger
+}
+
+func NewFreeBusyLinkHandler(
+	l ListFreeBusyLinksExecutor, d DeleteFreeBusyLinkExecutor, logger *slog.Logger,
+) *FreeBusyLinkHandler {
+	return &FreeBusyLinkHandler{listLinks: l, deleteLink: d, logger: logger}
 }
 
 // ListFreeBusyLinks handles GET /free-busy-links.
@@ -59,6 +69,35 @@ func (h *FreeBusyLinkHandler) ListFreeBusyLinks(w http.ResponseWriter, r *http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(out)
+}
+
+// DeleteFreeBusyLink handles DELETE /free-busy-links/{id}.
+func (h *FreeBusyLinkHandler) DeleteFreeBusyLink(w http.ResponseWriter, r *http.Request) {
+	u, ok := r.Context().Value(ctxkey.User).(user.User)
+	if !ok || u == nil {
+		h.logger.Warn("unauthorized access to DELETE /free-busy-links/{id}", "path", route.Pattern(r))
+		response.WriteError(w, http.StatusUnauthorized, errCodeUnauthorized, "Authentication required")
+		return
+	}
+
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid free/busy link id")
+		return
+	}
+
+	if err := h.deleteLink.Execute(r.Context(), u.ID(), id); err != nil {
+		// A missing link and another user's link share the same 404 so the
+		// response never reveals someone else's link (SPEC-015).
+		writeDomainError(w, r, h.logger, err, map[string]domainErrorResponse{
+			freebusylink.CodeFreeBusyLinkNotFound: {
+				status: http.StatusNotFound, code: errCodeNotFound, message: "Free/busy link not found",
+			},
+		})
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func freeBusyLinkSummaryOf(l freebusylinkuc.LinkReadModel) api.FreeBusyLinkSummary {

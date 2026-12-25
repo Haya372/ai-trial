@@ -351,7 +351,7 @@ func TestChangePasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 			f.sessions.EXPECT().DeleteOthersByUserID(inTxMatcher{}, gomock.Any(), gomock.Any()).Return(nil)
 			f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
 		}, errDBFailure},
-		{"counting the failure fails", wrongPassword, userState{}, func(f *changePasswordFixture) {
+		{caseCountingFailureFails, wrongPassword, userState{}, func(f *changePasswordFixture) {
 			f.expectLocked(f.user, nil)
 			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
 		}, errDBFailure},

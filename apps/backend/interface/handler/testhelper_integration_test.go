@@ -48,6 +48,7 @@ import (
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
+	freebusylinkuc "github.com/Haya372/ai-trial/backend/usecase/freebusylink"
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 	ssouc "github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
@@ -168,7 +169,7 @@ func buildRouteTestRouter() *chi.Mux {
 		providers, testMeterProvider, testLogger,
 	)
 
-	twoFactor := handler.NewTwoFactorHandler(newRouteTestDisableTwoFactorCommand(userRepo, notifRepo, txMgr),
+	twoFactor := handler.NewTwoFactorHandler(nil, newRouteTestDisableTwoFactorCommand(userRepo, notifRepo, txMgr),
 		testMeterProvider, testLogger)
 
 	r := chi.NewRouter()
@@ -1052,3 +1053,52 @@ const (
 	sqlClearReauthentication  = "UPDATE sessions SET reauthenticated_at = NULL"
 	sqlExpireReauthentication = "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '10 minutes'"
 )
+
+// buildFreeBusyLinksTestRouter serves the free/busy link issuer endpoints
+// with real repositories.
+func buildFreeBusyLinksTestRouter() *chi.Mux {
+	logger := slog.New(slog.DiscardHandler)
+	userRepo := repository.NewUserRepository(routeTestPool, testTracerProvider)
+	sessRepo := repository.NewSessionRepository(routeTestPool, testTracerProvider)
+	txMgr := db.NewPgxTxManager(routeTestPool)
+
+	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
+	auth := handler.NewAuthHandler(signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr),
+		authuc.NewLogoutCommand(sessRepo, txMgr), logger)
+	fbl := handler.NewFreeBusyLinkHandler(
+		freebusylinkuc.NewListLinksQuery(
+			repository.NewFreeBusyLinkQueryRepository(routeTestPool, testTracerProvider), usecase.RealClock{},
+		),
+		freebusylinkuc.NewDeleteLinkCommand(
+			repository.NewFreeBusyLinkRepository(routeTestPool, testTracerProvider), txMgr,
+		),
+		logger,
+	)
+
+	r := chi.NewRouter()
+	r.Post("/auth/signup", auth.Signup)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy-links", fbl.ListFreeBusyLinks)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/free-busy-links/{id}", fbl.DeleteFreeBusyLink)
+	return r
+}
+
+func insertFreeBusyLinksTestLink(
+	t *testing.T, userID, tokenHash, note string, expiresAt, createdAt time.Time,
+) string {
+	t.Helper()
+	var id string
+	err := routeTestPool.QueryRow(t.Context(),
+		`INSERT INTO free_busy_links (
+		    user_id, token_hash, recipient_note, start_date, end_date,
+		    weekday_mask, start_minute, end_minute, timezone, expires_at, created_at
+		)
+		VALUES ($1, $2, $3, '2027-01-04', '2027-02-28', 21, 540, 1080, 'Asia/Tokyo', $4, $5)
+		RETURNING id`,
+		userID, tokenHash, note, expiresAt, createdAt,
+	).Scan(&id)
+	if err != nil {
+		t.Fatalf("insert free_busy_links: %v", err)
+	}
+	return id
+}
