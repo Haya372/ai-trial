@@ -9,6 +9,8 @@ paths:
     $ref: "./paths/auth/signup.yaml"
   /auth/login:
     $ref: "./paths/auth/login.yaml"
+  /auth/login/two-factor:
+    $ref: "./paths/auth/login-two-factor.yaml"
   /auth/logout:
     $ref: "./paths/auth/logout.yaml"
   /auth/me:
@@ -99,6 +101,10 @@ components:
       $ref: "./components/schemas/LoggedInLoginResponse.yaml"
     TwoFactorRequiredLoginResponse:
       $ref: "./components/schemas/TwoFactorRequiredLoginResponse.yaml"
+    TwoFactorLoginRequest:
+      $ref: "./components/schemas/TwoFactorLoginRequest.yaml"
+    TwoFactorLoginResponse:
+      $ref: "./components/schemas/TwoFactorLoginResponse.yaml"
     AccountResponse:
       $ref: "./components/schemas/AccountResponse.yaml"
     AccountIdentityResponse:
