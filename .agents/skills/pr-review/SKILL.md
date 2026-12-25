@@ -200,7 +200,7 @@ gh api repos/{owner}/{repo}/pulls/<PR番号>/reviews --method POST --input "<pay
 ## チェックリスト
 
 - [ ] Issueの要件・受け入れ条件、仕様書、既存スレッドを読んだか
-- [ ] 2回目以降は、差分の起点を `last_review_commit_id` から決めたか（ベースブランチをmerge済みでも、取り込んだ行を除いて前回以降の変更だけを対象にしたか）
+- [ ] 2回目以降は、差分の起点を `last_review_commit_id` から決めたか（リベース・merge後も、PRの差分の変化だけを対象にしたか）
 - [ ] 確認結果のない受け入れ条件と、`fix` のPRで修正前の結果のない行を指摘したか
 - [ ] 変更したコードの呼び出し元・依存先を確認したか
 - [ ] 正しさを確認したか（Claude Codeでは `code-review` を `--comment` なしで呼んだか）
