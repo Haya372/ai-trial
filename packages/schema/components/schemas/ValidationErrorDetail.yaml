@@ -32,6 +32,18 @@ properties:
       - REAUTH_IDENTITY_MISMATCH
       - REAUTH_STALE
       - SAME_AS_CURRENT
+      - NOTE_TOO_LONG
+      - START_DATE_PAST
+      - END_BEFORE_START
+      - PERIOD_TOO_LONG
+      - NO_MATCHING_DAY
+      - NO_FUTURE_WINDOW
+      - INVALID_TIMEZONE
+      - NO_WEEKDAY_SELECTED
+      - INVALID_WEEKDAYS
+      - INVALID_TIME_WINDOW
+      - EXPIRES_AT_NOT_IN_FUTURE
+      - EXPIRES_AT_AFTER_PERIOD
     example: "INVALID_FORMAT"
   message:
     type: string
