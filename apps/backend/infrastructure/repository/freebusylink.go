@@ -56,27 +56,6 @@ func (r *freeBusyLinkRepository) Create(
 	return freeBusyLinkFromRow(row)
 }
 
-func (r *freeBusyLinkRepository) ListActiveByUser(
-	ctx context.Context, userID uuid.UUID, now time.Time,
-) ([]freebusylink.FreeBusyLink, error) {
-	spanCtx, span := r.startDBSpan(ctx, "SELECT", freeBusyLinksTable)
-	rows, err := r.querier(spanCtx).ListActiveFreeBusyLinksByUser(spanCtx, query.ListActiveFreeBusyLinksByUserParams{
-		UserID: toPgUUID(userID),
-		Now:    pgtype.Timestamptz{Time: now, Valid: true},
-	})
-	endDBSpan(span, err)
-	if err != nil {
-		return nil, fmt.Errorf("list active free busy links: %w", err)
-	}
-	links := make([]freebusylink.FreeBusyLink, len(rows))
-	for i, row := range rows {
-		if links[i], err = freeBusyLinkFromRow(row); err != nil {
-			return nil, err
-		}
-	}
-	return links, nil
-}
-
 func (r *freeBusyLinkRepository) DeleteByUser(ctx context.Context, id, userID uuid.UUID) error {
 	q, err := r.txQuerier(ctx)
 	if err != nil {
