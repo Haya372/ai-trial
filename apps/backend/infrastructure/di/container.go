@@ -131,6 +131,8 @@ func providers(ctx context.Context) []any {
 		repository.NewSSOLinkRequestRepository,
 		repository.NewEmailChangeRequestRepository,
 		repository.NewTwoFactorCredentialRepository,
+		repository.NewTotpRegistrationRepository,
+		repository.NewTwoFactorChallengeRepository,
 		newTwoFactorMasterKeys,
 		twofactorcrypto.NewSecretCipher,
 		twofactorcrypto.NewRecoveryCodeHasher,
