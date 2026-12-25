@@ -15,7 +15,10 @@ import {
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useSSOLinkCancel } from '../hooks/useSSOLinkCancel'
-import { useSSOLinkForm } from '../hooks/useSSOLinkForm'
+import {
+  type SSOLinkRefetchResult,
+  useSSOLinkForm,
+} from '../hooks/useSSOLinkForm'
 import { SSOLinkExpiredError, useSSOLinkQuery } from '../hooks/useSSOLinkQuery'
 
 interface SSOLinkPageProps {
@@ -43,14 +46,28 @@ function LinkUnavailable({ children }: { children: ReactNode }) {
   )
 }
 
+interface SSOLinkFormProps extends SSOLinkPageProps {
+  email: string
+  twoFactorEnabled: boolean
+  refetchLink: () => Promise<SSOLinkRefetchResult>
+}
+
+function ServerErrorMessage({ children }: { children: ReactNode }) {
+  return (
+    <span className="text-destructive text-sm block min-h-5">{children}</span>
+  )
+}
+
 function SSOLinkForm({
   email,
+  twoFactorEnabled,
+  refetchLink,
   onLinked,
   onCancelled,
-}: SSOLinkPageProps & { email: string }) {
+}: SSOLinkFormProps) {
   const { t } = useTranslation('auth')
-  const { form, onSubmit, ended, serverError, clearServerError } =
-    useSSOLinkForm(onLinked)
+  const { form, onSubmit, ended, serverError, notice, clearServerError } =
+    useSSOLinkForm({ twoFactorEnabled, refetchLink, onLinked })
   const { cancel, isCancelling } = useSSOLinkCancel(onCancelled)
 
   switch (ended) {
@@ -67,6 +84,11 @@ function SSOLinkForm({
       <form onSubmit={form.handleSubmit(onSubmit)} className={CONTAINER_CLASS}>
         <Text variant="h2">{t('sso.link.title')}</Text>
         <Text>{t('sso.link.description', { email })}</Text>
+        {notice && (
+          <Alert>
+            <AlertDescription>{t(`sso.link.${notice}Notice`)}</AlertDescription>
+          </Alert>
+        )}
         <FormField
           control={form.control}
           name="password"
@@ -87,10 +109,10 @@ function SSOLinkForm({
                     field.onChange(e)
                   }}
                 />
-                {serverError && !fieldState.error ? (
-                  <span className="text-destructive text-sm block min-h-5">
+                {!twoFactorEnabled && serverError && !fieldState.error ? (
+                  <ServerErrorMessage>
                     {t(`sso.link.errors.${serverError}`)}
-                  </span>
+                  </ServerErrorMessage>
                 ) : (
                   <FormMessage />
                 )}
@@ -98,6 +120,43 @@ function SSOLinkForm({
             )
           }}
         />
+        {twoFactorEnabled && (
+          <>
+            <Text>{t('sso.link.twoFactorGuide')}</Text>
+            <FormField
+              control={form.control}
+              name="code"
+              render={({ field, fieldState }) => {
+                const hasError = !!fieldState.error || serverError !== null
+                return (
+                  <FormItem>
+                    <FormLabel>{t('sso.link.codeLabel')}</FormLabel>
+                    <Input
+                      id={field.name}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      state={hasError ? 'error' : 'default'}
+                      aria-invalid={hasError}
+                      {...field}
+                      onChange={(e) => {
+                        clearServerError()
+                        field.onChange(e)
+                      }}
+                    />
+                    {serverError && !fieldState.error ? (
+                      <ServerErrorMessage>
+                        {t(`sso.link.errors.${serverError}`)}
+                      </ServerErrorMessage>
+                    ) : (
+                      <FormMessage />
+                    )}
+                  </FormItem>
+                )
+              }}
+            />
+          </>
+        )}
         <Button
           type="submit"
           variant="primary"
@@ -130,7 +189,9 @@ export default function SSOLinkPage(props: SSOLinkPageProps) {
       </div>
     )
   }
-  if (query.isError) {
+  // After the first fetch, a failed refetch must not replace the form and the
+  // password typed in it; the form reports the refetch result itself.
+  if (query.isError && query.data === undefined) {
     return (
       <LinkUnavailable>
         {query.error instanceof SSOLinkExpiredError
@@ -139,5 +200,23 @@ export default function SSOLinkPage(props: SSOLinkPageProps) {
       </LinkUnavailable>
     )
   }
-  return <SSOLinkForm email={query.data.email} {...props} />
+  const refetchLink = async (): Promise<SSOLinkRefetchResult> => {
+    const result = await query.refetch()
+    if (result.error instanceof SSOLinkExpiredError) {
+      return 'expired'
+    }
+    // A link whose two-factor authentication was turned off again in the
+    // meantime is accepted with the password alone on the next submit.
+    return result.isSuccess && result.data.twoFactorEnabled
+      ? 'twoFactorEnabled'
+      : 'failed'
+  }
+  return (
+    <SSOLinkForm
+      email={query.data.email}
+      twoFactorEnabled={query.data.twoFactorEnabled}
+      refetchLink={refetchLink}
+      {...props}
+    />
+  )
 }
