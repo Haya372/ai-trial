@@ -28,6 +28,7 @@ DELETE FROM sso_link_requests WHERE user_id = $1;
 
 -- name: FindCurrentSSOLinkByTokenHash :one
 SELECT
+    r.user_id,
     r.email,
     r.expires_at,
     EXISTS (

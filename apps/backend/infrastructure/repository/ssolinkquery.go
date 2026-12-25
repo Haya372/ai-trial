@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/trace"
 
@@ -34,8 +35,9 @@ func (r *ssoLinkQueryRepository) FindByTokenHash(
 	}
 	email, err := user.NewEmail(row.Email)
 	if err != nil {
-		// Not wrapped, for the same reason as ssoLinkRequestFromRow.
-		return ssouc.CurrentLinkReadModel{}, errInvalidStoredSSOLinkRequestEmail
+		// The cause is not wrapped, for the same reason as ssoLinkRequestFromRow.
+		return ssouc.CurrentLinkReadModel{}, fmt.Errorf("%w (user %s)",
+			errInvalidStoredSSOLinkRequestEmail, uuid.UUID(row.UserID.Bytes))
 	}
 	return ssouc.CurrentLinkReadModel{
 		Email:            email,
