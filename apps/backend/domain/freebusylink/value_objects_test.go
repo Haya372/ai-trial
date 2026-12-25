@@ -12,6 +12,11 @@ import (
 	fbl "github.com/Haya372/ai-trial/backend/domain/freebusylink"
 )
 
+const (
+	note          = "Aさん"
+	localTimezone = "Local"
+)
+
 func TestNewTimezone(t *testing.T) {
 	tz, err := fbl.NewTimezone(tokyo)
 	if err != nil {
@@ -21,7 +26,7 @@ func TestNewTimezone(t *testing.T) {
 		t.Errorf("got name %q, location %q", tz.Name(), tz.Location())
 	}
 
-	for _, name := range []string{"", "Local", "Asia/Nowhere", strings.Repeat("a", 101)} {
+	for _, name := range []string{"", localTimezone, "Asia/Nowhere", strings.Repeat("a", 101)} {
 		if _, err := fbl.NewTimezone(name); !errors.Is(err, fbl.ErrFreeBusyLinkTimezoneInvalid) {
 			t.Errorf("NewTimezone(%q) error = %v, want ErrFreeBusyLinkTimezoneInvalid", name, err)
 		}
@@ -94,7 +99,7 @@ func TestNewTimeWindow(t *testing.T) {
 func TestNewRecipientNote(t *testing.T) {
 	fifty := strings.Repeat("あ", 50)
 	for _, c := range []struct{ in, want string }{
-		{"  Aさん　", "Aさん"},
+		{"  " + note + "\u3000", note},
 		{" \t　", ""},
 		{"", ""},
 		{" " + fifty + " ", fifty},
