@@ -27,3 +27,20 @@ type LinkQueryService interface {
 	// the list and viewing agree on what has expired (SPEC-015).
 	ListActiveByUser(ctx context.Context, userID uuid.UUID, now time.Time) ([]LinkReadModel, error)
 }
+
+// ViewLinkReadModel carries the link as an entity so the viewing use case
+// can apply its expiry and window rules, plus the publisher's display name
+// that the link aggregate doesn't hold.
+type ViewLinkReadModel struct {
+	Link                 freebusylink.FreeBusyLink
+	PublisherDisplayName string
+}
+
+type ViewLinkQueryService interface {
+	// FindViewByTokenHash returns the link even if it has expired, so the
+	// caller can tell an expired link (410) from a missing one (404). It
+	// returns freebusylink.ErrFreeBusyLinkNotFound when no link matches,
+	// which also covers a deleted publisher since deleting a user cascades
+	// to their links.
+	FindViewByTokenHash(ctx context.Context, hash freebusylink.TokenHash) (ViewLinkReadModel, error)
+}
