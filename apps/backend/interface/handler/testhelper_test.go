@@ -104,6 +104,37 @@ const (
 	caseNoPassword       = "no password"
 )
 
+// assertCountedWith checks that the counter named metric was counted once
+// with exactly attrs, or not at all when attrs is empty.
+func assertCountedWith(t *testing.T, reader *sdkmetric.ManualReader, metric string, attrs ...attribute.KeyValue) {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	var got []metricdata.DataPoint[int64]
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if sum, ok := m.Data.(metricdata.Sum[int64]); ok && m.Name == metric {
+				got = append(got, sum.DataPoints...)
+			}
+		}
+	}
+	if len(attrs) == 0 {
+		if len(got) != 0 {
+			t.Errorf("%s data points = %+v, want none", metric, got)
+		}
+		return
+	}
+	if len(got) != 1 {
+		t.Fatalf("%s data points = %+v, want one", metric, got)
+	}
+	metricdatatest.AssertEqual(t, metricdata.DataPoint[int64]{
+		Attributes: attribute.NewSet(attrs...),
+		Value:      1,
+	}, got[0], metricdatatest.IgnoreTimestamp())
+}
+
 // assertCountedOnce checks that the counter named metric was counted once
 // with result, or not at all when result is empty.
 func assertCountedOnce(t *testing.T, reader *sdkmetric.ManualReader, metric, result string) {

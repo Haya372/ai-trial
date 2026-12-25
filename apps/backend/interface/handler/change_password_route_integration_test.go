@@ -133,3 +133,19 @@ func TestRoute_ChangePassword_passwordlessAccount_returns409(t *testing.T) {
 		t.Errorf("response = %+v, want %+v", got, want)
 	}
 }
+
+func TestRoute_ChangePassword_deletesTwoFactorChallengesAndKeepsSettings(t *testing.T) {
+	setupRouteTest(t)
+	router := buildRouteTestRouter()
+	const email, otherEmail = "change-2fa@ex.com", "change-2fa-other@ex.com"
+	current := signupAndGetCookie(t, router, email)
+	signupAndGetCookie(t, router, otherEmail)
+	seedRouteTestTwoFactor(t, email)
+	seedRouteTestTwoFactor(t, otherEmail)
+
+	got := postChangePasswordRoute(t, router, current, testPassword, testNewPassword)
+	if got.code != http.StatusNoContent {
+		t.Fatalf("response = %+v, want 204", got)
+	}
+	assertTwoFactorChallengesDeleted(t, email, otherEmail)
+}

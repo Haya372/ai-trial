@@ -44,20 +44,22 @@ type ReissueRecoveryCodesExecutor interface {
 	Execute(ctx context.Context, in authuc.ReissueRecoveryCodesInput) (authuc.ReissueRecoveryCodesOutput, error)
 }
 
-// TwoFactorHandler handles two-factor authentication operations. Additional
-// methods for enabling and disabling two-factor (issue #689 et al.) will be
-// added here.
+// TwoFactorHandler handles two-factor authentication operations. Methods for
+// enabling two-factor (issue #689 et al.) will be added here.
 type TwoFactorHandler struct {
-	start              StartRegistrationExecutor
-	reissue            ReissueRecoveryCodesExecutor
-	enablementsCounter metric.Int64Counter
-	reissueCounter     metric.Int64Counter
-	logger             *slog.Logger
+	start               StartRegistrationExecutor
+	reissue             ReissueRecoveryCodesExecutor
+	disable             DisableTwoFactorExecutor
+	enablementsCounter  metric.Int64Counter
+	reissueCounter      metric.Int64Counter
+	disablementsCounter metric.Int64Counter
+	logger              *slog.Logger
 }
 
 func NewTwoFactorHandler(
 	start StartRegistrationExecutor,
 	reissue ReissueRecoveryCodesExecutor,
+	disable DisableTwoFactorExecutor,
 	mp metric.MeterProvider,
 	logger *slog.Logger,
 ) *TwoFactorHandler {
@@ -72,9 +74,14 @@ func NewTwoFactorHandler(
 	if err != nil {
 		otel.Handle(err)
 	}
+	disablements, err := meter.Int64Counter(metricTwoFactorDisablements,
+		metric.WithDescription("Total two-factor authentication disablement attempts"))
+	if err != nil {
+		otel.Handle(err)
+	}
 	return &TwoFactorHandler{
-		start: start, reissue: reissue,
-		enablementsCounter: enablements, reissueCounter: reissuances,
+		start: start, reissue: reissue, disable: disable,
+		enablementsCounter: enablements, reissueCounter: reissuances, disablementsCounter: disablements,
 		logger: logger,
 	}
 }
@@ -199,7 +206,7 @@ func (h *TwoFactorHandler) writeReissueError(w http.ResponseWriter, r *http.Requ
 		response.WriteValidationError(w, []response.ErrorDetail{{
 			Field:   "",
 			Code:    authuc.CodePasswordOrCodeMismatch,
-			Message: "Password or code is incorrect",
+			Message: msgPasswordOrCodeIncorrect,
 		}})
 
 	case errors.Is(err, tfc.ErrTwoFactorNotEnabled):

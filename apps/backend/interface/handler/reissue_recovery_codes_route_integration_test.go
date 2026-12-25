@@ -49,7 +49,7 @@ func buildReissueRouteTestRouter(t *testing.T) (*chi.Mux, func(email string) (*h
 		authuc.NewReissueRecoveryCodesCommand(
 			userRepo, tfcRepo, notifRepo, txMgr, usecase.RealClock{}, cipher, hasher, templates, origin,
 		),
-		testMeterProvider, testLogger,
+		nil, testMeterProvider, testLogger,
 	)
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)

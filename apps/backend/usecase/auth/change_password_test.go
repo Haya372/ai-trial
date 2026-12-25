@@ -15,6 +15,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
+	challengemock "github.com/Haya372/ai-trial/backend/domain/twofactorchallenge/generated"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	"github.com/Haya372/ai-trial/backend/usecase/testutil"
@@ -23,10 +24,11 @@ import (
 type changePasswordFixture struct {
 	*loginFixture
 
-	changes *changemock.MockRepository
-	cmd     *authuc.ChangePasswordCommand
-	user    user.User
-	sess    session.Session
+	changes    *changemock.MockRepository
+	challenges *challengemock.MockRepository
+	cmd        *authuc.ChangePasswordCommand
+	user       user.User
+	sess       session.Session
 }
 
 // newChangePasswordFixture signs in a user in state s. Its strict mocks fail
@@ -42,13 +44,16 @@ func newChangePasswordFixture(t *testing.T, s userState) *changePasswordFixture 
 	if err != nil {
 		t.Fatalf("NewWebAppOrigin() unexpected error: %v", err)
 	}
-	changes := changemock.NewMockRepository(gomock.NewController(t))
+	ctrl := gomock.NewController(t)
+	changes := changemock.NewMockRepository(ctrl)
+	challenges := challengemock.NewMockRepository(ctrl)
 	u := f.user(t, uuid.New(), s)
 	return &changePasswordFixture{
 		loginFixture: f,
 		changes:      changes,
+		challenges:   challenges,
 		cmd: authuc.NewChangePasswordCommand(
-			f.users, f.sessions, changes, f.notifs, f.tx, testutil.FixedClock{Time: fixedNow}, registry, origin,
+			f.users, f.sessions, changes, challenges, f.notifs, f.tx, testutil.FixedClock{Time: fixedNow}, registry, origin,
 		),
 		user: u,
 		sess: sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)),
@@ -76,6 +81,7 @@ func (f *changePasswordFixture) expectSuccessWrites() (*user.User, *session.Sess
 		})
 	f.sessions.EXPECT().DeleteOthersByUserID(inTxMatcher{}, f.user.ID(), f.sess.ID()).Return(nil)
 	f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, f.user.ID()).Return(nil)
+	f.challenges.EXPECT().DeleteByUserID(inTxMatcher{}, f.user.ID()).Return(nil)
 	return updated, &sess
 }
 
@@ -350,6 +356,14 @@ func TestChangePasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 			f.sessions.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(nil)
 			f.sessions.EXPECT().DeleteOthersByUserID(inTxMatcher{}, gomock.Any(), gomock.Any()).Return(nil)
 			f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
+		}, errDBFailure},
+		{"deleting the two-factor challenges fails", testPassword, userState{}, func(f *changePasswordFixture) {
+			f.expectLocked(f.user, nil)
+			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(nil)
+			f.sessions.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(nil)
+			f.sessions.EXPECT().DeleteOthersByUserID(inTxMatcher{}, gomock.Any(), gomock.Any()).Return(nil)
+			f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(nil)
+			f.challenges.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
 		}, errDBFailure},
 		{caseCountingFailureFails, wrongPassword, userState{}, func(f *changePasswordFixture) {
 			f.expectLocked(f.user, nil)

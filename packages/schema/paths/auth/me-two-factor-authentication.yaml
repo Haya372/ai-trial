@@ -1,0 +1,54 @@
+delete:
+  operationId: disableTwoFactorAuthentication
+  summary: Disable two-factor authentication of the current account
+  description: >-
+    Verifies the password and, unless the session was issued by SSO, the
+    authenticator code or a recovery code. On a match it deletes the
+    two-factor settings, the recovery codes, the pending registration and the
+    account's pending second steps, clears the failed login count and lock,
+    and requests the notification email, in one transaction. The sessions
+    are kept. A wrong password or code counts toward the account lock like a
+    failed login, at most once per request.
+  tags:
+    - auth
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../components/schemas/DisableTwoFactorAuthenticationRequest.yaml"
+  responses:
+    "204":
+      description: Two-factor authentication is disabled
+    "400":
+      description: >-
+        The body is malformed or the password is empty (no details), or
+        (details code PASSWORD_OR_CODE_MISMATCH) the password or the code is
+        wrong or the account is locked, which are indistinguishable by
+        design.
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+              - $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "409":
+      description: >-
+        Two-factor authentication is already disabled. Neither the password
+        nor the code is checked.
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/TwoFactorNotEnabledErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"
