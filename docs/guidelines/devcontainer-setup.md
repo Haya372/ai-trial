@@ -73,7 +73,7 @@ Dev Container 内では `bubblewrap` によるファイルシステム・ネッ�
 | `sandbox.autoAllowBashIfSandboxed` | `true` | サンドボックス内で実行されるBashコマンドは許可プロンプトを省略 |
 | `sandbox.allowUnsandboxedCommands` | `false` | `dangerouslyDisableSandbox` によるサンドボックス回避を禁止し、全コマンドをサンドボックス経由に強制 |
 | `sandbox.enableWeakerNetworkIsolation` | `true` | TLS証明書検証などで`trustd`へのアクセスが必要なツール（gh/gcloud等）のために分離を緩和 |
-| `sandbox.excludedCommands` | `docker *`・`gh *`・`git push/fetch/pull/ls-remote *`・統合テスト・`bash scripts/dev-env.sh *` | Dockerのソケット・認証・TLSを使うため、サンドボックスの外で実行するコマンド |
+| `sandbox.excludedCommands` | `docker *`・`gh stack *`・`git push/fetch/pull/ls-remote *`・統合テスト・`bash scripts/dev-env.sh *` | Dockerのソケット・認証・TLSを使うため、サンドボックスの外で実行するコマンド |
 | `sandbox.credentials.files` | `~/.aws`, `~/.ssh` | クレデンシャルファイルを読み取り禁止 |
 | `sandbox.network.allowedDomains` | GitHub, npm, Go など | Bash コマンドが到達できるドメイン |
 | `sandbox.filesystem.allowRead` | `["./.env.example"]` | `.env.*` の読み取り拒否のうち、mise が環境変数解決に使う `.env.example` のみ許可 |
@@ -81,7 +81,7 @@ Dev Container 内では `bubblewrap` によるファイルシステム・ネッ�
 
 `hooks.PreToolUse`（matcher: `Bash`）には、`git commit -m "$(cat <<EOF ... EOF)"` のようなheredoc×コマンド置換パターンを検知してブロックするhook（`.claude/hooks/sandbox-command-guard.sh`）を設定しています。このパターンはサンドボックス環境によって不安定になることがあるため、`$TMPDIR` 配下に一時ファイルを書いて `git commit -F <file>` / `gh pr create --body-file <file>` を使う方式に誘導します。
 
-同じhookで、`git push` / `git fetch` / `git pull` / `git ls-remote` / `gh` をパイプ・`&&`・`;`・改行で他のコマンドと連結することもブロックします。`sandbox.excludedCommands` はコマンド単独で実行したときだけ効き、連結するとコマンド全体がサンドボックス内で実行されて認証やTLSで失敗するためです。
+同じhookで、`git push` / `git fetch` / `git pull` / `git ls-remote` / `gh stack` をパイプ・`&&`・`;`・改行で他のコマンドと連結することもブロックします。`sandbox.excludedCommands` はコマンド単独で実行したときだけ効き、連結するとコマンド全体がサンドボックス内で実行されて `~/.ssh` を読めずに失敗するためです。
 
 ### `excludedCommands` と `permissions.allow`
 
@@ -94,12 +94,7 @@ Dev Container 内では `bubblewrap` によるファイルシステム・ネッ�
 |---|---|
 | `git` | 認証・TLSを使う `push`・`fetch`・`pull`・`ls-remote` だけをサンドボックスの外で実行する。`commit`・`checkout`・`log --output` 等はサンドボックス内で動き、書き込み範囲の外には書けない |
 | `docker` | ソケットに接続するためサンドボックスの外で実行する。自動許可は読み取りだけのサブコマンド（`docker ps`・`docker logs`・`docker compose ps`・`docker compose logs`）に限る。`docker run`・`docker compose run/exec/up` はホストのディレクトリをマウントできるため、プロンプトで確認する。環境の起動・停止は `bash scripts/dev-env.sh` を使う |
-| `gh` | サンドボックスの外で実行する。読み書きするファイルを `sandbox-command-guard.sh` で検査する（下記） |
-
-`sandbox-command-guard.sh` は、gh の次の書き方を拒否する（判定は `.claude/hooks/sandbox-command-guard-gh.pl`）。gh に渡すファイルは、プロジェクト配下かこのプロジェクトのスクラッチパッドに置き、パスをそのまま書く。
-
-- シェルの展開（コマンド置換・プロセス置換・glob・ブレース・`~user`・`$HOME`・`$CLAUDE_PROJECT_DIR`・`$PWD` 以外の変数）と、入力リダイレクト
-- 引数が指す既存のファイルや出力リダイレクトの書き込み先が、プロジェクト配下（`.env`・`secrets` を除く）とこのプロジェクトのスクラッチパッドの外にあるもの
+| `gh` | サンドボックス内で実行する（`enableWeakerNetworkIsolation` で認証・TLSが通る）。内部で git の push・fetch を使う `gh stack` だけをサンドボックスの外で実行し、プロンプトで確認する。`gh pr checkout` などの git を使うサブコマンドがサンドボックス内で失敗した場合は、ユーザーにプロンプトで `!` を付けて実行するよう依頼する |
 
 `git push`・`git pull` はサンドボックスの外で lefthook の hook を実行し、hook が呼ぶ `lefthook.yml`・`scripts/` はサンドボックス内から書き換えられる。プロンプトには実行される hook の内容が表示されず、確認しても書き換えに気付けないため、自動許可を続ける（#278 と同じ種類の経路）。
 

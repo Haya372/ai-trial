@@ -18,7 +18,7 @@
     "enableWeakerNetworkIsolation": true,
     "excludedCommands": [
       "docker *",
-      "gh *",
+      "gh stack *",
       "git push *",
       "git fetch *",
       "git pull *",
