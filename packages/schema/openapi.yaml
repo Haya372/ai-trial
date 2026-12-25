@@ -55,6 +55,8 @@ paths:
     $ref: "./paths/tags/index.yaml"
   /tags/{id}:
     $ref: "./paths/tags/detail.yaml"
+  /free-busy-links:
+    $ref: "./paths/free-busy-links/index.yaml"
 components:
   schemas:
     HealthResponse:
@@ -157,3 +159,7 @@ components:
       $ref: "./components/schemas/RecurrenceSpec.yaml"
     RecurringSeriesResponse:
       $ref: "./components/schemas/RecurringSeriesResponse.yaml"
+    FreeBusyLinkSummary:
+      $ref: "./components/schemas/FreeBusyLinkSummary.yaml"
+    FreeBusyLinksListResponse:
+      $ref: "./components/schemas/FreeBusyLinksListResponse.yaml"

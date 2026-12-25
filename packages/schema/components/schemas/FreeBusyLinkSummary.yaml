@@ -1,0 +1,51 @@
+type: object
+required:
+  - id
+  - recipientNote
+  - startDate
+  - endDate
+  - weekdays
+  - startMinute
+  - endMinute
+  - timezone
+  - expiresAt
+  - createdAt
+properties:
+  id:
+    type: string
+    format: uuid
+  recipientNote:
+    type: string
+    description: Empty string when no note was entered.
+  startDate:
+    type: string
+    format: date
+    x-go-type: string
+    description: First day of the period, a local date in the link's timezone.
+  endDate:
+    type: string
+    format: date
+    x-go-type: string
+    description: Last day of the period, a local date in the link's timezone.
+  weekdays:
+    type: array
+    items:
+      type: integer
+      minimum: 1
+      maximum: 7
+    description: Covered weekdays, 1 (Monday) to 7 (Sunday), ascending.
+  startMinute:
+    type: integer
+    description: Start of the daily time window in minutes after 0:00.
+  endMinute:
+    type: integer
+    description: End of the daily time window in minutes after 0:00 (up to 1440).
+  timezone:
+    type: string
+    description: IANA timezone name the period and time window are in.
+  expiresAt:
+    type: string
+    format: date-time
+  createdAt:
+    type: string
+    format: date-time
