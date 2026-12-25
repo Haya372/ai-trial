@@ -60,7 +60,7 @@ PRのtypeごとに、テンプレートの以下のセクションに書く。
 
 - 確認結果の行がない受け入れ条件を残さない
 - 未実行の確認を「期待どおり」と書かない
-- ステップ3でスクリーンショットを保存した場合は、PRを作成した後に、確認結果の表を本文にしたMarkdownファイルを `.playwright-mcp/behavior/results.md` に書き、スクリーンショットと一緒にPR artifactとして発行する。確認方法の欄には artifact名 `振る舞いの確認結果` を書く。`gh pr-artifact` 拡張のインストールと、Claude Codeで `gh` を単独で実行する理由は `ui-mock` スキルの「前提」「ステップ 4」を参照
+- ステップ3でスクリーンショットを保存した場合は、PRを作成した後に、確認結果の表を本文にしたMarkdownファイルを `.playwright-mcp/behavior/results.md` に書き、スクリーンショットと一緒にPR artifactとして発行する。確認方法の欄には artifact名 `振る舞いの確認結果` を書く。`gh pr-artifact` 拡張のインストールは `ui-mock` スキルの「前提」を参照
 
   ```bash
   gh pr-artifact publish <PR番号> "<worktreeのルート>/.playwright-mcp/behavior/results.md#振る舞いの確認結果" --attach "<worktreeのルート>/.playwright-mcp/behavior/<スクリーンショット>.png#<振る舞いの要約>"
