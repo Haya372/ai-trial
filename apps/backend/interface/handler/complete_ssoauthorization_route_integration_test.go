@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/metric/noop"
 
+	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssoauthorization"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
@@ -183,6 +184,7 @@ func TestRoute_CompleteSSOAuthorization_linkedIdentity_returns200LoggedIn(t *tes
 	for _, c := range rec2.Result().Cookies() {
 		if c.Name == testSessionCookieName {
 			assertSessionExistsInDB(t, c.Value)
+			assertSessionIssuedVia(t, c.Value, session.IssuedViaSSO)
 			break
 		}
 	}
@@ -211,6 +213,7 @@ func TestRoute_CompleteSSOAuthorization_newAccount_returns200RegisteredWithSessi
 	}
 	assertSSOStateCookieClearedInResponse(t, rec)
 	assertSessionCookieSet(t, rec)
+	assertSessionIssuedVia(t, sessionCookieValue(t, rec), session.IssuedViaSSO)
 
 	// Exactly one user and one identity should be in the DB.
 	if n := userCountByEmail(t, "bob@example.com"); n != 1 {

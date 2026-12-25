@@ -280,6 +280,31 @@ func sessionRowCount(t *testing.T, cookieValue string) int {
 	return count
 }
 
+func assertSessionIssuedVia(t *testing.T, cookieValue string, want session.IssuedVia) {
+	t.Helper()
+	var got string
+	err := routeTestPool.QueryRow(context.Background(),
+		"SELECT issued_via FROM sessions WHERE token_hash = $1",
+		session.NewToken(cookieValue).Hash().String()).Scan(&got)
+	if err != nil {
+		t.Fatalf("query session issued_via: %v", err)
+	}
+	if session.IssuedVia(got) != want {
+		t.Errorf("sessions.issued_via = %q, want %q", got, want)
+	}
+}
+
+func sessionCookieValue(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == testSessionCookieName {
+			return c.Value
+		}
+	}
+	t.Fatal("session cookie not set")
+	return ""
+}
+
 func assertSessionExistsInDB(t *testing.T, cookieValue string) {
 	t.Helper()
 	if sessionRowCount(t, cookieValue) == 0 {

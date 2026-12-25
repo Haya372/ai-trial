@@ -353,7 +353,7 @@ func TestCompleteAuthorization_LinkedIdentity_ReturnsLoggedIn(t *testing.T) {
 	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
 
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
-	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any(), gomock.Any()).
+	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any(), session.IssuedViaSSO).
 		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
@@ -659,7 +659,7 @@ func TestCompleteAuthorization_Unlinked_NoMatch_ReturnsRegistered(t *testing.T) 
 	identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 
 	sessionRepo := sessionmock.NewMockRepository(ctrl)
-	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any(), gomock.Any()).
+	sessionRepo.EXPECT().Create(gomock.Any(), cbUserID, gomock.Any(), gomock.Any(), session.IssuedViaSSO).
 		Return(sessiontest.New(t, uuid.New(), cbUserID, cbNow), nil)
 
 	cmd := buildCmd(t, userRepo, identityRepo, sessionRepo,
