@@ -19,8 +19,6 @@ type freeBusyQueryRepository struct {
 	baseRepository
 }
 
-// NewFreeBusyQueryRepository returns a freebusylinkuc.BusyQueryService backed
-// by PostgreSQL.
 func NewFreeBusyQueryRepository(pool *pgxpool.Pool, tp trace.TracerProvider) freebusylinkuc.BusyQueryService {
 	return &freeBusyQueryRepository{baseRepository{pool: pool, tracer: tp.Tracer(tracerName)}}
 }

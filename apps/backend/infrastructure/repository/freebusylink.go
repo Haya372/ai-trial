@@ -23,7 +23,6 @@ type freeBusyLinkRepository struct {
 	baseRepository
 }
 
-// NewFreeBusyLinkRepository returns a freebusylink.Repository backed by PostgreSQL.
 func NewFreeBusyLinkRepository(pool *pgxpool.Pool, tp trace.TracerProvider) freebusylink.Repository {
 	return &freeBusyLinkRepository{baseRepository{pool: pool, tracer: tp.Tracer(tracerName)}}
 }
