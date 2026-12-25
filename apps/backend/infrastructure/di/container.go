@@ -704,6 +704,7 @@ func newRouter(
 	r.Use(mw.Metrics(mp))
 	r.Use(mw.AccessLog(logger))
 	r.Use(mw.ClientIP([]netip.Prefix(proxies)))
+	r.Use(mw.LimitRequestBody(mw.MaxRequestBodyBytes))
 	r.Get("/health", health.ServeHTTP)
 	r.With(mw.RequireMetricsToken(os.Getenv("METRICS_BEARER_TOKEN"))).
 		Handle("/metrics", telemetry.NewMetricsHandler(metricsReader))
