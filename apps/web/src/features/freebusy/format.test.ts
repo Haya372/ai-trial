@@ -47,7 +47,7 @@ describe('formatFreeBusyLink', () => {
     expect(formatted.timeWindow).toBe('9:00〜18:00')
   })
 
-  it('曜日を月曜始まりで並べ、日曜は最後にする', () => {
+  it('曜日を受け取った順に月〜日の文字にして「・」でつなぐ', () => {
     const formatted = formatFreeBusyLink(
       link({ weekdays: [1, 6, 7] }),
       'Asia/Tokyo',
