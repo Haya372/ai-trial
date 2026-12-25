@@ -18,7 +18,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
 
-const twoFactorPendingMigrationVersion = 22
+const twoFactorPendingMigrationVersion = 23
 
 func newTotpRegistrationRepo() totpregistration.Repository {
 	return repository.NewTotpRegistrationRepository(testPool, testTracerProvider)
