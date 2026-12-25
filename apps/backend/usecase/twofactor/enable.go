@@ -90,7 +90,6 @@ func (c *EnableCommand) Execute(ctx context.Context, in EnableInput) (EnableOutp
 		return EnableOutput{}, err
 	}
 
-	now := c.clock.Now()
 	var out EnableOutput
 	err := c.tx.RunInTx(ctx, func(ctx context.Context) error {
 		// The users row lock is the one starting takes, so a start in
@@ -99,6 +98,9 @@ func (c *EnableCommand) Execute(ctx context.Context, in EnableInput) (EnableOutp
 		if err != nil {
 			return fmt.Errorf("lock user: %w", err)
 		}
+		// Read after the lock, so a registration that expires while the
+		// request waits for it is not accepted (SPEC-016: expires_at <= NOW()).
+		now := c.clock.Now()
 		if err := c.checkNotEnabled(ctx, current); err != nil {
 			return err
 		}

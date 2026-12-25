@@ -33,12 +33,18 @@ const enableTestOrigin = "https://app.example.com"
 
 var hasher = twofactortest.Hasher{Current: 3}
 
+// movableClock lets a test move time while the command waits on a lock.
+type movableClock struct{ now time.Time }
+
+func (c *movableClock) Now() time.Time { return c.now }
+
 type enableFixture struct {
 	users         *usermock.MockRepository
 	credentials   *credentialmock.MockRepository
 	registrations *registrationmock.MockRepository
 	notifications *notificationmock.MockRepository
 	cmd           *twofactor.EnableCommand
+	clock         *movableClock
 	user          user.User
 	sess          session.Session
 	secret        totp.Secret
@@ -54,6 +60,7 @@ func newEnableFixture(t *testing.T) *enableFixture {
 		credentials:   credentialmock.NewMockRepository(ctrl),
 		registrations: registrationmock.NewMockRepository(ctrl),
 		notifications: notificationmock.NewMockRepository(ctrl),
+		clock:         &movableClock{now: fixedNow},
 	}
 	password, err := user.NewPassword("Correct-horse-1")
 	if err != nil {
@@ -76,7 +83,7 @@ func newEnableFixture(t *testing.T) *enableFixture {
 	f.cmd = twofactor.NewEnableCommand(
 		f.users, f.credentials, f.registrations, f.notifications,
 		cipher, hasher, registry, origin,
-		&testutil.MarkingTxManager{}, testutil.FixedClock{Time: fixedNow},
+		&testutil.MarkingTxManager{}, f.clock,
 	)
 	return f
 }
@@ -263,6 +270,28 @@ func TestEnableCommand_Execute_rejectsRegistrationExactlyAtExpiry(t *testing.T) 
 	f.expectPending(f.registration(t, f.sess.ID(), totpregistration.ExpiryDuration))
 
 	_, err := f.execute(f.codeAt(t, fixedNow))
+
+	if !errors.Is(err, totpregistration.ErrTotpRegistrationExpired) {
+		t.Errorf("Execute error = %v, want ErrTotpRegistrationExpired", err)
+	}
+}
+
+func TestEnableCommand_Execute_judgesExpiryAtTimeTheUserRowIsLocked(t *testing.T) {
+	f := newEnableFixture(t)
+	// Expires a second after the request arrives, but the lock is held by
+	// another transaction for five.
+	reg := f.registration(t, f.sess.ID(), totpregistration.ExpiryDuration-time.Second)
+	code := f.codeAt(t, fixedNow)
+	f.users.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).
+		DoAndReturn(func(context.Context, uuid.UUID) (user.User, error) {
+			f.clock.now = fixedNow.Add(5 * time.Second)
+			return f.user, nil
+		})
+	f.credentials.EXPECT().FindByUserID(testutil.InTx{}, f.user.ID()).
+		Return(nil, twofactorcredential.ErrTwoFactorNotEnabled)
+	f.registrations.EXPECT().FindByUserIDForUpdate(testutil.InTx{}, f.user.ID()).Return(reg, nil)
+
+	_, err := f.execute(code)
 
 	if !errors.Is(err, totpregistration.ErrTotpRegistrationExpired) {
 		t.Errorf("Execute error = %v, want ErrTotpRegistrationExpired", err)
