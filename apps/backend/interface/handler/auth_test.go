@@ -380,11 +380,28 @@ func TestAuthHandler_Login_loggedIn_returnsStatusWithUserAndCounts(t *testing.T)
 	assertLoginCounted(t, reader, string(authuc.LoginStatusLoggedIn), "disabled")
 }
 
+// The label follows the state the login saw, not the status, so that a
+// session issued to a two-factor account without the second step shows up
+// as logged_in with enabled (SPEC-016 success metric).
+func TestAuthHandler_Login_loggedInWithTwoFactorEnabled_countsEnabled(t *testing.T) {
+	rec, reader := serveLogin(t, &stubLoginExec{fn: func(context.Context, authuc.LoginInput) (*authuc.LoginOutput, error) {
+		return &authuc.LoginOutput{
+			Status: authuc.LoginStatusLoggedIn, User: newStubUser(uuid.New(), "u@ex.com", "U"),
+			SessionToken: session.NewToken("login-session-token"), TwoFactorEnabled: true,
+		}, nil
+	}})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	assertLoginCounted(t, reader, string(authuc.LoginStatusLoggedIn), "enabled")
+}
+
 func TestAuthHandler_Login_twoFactorRequired_setsChallengeCookieWithoutSession(t *testing.T) {
 	rec, reader := serveLogin(t, &stubLoginExec{fn: func(context.Context, authuc.LoginInput) (*authuc.LoginOutput, error) {
 		return &authuc.LoginOutput{
 			Status: authuc.LoginStatusTwoFactorRequired, User: newStubUser(uuid.New(), "u@ex.com", "U"),
-			ChallengeToken: twofactorchallenge.NewToken("challenge-token"),
+			ChallengeToken: twofactorchallenge.NewToken("challenge-token"), TwoFactorEnabled: true,
 		}, nil
 	}})
 

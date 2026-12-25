@@ -154,7 +154,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
 		return
 	}
-	h.countLogin(r.Context(), string(authuc.LoginStatusLoggedIn), "disabled")
+	h.countLogin(r.Context(), string(authuc.LoginStatusLoggedIn), twoFactorStateLabel(out))
 	setSessionCookie(w, out.SessionToken.String())
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(respBody)
@@ -201,7 +201,7 @@ func (h *AuthHandler) writeTwoFactorRequired(w http.ResponseWriter, r *http.Requ
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
 		return
 	}
-	h.countLogin(r.Context(), string(authuc.LoginStatusTwoFactorRequired), "enabled")
+	h.countLogin(r.Context(), string(authuc.LoginStatusTwoFactorRequired), twoFactorStateLabel(out))
 	http.SetCookie(w, &http.Cookie{
 		Name:     twoFactorCookieName,
 		Value:    out.ChallengeToken.String(),
@@ -226,6 +226,13 @@ func loginErrorResult(err error) string {
 		return "unauthorized"
 	}
 	return "error_internal"
+}
+
+func twoFactorStateLabel(out *authuc.LoginOutput) string {
+	if out.TwoFactorEnabled {
+		return "enabled"
+	}
+	return "disabled"
 }
 
 // countLogin records logins_total. twoFactorState is "unknown" for every

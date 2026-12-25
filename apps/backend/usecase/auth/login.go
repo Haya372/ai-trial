@@ -36,6 +36,10 @@ type LoginOutput struct {
 	User           user.User
 	SessionToken   session.Token
 	ChallengeToken twofactorchallenge.Token
+	// TwoFactorEnabled is the state the login saw under the users row lock,
+	// kept apart from Status so that logins_total can catch a session issued
+	// to a two-factor account (SPEC-016 success metric).
+	TwoFactorEnabled bool
 }
 
 type LoginDeps struct {
@@ -140,14 +144,24 @@ func (c *LoginCommand) judge(ctx context.Context, compared user.User, matchErr e
 	// enablement racing the bcrypt comparison is seen or waited for
 	// (SPEC-016).
 	_, err = c.d.Credentials.FindByUserID(ctx, current.ID())
-	switch {
-	case err == nil:
-		return c.requireSecondFactor(ctx, current, now)
-	case errors.Is(err, twofactorcredential.ErrTwoFactorNotEnabled):
-		return c.succeed(ctx, current, now)
-	default:
+	if err != nil && !errors.Is(err, twofactorcredential.ErrTwoFactorNotEnabled) {
 		return nil, fmt.Errorf("find two-factor credential: %w", err)
 	}
+	enabled := err == nil
+
+	var out *LoginOutput
+	if enabled {
+		out, err = c.requireSecondFactor(ctx, current, now)
+	} else {
+		out, err = c.succeed(ctx, current, now)
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Set here from the lookup, not by each branch, so that the label still
+	// tells the truth if a branch is ever taken for the wrong state.
+	out.TwoFactorEnabled = enabled
+	return out, nil
 }
 
 // requireSecondFactor starts the second step. The counted failures are kept

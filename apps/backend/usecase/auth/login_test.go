@@ -235,6 +235,9 @@ func TestLoginCommand_Execute_ValidCredentials_ReturnsAuthOutput(t *testing.T) {
 	if out.Status != authuc.LoginStatusLoggedIn {
 		t.Errorf("Status = %q, want %q", out.Status, authuc.LoginStatusLoggedIn)
 	}
+	if out.TwoFactorEnabled {
+		t.Error("TwoFactorEnabled = true, want false")
+	}
 	if out.User.ID() != u.ID() {
 		t.Errorf("User.ID() = %v, want %v", out.User.ID(), u.ID())
 	}
@@ -601,6 +604,9 @@ func TestLoginCommand_Execute_TwoFactorEnabled_IssuesChallengeWithoutSession(t *
 			}
 			if out.Status != authuc.LoginStatusTwoFactorRequired {
 				t.Errorf("Status = %q, want %q", out.Status, authuc.LoginStatusTwoFactorRequired)
+			}
+			if !out.TwoFactorEnabled {
+				t.Error("TwoFactorEnabled = false, want true")
 			}
 			if out.SessionToken.String() != "" {
 				t.Error("expected no session token in the output")
