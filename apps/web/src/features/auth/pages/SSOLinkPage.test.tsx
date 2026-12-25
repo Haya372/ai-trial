@@ -449,6 +449,23 @@ describe('SSOLinkPage', () => {
       expect(onLinked).not.toHaveBeenCalled()
     })
 
+    it('コード欄を表示した後にコードを空のまま送信すると、送信せずエラーを表示する', async () => {
+      await renderReadyPage()
+      vi.mocked(completeSSOLink).mockResolvedValueOnce(
+        TWO_FACTOR_REQUIRED_RESPONSE,
+      )
+      vi.mocked(getCurrentSSOLink).mockResolvedValueOnce(
+        response(200, { email: EMAIL, twoFactorEnabled: true }),
+      )
+      submit('Password1!')
+      await screen.findByText(TWO_FACTOR_ENABLED_NOTICE)
+      fireEvent.click(screen.getByRole('button', { name: '連携してログイン' }))
+      expect(
+        await screen.findByText('コードを入力してください'),
+      ).toBeInTheDocument()
+      expect(completeSSOLink).toHaveBeenCalledTimes(1)
+    })
+
     it('案内は、言語を切り替えても切り替え後の言語で表示し続ける', async () => {
       await renderReadyPage()
       vi.mocked(completeSSOLink).mockResolvedValueOnce(
