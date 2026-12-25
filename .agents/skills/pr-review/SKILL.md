@@ -49,7 +49,8 @@ git fetch origin <baseRefName> pull/<PR番号>/head
 |---|---|
 | `last_review_commit_id` が `null`（初回） | `git diff origin/<baseRefName>...<headRefOid>` |
 | `git merge-base --is-ancestor <last_review_commit_id> <headRefOid>` が失敗する（リベース・force-push後） | `git diff origin/<baseRefName>...<headRefOid>` と、未解決のスレッド |
-| `git log --merges <last_review_commit_id>..<headRefOid>` が1件以上出力する（ベースブランチをmerge済み） | 下記の「merge後の対象」と、未解決のスレッド |
+| `git log --merges --format='%H %P' <last_review_commit_id>..<headRefOid>` の各行の3つ目（mergeした側の親）のどれかで、`git merge-base --is-ancestor <その親> origin/<baseRefName>` が失敗する（ベースブランチ以外のブランチをmerge済み） | `git diff origin/<baseRefName>...<headRefOid>` と、未解決のスレッド |
+| `git log --merges <last_review_commit_id>..<headRefOid>` が1件以上出力する（ベースブランチだけをmerge済み） | 下記の「merge後の対象」と、未解決のスレッド |
 | 上のどれにも当たらない | `git diff <last_review_commit_id>..<headRefOid>` と、未解決のスレッド |
 
 merge後も差分全体を対象にしない。前回までのレビューで対象にした行を毎回読み直すと、そのたびに新しい指摘が出て、レビューが収束しない。
@@ -60,7 +61,7 @@ merge後の対象は、次の3つである。
 |---|---|
 | 前回のレビュー以降に、PRのブランチで作ったコミットの変更 | `git log --first-parent --no-merges -p <last_review_commit_id>..<headRefOid>` |
 | mergeの衝突の解消 | `git log --first-parent --merges --format=%H <last_review_commit_id>..<headRefOid>` の各コミットを `git show --remerge-diff <コミット>` で表示する |
-| ベースブランチの変更で壊れるPRの記述・コード | `git diff --name-only $(git merge-base origin/<baseRefName> <last_review_commit_id>) $(git merge-base origin/<baseRefName> <headRefOid>)` で、取り込んだ変更のファイルを出す。PRの変更行（`git diff origin/<baseRefName>...<headRefOid>`）が、そのファイルや、そのファイルで変わった関数・パス・規則を参照していないか確かめる |
+| ベースブランチの変更で壊れるPRの記述・コード | `git diff --name-only $(git merge-base origin/<baseRefName> <last_review_commit_id>) $(git merge-base origin/<baseRefName> <headRefOid>)` で、取り込んだ変更のファイルを出す。PRの変更行（`git diff origin/<baseRefName>...<headRefOid>`）が、そのファイルや、そのファイルで変わった関数・パス・規則を参照していないか確かめる。逆に、取り込んだ変更が、PRで変えた関数・パス・規則の変更前の名前を参照していないかを `git grep` で確かめる |
 
 指摘する行番号は、`git diff origin/<baseRefName>...<headRefOid>` の同じ変更の行で確かめる（コミットごとのパッチの行番号は、後のコミットでずれる）。
 
