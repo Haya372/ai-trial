@@ -1182,6 +1182,7 @@ func buildFreeBusyLinksTestRouter() *chi.Mux {
 	)
 
 	r := chi.NewRouter()
+	r.Use(mw.LimitRequestBody(mw.MaxRequestBodyBytes))
 	r.Post("/auth/signup", auth.Signup)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy-links", fbl.ListFreeBusyLinks)

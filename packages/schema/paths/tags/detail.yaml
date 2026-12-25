@@ -50,6 +50,12 @@ put:
         application/json:
           schema:
             $ref: "../../components/schemas/TagConflictErrorResponse.yaml"
+    "413":
+      description: Request body larger than 1 MiB
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/PayloadTooLargeErrorResponse.yaml"
     "500":
       description: Internal server error
       content:

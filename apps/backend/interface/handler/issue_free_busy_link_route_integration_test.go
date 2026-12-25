@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Haya372/ai-trial/backend/domain/securetoken"
+	mw "github.com/Haya372/ai-trial/backend/interface/middleware"
 )
 
 func postFreeBusyLink(t *testing.T, router *chi.Mux, cookie *http.Cookie, body string) *httptest.ResponseRecorder {
@@ -268,5 +269,34 @@ func TestRoute_IssueFreeBusyLink_issuedLinkIsListedOnlyForTheIssuer(t *testing.T
 		if !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: listed ids: got %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// A weekdays array past the body limit is rejected before it is decoded
+// (ADR-054), so no link is stored.
+func TestRoute_IssueFreeBusyLink_bodyOverLimit_returns413(t *testing.T) {
+	setupRouteTest(t)
+	router := buildFreeBusyLinksTestRouter()
+	cookie := signupAndGetCookie(t, router, "fbl-body-limit@example.com")
+	weekdays := make([]int, mw.MaxRequestBodyBytes/2)
+	for i := range weekdays {
+		weekdays[i] = 1
+	}
+	body, _ := issueFreeBusyLinkRouteBody(t, map[string]any{keyWeekdays: weekdays})
+
+	rec := postFreeBusyLink(t, router, cookie, body)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if resp["code"] != "PAYLOAD_TOO_LARGE" {
+		t.Errorf("code = %v, want PAYLOAD_TOO_LARGE", resp["code"])
+	}
+	if n := countFreeBusyLinks(t); n != 0 {
+		t.Errorf("free_busy_links rows = %d, want 0", n)
 	}
 }
