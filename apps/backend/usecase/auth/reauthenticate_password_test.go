@@ -248,7 +248,7 @@ func TestReauthenticatePasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 			f.expectLocked(f.user, nil)
 			f.sessions.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(session.ErrSessionNotFound)
 		}, session.ErrSessionNotFound},
-		{"counting the failure fails", wrongPassword, userState{}, func(f *reauthFixture) {
+		{caseCountingFailureFails, wrongPassword, userState{}, func(f *reauthFixture) {
 			f.expectLocked(f.user, nil)
 			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
 		}, errDBFailure},
