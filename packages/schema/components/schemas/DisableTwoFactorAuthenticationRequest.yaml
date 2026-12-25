@@ -10,7 +10,7 @@ properties:
   code:
     type: string
     description: >-
-      The authenticator code (six digits after trimming) or a recovery code.
+      The authenticator code (six digits once spaces and hyphens are removed) or a recovery code.
       Required unless the session was issued by SSO, where it is ignored. A
       missing or malformed code is answered as a wrong code.
     example: "123456"

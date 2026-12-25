@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/emailnotification"
@@ -149,7 +150,7 @@ func (c *DisableTwoFactorCommand) verifySecondFactor(
 	// The verified credential is not saved: it is deleted with the
 	// disablement, so neither the used step nor the used recovery code needs
 	// recording (SPEC-016).
-	if code := strings.TrimSpace(in.Code); totp.IsSixDigits(code) {
+	if code := stripCodeSeparators(in.Code); totp.IsSixDigits(code) {
 		if _, err := cred.VerifyCode(c.d.Cipher, code, now); err != nil {
 			return "", fmt.Errorf("verify authenticator code: %w", err)
 		}
@@ -159,6 +160,17 @@ func (c *DisableTwoFactorCommand) verifySecondFactor(
 		return "", fmt.Errorf("verify recovery code: %w", err)
 	}
 	return SecondFactorRecoveryCode, nil
+}
+
+// stripCodeSeparators removes whitespace and hyphens anywhere, because
+// authenticator apps show a code as "123 456" and SPEC-016 accepts it so.
+func stripCodeSeparators(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '-' || unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 func (c *DisableTwoFactorCommand) disable(ctx context.Context, current user.User, now time.Time) error {

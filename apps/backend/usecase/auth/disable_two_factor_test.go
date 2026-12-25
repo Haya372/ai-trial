@@ -195,6 +195,24 @@ func TestDisableTwoFactorCommand_Execute_CorrectPasswordAndCode_Disables(t *test
 			authuc.SecondFactorAuthenticator,
 		},
 		{
+			"authenticator code split by a space, as apps show it",
+			func(t *testing.T, f *disableTwoFactorFixture) string {
+				t.Helper()
+				c := f.code(t)
+				return c[:3] + " " + c[3:]
+			},
+			authuc.SecondFactorAuthenticator,
+		},
+		{
+			"authenticator code split by a hyphen",
+			func(t *testing.T, f *disableTwoFactorFixture) string {
+				t.Helper()
+				c := f.code(t)
+				return c[:3] + "-" + c[3:]
+			},
+			authuc.SecondFactorAuthenticator,
+		},
+		{
 			"recovery code, upper case without the hyphen",
 			func(_ *testing.T, f *disableTwoFactorFixture) string {
 				d := f.recovery[3].Display()
