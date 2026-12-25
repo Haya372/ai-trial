@@ -72,15 +72,6 @@ func routeTestCodeAt(t *testing.T, secret string, at time.Time) string {
 	return code
 }
 
-func countRouteTestRows(t *testing.T, sql string, args ...any) int {
-	t.Helper()
-	var n int
-	if err := routeTestPool.QueryRow(t.Context(), sql, args...).Scan(&n); err != nil {
-		t.Fatalf("count %q: %v", sql, err)
-	}
-	return n
-}
-
 func credentialCount(t *testing.T, userID string) int {
 	t.Helper()
 	return countRouteTestRows(t, "SELECT COUNT(*) FROM user_totp_credentials WHERE user_id = $1", userID)

@@ -1339,3 +1339,12 @@ func postStartRegistrationRoute(t *testing.T, router *chi.Mux, cookie *http.Cook
 	}
 	return res
 }
+
+func countRouteTestRows(t *testing.T, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := routeTestPool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+		t.Fatalf("count rows: %v", err)
+	}
+	return n
+}
