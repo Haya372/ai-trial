@@ -97,7 +97,7 @@ git diff --no-index "$TMPDIR/pr-<PR番号>-prev.diff" "$TMPDIR/pr-<PR番号>-cur
 | 指摘の状態 | 扱い |
 |---|---|
 | 既存スレッドと同じ内容で、そのスレッドが解決済み | 除く |
-| 既存スレッドの作成者の返信に書かれた決定（「PDMと合意」「〜と決めた」など）と食い違う | 投稿せず、仕様への質問としてステップ6でユーザーに伝える |
+| 指摘と同じ箇所・同じ話題の既存スレッドで、PRの作成者が返信に書いた決定（「PDMと合意」「〜と決めた」など）と食い違う | 投稿せず、仕様への質問としてステップ6でユーザーに伝える |
 | 既存スレッドと同じ内容で、`last_comment_is_pr_review_reply` が `true` | 返信せず、ステップ6の報告で未対応のスレッドとして挙げる（前回のレビューで返信した後、作成者が答えていない） |
 | 既存スレッドと同じ内容で、`needs_reply` が `false`、または `unanswered_comments` が依頼・質問を含まないコメント（「了解です」「LGTM」などの相槌、作成者自身のメモ）だけ | 除く。返信の内容でまだ問題が残る場合だけ、そのスレッドへの返信として投稿する |
 | 既存スレッドと同じ内容で、`needs_reply` が `true`、かつ `is_outdated` が `true` | `git fetch origin <comments[0].original_commit_id>` を実行してから（リベース後はローカルにないため）、指摘したコードが今どうなっているかを確認する。指摘したコードは、`diff_side` が `RIGHT` なら `git show <original_commit_id>:<path>`、`LEFT` なら `git show $(git merge-base origin/<baseRefName> <original_commit_id>):<path>` の `original_line` 行目にある。問題が残っていれば、そのスレッドへの返信として投稿する。残っていなければ除く |
