@@ -127,23 +127,49 @@ func TestTagHandler_CreateTag_Unauthorized_Returns401(t *testing.T) {
 }
 
 func TestTagHandler_CreateTag_InvalidJSON_Returns400WithoutDetails(t *testing.T) {
+	for name, body := range map[string]string{
+		caseMalformed:    `{"name":`,
+		caseTrailingData: `{"name":"work","color":"teal"}xyz`,
+		"two objects":    `{"name":"work","color":"teal"}{}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			userID := uuid.New()
+			h := handler.NewTagHandler(
+				&stubListTagsExec{}, &stubCreateTagExec{}, &stubUpdateTagExec{}, &stubDeleteTagExec{}, testLogger,
+			)
+			w := httptest.NewRecorder()
+
+			h.CreateTag(w, createTagRequest(t, body, &userID))
+
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d", w.Code)
+			}
+			code, details := decodeErrorBody(t, w)
+			if code != codeValidationError {
+				t.Errorf("code: got %q, want %q", code, codeValidationError)
+			}
+			if len(details) != 0 {
+				t.Errorf("expected no details, got %v", details)
+			}
+		})
+	}
+}
+
+// Only whitespace after the object is still valid JSON (Issue #734).
+func TestTagHandler_CreateTag_TrailingWhitespace_Returns201(t *testing.T) {
 	userID := uuid.New()
-	h := handler.NewTagHandler(
-		&stubListTagsExec{}, &stubCreateTagExec{}, &stubUpdateTagExec{}, &stubDeleteTagExec{}, testLogger,
-	)
+	stub := &stubCreateTagExec{
+		fn: func(context.Context, uuid.UUID, taguc.CreateTagInput) (domaintag.Tag, error) {
+			return domaintag.New(uuid.New(), userID, domaintag.TagName(testTagName), domaintag.ColorTeal), nil
+		},
+	}
+	h := handler.NewTagHandler(&stubListTagsExec{}, stub, &stubUpdateTagExec{}, &stubDeleteTagExec{}, testLogger)
 	w := httptest.NewRecorder()
 
-	h.CreateTag(w, createTagRequest(t, `{"name":`, &userID))
+	h.CreateTag(w, createTagRequest(t, "{\"name\":\"work\",\"color\":\"teal\"} \r\n\t", &userID))
 
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d", w.Code)
-	}
-	code, details := decodeErrorBody(t, w)
-	if code != codeValidationError {
-		t.Errorf("code: got %q, want %q", code, codeValidationError)
-	}
-	if len(details) != 0 {
-		t.Errorf("expected no details, got %v", details)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", w.Code, w.Body.String())
 	}
 }
 
@@ -468,6 +494,7 @@ func TestTagHandler_UpdateTag_BadRequestWithoutDetails_Returns400(t *testing.T) 
 	}{
 		{name: "id is not a UUID", id: "not-a-uuid", body: `{"name":"work","color":"red"}`},
 		{name: "invalid JSON", id: uuid.NewString(), body: `{"name":`},
+		{name: "trailing data", id: uuid.NewString(), body: `{"name":"work","color":"teal"}xyz`},
 	}
 
 	for _, tc := range cases {

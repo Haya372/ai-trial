@@ -32,6 +32,11 @@ const (
 	fieldScope                = "scope"
 	codeRequired              = "REQUIRED"
 
+	// Names of the undecodable-body cases shared across handler tests.
+	caseNotJSON      = "not json"
+	caseMalformed    = "malformed"
+	caseTrailingData = "trailing data"
+
 	// Recurrence JSON field keys and common values used across handler tests.
 	keyRecurrence        = "recurrence"
 	keyPattern           = "pattern"

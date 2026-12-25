@@ -171,6 +171,31 @@ func TestSSOCallback_MissingCode_Returns400(t *testing.T) {
 	assertSSOStateCookieNotCleared(t, rec)
 }
 
+func TestSSOCallback_TrailingDataAfterBody_Returns400(t *testing.T) {
+	exec := &stubCompleteAuthorizationExec{
+		fn: func(context.Context, ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
+			t.Fatal("Execute must not be called")
+			return ssouc.CompleteAuthorizationOutput{}, nil
+		},
+	}
+	h := newSSOCallbackHandler(t, exec, true)
+	rec := httptest.NewRecorder()
+	body := `{"code":"auth-code","state":"` + testSSOBodyState + `"}xyz`
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, ssoCallbackPath, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(&http.Cookie{Name: ssoStateCookieName, Value: testSSOCookieState})
+
+	h.Callback(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+	if code, details := decodeErrorBody(t, rec); code != codeValidationError || len(details) != 0 {
+		t.Errorf("body = %s, want VALIDATION_ERROR without details", rec.Body.String())
+	}
+	assertSSOStateCookieNotCleared(t, rec)
+}
+
 func TestSSOCallback_MissingState_Returns400(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(context.Context, ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {

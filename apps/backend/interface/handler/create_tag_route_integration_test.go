@@ -130,6 +130,32 @@ func TestRoute_CreateTag_invalidInput_returns400WithDetails(t *testing.T) {
 	}
 }
 
+// Issue #734: json.Decoder accepted data after the object and created the tag.
+func TestRoute_CreateTag_trailingDataAfterBody_returns400AndStoresNothing(t *testing.T) {
+	setupRouteTest(t)
+	router := buildTagTestRouter()
+	cookie := signupAndGetCookie(t, router, "tag-trailing@ex.com")
+	userID := getUserIDFromCookie(t, router, cookie)
+
+	rec := postTag(t, router, cookie, `{"name":"work","color":"indigo"}xyz`)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if body.Code != codeValidationError {
+		t.Errorf("code: got %q, want %s", body.Code, codeValidationError)
+	}
+	if got := tagRowCount(t, userID); got != 0 {
+		t.Errorf("tag rows: got %d, want 0", got)
+	}
+}
+
 func TestRoute_CreateTag_duplicateNameIgnoringCase_returns409(t *testing.T) {
 	setupRouteTest(t)
 	router := buildTagTestRouter()
