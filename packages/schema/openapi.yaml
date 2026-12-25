@@ -65,6 +65,8 @@ paths:
     $ref: "./paths/free-busy-links/index.yaml"
   /free-busy-links/{id}:
     $ref: "./paths/free-busy-links/detail.yaml"
+  /free-busy/{token}:
+    $ref: "./paths/free-busy/detail.yaml"
 components:
   schemas:
     HealthResponse:
@@ -187,3 +189,9 @@ components:
       $ref: "./components/schemas/FreeBusyLinkSummary.yaml"
     FreeBusyLinksListResponse:
       $ref: "./components/schemas/FreeBusyLinksListResponse.yaml"
+    FreeBusySlot:
+      $ref: "./components/schemas/FreeBusySlot.yaml"
+    FreeBusyDay:
+      $ref: "./components/schemas/FreeBusyDay.yaml"
+    FreeBusyViewResponse:
+      $ref: "./components/schemas/FreeBusyViewResponse.yaml"

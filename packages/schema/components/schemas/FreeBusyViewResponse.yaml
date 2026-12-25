@@ -1,0 +1,32 @@
+type: object
+description: >-
+  Contains no title, place, notes, URL, tags or count of the publisher's
+  events.
+required:
+  - publisherDisplayName
+  - timezone
+  - startMinute
+  - endMinute
+  - days
+properties:
+  publisherDisplayName:
+    type: string
+  timezone:
+    type: string
+    description: IANA time zone name of the link.
+  startMinute:
+    type: integer
+    description: Start of the daily time window in minutes after 0:00.
+  endMinute:
+    type: integer
+    description: >-
+      End of the daily time window in minutes after 0:00. 1440 means the
+      window ends at 24:00, so the last slot of a day is shown as ending at
+      24:00.
+  days:
+    type: array
+    items:
+      $ref: "./FreeBusyDay.yaml"
+    description: >-
+      Days of the period on the link's weekdays that still have a slot after
+      the server's current time, ascending by date. Empty when none is left.
