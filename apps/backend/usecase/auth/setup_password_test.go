@@ -13,6 +13,7 @@ import (
 	changemock "github.com/Haya372/ai-trial/backend/domain/emailchangerequest/generated"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
+	challengemock "github.com/Haya372/ai-trial/backend/domain/twofactorchallenge/generated"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	"github.com/Haya372/ai-trial/backend/usecase/testutil"
@@ -21,10 +22,11 @@ import (
 type setupPasswordFixture struct {
 	*loginFixture
 
-	changes *changemock.MockRepository
-	cmd     *authuc.SetupPasswordCommand
-	user    user.User
-	sess    session.Session
+	changes    *changemock.MockRepository
+	challenges *challengemock.MockRepository
+	cmd        *authuc.SetupPasswordCommand
+	user       user.User
+	sess       session.Session
 }
 
 // newSetupPasswordFixture signs in a passwordless user whose session was
@@ -33,15 +35,18 @@ type setupPasswordFixture struct {
 func newSetupPasswordFixture(t *testing.T, reauthAgo time.Duration) *setupPasswordFixture {
 	t.Helper()
 	f := newLoginFixture(t)
-	changes := changemock.NewMockRepository(gomock.NewController(t))
+	ctrl := gomock.NewController(t)
+	changes := changemock.NewMockRepository(ctrl)
+	challenges := challengemock.NewMockRepository(ctrl)
 	u := user.NewWithoutPassword(uuid.New(), f.email, "U")
 	sess := sessiontest.New(t, uuid.New(), u.ID(), session.ExpiresAt(fixedNow)).
 		MarkReauthenticated(fixedNow.Add(-reauthAgo))
 	return &setupPasswordFixture{
 		loginFixture: f,
 		changes:      changes,
+		challenges:   challenges,
 		cmd: authuc.NewSetupPasswordCommand(
-			f.users, f.sessions, changes, f.tx, testutil.FixedClock{Time: fixedNow},
+			f.users, f.sessions, changes, challenges, f.tx, testutil.FixedClock{Time: fixedNow},
 		),
 		user: u,
 		sess: sess,
@@ -69,6 +74,7 @@ func TestSetupPasswordCommand_Execute_Reauthenticated_SetsPasswordAndSignsOutOth
 	updated := f.captureUpdate()
 	f.sessions.EXPECT().DeleteOthersByUserID(inTxMatcher{}, f.user.ID(), f.sess.ID()).Return(nil)
 	f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, f.user.ID()).Return(nil)
+	f.challenges.EXPECT().DeleteByUserID(inTxMatcher{}, f.user.ID()).Return(nil)
 
 	if err := f.execute(newPassword); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -88,6 +94,7 @@ func TestSetupPasswordCommand_Execute_Reauthenticated_KeepsReauthTimeAndFailures
 	updated := f.captureUpdate()
 	f.sessions.EXPECT().DeleteOthersByUserID(inTxMatcher{}, gomock.Any(), gomock.Any()).Return(nil)
 	f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(nil)
+	f.challenges.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(nil)
 
 	if err := f.execute(newPassword); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -139,6 +146,7 @@ func TestSetupPasswordCommand_Execute_ReauthenticatedJustInTime_IsAccepted(t *te
 	f.captureUpdate()
 	f.sessions.EXPECT().DeleteOthersByUserID(inTxMatcher{}, gomock.Any(), gomock.Any()).Return(nil)
 	f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(nil)
+	f.challenges.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(nil)
 
 	if err := f.execute(newPassword); err != nil {
 		t.Errorf("unexpected error: %v", err)
@@ -236,6 +244,13 @@ func TestSetupPasswordCommand_Execute_RepositoryErrors(t *testing.T) {
 			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(nil)
 			f.sessions.EXPECT().DeleteOthersByUserID(inTxMatcher{}, gomock.Any(), gomock.Any()).Return(nil)
 			f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
+		}, errDBFailure},
+		{"deleting the two-factor challenges fails", func(f *setupPasswordFixture) {
+			f.expectLocked(f.user, nil)
+			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(nil)
+			f.sessions.EXPECT().DeleteOthersByUserID(inTxMatcher{}, gomock.Any(), gomock.Any()).Return(nil)
+			f.changes.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(nil)
+			f.challenges.EXPECT().DeleteByUserID(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
 		}, errDBFailure},
 	}
 	for _, tt := range tests {

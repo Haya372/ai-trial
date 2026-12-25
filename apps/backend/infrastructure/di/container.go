@@ -37,6 +37,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/totp"
 	"github.com/Haya372/ai-trial/backend/domain/totpregistration"
+	"github.com/Haya372/ai-trial/backend/domain/twofactorchallenge"
 	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
@@ -339,10 +340,11 @@ func newResetPasswordExecutor(
 	tr passwordresettoken.Repository,
 	sr session.Repository,
 	cr emailchangerequest.Repository,
+	chr twofactorchallenge.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) handler.ResetPasswordExecutor {
-	return authuc.NewResetPasswordCommand(ur, tr, sr, cr, tx, clock)
+	return authuc.NewResetPasswordCommand(ur, tr, sr, cr, chr, tx, clock)
 }
 
 func newConfirmEmailChangeExecutor(
@@ -388,23 +390,25 @@ func newChangePasswordExecutor(
 	ur user.Repository,
 	sr session.Repository,
 	cr emailchangerequest.Repository,
+	chr twofactorchallenge.Repository,
 	nr emailnotification.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 	templates emailnotification.TemplateRegistry,
 	origin authuc.WebAppOrigin,
 ) handler.ChangePasswordExecutor {
-	return authuc.NewChangePasswordCommand(ur, sr, cr, nr, tx, clock, templates, origin)
+	return authuc.NewChangePasswordCommand(ur, sr, cr, chr, nr, tx, clock, templates, origin)
 }
 
 func newSetupPasswordExecutor(
 	ur user.Repository,
 	sr session.Repository,
 	cr emailchangerequest.Repository,
+	chr twofactorchallenge.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) handler.SetupPasswordExecutor {
-	return authuc.NewSetupPasswordCommand(ur, sr, cr, tx, clock)
+	return authuc.NewSetupPasswordCommand(ur, sr, cr, chr, tx, clock)
 }
 
 func newWithdrawAccountExecutor(
