@@ -3,6 +3,8 @@ package handler_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -10,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/freebusylink"
@@ -101,7 +104,7 @@ func TestFreeBusyLinkHandler_ListFreeBusyLinks_Success_Returns200InGivenOrder(t 
 			}, nil
 		},
 	}
-	h := handler.NewFreeBusyLinkHandler(stub, testLogger)
+	h := handler.NewFreeBusyLinkHandler(stub, &stubDeleteFreeBusyLinkExec{}, testLogger)
 	w := httptest.NewRecorder()
 
 	h.ListFreeBusyLinks(w, listFreeBusyLinksRequest(t, &userID))
@@ -142,7 +145,7 @@ func TestFreeBusyLinkHandler_ListFreeBusyLinks_NoLinks_ReturnsEmptyArray(t *test
 			return nil, nil
 		},
 	}
-	h := handler.NewFreeBusyLinkHandler(stub, testLogger)
+	h := handler.NewFreeBusyLinkHandler(stub, &stubDeleteFreeBusyLinkExec{}, testLogger)
 	w := httptest.NewRecorder()
 
 	h.ListFreeBusyLinks(w, listFreeBusyLinksRequest(t, &userID))
@@ -162,7 +165,7 @@ func TestFreeBusyLinkHandler_ListFreeBusyLinks_Unauthorized_Returns401(t *testin
 			return nil, nil
 		},
 	}
-	h := handler.NewFreeBusyLinkHandler(stub, testLogger)
+	h := handler.NewFreeBusyLinkHandler(stub, &stubDeleteFreeBusyLinkExec{}, testLogger)
 	w := httptest.NewRecorder()
 
 	h.ListFreeBusyLinks(w, listFreeBusyLinksRequest(t, nil))
@@ -180,13 +183,146 @@ func TestFreeBusyLinkHandler_ListFreeBusyLinks_InternalError_Returns500(t *testi
 		},
 	}
 	logger, logs := newBufferLogger()
-	h := handler.NewFreeBusyLinkHandler(stub, logger)
+	h := handler.NewFreeBusyLinkHandler(stub, &stubDeleteFreeBusyLinkExec{}, logger)
 	w := httptest.NewRecorder()
 
 	h.ListFreeBusyLinks(w, listFreeBusyLinksRequest(t, &userID))
 
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500, got %d", w.Code)
+	}
+	if !strings.Contains(logs.String(), errInternal.Error()) {
+		t.Errorf("expected the internal error to be logged, got:\n%s", logs.String())
+	}
+}
+
+type stubDeleteFreeBusyLinkExec struct {
+	fn func(ctx context.Context, userID, id uuid.UUID) error
+}
+
+func (s *stubDeleteFreeBusyLinkExec) Execute(ctx context.Context, userID, id uuid.UUID) error {
+	if s.fn == nil {
+		return errUnexpected
+	}
+	return s.fn(ctx, userID, id)
+}
+
+func deleteFreeBusyLinkRequest(t *testing.T, id string, userID *uuid.UUID) *http.Request {
+	t.Helper()
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodDelete, "/free-busy-links/"+id, http.NoBody)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", id)
+	ctx := context.WithValue(req.Context(), chi.RouteCtxKey, rctx)
+	if userID != nil {
+		ctx = context.WithValue(ctx, ctxkey.User, newStubUser(*userID, "u@ex.com", "U"))
+	}
+	return req.WithContext(ctx)
+}
+
+func newDeleteFreeBusyLinkHandler(stub *stubDeleteFreeBusyLinkExec, logger *slog.Logger) *handler.FreeBusyLinkHandler {
+	return handler.NewFreeBusyLinkHandler(&stubListFreeBusyLinksExec{}, stub, logger)
+}
+
+func TestFreeBusyLinkHandler_DeleteFreeBusyLink_Success_Returns204(t *testing.T) {
+	userID := uuid.New()
+	linkID := uuid.New()
+	stub := &stubDeleteFreeBusyLinkExec{
+		fn: func(_ context.Context, uid, id uuid.UUID) error {
+			if uid != userID {
+				t.Errorf("userID: got %v, want %v", uid, userID)
+			}
+			if id != linkID {
+				t.Errorf("id: got %v, want %v", id, linkID)
+			}
+			return nil
+		},
+	}
+	w := httptest.NewRecorder()
+
+	newDeleteFreeBusyLinkHandler(stub, testLogger).
+		DeleteFreeBusyLink(w, deleteFreeBusyLinkRequest(t, linkID.String(), &userID))
+
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("expected 204, got %d: %s", w.Code, w.Body.String())
+	}
+	if w.Body.Len() != 0 {
+		t.Errorf("expected an empty body, got %q", w.Body.String())
+	}
+}
+
+func TestFreeBusyLinkHandler_DeleteFreeBusyLink_Unauthorized_Returns401(t *testing.T) {
+	w := httptest.NewRecorder()
+
+	newDeleteFreeBusyLinkHandler(&stubDeleteFreeBusyLinkExec{}, testLogger).
+		DeleteFreeBusyLink(w, deleteFreeBusyLinkRequest(t, uuid.NewString(), nil))
+
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", w.Code)
+	}
+	if code, _ := decodeErrorBody(t, w); code != codeUnauthorized {
+		t.Errorf("code: got %q, want UNAUTHORIZED", code)
+	}
+}
+
+func TestFreeBusyLinkHandler_DeleteFreeBusyLink_InvalidID_Returns400(t *testing.T) {
+	userID := uuid.New()
+	w := httptest.NewRecorder()
+
+	// The stub returns errUnexpected (500) if the usecase is reached.
+	newDeleteFreeBusyLinkHandler(&stubDeleteFreeBusyLinkExec{}, testLogger).
+		DeleteFreeBusyLink(w, deleteFreeBusyLinkRequest(t, "not-a-uuid", &userID))
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", w.Code)
+	}
+	code, details := decodeErrorBody(t, w)
+	if code != codeValidationError {
+		t.Errorf("code: got %q, want VALIDATION_ERROR", code)
+	}
+	if len(details) != 0 {
+		t.Errorf("expected no details, got %v", details)
+	}
+}
+
+func TestFreeBusyLinkHandler_DeleteFreeBusyLink_NotFound_Returns404(t *testing.T) {
+	userID := uuid.New()
+	stub := &stubDeleteFreeBusyLinkExec{
+		fn: func(context.Context, uuid.UUID, uuid.UUID) error {
+			return fmt.Errorf("delete free busy link: %w", freebusylink.ErrFreeBusyLinkNotFound)
+		},
+	}
+	w := httptest.NewRecorder()
+
+	newDeleteFreeBusyLinkHandler(stub, testLogger).
+		DeleteFreeBusyLink(w, deleteFreeBusyLinkRequest(t, uuid.NewString(), &userID))
+
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", w.Code)
+	}
+	if code, _ := decodeErrorBody(t, w); code != codeNotFound {
+		t.Errorf("code: got %q, want NOT_FOUND", code)
+	}
+}
+
+func TestFreeBusyLinkHandler_DeleteFreeBusyLink_InternalError_Returns500(t *testing.T) {
+	userID := uuid.New()
+	stub := &stubDeleteFreeBusyLinkExec{
+		fn: func(context.Context, uuid.UUID, uuid.UUID) error { return errInternal },
+	}
+	logger, logs := newBufferLogger()
+	w := httptest.NewRecorder()
+
+	newDeleteFreeBusyLinkHandler(stub, logger).
+		DeleteFreeBusyLink(w, deleteFreeBusyLinkRequest(t, uuid.NewString(), &userID))
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d", w.Code)
+	}
+	if code, _ := decodeErrorBody(t, w); code != codeInternalError {
+		t.Errorf("code: got %q, want INTERNAL_ERROR", code)
 	}
 	if !strings.Contains(logs.String(), errInternal.Error()) {
 		t.Errorf("expected the internal error to be logged, got:\n%s", logs.String())

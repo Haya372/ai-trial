@@ -57,6 +57,8 @@ paths:
     $ref: "./paths/tags/detail.yaml"
   /free-busy-links:
     $ref: "./paths/free-busy-links/index.yaml"
+  /free-busy-links/{id}:
+    $ref: "./paths/free-busy-links/detail.yaml"
 components:
   schemas:
     HealthResponse:
