@@ -157,6 +157,39 @@ func TestAuthHandler_Signup_validationError_returns400(t *testing.T) {
 	}
 }
 
+// json.Decoder stops after the first value, so data after the object must be
+// rejected explicitly, like a body that is not JSON.
+func TestAuthHandler_trailingDataAfterBody_returns400WithoutExecute(t *testing.T) {
+	signup := &stubSignupExec{fn: func(context.Context, authuc.SignupInput) (*authuc.AuthOutput, error) {
+		t.Error("Signup Execute() must not be called")
+		return nil, errUnexpected
+	}}
+	login := &stubLoginExec{fn: func(context.Context, authuc.LoginInput) (*authuc.AuthOutput, error) {
+		t.Error("Login Execute() must not be called")
+		return nil, errUnexpected
+	}}
+	h := handler.NewAuthHandler(signup, login, &stubLogoutExec{}, testLogger)
+	body := `{"email":"user@example.com","password":"` + testPassword + `"}xyz`
+
+	for name, serve := range map[string]http.HandlerFunc{"signup": h.Signup, "login": h.Login} {
+		t.Run(name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/auth/"+name, bytes.NewBufferString(body))
+			req.Header.Set("Content-Type", "application/json")
+
+			serve(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400", rec.Code)
+			}
+			code, details := decodeErrorBody(t, rec)
+			if code != codeValidationError || len(details) != 0 {
+				t.Errorf("body = %s, want VALIDATION_ERROR without details", rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestAuthHandler_Signup_emailTaken_returns409(t *testing.T) {
 	stub := &stubSignupExec{fn: func(_ context.Context, _ authuc.SignupInput) (*authuc.AuthOutput, error) {
 		return nil, user.ErrEmailTaken

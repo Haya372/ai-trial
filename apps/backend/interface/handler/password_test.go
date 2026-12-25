@@ -259,28 +259,38 @@ func TestPasswordHandler_SetupPassword_errors(t *testing.T) {
 }
 
 func TestPasswordHandler_invalidJSON_returns400WithoutExecute(t *testing.T) {
-	t.Run("change", func(t *testing.T) {
-		pt := postChangePassword(t, "not json", nil)
+	tests := []struct {
+		name       string
+		changeBody string
+		setupBody  string
+	}{
+		{caseNotJSON, notJSONBody, notJSONBody},
+		{caseTrailingData, changePasswordBody + "xyz", setupPasswordBody + "xyz"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name+"/change", func(t *testing.T) {
+			pt := postChangePassword(t, tt.changeBody, nil)
 
-		if pt.rec.Code != http.StatusBadRequest {
-			t.Errorf("status = %d, want 400", pt.rec.Code)
-		}
-		if pt.change.calls != 0 {
-			t.Errorf("Execute() called %d times, want 0", pt.change.calls)
-		}
-		assertPasswordCounted(t, pt.reader, "password_changes_total", resultErrorValidation)
-	})
-	t.Run("setup", func(t *testing.T) {
-		pt := postSetupPassword(t, "not json", nil)
+			if pt.rec.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", pt.rec.Code)
+			}
+			if pt.change.calls != 0 {
+				t.Errorf("Execute() called %d times, want 0", pt.change.calls)
+			}
+			assertPasswordCounted(t, pt.reader, "password_changes_total", resultErrorValidation)
+		})
+		t.Run(tt.name+"/setup", func(t *testing.T) {
+			pt := postSetupPassword(t, tt.setupBody, nil)
 
-		if pt.rec.Code != http.StatusBadRequest {
-			t.Errorf("status = %d, want 400", pt.rec.Code)
-		}
-		if pt.setup.calls != 0 {
-			t.Errorf("Execute() called %d times, want 0", pt.setup.calls)
-		}
-		assertPasswordCounted(t, pt.reader, "password_setups_total", resultErrorValidation)
-	})
+			if pt.rec.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", pt.rec.Code)
+			}
+			if pt.setup.calls != 0 {
+				t.Errorf("Execute() called %d times, want 0", pt.setup.calls)
+			}
+			assertPasswordCounted(t, pt.reader, "password_setups_total", resultErrorValidation)
+		})
+	}
 }
 
 func TestPasswordHandler_notAuthenticated_returns401WithoutExecute(t *testing.T) {

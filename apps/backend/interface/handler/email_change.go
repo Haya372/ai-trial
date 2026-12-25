@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -101,7 +100,7 @@ func (h *EmailChangeHandler) RequestEmailChange(w http.ResponseWriter, r *http.R
 // the token alone identifies the account (SPEC-014).
 func (h *EmailChangeHandler) ConfirmEmailChange(w http.ResponseWriter, r *http.Request) {
 	var body api.ConfirmEmailChangeJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeJSONBody(r, &body); err != nil {
 		h.countConfirm(r.Context(), "error_validation")
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
 		return
