@@ -71,3 +71,10 @@ var (
 	// during the callback reauth flow (SPEC-014).
 	ErrReauthUnauthorized = domain.NewDomainError(CodeReauthUnauthorized, "session not found during reauth")
 )
+
+const CodeLinkTwoFactorRequired = "TWO_FACTOR_REQUIRED"
+
+// ErrLinkTwoFactorRequired is returned when the account to link has
+// two-factor authentication enabled and the code is missing, so the link
+// page shows the code input. It is not counted as a failure (SPEC-016).
+var ErrLinkTwoFactorRequired = domain.NewDomainError(CodeLinkTwoFactorRequired, "two-factor code is required")

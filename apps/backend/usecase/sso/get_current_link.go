@@ -3,35 +3,52 @@ package sso
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/usecase"
 )
 
+type CurrentLinkReadModel struct {
+	Email     user.Email
+	ExpiresAt time.Time
+	// TwoFactorEnabled is about the account to link, not the IdP account.
+	TwoFactorEnabled bool
+}
+
+type LinkQueryService interface {
+	// FindByTokenHash returns ssolinkrequest.ErrSSOLinkRequestNotFound when
+	// the request is absent.
+	FindByTokenHash(ctx context.Context, h ssolinkrequest.TokenHash) (CurrentLinkReadModel, error)
+}
+
 type GetCurrentLinkOutput struct {
-	Email user.Email
+	Email            user.Email
+	TwoFactorEnabled bool
 }
 
 type GetCurrentLinkQuery struct {
-	repo  ssolinkrequest.Repository
-	clock usecase.Clock
+	queryService LinkQueryService
+	clock        usecase.Clock
 }
 
-func NewGetCurrentLinkQuery(r ssolinkrequest.Repository, c usecase.Clock) *GetCurrentLinkQuery {
-	return &GetCurrentLinkQuery{repo: r, clock: c}
+func NewGetCurrentLinkQuery(s LinkQueryService, c usecase.Clock) *GetCurrentLinkQuery {
+	return &GetCurrentLinkQuery{queryService: s, clock: c}
 }
 
-// Execute needs no join with users: deleting a user cascades to its link
-// request, so a deleted user already surfaces as ErrSSOLinkRequestNotFound
-// (SPEC-012 answers both with 410).
+// Execute needs no check for a deleted user: deleting a user cascades to its
+// link request, so a deleted user already surfaces as
+// ErrSSOLinkRequestNotFound (SPEC-012 answers both with 410).
 func (q *GetCurrentLinkQuery) Execute(ctx context.Context, token ssolinkrequest.Token) (GetCurrentLinkOutput, error) {
-	req, err := q.repo.FindByTokenHash(ctx, token.Hash())
+	m, err := q.queryService.FindByTokenHash(ctx, token.Hash())
 	if err != nil {
 		return GetCurrentLinkOutput{}, fmt.Errorf("get current sso link: %w", err)
 	}
-	if req.IsExpired(q.clock.Now()) {
+	// Same boundary as SSOLinkRequest.IsExpired, which the link confirmation
+	// uses, so the page and the confirmation agree on expiry.
+	if !q.clock.Now().Before(m.ExpiresAt) {
 		return GetCurrentLinkOutput{}, ssolinkrequest.ErrSSOLinkRequestExpired
 	}
-	return GetCurrentLinkOutput{Email: req.Email()}, nil
+	return GetCurrentLinkOutput{Email: m.Email, TwoFactorEnabled: m.TwoFactorEnabled}, nil
 }

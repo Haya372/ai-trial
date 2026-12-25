@@ -125,6 +125,7 @@ func providers(ctx context.Context) []any {
 		repository.NewUserRepository,
 		repository.NewSessionRepository,
 		repository.NewAccountQueryRepository,
+		repository.NewSSOLinkQueryRepository,
 		repository.NewEventQueryRepository,
 		repository.NewEventRepository,
 		repository.NewTagQueryRepository,
@@ -577,8 +578,8 @@ func newDeleteSubscriptionExecutor(
 	return eventsubscriptionuc.NewDeleteSubscriptionCommand(s, tx, logger)
 }
 
-func newGetCurrentLinkExecutor(r ssolinkrequest.Repository, clock usecase.Clock) handler.GetCurrentLinkExecutor {
-	return sso.NewGetCurrentLinkQuery(r, clock)
+func newGetCurrentLinkExecutor(s sso.LinkQueryService, clock usecase.Clock) handler.GetCurrentLinkExecutor {
+	return sso.NewGetCurrentLinkQuery(s, clock)
 }
 
 func newCancelLinkExecutor(r ssolinkrequest.Repository, tx usecase.TransactionManager) handler.CancelLinkExecutor {
@@ -621,12 +622,14 @@ func newLinkIdentityExecutor(
 	ir useridentity.Repository,
 	sr session.Repository,
 	nr emailnotification.Repository,
+	cr tfc.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
+	cipher totp.SecretCipher,
 	templates emailnotification.TemplateRegistry,
 	origin authuc.WebAppOrigin,
 ) handler.LinkIdentityExecutor {
-	return sso.NewLinkIdentityCommand(lr, ur, ir, sr, nr, tx, clock, templates, origin)
+	return sso.NewLinkIdentityCommand(lr, ur, ir, sr, nr, cr, tx, clock, cipher, templates, origin)
 }
 
 // errMissingRedisURL is returned when REDIS_URL is not set (ADR-045, decision 1).

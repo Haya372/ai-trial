@@ -64,7 +64,7 @@ function renderPage(queryClient = new QueryClient()) {
 
 async function renderReadyPage(queryClient?: QueryClient) {
   vi.mocked(getCurrentSSOLink).mockResolvedValueOnce(
-    response(200, { email: EMAIL }),
+    response(200, { email: EMAIL, twoFactorEnabled: false }),
   )
   const handlers = renderPage(queryClient)
   await screen.findByRole('heading', { name: '既存のアカウントと連携' })

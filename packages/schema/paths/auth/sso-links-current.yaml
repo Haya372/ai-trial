@@ -29,13 +29,13 @@ post:
           schema:
             $ref: "../../components/schemas/UserResponse.yaml"
     "400":
-      description: Missing or invalid password field
+      description: Missing or invalid password field, or a missing code for an account with two-factor authentication enabled (details[].code = TWO_FACTOR_REQUIRED)
       content:
         application/json:
           schema:
             $ref: "../../components/schemas/ValidationErrorResponse.yaml"
     "401":
-      description: Wrong password or account locked (indistinguishable by design)
+      description: Wrong password, wrong or reused authenticator code, or account locked (indistinguishable by design)
       content:
         application/json:
           schema:

@@ -183,6 +183,7 @@ func TestRoute_CompleteSSOAuthorization_linkedIdentity_returns200LoggedIn(t *tes
 	for _, c := range rec2.Result().Cookies() {
 		if c.Name == testSessionCookieName {
 			assertSessionExistsInDB(t, c.Value)
+			assertSessionIssuedViaSSO(t, c.Value)
 			break
 		}
 	}
@@ -211,6 +212,7 @@ func TestRoute_CompleteSSOAuthorization_newAccount_returns200RegisteredWithSessi
 	}
 	assertSSOStateCookieClearedInResponse(t, rec)
 	assertSessionCookieSet(t, rec)
+	assertSessionIssuedViaSSO(t, sessionCookieValue(t, rec))
 
 	// Exactly one user and one identity should be in the DB.
 	if n := userCountByEmail(t, "bob@example.com"); n != 1 {
