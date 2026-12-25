@@ -4,6 +4,7 @@ package handler_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/totp"
 	"github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	"github.com/Haya372/ai-trial/backend/infrastructure/twofactorcrypto"
 )
@@ -52,8 +54,10 @@ func enableRouteTestTwoFactor(t *testing.T, userID string) enabledTwoFactor {
 	if err != nil {
 		t.Fatalf("Enable: %v", err)
 	}
-	if err := repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider).
-		Create(t.Context(), cred); err != nil {
+	repo := repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider)
+	if err := db.NewPgxTxManager(routeTestPool).RunInTx(t.Context(), func(ctx context.Context) error {
+		return repo.Create(ctx, cred)
+	}); err != nil {
 		t.Fatalf("create credential: %v", err)
 	}
 	return enabledTwoFactor{userID: userID, secret: secret, codes: codes}
