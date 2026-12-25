@@ -38,16 +38,29 @@ func (f *linkFixture) credential(t *testing.T, lastUsedStep int64) tfc.TwoFactor
 
 func (f *linkFixture) currentCode(t *testing.T) string {
 	t.Helper()
-	code, err := pqtotp.GenerateCodeCustom(f.secret.Base32(), linkNow, pqtotp.ValidateOpts{
+	return f.codeAt(t, linkNow)
+}
+
+func (f *linkFixture) codeAt(t *testing.T, at time.Time) string {
+	t.Helper()
+	code, err := pqtotp.GenerateCodeCustom(f.secret.Base32(), at, pqtotp.ValidateOpts{
 		Period: totp.PeriodSeconds, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1,
 	})
 	if err != nil {
 		t.Fatalf("GenerateCodeCustom: %v", err)
 	}
-	if code == linkTestWrongCode {
-		t.Skip("the current code collides with the wrong code")
-	}
 	return code
+}
+
+// skipIfWrongCodeAccepted skips when the random secret happens to accept the
+// wrong code, as the steps before and after the current one are accepted too.
+func (f *linkFixture) skipIfWrongCodeAccepted(t *testing.T) {
+	t.Helper()
+	for _, d := range []time.Duration{-totp.PeriodSeconds * time.Second, 0, totp.PeriodSeconds * time.Second} {
+		if f.codeAt(t, linkNow.Add(d)) == linkTestWrongCode {
+			t.Skip("the secret accepts the wrong code")
+		}
+	}
 }
 
 // expectTwoFactorLocks locks the rows of an account with two-factor
@@ -167,6 +180,7 @@ func TestLinkIdentityCommand_Execute_TwoFactorEnabled_WrongCode_CountsFailure(t 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newLinkFixture(t)
+			f.skipIfWrongCodeAccepted(t)
 			u := f.storedUser(t, 1, nil)
 			f.expectPreTxLookups(t, u)
 			f.expectTwoFactorLocks(u, f.credential(t, tt.lastUsed(linkNow)))
@@ -189,6 +203,7 @@ func TestLinkIdentityCommand_Execute_TwoFactorEnabled_WrongCode_CountsFailure(t 
 
 func TestLinkIdentityCommand_Execute_TwoFactorEnabled_FifthWrongCode_LocksAndRequestsEmail(t *testing.T) {
 	f := newLinkFixture(t)
+	f.skipIfWrongCodeAccepted(t)
 	u := f.storedUser(t, user.MaxFailedLoginAttempts-1, nil)
 	f.expectPreTxLookups(t, u)
 	f.expectTwoFactorLocks(u, f.credential(t, 0))

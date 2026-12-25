@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/pquerna/otp"
+	pqtotp "github.com/pquerna/otp/totp"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/totp"
@@ -218,7 +220,28 @@ func TestRoute_CompleteSSOLink_deletedUser_returns410ClearingCookie(t *testing.T
 	assertSSOLinkCookieCleared(t, rec)
 }
 
-const twoFactorLinkEmail = "link-2fa@ex.com"
+const (
+	twoFactorLinkEmail     = "link-2fa@ex.com"
+	twoFactorLinkWrongCode = "000000"
+)
+
+// skipIfWrongCodeAccepted skips when the random secret happens to accept the
+// wrong code, as the steps before and after the current one are accepted too.
+func skipIfWrongCodeAccepted(t *testing.T, e enabledTwoFactor) {
+	t.Helper()
+	now := time.Now()
+	for _, d := range []time.Duration{-totp.PeriodSeconds * time.Second, 0, totp.PeriodSeconds * time.Second} {
+		code, err := pqtotp.GenerateCodeCustom(e.secret.Base32(), now.Add(d), pqtotp.ValidateOpts{
+			Period: totp.PeriodSeconds, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1,
+		})
+		if err != nil {
+			t.Fatalf("GenerateCodeCustom: %v", err)
+		}
+		if code == twoFactorLinkWrongCode {
+			t.Skip("the secret accepts the wrong code")
+		}
+	}
+}
 
 // setupTwoFactorLink signs up a user with two-factor authentication enabled
 // and a pending link request for them.
@@ -296,21 +319,24 @@ func TestRoute_CompleteSSOLink_twoFactorEnabled_wrongOrReusedCode_returns401AndC
 	tests := []struct {
 		name     string
 		lastUsed int64
-		code     func(totp.Secret) string
+		code     func(t *testing.T, e enabledTwoFactor) string
 	}{
-		{name: "wrong", code: func(totp.Secret) string { return "000000" }},
+		{name: "wrong", code: func(*testing.T, enabledTwoFactor) string { return twoFactorLinkWrongCode }},
 		{
 			name:     "reused",
 			lastUsed: totp.TimeStepAt(time.Now()) + 1,
-			code:     func(s totp.Secret) string { return currentTOTPCode(t, s) },
+			code: func(t *testing.T, e enabledTwoFactor) string {
+				t.Helper()
+				return e.currentCode(t)
+			},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			router, token, enabled := setupTwoFactorLink(t, tt.lastUsed)
-			code := tt.code(enabled.secret)
-			if tt.name == "wrong" && code == enabled.currentCode(t) {
-				t.Skip("the current code collides with the wrong code")
+			code := tt.code(t, enabled)
+			if tt.name == "wrong" {
+				skipIfWrongCodeAccepted(t, enabled)
 			}
 
 			rec := completeSSOLinkWithCode(t, router, token, code)
@@ -329,10 +355,11 @@ func TestRoute_CompleteSSOLink_twoFactorEnabled_wrongOrReusedCode_returns401AndC
 }
 
 func TestRoute_CompleteSSOLink_twoFactorEnabled_fifthWrongCode_locks(t *testing.T) {
-	router, token, _ := setupTwoFactorLink(t, 0)
+	router, token, enabled := setupTwoFactorLink(t, 0)
+	skipIfWrongCodeAccepted(t, enabled)
 	execRouteTestSQL(t, "UPDATE users SET failed_login_count = 4 WHERE email = $1", twoFactorLinkEmail)
 
-	rec := completeSSOLinkWithCode(t, router, token, "000000")
+	rec := completeSSOLinkWithCode(t, router, token, twoFactorLinkWrongCode)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d: %s", rec.Code, rec.Body.String())
