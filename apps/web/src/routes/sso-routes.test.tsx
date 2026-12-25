@@ -183,7 +183,7 @@ describe('SSO routes', () => {
     beforeEach(() => {
       vi.mocked(getCurrentSSOLink).mockResolvedValue({
         status: 200,
-        data: { email: 'a@example.com' },
+        data: { email: 'a@example.com', twoFactorEnabled: false },
         headers: new Headers(),
       })
     })

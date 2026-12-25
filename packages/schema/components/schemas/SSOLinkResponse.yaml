@@ -1,8 +1,13 @@
 type: object
 required:
   - email
+  - twoFactorEnabled
 properties:
   email:
     type: string
     format: email
     example: "user@example.com"
+  twoFactorEnabled:
+    type: boolean
+    description: Whether the account to link has two-factor authentication enabled, so the link page also asks for the authenticator code
+    example: false
