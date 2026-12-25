@@ -136,8 +136,9 @@ func (c *LoginCommand) judge(ctx context.Context, compared user.User, matchErr e
 	if matchErr != nil {
 		return nil, c.recordFailure(ctx, compared, current)
 	}
-	// Read under the users row lock, so a two-factor enablement committed
-	// during the bcrypt comparison is seen (SPEC-016).
+	// Read under the users row lock, which enablement also takes, so an
+	// enablement racing the bcrypt comparison is seen or waited for
+	// (SPEC-016).
 	_, err = c.d.Credentials.FindByUserID(ctx, current.ID())
 	switch {
 	case err == nil:

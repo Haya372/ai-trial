@@ -33,8 +33,8 @@ type userResponseBody struct {
 	DisplayName string              `json:"displayName"`
 }
 
-// loggedInResponseBody adds the status of POST /auth/login to the user
-// fields; two_factor_required answers only the status (SPEC-016).
+// loggedInResponseBody keeps the user fields at the top level, as SPEC-001
+// returned them, and only adds status (SPEC-016).
 type loggedInResponseBody struct {
 	userResponseBody
 
@@ -215,7 +215,8 @@ func (h *AuthHandler) writeTwoFactorRequired(w http.ResponseWriter, r *http.Requ
 	_, _ = w.Write(respBody)
 }
 
-// loginErrorResult follows the status writeAuthError answers for err.
+// loginErrorResult must follow writeAuthError's 400 and 401 branches; a
+// login never yields its 409 branch.
 func loginErrorResult(err error) string {
 	if _, ok := errors.AsType[*domain.ValidationError](err); ok {
 		return "error_validation"
@@ -227,8 +228,9 @@ func loginErrorResult(err error) string {
 	return "error_internal"
 }
 
-// countLogin records logins_total. twoFactorState is "unknown" whenever the
-// login was rejected, so the metric does not tell more than the response.
+// countLogin records logins_total. twoFactorState is "unknown" for every
+// failure: a rejected login never looks up the credential, so that its 401
+// cannot depend on two-factor authentication (SPEC-016).
 func (h *AuthHandler) countLogin(ctx context.Context, result, twoFactorState string) {
 	h.loginsCounter.Add(ctx, 1, metric.WithAttributes(
 		attribute.String(labelResult, result),

@@ -33,7 +33,7 @@ export function useLoginForm(onSuccess?: () => void) {
         toast.error(getLoginErrorMessage(res.data, t))
         return
       }
-      // 認証コード入力画面（/login/two-factor）は後続のIssueで追加する。それまではログインできなかったものとして扱う
+      // 認証コード入力画面（/login/two-factor）を #690 で追加するまでは、ログインできなかったものとして扱う
       if (
         res.data.status ===
         TwoFactorRequiredLoginResponseStatus.two_factor_required

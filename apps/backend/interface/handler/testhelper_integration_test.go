@@ -1192,8 +1192,9 @@ func insertFreeBusyLinksTestLink(
 	return id
 }
 
-// enabledTwoFactor is a user whose two-factor authentication was enabled
-// through the repository, with what the user would hold to disable it.
+// enabledTwoFactor holds a user's ID and the second factors (TOTP secret,
+// recovery codes) the user holds after enabling two-factor authentication
+// through the repository.
 type enabledTwoFactor struct {
 	userID string
 	secret totp.Secret
