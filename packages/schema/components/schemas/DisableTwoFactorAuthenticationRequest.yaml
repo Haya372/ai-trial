@@ -1,0 +1,16 @@
+type: object
+required:
+  - password
+properties:
+  password:
+    type: string
+    description: The current password. A malformed one is answered as a wrong password.
+    minLength: 1
+    example: "SecurePass1!"
+  code:
+    type: string
+    description: >-
+      The authenticator code (six digits after trimming) or a recovery code.
+      Required unless the session was issued by SSO, where it is ignored. A
+      missing or malformed code is answered as a wrong code.
+    example: "123456"
