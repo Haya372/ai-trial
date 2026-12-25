@@ -13,8 +13,6 @@ import (
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata/metricdatatest"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
@@ -84,31 +82,12 @@ func deleteIdentity(
 // provider and result, or not at all when result is empty.
 func assertUnlinkCounted(t *testing.T, reader *sdkmetric.ManualReader, provider, result string) {
 	t.Helper()
-	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(context.Background(), &rm); err != nil {
-		t.Fatalf("collect metrics: %v", err)
-	}
-	var got []metricdata.DataPoint[int64]
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if sum, ok := m.Data.(metricdata.Sum[int64]); ok && m.Name == unlinkIdentityMetric {
-				got = append(got, sum.DataPoints...)
-			}
-		}
-	}
 	if result == "" {
-		if len(got) != 0 {
-			t.Errorf("%s data points = %+v, want none", unlinkIdentityMetric, got)
-		}
+		assertCountedWith(t, reader, unlinkIdentityMetric)
 		return
 	}
-	if len(got) != 1 {
-		t.Fatalf("%s data points = %+v, want one", unlinkIdentityMetric, got)
-	}
-	metricdatatest.AssertEqual(t, metricdata.DataPoint[int64]{
-		Attributes: attribute.NewSet(attribute.String("provider", provider), attribute.String("result", result)),
-		Value:      1,
-	}, got[0], metricdatatest.IgnoreTimestamp())
+	assertCountedWith(t, reader, unlinkIdentityMetric,
+		attribute.String("provider", provider), attribute.String("result", result))
 }
 
 func TestIdentityHandler_UnlinkIdentity_unlinked_returns204(t *testing.T) {

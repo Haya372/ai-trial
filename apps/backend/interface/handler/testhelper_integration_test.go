@@ -5,6 +5,7 @@ package handler_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,6 +42,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
+	"github.com/Haya372/ai-trial/backend/infrastructure/twofactorcrypto"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
 	mw "github.com/Haya372/ai-trial/backend/interface/middleware"
 	"github.com/Haya372/ai-trial/backend/usecase"
@@ -178,6 +180,7 @@ func buildRouteTestRouter() *chi.Mux {
 			routeTestCipher, txMgr, usecase.RealClock{},
 		),
 		nil,
+		newRouteTestDisableTwoFactorCommand(userRepo, notifRepo, txMgr),
 		testMeterProvider, testLogger,
 	)
 
@@ -204,11 +207,38 @@ func buildRouteTestRouter() *chi.Mux {
 		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
 		Post(startRegistrationPath, twoFactor.StartRegistration)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Delete(twoFactorPath, twoFactor.DisableTwoFactor)
 	return r
 }
 
 // routeTestCipher lets a test decrypt what the route stored.
 var routeTestCipher = twofactortest.Cipher{Current: 1}
+
+// routeTestTwoFactorKeys is one 32-byte master key generation, so the route
+// tests encrypt and hash with the real algorithms (ADR-051, ADR-052).
+var routeTestTwoFactorKeys = sync.OnceValues(func() (twofactorcrypto.MasterKeys, error) {
+	return twofactorcrypto.ParseMasterKeys(
+		"1:" + base64.RawURLEncoding.EncodeToString([]byte("route-test-two-factor-master-key")),
+	)
+})
+
+func newRouteTestDisableTwoFactorCommand(
+	userRepo user.Repository, notifRepo emailnotification.Repository, txMgr usecase.TransactionManager,
+) *authuc.DisableTwoFactorCommand {
+	keys, err := routeTestTwoFactorKeys()
+	if err != nil {
+		panic("parse two-factor master keys: " + err.Error())
+	}
+	templates, origin := newRouteTestEmailDeps()
+	return authuc.NewDisableTwoFactorCommand(authuc.DisableTwoFactorDeps{
+		Users:         userRepo,
+		Credentials:   repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
+		Registrations: repository.NewTotpRegistrationRepository(routeTestPool, testTracerProvider),
+		Challenges:    repository.NewTwoFactorChallengeRepository(routeTestPool, testTracerProvider),
+		Notifications: notifRepo, Tx: txMgr, Clock: usecase.RealClock{}, Templates: templates, Origin: origin,
+		Cipher: twofactorcrypto.NewSecretCipher(keys), Hasher: twofactorcrypto.NewRecoveryCodeHasher(keys),
+	})
+}
 
 // routeTestIdentityProvider is the only provider registered in the route test
 // router. Its IdentityProvider is nil: unlinking only checks registration.
@@ -1059,7 +1089,7 @@ func seedRouteTestTwoFactor(t *testing.T, email string) {
 }
 
 type twoFactorRows struct {
-	challenges, credentials, recoveryCodes int
+	challenges, credentials, recoveryCodes, registrations int
 }
 
 func twoFactorRowCounts(t *testing.T, email string) twoFactorRows {
@@ -1069,9 +1099,10 @@ func twoFactorRowCounts(t *testing.T, email string) twoFactorRows {
 		SELECT
 			(SELECT COUNT(*) FROM two_factor_challenges c WHERE c.user_id = u.id),
 			(SELECT COUNT(*) FROM user_totp_credentials c WHERE c.user_id = u.id),
-			(SELECT COUNT(*) FROM user_recovery_codes c WHERE c.user_id = u.id)
+			(SELECT COUNT(*) FROM user_recovery_codes c WHERE c.user_id = u.id),
+			(SELECT COUNT(*) FROM totp_registrations c WHERE c.user_id = u.id)
 		FROM users u WHERE u.email = $1`, email,
-	).Scan(&got.challenges, &got.credentials, &got.recoveryCodes); err != nil {
+	).Scan(&got.challenges, &got.credentials, &got.recoveryCodes, &got.registrations); err != nil {
 		t.Fatalf("count two-factor rows: %v", err)
 	}
 	return got
