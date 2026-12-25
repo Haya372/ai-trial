@@ -174,6 +174,7 @@ func providers(ctx context.Context) []any {
 		newDeleteTagExecutor,
 		newListFreeBusyLinksExecutor,
 		newDeleteFreeBusyLinkExecutor,
+		newIssueFreeBusyLinkExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
 		newCreateAuthorizationExecutor,
@@ -502,6 +503,12 @@ func newDeleteFreeBusyLinkExecutor(
 	return freebusylinkuc.NewDeleteLinkCommand(r, tx)
 }
 
+func newIssueFreeBusyLinkExecutor(
+	r freebusylink.Repository, tx usecase.TransactionManager, clock usecase.Clock,
+) handler.IssueFreeBusyLinkExecutor {
+	return freebusylinkuc.NewIssueLinkCommand(r, tx, clock)
+}
+
 func newCreateShareExecutor(
 	owned *ownedevent.Finder, sr eventshare.Repository, tx usecase.TransactionManager,
 ) handler.CreateShareExecutor {
@@ -701,6 +708,7 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Put("/tags/{id}", tg.UpdateTag)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/tags/{id}", tg.DeleteTag)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy-links", fbl.ListFreeBusyLinks)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/free-busy-links", fbl.IssueFreeBusyLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/free-busy-links/{id}", fbl.DeleteFreeBusyLink)
 	return r
 }
