@@ -3,6 +3,7 @@
 package handler_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -88,7 +89,10 @@ func buildReissueRouteTestRouter(t *testing.T) (*chi.Mux, func(email string) (*h
 		if err != nil {
 			t.Fatalf("Enable: %v", err)
 		}
-		if err := tfcRepo.Create(t.Context(), cred); err != nil {
+		// Repository writes require a transaction (ADR-047).
+		if err := txMgr.RunInTx(t.Context(), func(ctx context.Context) error {
+			return tfcRepo.Create(ctx, cred)
+		}); err != nil {
 			t.Fatalf("Create credential: %v", err)
 		}
 		return cookie, secret
@@ -165,8 +169,10 @@ func TestRoute_ReissueRecoveryCodes_correctCredentials_returns10NewCodes(t *test
 	router, enable := buildReissueRouteTestRouter(t)
 	const email = "reissue-ok@ex.com"
 	cookie, secret := enable(email)
+	code := currentTOTPCode(t, secret)
+	oldHashes := recoveryCodeHashes(t, email)
 
-	got := postReissueRoute(t, router, cookie, testPassword, currentTOTPCode(t, secret))
+	got := postReissueRoute(t, router, cookie, testPassword, code)
 
 	if got.code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", got.code, got.body)
@@ -178,6 +184,40 @@ func TestRoute_ReissueRecoveryCodes_correctCredentials_returns10NewCodes(t *test
 		if len(c) != 11 || c[5] != '-' {
 			t.Errorf("recoveryCodes[%d] = %q, want xxxxx-xxxxx format", i, c)
 		}
+	}
+
+	newHashes := recoveryCodeHashes(t, email)
+	if len(newHashes) != tfc.RecoveryCodeCount {
+		t.Errorf("stored recovery codes = %d, want %d", len(newHashes), tfc.RecoveryCodeCount)
+	}
+	for h := range oldHashes {
+		if newHashes[h] {
+			t.Errorf("an old recovery code is still stored")
+		}
+	}
+
+	var notifications int
+	var lastUsed int64
+	if err := routeTestPool.QueryRow(t.Context(), `
+		SELECT
+			(SELECT COUNT(*) FROM email_notifications n
+			 WHERE n.user_id = u.id AND n.kind = 'two_factor_recovery_codes_reissued'),
+			t.last_used_time_step
+		FROM users u JOIN user_totp_credentials t ON t.user_id = u.id
+		WHERE u.email = $1`, email).Scan(&notifications, &lastUsed); err != nil {
+		t.Fatalf("read stored state: %v", err)
+	}
+	if notifications != 1 {
+		t.Errorf("reissued notifications = %d, want 1", notifications)
+	}
+	if lastUsed < totp.TimeStepAt(time.Now())-1 {
+		t.Errorf("last_used_time_step = %d, want the matched step", lastUsed)
+	}
+
+	// The accepted code cannot be used again (SPEC-016).
+	reused := postReissueRoute(t, router, cookie, testPassword, code)
+	if reused.code != http.StatusBadRequest || !strings.Contains(reused.body, "PASSWORD_OR_CODE_MISMATCH") {
+		t.Errorf("reused code: status = %d, want 400 PASSWORD_OR_CODE_MISMATCH: %s", reused.code, reused.body)
 	}
 }
 
@@ -232,4 +272,28 @@ func TestRoute_ReissueRecoveryCodes_userIsolation_codesNotSharedAcrossUsers(t *t
 	if countB != tfc.RecoveryCodeCount {
 		t.Errorf("user B recovery code count = %d, want %d", countB, tfc.RecoveryCodeCount)
 	}
+}
+
+// recoveryCodeHashes returns the stored recovery code hashes of the user.
+func recoveryCodeHashes(t *testing.T, email string) map[string]bool {
+	t.Helper()
+	rows, err := routeTestPool.Query(t.Context(), `
+		SELECT rc.code_hash FROM user_recovery_codes rc JOIN users u ON u.id = rc.user_id
+		WHERE u.email = $1`, email)
+	if err != nil {
+		t.Fatalf("query recovery codes: %v", err)
+	}
+	defer rows.Close()
+	hashes := map[string]bool{}
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err != nil {
+			t.Fatalf("scan recovery code: %v", err)
+		}
+		hashes[h] = true
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read recovery codes: %v", err)
+	}
+	return hashes
 }
