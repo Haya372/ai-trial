@@ -25,3 +25,42 @@ get:
         application/json:
           schema:
             $ref: "../../components/schemas/InternalErrorResponse.yaml"
+post:
+  operationId: issueFreeBusyLink
+  summary: Issue a link that shares the current user's free/busy time
+  tags:
+    - free-busy-links
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../components/schemas/CreateFreeBusyLinkRequest.yaml"
+  responses:
+    "201":
+      description: Link issued
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/FreeBusyLinkWithToken.yaml"
+    "400":
+      description: >-
+        A body that cannot be decoded, lacks a required field, or has a field
+        of the wrong format is rejected without details. Out-of-range values
+        are all listed in details at once.
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"

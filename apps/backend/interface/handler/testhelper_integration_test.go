@@ -1103,13 +1103,13 @@ func buildFreeBusyLinksTestRouter() *chi.Mux {
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	auth := handler.NewAuthHandler(signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr),
 		authuc.NewLogoutCommand(sessRepo, txMgr), logger)
+	fblRepo := repository.NewFreeBusyLinkRepository(routeTestPool, testTracerProvider)
 	fbl := handler.NewFreeBusyLinkHandler(
 		freebusylinkuc.NewListLinksQuery(
 			repository.NewFreeBusyLinkQueryRepository(routeTestPool, testTracerProvider), usecase.RealClock{},
 		),
-		freebusylinkuc.NewDeleteLinkCommand(
-			repository.NewFreeBusyLinkRepository(routeTestPool, testTracerProvider), txMgr,
-		),
+		freebusylinkuc.NewDeleteLinkCommand(fblRepo, txMgr),
+		freebusylinkuc.NewIssueLinkCommand(fblRepo, txMgr, usecase.RealClock{}),
 		logger,
 	)
 
@@ -1117,8 +1117,20 @@ func buildFreeBusyLinksTestRouter() *chi.Mux {
 	r.Post("/auth/signup", auth.Signup)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy-links", fbl.ListFreeBusyLinks)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/free-busy-links", fbl.IssueFreeBusyLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/free-busy-links/{id}", fbl.DeleteFreeBusyLink)
 	return r
+}
+
+func getFreeBusyLinks(t *testing.T, router *chi.Mux, cookie *http.Cookie) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/free-busy-links", nil)
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
 }
 
 func insertFreeBusyLinksTestLink(
