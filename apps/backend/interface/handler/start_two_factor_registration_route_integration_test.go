@@ -121,6 +121,9 @@ func TestRoute_StartTwoFactorRegistration_reauthenticated_replacesRegistrationOf
 	other := signupReauthenticated(t, router, otherEmail)
 	execRouteTestSQL(t, "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '1 minute'")
 	otherStart := postStartRegistrationRoute(t, router, other)
+	if otherStart.code != http.StatusOK {
+		t.Fatalf("other user's start = %+v, want 200", otherStart)
+	}
 	if got := postStartRegistrationRoute(t, router, first); got.code != http.StatusOK {
 		t.Fatalf("first start = %+v, want 200", got)
 	}
