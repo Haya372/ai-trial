@@ -1,0 +1,11 @@
+allOf:
+  - $ref: "./UserResponse.yaml"
+  - type: object
+    required:
+      - status
+    properties:
+      status:
+        type: string
+        enum:
+          - logged_in
+        description: The password matched and two-factor authentication is disabled, so a session was issued

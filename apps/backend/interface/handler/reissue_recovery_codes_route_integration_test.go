@@ -54,7 +54,7 @@ func buildReissueRouteTestRouter(t *testing.T) (*chi.Mux, func(email string) (*h
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
 	logout := authuc.NewLogoutCommand(sessRepo, txMgr)
-	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
+	auth := handler.NewAuthHandler(signup, login, logout, testMeterProvider, testLogger)
 
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)

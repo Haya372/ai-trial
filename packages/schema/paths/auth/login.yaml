@@ -11,11 +11,18 @@ post:
           $ref: "../../components/schemas/LoginRequest.yaml"
   responses:
     "200":
-      description: Login successful
+      description: The password matched. A session is issued, or the second step of two-factor authentication is required
+      headers:
+        Set-Cookie:
+          description: |
+            logged_in: session_id=<token>; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000
+            two_factor_required: two_factor=<token>; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=300
+          schema:
+            type: string
       content:
         application/json:
           schema:
-            $ref: "../../components/schemas/UserResponse.yaml"
+            $ref: "../../components/schemas/LoginResponse.yaml"
     "400":
       description: Validation error
       content:

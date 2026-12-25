@@ -15,6 +15,10 @@ import (
 	notificationmock "github.com/Haya372/ai-trial/backend/domain/emailnotification/generated"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
+	"github.com/Haya372/ai-trial/backend/domain/twofactorchallenge"
+	challengemock "github.com/Haya372/ai-trial/backend/domain/twofactorchallenge/generated"
+	"github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
+	credentialmock "github.com/Haya372/ai-trial/backend/domain/twofactorcredential/generated"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
@@ -69,12 +73,14 @@ func (inTxMatcher) Matches(x any) bool {
 func (inTxMatcher) String() string { return "context inside the transaction" }
 
 type loginFixture struct {
-	users    *usermock.MockRepository
-	sessions *sessionmock.MockRepository
-	notifs   *notificationmock.MockRepository
-	tx       *recordingTx
-	cmd      *authuc.LoginCommand
-	email    user.Email
+	users       *usermock.MockRepository
+	sessions    *sessionmock.MockRepository
+	notifs      *notificationmock.MockRepository
+	credentials *credentialmock.MockRepository
+	challenges  *challengemock.MockRepository
+	tx          *recordingTx
+	cmd         *authuc.LoginCommand
+	email       user.Email
 }
 
 func newLoginFixture(t *testing.T) *loginFixture {
@@ -93,15 +99,19 @@ func newLoginFixture(t *testing.T) *loginFixture {
 		t.Fatalf("NewEmail() unexpected error: %v", err)
 	}
 	f := &loginFixture{
-		users:    usermock.NewMockRepository(ctrl),
-		sessions: sessionmock.NewMockRepository(ctrl),
-		notifs:   notificationmock.NewMockRepository(ctrl),
-		tx:       &recordingTx{},
-		email:    email,
+		users:       usermock.NewMockRepository(ctrl),
+		sessions:    sessionmock.NewMockRepository(ctrl),
+		notifs:      notificationmock.NewMockRepository(ctrl),
+		credentials: credentialmock.NewMockRepository(ctrl),
+		challenges:  challengemock.NewMockRepository(ctrl),
+		tx:          &recordingTx{},
+		email:       email,
 	}
-	f.cmd = authuc.NewLoginCommand(
-		f.users, f.sessions, f.notifs, f.tx, testutil.FixedClock{Time: fixedNow}, registry, origin,
-	)
+	f.cmd = authuc.NewLoginCommand(authuc.LoginDeps{
+		Users: f.users, Sessions: f.sessions, Notifications: f.notifs,
+		Credentials: f.credentials, Challenges: f.challenges,
+		Tx: f.tx, Clock: testutil.FixedClock{Time: fixedNow}, Templates: registry, Origin: origin,
+	})
 	return f
 }
 
@@ -137,6 +147,29 @@ func (f *loginFixture) expectStored(t *testing.T, s userState) user.User {
 	f.users.EXPECT().FindByEmail(gomock.Any(), f.email).Return(u, nil)
 	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, u.ID()).Return(u, nil)
 	return u
+}
+
+// expectTwoFactorDisabled makes the credential lookup inside the transaction
+// find no two-factor authentication for the user.
+func (f *loginFixture) expectTwoFactorDisabled(userID uuid.UUID) {
+	f.credentials.EXPECT().FindByUserID(inTxMatcher{}, userID).
+		Return(nil, twofactorcredential.ErrTwoFactorNotEnabled)
+}
+
+// expectTwoFactorEnabled makes the credential lookup find one; the login
+// only checks that it exists.
+func (f *loginFixture) expectTwoFactorEnabled(userID uuid.UUID) {
+	f.credentials.EXPECT().FindByUserID(inTxMatcher{}, userID).Return(nil, nil)
+}
+
+func (f *loginFixture) captureChallengeCreate() *twofactorchallenge.TwoFactorChallenge {
+	var got twofactorchallenge.TwoFactorChallenge
+	f.challenges.EXPECT().Create(inTxMatcher{}, gomock.Any()).
+		DoAndReturn(func(_ context.Context, c twofactorchallenge.TwoFactorChallenge) error {
+			got = c
+			return nil
+		})
+	return &got
 }
 
 func (f *loginFixture) captureUpdate() *user.User {
@@ -185,18 +218,25 @@ func captureSessionCreateMatching(
 	return &got
 }
 
-func (f *loginFixture) login(password string) (*authuc.AuthOutput, error) {
+func (f *loginFixture) login(password string) (*authuc.LoginOutput, error) {
 	return f.cmd.Execute(context.Background(), authuc.LoginInput{Email: loginTestEmail, Password: password})
 }
 
 func TestLoginCommand_Execute_ValidCredentials_ReturnsAuthOutput(t *testing.T) {
 	f := newLoginFixture(t)
 	u := f.expectStored(t, userState{})
+	f.expectTwoFactorDisabled(u.ID())
 	storedHash := f.captureSessionCreate(u.ID())
 
 	out, err := f.login(testPassword)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.Status != authuc.LoginStatusLoggedIn {
+		t.Errorf("Status = %q, want %q", out.Status, authuc.LoginStatusLoggedIn)
+	}
+	if out.TwoFactorEnabled {
+		t.Error("TwoFactorEnabled = true, want false")
 	}
 	if out.User.ID() != u.ID() {
 		t.Errorf("User.ID() = %v, want %v", out.User.ID(), u.ID())
@@ -226,6 +266,7 @@ func TestLoginCommand_Execute_ValidCredentials_ClearsLoginFailures(t *testing.T)
 		t.Run(tt.name, func(t *testing.T) {
 			f := newLoginFixture(t)
 			u := f.expectStored(t, tt.state)
+			f.expectTwoFactorDisabled(u.ID())
 			updated := f.captureUpdate()
 			f.captureSessionCreate(u.ID())
 
@@ -504,8 +545,18 @@ func TestLoginCommand_Execute_StorageFailsInTransaction_ReturnsError(t *testing.
 			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(nil)
 			f.notifs.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
 		}},
+		{"find credential", testPassword, func(f *loginFixture, u user.User) {
+			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, u.ID()).Return(u, nil)
+			f.credentials.EXPECT().FindByUserID(inTxMatcher{}, u.ID()).Return(nil, errDBFailure)
+		}},
+		{"create challenge", testPassword, func(f *loginFixture, u user.User) {
+			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, u.ID()).Return(u, nil)
+			f.expectTwoFactorEnabled(u.ID())
+			f.challenges.EXPECT().Create(inTxMatcher{}, gomock.Any()).Return(errDBFailure)
+		}},
 		{"create session", testPassword, func(f *loginFixture, u user.User) {
 			f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, u.ID()).Return(u, nil)
+			f.expectTwoFactorDisabled(u.ID())
 			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(nil)
 			f.sessions.EXPECT().Create(inTxMatcher{}, u.ID(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, errDBFailure)
 		}},
@@ -523,6 +574,84 @@ func TestLoginCommand_Execute_StorageFailsInTransaction_ReturnsError(t *testing.
 			}
 			if !errors.Is(f.tx.result, errDBFailure) {
 				t.Errorf("transaction returned %v, want errDBFailure so it rolls back", f.tx.result)
+			}
+		})
+	}
+}
+
+// With two-factor authentication enabled, a matching password only starts
+// the second step: no session, and the counted failures stay until the
+// second step succeeds (SPEC-016).
+func TestLoginCommand_Execute_TwoFactorEnabled_IssuesChallengeWithoutSession(t *testing.T) {
+	tests := []struct {
+		name  string
+		state userState
+	}{
+		{"no failures counted", userState{}},
+		{caseFailuresCounted, userState{failedCount: 4}},
+		{"lock expired before now", userState{lockedUntil: new(fixedNow.Add(-time.Minute))}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newLoginFixture(t)
+			u := f.expectStored(t, tt.state)
+			f.expectTwoFactorEnabled(u.ID())
+			stored := f.captureChallengeCreate()
+
+			out, err := f.login(testPassword)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if out.Status != authuc.LoginStatusTwoFactorRequired {
+				t.Errorf("Status = %q, want %q", out.Status, authuc.LoginStatusTwoFactorRequired)
+			}
+			if !out.TwoFactorEnabled {
+				t.Error("TwoFactorEnabled = false, want true")
+			}
+			if out.SessionToken.String() != "" {
+				t.Error("expected no session token in the output")
+			}
+			c := *stored
+			if c.UserID() != u.ID() {
+				t.Errorf("challenge UserID() = %v, want %v", c.UserID(), u.ID())
+			}
+			if want := fixedNow.Add(twofactorchallenge.ExpiryDuration); !c.ExpiresAt().Equal(want) {
+				t.Errorf("challenge ExpiresAt() = %v, want %v", c.ExpiresAt(), want)
+			}
+			if out.ChallengeToken.String() == "" {
+				t.Fatal("expected a plaintext challenge token in the output")
+			}
+			if c.TokenHash() != out.ChallengeToken.Hash() {
+				t.Errorf("repository received hash %q, want hash of the returned token %q",
+					c.TokenHash().String(), out.ChallengeToken.Hash().String())
+			}
+			if f.tx.result != nil {
+				t.Errorf("transaction returned %v, want nil so it commits", f.tx.result)
+			}
+		})
+	}
+}
+
+// A wrong password or a locked account answers the same error whether or not
+// two-factor authentication is enabled, so the credential is never looked up
+// (SPEC-016).
+func TestLoginCommand_Execute_RejectedLogin_DoesNotLookUpTwoFactor(t *testing.T) {
+	tests := []struct {
+		name     string
+		state    userState
+		password string
+	}{
+		{"locked, correct password", userState{lockedUntil: new(fixedNow.Add(time.Second))}, testPassword},
+		{"wrong password", userState{}, wrongPassword},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newLoginFixture(t)
+			f.expectStored(t, tt.state)
+			f.users.EXPECT().Update(inTxMatcher{}, gomock.Any()).Return(nil).AnyTimes()
+
+			if _, err := f.login(tt.password); !errors.Is(err, user.ErrPasswordMismatch) {
+				t.Errorf("expected ErrPasswordMismatch, got %v", err)
 			}
 		})
 	}

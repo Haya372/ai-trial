@@ -1,0 +1,3 @@
+oneOf:
+  - $ref: "./LoggedInLoginResponse.yaml"
+  - $ref: "./TwoFactorRequiredLoginResponse.yaml"
