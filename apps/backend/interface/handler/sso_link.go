@@ -14,6 +14,7 @@ import (
 
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
+	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	api "github.com/Haya372/ai-trial/backend/interface/api/generated"
@@ -31,6 +32,10 @@ const (
 	// conflict is not about a request field.
 	errDetailSSOEmailAnotherMethod = "SSO_EMAIL_ANOTHER_METHOD"
 	msgSSOEmailAnotherMethod       = "Sign in to this account with another method"
+
+	// msgLinkUnauthorized is shared by the wrong password, the wrong code and
+	// the lock so the response does not tell them apart (SPEC-016).
+	msgLinkUnauthorized = "Invalid password or code"
 
 	// metricSSOLinkCompletions is the counter name for POST /auth/sso/links/current.
 	metricSSOLinkCompletions = "sso_link_completions_total"
@@ -169,9 +174,14 @@ func (h *SSOLinkHandler) CompleteLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var code string
+	if body.Code != nil {
+		code = *body.Code
+	}
 	out, err := h.link.Execute(r.Context(), ssouc.LinkIdentityInput{
 		Token:    token,
 		Password: body.Password,
+		Code:     code,
 	})
 
 	provider := out.Provider
@@ -219,15 +229,23 @@ func (h *SSOLinkHandler) writeCompleteLinkError(
 			h.addCompletion(r.Context(), provider, "expired")
 			response.WriteError(w, http.StatusGone, errCodeGone, msgSSOLinkGone)
 
-		case user.CodePasswordMismatch:
+		case user.CodePasswordMismatch, tfc.CodeTotpCodeMismatch:
 			h.addCompletion(r.Context(), provider, "password_mismatch")
-			response.WriteError(w, http.StatusUnauthorized, errCodeUnauthorized, "Invalid password")
+			response.WriteError(w, http.StatusUnauthorized, errCodeUnauthorized, msgLinkUnauthorized)
 
 		case ssouc.CodeLinkAccountLocked:
 			// 401 intentionally matches ErrPasswordMismatch so callers cannot
 			// distinguish a locked account from a wrong password (SPEC-012).
 			h.addCompletion(r.Context(), provider, "locked")
-			response.WriteError(w, http.StatusUnauthorized, errCodeUnauthorized, "Invalid password")
+			response.WriteError(w, http.StatusUnauthorized, errCodeUnauthorized, msgLinkUnauthorized)
+
+		case ssouc.CodeLinkTwoFactorRequired:
+			// Counted apart from error_validation: it asks the page to show the
+			// code input and is not a wrong input (SPEC-016).
+			h.addCompletion(r.Context(), provider, "two_factor_required")
+			response.WriteValidationError(w, []response.ErrorDetail{{
+				Field: "code", Code: ssouc.CodeLinkTwoFactorRequired, Message: "Authenticator code is required",
+			}})
 
 		case useridentity.CodeIdentityAlreadyLinked:
 			h.addCompletion(r.Context(), provider, "conflict")

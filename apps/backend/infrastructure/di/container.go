@@ -591,12 +591,14 @@ func newLinkIdentityExecutor(
 	ir useridentity.Repository,
 	sr session.Repository,
 	nr emailnotification.Repository,
+	cr tfc.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
+	cipher totp.SecretCipher,
 	templates emailnotification.TemplateRegistry,
 	origin authuc.WebAppOrigin,
 ) handler.LinkIdentityExecutor {
-	return sso.NewLinkIdentityCommand(lr, ur, ir, sr, nr, tx, clock, templates, origin)
+	return sso.NewLinkIdentityCommand(lr, ur, ir, sr, nr, cr, tx, clock, cipher, templates, origin)
 }
 
 // errMissingRedisURL is returned when REDIS_URL is not set (ADR-045, decision 1).

@@ -23,6 +23,7 @@ import (
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	pqtotp "github.com/pquerna/otp/totp"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/trace"
@@ -36,6 +37,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
+	"github.com/Haya372/ai-trial/backend/domain/totp"
 	"github.com/Haya372/ai-trial/backend/domain/twofactortest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
@@ -282,7 +284,7 @@ func sessionRowCount(t *testing.T, cookieValue string) int {
 	return count
 }
 
-func assertSessionIssuedVia(t *testing.T, cookieValue string, want session.IssuedVia) {
+func assertSessionIssuedViaSSO(t *testing.T, cookieValue string) {
 	t.Helper()
 	var got string
 	err := routeTestPool.QueryRow(context.Background(),
@@ -291,8 +293,8 @@ func assertSessionIssuedVia(t *testing.T, cookieValue string, want session.Issue
 	if err != nil {
 		t.Fatalf("query session issued_via: %v", err)
 	}
-	if session.IssuedVia(got) != want {
-		t.Errorf("sessions.issued_via = %q, want %q", got, want)
+	if session.IssuedVia(got) != session.IssuedViaSSO {
+		t.Errorf("sessions.issued_via = %q, want %q", got, session.IssuedViaSSO)
 	}
 }
 
@@ -865,6 +867,10 @@ func insertRouteTestEventTag(t *testing.T, eventID, tagID string, position int) 
 	}
 }
 
+// routeTestTwoFactorCipher is shared so a test can encrypt a secret that the
+// link confirmation decrypts.
+var routeTestTwoFactorCipher = twofactortest.Cipher{Current: 1}
+
 func newRouteTestLinkIdentityCommand(
 	userRepo user.Repository,
 	sessRepo session.Repository,
@@ -875,7 +881,9 @@ func newRouteTestLinkIdentityCommand(
 	templates, origin := newRouteTestEmailDeps()
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
 	return ssouc.NewLinkIdentityCommand(
-		linkRepo, userRepo, idRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
+		linkRepo, userRepo, idRepo, sessRepo, notifRepo,
+		repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
+		txMgr, usecase.RealClock{}, routeTestTwoFactorCipher, templates, origin,
 	)
 }
 
@@ -1114,4 +1122,17 @@ func insertFreeBusyLinksTestLink(
 		t.Fatalf("insert free_busy_links: %v", err)
 	}
 	return id
+}
+
+// currentTOTPCode returns the current 6-digit TOTP code for the given secret,
+// using the same defaults (SHA-1, 30 s, 6 digits) as the domain validator.
+func currentTOTPCode(t *testing.T, secret totp.Secret) string {
+	t.Helper()
+	// pqtotp.GenerateCode uses SHA-1, 30 s period, 6 digits — the same defaults
+	// as totp.validateOpts so a code generated here is accepted by VerifyCode.
+	code, err := pqtotp.GenerateCode(secret.Base32(), time.Now())
+	if err != nil {
+		t.Fatalf("GenerateCode: %v", err)
+	}
+	return code
 }

@@ -16,6 +16,10 @@ import (
 	sessionmock "github.com/Haya372/ai-trial/backend/domain/session/generated"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	ssolinkrequestmock "github.com/Haya372/ai-trial/backend/domain/ssolinkrequest/generated"
+	"github.com/Haya372/ai-trial/backend/domain/totp"
+	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
+	tfcmock "github.com/Haya372/ai-trial/backend/domain/twofactorcredential/generated"
+	"github.com/Haya372/ai-trial/backend/domain/twofactortest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	usermock "github.com/Haya372/ai-trial/backend/domain/user/generated"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
@@ -40,6 +44,9 @@ type linkFixture struct {
 	idRepo   *useridentitymock.MockRepository
 	sessRepo *sessionmock.MockRepository
 	notifs   *notificationmock.MockRepository
+	creds    *tfcmock.MockRepository
+	cipher   twofactortest.Cipher
+	secret   totp.Secret
 	tx       *recordingTxSSO
 	cmd      *sso.LinkIdentityCommand
 	token    ssolinkrequest.Token
@@ -112,9 +119,17 @@ func newLinkFixture(t *testing.T) *linkFixture {
 	ir := useridentitymock.NewMockRepository(ctrl)
 	sr := sessionmock.NewMockRepository(ctrl)
 	nr := notificationmock.NewMockRepository(ctrl)
+	cr := tfcmock.NewMockRepository(ctrl)
+	cipher := twofactortest.Cipher{Current: 1}
+	secret, err := totp.GenerateSecret()
+	if err != nil {
+		t.Fatalf("GenerateSecret: %v", err)
+	}
 
 	tx := &recordingTxSSO{}
-	cmd := sso.NewLinkIdentityCommand(lr, ur, ir, sr, nr, tx, testutil.FixedClock{Time: linkNow}, registry, origin)
+	cmd := sso.NewLinkIdentityCommand(
+		lr, ur, ir, sr, nr, cr, tx, testutil.FixedClock{Time: linkNow}, cipher, registry, origin,
+	)
 
 	return &linkFixture{
 		ctrl:     ctrl,
@@ -123,6 +138,9 @@ func newLinkFixture(t *testing.T) *linkFixture {
 		idRepo:   ir,
 		sessRepo: sr,
 		notifs:   nr,
+		creds:    cr,
+		cipher:   cipher,
+		secret:   secret,
 		tx:       tx,
 		cmd:      cmd,
 		token:    token,
@@ -149,10 +167,20 @@ func (f *linkFixture) storedUser(t *testing.T, failedCount int, lockedUntil *tim
 }
 
 func (f *linkFixture) execute(password string) (sso.LinkIdentityOutput, error) {
+	return f.executeWithCode(password, "")
+}
+
+func (f *linkFixture) executeWithCode(password, code string) (sso.LinkIdentityOutput, error) {
 	return f.cmd.Execute(context.Background(), sso.LinkIdentityInput{
 		Token:    f.token,
 		Password: password,
+		Code:     code,
 	})
+}
+
+// expectTwoFactorDisabled sets up the credential lock to find no credential.
+func (f *linkFixture) expectTwoFactorDisabled() {
+	f.creds.EXPECT().FindByUserIDForUpdate(inSSOTxMatcher{}, f.userID).Return(nil, tfc.ErrTwoFactorNotEnabled)
 }
 
 // expectPreTxLookups sets up the standard FindByTokenHash + FindByID expectations
@@ -163,9 +191,15 @@ func (f *linkFixture) expectPreTxLookups(t *testing.T, u user.User) {
 	f.userRepo.EXPECT().FindByID(gomock.Not(inSSOTxMatcher{}), f.userID).Return(u, nil)
 }
 
-// expectTxLocks sets up FindByIDForUpdate + FindByTokenHashForUpdate inside tx.
+// expectTxLocks sets up the row locks inside tx for an account without
+// two-factor authentication.
 func (f *linkFixture) expectTxLocks(t *testing.T, u user.User) {
 	t.Helper()
+	f.expectUserAndRequestLocks(u)
+	f.expectTwoFactorDisabled()
+}
+
+func (f *linkFixture) expectUserAndRequestLocks(u user.User) {
 	f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.userID).Return(u, nil)
 	f.linkRepo.EXPECT().FindByTokenHashForUpdate(inSSOTxMatcher{}, f.token.Hash()).Return(f.req, nil)
 }
@@ -242,8 +276,7 @@ func TestLinkIdentityCommand_Execute_AccountLocked_ReturnsLockedError(t *testing
 	u := f.storedUser(t, 0, &lockedUntil)
 
 	f.expectPreTxLookups(t, u)
-	f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.userID).Return(u, nil)
-	f.linkRepo.EXPECT().FindByTokenHashForUpdate(inSSOTxMatcher{}, f.token.Hash()).Return(f.req, nil)
+	f.expectTxLocks(t, u)
 
 	out, err := f.execute(linkTestPassword)
 
@@ -278,8 +311,7 @@ func TestLinkIdentityCommand_Execute_PasswordChangedDuringComparison_ReturnsMism
 	if err != nil {
 		t.Fatalf("Restore changed user: %v", err)
 	}
-	f.userRepo.EXPECT().FindByIDForUpdate(inSSOTxMatcher{}, f.userID).Return(changedUser, nil)
-	f.linkRepo.EXPECT().FindByTokenHashForUpdate(inSSOTxMatcher{}, f.token.Hash()).Return(f.req, nil)
+	f.expectTxLocks(t, changedUser)
 
 	_, err = f.execute(linkTestPassword)
 
@@ -374,7 +406,7 @@ func TestLinkIdentityCommand_Execute_Success_CreatesIdentityAndSession(t *testin
 	f.expectTxLocks(t, u)
 	f.idRepo.EXPECT().Create(inSSOTxMatcher{}, gomock.Any()).Return(nil)
 	f.linkRepo.EXPECT().DeleteByTokenHash(inSSOTxMatcher{}, f.token.Hash()).Return(nil)
-	storedHash := captureSessionCreateSSO(f.sessRepo, inSSOTxMatcher{}, f.userID, linkNow)
+	storedHash := captureSessionCreateSSO(f.sessRepo, f.userID, linkNow)
 
 	out, err := f.execute(linkTestPassword)
 
@@ -411,7 +443,7 @@ func TestLinkIdentityCommand_Execute_Success_WithFailures_ClearsFailures(t *test
 		updated = uu
 		return nil
 	})
-	captureSessionCreateSSO(f.sessRepo, inSSOTxMatcher{}, f.userID, linkNow)
+	captureSessionCreateSSO(f.sessRepo, f.userID, linkNow)
 
 	if _, err := f.execute(linkTestPassword); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -429,7 +461,7 @@ func TestLinkIdentityCommand_Execute_Success_NoFailures_SkipsClearFailures(t *te
 	f.expectTxLocks(t, u)
 	f.idRepo.EXPECT().Create(inSSOTxMatcher{}, gomock.Any()).Return(nil)
 	f.linkRepo.EXPECT().DeleteByTokenHash(inSSOTxMatcher{}, f.token.Hash()).Return(nil)
-	captureSessionCreateSSO(f.sessRepo, inSSOTxMatcher{}, f.userID, linkNow)
+	captureSessionCreateSSO(f.sessRepo, f.userID, linkNow)
 	// Update must NOT be called when there are no failures to clear
 
 	if _, err := f.execute(linkTestPassword); err != nil {
@@ -470,13 +502,12 @@ func TestLinkIdentityCommand_Execute_UserDeletedInsideTx_ReturnsNotFoundError(t 
 
 func captureSessionCreateSSO(
 	repo *sessionmock.MockRepository,
-	ctx gomock.Matcher,
 	userID uuid.UUID,
 	now time.Time,
 ) *session.TokenHash {
 	var got session.TokenHash
 	repo.EXPECT().
-		Create(ctx, userID, gomock.Any(), session.ExpiresAt(now), gomock.Any()).
+		Create(inSSOTxMatcher{}, userID, gomock.Any(), session.ExpiresAt(now), session.IssuedViaSSO).
 		DoAndReturn(func(
 			_ context.Context, uid uuid.UUID, h session.TokenHash, exp time.Time, via session.IssuedVia,
 		) (session.Session, error) {

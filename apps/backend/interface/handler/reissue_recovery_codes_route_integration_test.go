@@ -13,7 +13,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	pqtotp "github.com/pquerna/otp/totp"
 
 	"github.com/Haya372/ai-trial/backend/domain/totp"
 	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
@@ -122,19 +121,6 @@ func postReissueRoute(
 		res.codes = parsed.RecoveryCodes
 	}
 	return res
-}
-
-// currentTOTPCode returns the current 6-digit TOTP code for the given secret,
-// using the same defaults (SHA-1, 30 s, 6 digits) as the domain validator.
-func currentTOTPCode(t *testing.T, secret totp.Secret) string {
-	t.Helper()
-	// pqtotp.GenerateCode uses SHA-1, 30 s period, 6 digits — the same defaults
-	// as totp.validateOpts so a code generated here is accepted by VerifyCode.
-	code, err := pqtotp.GenerateCode(secret.Base32(), time.Now())
-	if err != nil {
-		t.Fatalf("GenerateCode: %v", err)
-	}
-	return code
 }
 
 func TestRoute_ReissueRecoveryCodes_withoutSession_returns401(t *testing.T) {

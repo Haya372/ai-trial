@@ -19,6 +19,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
+	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
@@ -506,51 +507,6 @@ func TestSSOLinkHandler_CompleteLink_validationError_returns400WithMetric(t *tes
 	assertCompletionsCounter(t, reader, "unknown", "error_validation")
 }
 
-func TestSSOLinkHandler_CompleteLink_accountLocked_returns401WithMetric(t *testing.T) {
-	reader, mp := newSSOLinkTestMeter(t)
-	exec := &stubLinkIdentityExec{fn: func(
-		_ context.Context, _ ssouc.LinkIdentityInput,
-	) (ssouc.LinkIdentityOutput, error) {
-		return ssouc.LinkIdentityOutput{Provider: testLinkProvider}, ssouc.ErrLinkAccountLocked
-	}}
-	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
-	rec := httptest.NewRecorder()
-
-	h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, completeLinkBody(t, testPassword)))
-
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401: %s", rec.Code, rec.Body.String())
-	}
-	var body struct {
-		Code string `json:"code"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode body: %v", err)
-	}
-	if body.Code != "UNAUTHORIZED" {
-		t.Errorf("code = %q, want UNAUTHORIZED", body.Code)
-	}
-	assertCompletionsCounter(t, reader, testLinkProvider, "locked")
-}
-
-func TestSSOLinkHandler_CompleteLink_passwordMismatch_returns401WithMetric(t *testing.T) {
-	reader, mp := newSSOLinkTestMeter(t)
-	exec := &stubLinkIdentityExec{fn: func(
-		_ context.Context, _ ssouc.LinkIdentityInput,
-	) (ssouc.LinkIdentityOutput, error) {
-		return ssouc.LinkIdentityOutput{Provider: testLinkProvider}, user.ErrPasswordMismatch
-	}}
-	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
-	rec := httptest.NewRecorder()
-
-	h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, completeLinkBody(t, "WrongPass1!")))
-
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401: %s", rec.Code, rec.Body.String())
-	}
-	assertCompletionsCounter(t, reader, testLinkProvider, "password_mismatch")
-}
-
 func TestSSOLinkHandler_CompleteLink_linkExpiredOrNotFound_returns410ClearingCookieWithMetric(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -635,4 +591,108 @@ func TestSSOLinkHandler_CompleteLink_internalError_returns500WithMetric(t *testi
 		t.Fatalf("status = %d, want 500: %s", rec.Code, rec.Body.String())
 	}
 	assertCompletionsCounter(t, reader, testLinkProvider, "error_internal")
+}
+
+func TestSSOLinkHandler_CompleteLink_code_passedToUsecase(t *testing.T) {
+	tests := []struct {
+		name     string
+		body     string
+		wantCode string
+	}{
+		{name: "present", body: `{"password":"SecurePass1!","code":"123456"}`, wantCode: "123456"},
+		{name: "absent", body: `{"password":"SecurePass1!"}`, wantCode: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got ssouc.LinkIdentityInput
+			exec := &stubLinkIdentityExec{fn: func(
+				_ context.Context, in ssouc.LinkIdentityInput,
+			) (ssouc.LinkIdentityOutput, error) {
+				got = in
+				return newCompleteLinkSuccessOutput(t), nil
+			}}
+			h := newSSOLinkHandler(t, mustNotGetCurrentLink(t), mustNotCancelLink(t), exec)
+			rec := httptest.NewRecorder()
+
+			h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, strings.NewReader(tt.body)))
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+			}
+			if got.Code != tt.wantCode || got.Password != testPassword {
+				t.Errorf("input code, password = %q, %q, want %q, %q", got.Code, got.Password, tt.wantCode, testPassword)
+			}
+		})
+	}
+}
+
+func TestSSOLinkHandler_CompleteLink_twoFactorRequired_returns400WithDetailAndMetric(t *testing.T) {
+	reader, mp := newSSOLinkTestMeter(t)
+	exec := &stubLinkIdentityExec{fn: func(
+		context.Context, ssouc.LinkIdentityInput,
+	) (ssouc.LinkIdentityOutput, error) {
+		return ssouc.LinkIdentityOutput{Provider: testLinkProvider}, ssouc.ErrLinkTwoFactorRequired
+	}}
+	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
+	rec := httptest.NewRecorder()
+
+	h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, completeLinkBody(t, testPassword)))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	want := `{"code":"VALIDATION_ERROR","message":"Validation failed",` +
+		`"details":[{"field":"code","code":"TWO_FACTOR_REQUIRED","message":"Authenticator code is required"}]}`
+	if got := strings.TrimSpace(rec.Body.String()); got != want {
+		t.Errorf("body = %s\nwant %s", got, want)
+	}
+	// The link request stays usable so the page can ask for the code.
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == ssoLinkCookieName {
+			t.Errorf("sso_link cookie must not be touched, got %+v", c)
+		}
+	}
+	assertCompletionsCounter(t, reader, testLinkProvider, "two_factor_required")
+}
+
+const (
+	resultPasswordMismatch = "password_mismatch"
+	resultLocked           = "locked"
+)
+
+// The wrong password, the wrong code and the lock all get the same 401 body
+// so a caller cannot tell which factor was wrong (SPEC-016).
+func TestSSOLinkHandler_CompleteLink_rejections_return401WithSameBodyAndMetric(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantResult string
+	}{
+		{name: "wrong password", err: user.ErrPasswordMismatch, wantResult: resultPasswordMismatch},
+		{name: "wrong code", err: tfc.ErrTotpCodeMismatch, wantResult: resultPasswordMismatch},
+		{name: "account locked", err: ssouc.ErrLinkAccountLocked, wantResult: resultLocked},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reader, mp := newSSOLinkTestMeter(t)
+			exec := &stubLinkIdentityExec{fn: func(
+				context.Context, ssouc.LinkIdentityInput,
+			) (ssouc.LinkIdentityOutput, error) {
+				return ssouc.LinkIdentityOutput{Provider: testLinkProvider}, tt.err
+			}}
+			h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
+			rec := httptest.NewRecorder()
+
+			h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, completeLinkBody(t, testPassword)))
+
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want 401: %s", rec.Code, rec.Body.String())
+			}
+			want := `{"code":"UNAUTHORIZED","message":"Invalid password or code"}`
+			if got := strings.TrimSpace(rec.Body.String()); got != want {
+				t.Errorf("body = %s\nwant %s", got, want)
+			}
+			assertCompletionsCounter(t, reader, testLinkProvider, tt.wantResult)
+		})
+	}
 }

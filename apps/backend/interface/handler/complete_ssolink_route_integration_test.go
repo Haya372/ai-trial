@@ -7,8 +7,19 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
+	"github.com/Haya372/ai-trial/backend/domain/totp"
+	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
+	"github.com/Haya372/ai-trial/backend/domain/twofactortest"
+	"github.com/Haya372/ai-trial/backend/infrastructure/db"
+	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
 
 // completeSSOLinkRouteRequest builds a POST to /auth/sso/links/current with
@@ -210,4 +221,170 @@ func TestRoute_CompleteSSOLink_deletedUser_returns410ClearingCookie(t *testing.T
 
 	assertGoneBody(t, rec)
 	assertSSOLinkCookieCleared(t, rec)
+}
+
+const twoFactorLinkEmail = "link-2fa@ex.com"
+
+// setupTwoFactorLink signs up a user with two-factor authentication enabled
+// and a pending link request for them.
+func setupTwoFactorLink(t *testing.T, lastUsedStep int64) (*chi.Mux, ssolinkrequest.Token, totp.Secret) {
+	t.Helper()
+	setupRouteTest(t)
+	router := buildRouteTestRouter()
+	userID := getUserIDFromCookie(t, router, signupAndGetCookie(t, router, twoFactorLinkEmail))
+
+	secret, err := totp.GenerateSecret()
+	if err != nil {
+		t.Fatalf("GenerateSecret: %v", err)
+	}
+	id := uuid.MustParse(userID)
+	enc, kv, err := routeTestTwoFactorCipher.Encrypt(id, secret)
+	if err != nil {
+		t.Fatalf("encrypt: %v", err)
+	}
+	cred, _, err := tfc.Enable(tfc.EnableParams{
+		UserID: id, EncryptedSecret: enc, KeyVersion: kv,
+		LastUsedTimeStep: lastUsedStep, Now: time.Now().Truncate(time.Microsecond),
+	}, twofactortest.Hasher{Current: 1})
+	if err != nil {
+		t.Fatalf("Enable: %v", err)
+	}
+	credRepo := repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider)
+	if err := db.NewPgxTxManager(routeTestPool).RunInTx(t.Context(), func(ctx context.Context) error {
+		return credRepo.Create(ctx, cred)
+	}); err != nil {
+		t.Fatalf("create credential: %v", err)
+	}
+
+	return router, insertRouteTestLinkRequest(t, userID, twoFactorLinkEmail, time.Now()), secret
+}
+
+func completeSSOLinkWithCode(
+	t *testing.T, router *chi.Mux, token ssolinkrequest.Token, code string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	body := map[string]string{fieldPassword: testPassword}
+	if code != "" {
+		body[fieldCode] = code
+	}
+	req := postJSON(t, ssoLinkPath, body)
+	req.AddCookie(&http.Cookie{Name: ssoLinkCookieName, Value: token.String()})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+func lastUsedTimeStep(t *testing.T, email string) int64 {
+	t.Helper()
+	var step int64
+	if err := routeTestPool.QueryRow(context.Background(), `
+		SELECT c.last_used_time_step FROM user_totp_credentials c JOIN users u ON u.id = c.user_id
+		WHERE u.email = $1`, email).Scan(&step); err != nil {
+		t.Fatalf("query last_used_time_step: %v", err)
+	}
+	return step
+}
+
+func TestRoute_CompleteSSOLink_twoFactorDisabled_issuesSSOSession(t *testing.T) {
+	setupRouteTest(t)
+	router := buildRouteTestRouter()
+	userID := getUserIDFromCookie(t, router, signupAndGetCookie(t, router, "complete-sso@ex.com"))
+	token := insertRouteTestLinkRequest(t, userID, "complete-sso@ex.com", time.Now())
+
+	rec := completeSSOLinkWithCode(t, router, token, "")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	assertSessionIssuedViaSSO(t, sessionCookieValue(t, rec))
+}
+
+func TestRoute_CompleteSSOLink_twoFactorEnabled_missingCode_returns400WithoutCounting(t *testing.T) {
+	router, token, _ := setupTwoFactorLink(t, 0)
+
+	rec := completeSSOLinkWithCode(t, router, token, "")
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"code":"TWO_FACTOR_REQUIRED"`) {
+		t.Errorf("body = %s, want details[].code TWO_FACTOR_REQUIRED", rec.Body.String())
+	}
+	if s := userLockState(t, twoFactorLinkEmail); s.failedCount != 0 {
+		t.Errorf("failed_login_count = %d, want 0", s.failedCount)
+	}
+	if n := linkRequestCount(t, token); n != 1 {
+		t.Errorf("link requests = %d, want 1 (kept until it expires)", n)
+	}
+}
+
+func TestRoute_CompleteSSOLink_twoFactorEnabled_wrongOrReusedCode_returns401AndCounts(t *testing.T) {
+	tests := []struct {
+		name     string
+		lastUsed int64
+		code     func(totp.Secret) string
+	}{
+		{name: "wrong", code: func(totp.Secret) string { return "000000" }},
+		{
+			name:     "reused",
+			lastUsed: totp.TimeStepAt(time.Now()) + 1,
+			code:     func(s totp.Secret) string { return currentTOTPCode(t, s) },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			router, token, secret := setupTwoFactorLink(t, tt.lastUsed)
+			code := tt.code(secret)
+			if tt.name == "wrong" && code == currentTOTPCode(t, secret) {
+				t.Skip("the current code collides with the wrong code")
+			}
+
+			rec := completeSSOLinkWithCode(t, router, token, code)
+
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("expected 401, got %d: %s", rec.Code, rec.Body.String())
+			}
+			if s := userLockState(t, twoFactorLinkEmail); s.failedCount != 1 {
+				t.Errorf("failed_login_count = %d, want 1", s.failedCount)
+			}
+			if n := linkRequestCount(t, token); n != 1 {
+				t.Errorf("link requests = %d, want 1", n)
+			}
+		})
+	}
+}
+
+func TestRoute_CompleteSSOLink_twoFactorEnabled_fifthWrongCode_locks(t *testing.T) {
+	router, token, _ := setupTwoFactorLink(t, 0)
+	execRouteTestSQL(t, "UPDATE users SET failed_login_count = 4 WHERE email = $1", twoFactorLinkEmail)
+
+	rec := completeSSOLinkWithCode(t, router, token, "000000")
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if s := userLockState(t, twoFactorLinkEmail); s.lockedUntil == nil {
+		t.Error("locked_until = NULL, want the account locked")
+	}
+}
+
+func TestRoute_CompleteSSOLink_twoFactorEnabled_correctCode_linksAndRecordsTimeStep(t *testing.T) {
+	router, token, secret := setupTwoFactorLink(t, 0)
+	execRouteTestSQL(t, "UPDATE users SET failed_login_count = 2 WHERE email = $1", twoFactorLinkEmail)
+
+	rec := completeSSOLinkWithCode(t, router, token, currentTOTPCode(t, secret))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	assertSessionIssuedViaSSO(t, sessionCookieValue(t, rec))
+	if step := lastUsedTimeStep(t, twoFactorLinkEmail); step == 0 {
+		t.Error("last_used_time_step = 0, want the accepted time step")
+	}
+	if s := userLockState(t, twoFactorLinkEmail); s.failedCount != 0 {
+		t.Errorf("failed_login_count = %d, want 0", s.failedCount)
+	}
+	if n := linkRequestCount(t, token); n != 0 {
+		t.Errorf("link requests = %d, want 0", n)
+	}
 }
