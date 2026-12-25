@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -217,7 +216,7 @@ func readSessionRequest(
 		writeReauthUnauthorized(w)
 		return nil, nil, false
 	}
-	if err := json.NewDecoder(r.Body).Decode(body); err != nil {
+	if err := decodeJSONBody(r, body); err != nil {
 		count(r.Context(), "error_validation")
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
 		return nil, nil, false

@@ -360,6 +360,24 @@ func TestSSOAuthorizationHandler_LoginExplicit_DefaultsToLogin(t *testing.T) {
 	}
 }
 
+func TestSSOAuthorizationHandler_TrailingDataAfterBody_Returns400(t *testing.T) {
+	exec := &stubCreateAuthorizationExec{fn: func(
+		context.Context, ssouc.CreateAuthorizationInput,
+	) (ssouc.CreateAuthorizationOutput, error) {
+		t.Fatal("Execute must not be called for trailing data")
+		return ssouc.CreateAuthorizationOutput{}, nil
+	}}
+
+	rec := serveCreateAuthorizationWithBody(t, exec, `{"purpose":"login"}xyz`, nil)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	if code, details := decodeErrorBody(t, rec); code != codeValidationError || len(details) != 0 {
+		t.Errorf("body = %s, want VALIDATION_ERROR without details", rec.Body.String())
+	}
+}
+
 func TestSSOAuthorizationHandler_InvalidPurposeValue_Returns400(t *testing.T) {
 	exec := &stubCreateAuthorizationExec{fn: func(
 		context.Context, ssouc.CreateAuthorizationInput,

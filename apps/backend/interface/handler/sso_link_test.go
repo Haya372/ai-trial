@@ -463,22 +463,29 @@ func TestSSOLinkHandler_CompleteLink_noCookie_returns410ClearingCookieWithMetric
 }
 
 func TestSSOLinkHandler_CompleteLink_invalidJSON_returns400WithMetric(t *testing.T) {
-	reader, mp := newSSOLinkTestMeter(t)
-	exec := &stubLinkIdentityExec{fn: func(
-		context.Context, ssouc.LinkIdentityInput,
-	) (ssouc.LinkIdentityOutput, error) {
-		t.Fatal("Execute must not be called on invalid JSON")
-		return ssouc.LinkIdentityOutput{}, nil
-	}}
-	h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
-	rec := httptest.NewRecorder()
+	for name, body := range map[string]string{
+		caseNotJSON:      "not-json",
+		caseTrailingData: `{"password":"` + testPassword + `"}xyz`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			reader, mp := newSSOLinkTestMeter(t)
+			exec := &stubLinkIdentityExec{fn: func(
+				context.Context, ssouc.LinkIdentityInput,
+			) (ssouc.LinkIdentityOutput, error) {
+				t.Fatal("Execute must not be called on invalid JSON")
+				return ssouc.LinkIdentityOutput{}, nil
+			}}
+			h := handler.NewSSOLinkHandler(mustNotGetCurrentLink(t), mustNotCancelLink(t), exec, mp, testLogger)
+			rec := httptest.NewRecorder()
 
-	h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, strings.NewReader("not-json")))
+			h.CompleteLink(rec, completeLinkRequest(t, secretLinkToken, true, strings.NewReader(body)))
 
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+			}
+			assertCompletionsCounter(t, reader, "unknown", "error_validation")
+		})
 	}
-	assertCompletionsCounter(t, reader, "unknown", "error_validation")
 }
 
 func TestSSOLinkHandler_CompleteLink_validationError_returns400WithMetric(t *testing.T) {

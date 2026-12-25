@@ -104,7 +104,7 @@ func (h *SSOAuthorizationHandler) parsePurpose(
 	var body struct {
 		Purpose string `json:"purpose"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeJSONBody(r, &body); err != nil {
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
 		return "", nil, true
 	}

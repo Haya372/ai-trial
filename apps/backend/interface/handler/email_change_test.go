@@ -181,7 +181,8 @@ func TestEmailChangeHandler_RequestEmailChange_limitReached_setsRetryAfterRounde
 // skips that parsing and must be answered the same way.
 func TestEmailChangeHandler_RequestEmailChange_undecodableBody_returns400WithoutExecute(t *testing.T) {
 	for name, body := range map[string]string{
-		"not json":        "not json",
+		caseNotJSON:       notJSONBody,
+		caseTrailingData:  emailChangeBody + "xyz",
 		"unparsable":      `{"newEmail": "not an address"}`,
 		"empty address":   `{"newEmail": ""}`,
 		"missing address": `{}`,
@@ -314,15 +315,22 @@ func TestEmailChangeHandler_ConfirmEmailChange_success_returns204(t *testing.T) 
 }
 
 func TestEmailChangeHandler_ConfirmEmailChange_undecodableBody_returns400WithoutExecuting(t *testing.T) {
-	et := postConfirmEmailChange(t, `{`, nil)
+	for name, body := range map[string]string{
+		caseMalformed:    `{`,
+		caseTrailingData: confirmEmailChangeBody + "xyz",
+	} {
+		t.Run(name, func(t *testing.T) {
+			et := postConfirmEmailChange(t, body, nil)
 
-	if et.rec.Code != http.StatusBadRequest {
-		t.Errorf("status = %d, want 400", et.rec.Code)
+			if et.rec.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", et.rec.Code)
+			}
+			if et.exec.calls != 0 {
+				t.Errorf("Execute calls = %d, want 0", et.exec.calls)
+			}
+			assertEmailChangeConfirmationCounted(t, et.reader, resultErrorValidation)
+		})
 	}
-	if et.exec.calls != 0 {
-		t.Errorf("Execute calls = %d, want 0", et.exec.calls)
-	}
-	assertEmailChangeConfirmationCounted(t, et.reader, resultErrorValidation)
 }
 
 func TestEmailChangeHandler_ConfirmEmailChange_errors(t *testing.T) {

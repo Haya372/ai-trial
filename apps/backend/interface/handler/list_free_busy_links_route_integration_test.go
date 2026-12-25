@@ -5,25 +5,11 @@ package handler_test
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/go-chi/chi/v5"
 )
-
-func getFreeBusyLinks(t *testing.T, router *chi.Mux, cookie *http.Cookie) *httptest.ResponseRecorder {
-	t.Helper()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/free-busy-links", nil)
-	if cookie != nil {
-		req.AddCookie(cookie)
-	}
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	return rec
-}
 
 func TestRoute_ListFreeBusyLinks_unauthenticated_returns401(t *testing.T) {
 	setupRouteTest(t)
@@ -87,16 +73,16 @@ func TestRoute_ListFreeBusyLinks_returnsOwnUnexpiredLinksNewestFirst(t *testing.
 	}
 	// The full field set also shows that no token or URL is returned (SPEC-015).
 	want := map[string]any{
-		"id":            newer,
-		"recipientNote": testFreeBusyNote,
-		"startDate":     "2027-01-04",
-		"endDate":       "2027-02-28",
-		"weekdays":      []any{1.0, 3.0, 5.0},
-		"startMinute":   540.0,
-		"endMinute":     1080.0,
-		"timezone":      valAsiaTokyoTZ,
-		"expiresAt":     now.Add(24 * time.Hour).Format(time.RFC3339),
-		"createdAt":     now.Add(-time.Hour).Format(time.RFC3339),
+		"id":             newer,
+		keyRecipientNote: testFreeBusyNote,
+		keyStartDate:     "2027-01-04",
+		keyEndDate:       "2027-02-28",
+		keyWeekdays:      []any{1.0, 3.0, 5.0},
+		keyStartMinute:   540.0,
+		keyEndMinute:     1080.0,
+		keyTimezone:      valAsiaTokyoTZ,
+		keyExpiresAt:     now.Add(24 * time.Hour).Format(time.RFC3339),
+		"createdAt":      now.Add(-time.Hour).Format(time.RFC3339),
 	}
 	if !reflect.DeepEqual(body.Links[0], want) {
 		t.Errorf("links[0]:\n got %v\nwant %v", body.Links[0], want)

@@ -162,6 +162,7 @@ func providers(ctx context.Context) []any {
 		newReauthenticatePasswordExecutor,
 		newChangePasswordExecutor,
 		newSetupPasswordExecutor,
+		newDisableTwoFactorExecutor,
 		newWithdrawAccountExecutor,
 		newRequestEmailChangeExecutor,
 		newConfirmEmailChangeExecutor,
@@ -177,6 +178,7 @@ func providers(ctx context.Context) []any {
 		newDeleteTagExecutor,
 		newListFreeBusyLinksExecutor,
 		newDeleteFreeBusyLinkExecutor,
+		newIssueFreeBusyLinkExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
 		newCreateAuthorizationExecutor,
@@ -400,6 +402,25 @@ func newChangePasswordExecutor(
 	return authuc.NewChangePasswordCommand(ur, sr, cr, chr, nr, tx, clock, templates, origin)
 }
 
+func newDisableTwoFactorExecutor(
+	ur user.Repository,
+	cr tfc.Repository,
+	rr totpregistration.Repository,
+	chr twofactorchallenge.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+	cipher totp.SecretCipher,
+	hasher tfc.RecoveryCodeHasher,
+) handler.DisableTwoFactorExecutor {
+	return authuc.NewDisableTwoFactorCommand(authuc.DisableTwoFactorDeps{
+		Users: ur, Credentials: cr, Registrations: rr, Challenges: chr, Notifications: nr,
+		Tx: tx, Clock: clock, Templates: templates, Origin: origin, Cipher: cipher, Hasher: hasher,
+	})
+}
+
 func newSetupPasswordExecutor(
 	ur user.Repository,
 	sr session.Repository,
@@ -519,6 +540,12 @@ func newDeleteFreeBusyLinkExecutor(
 	r freebusylink.Repository, tx usecase.TransactionManager,
 ) handler.DeleteFreeBusyLinkExecutor {
 	return freebusylinkuc.NewDeleteLinkCommand(r, tx)
+}
+
+func newIssueFreeBusyLinkExecutor(
+	r freebusylink.Repository, tx usecase.TransactionManager, clock usecase.Clock,
+) handler.IssueFreeBusyLinkExecutor {
+	return freebusylinkuc.NewIssueLinkCommand(r, tx, clock)
 }
 
 func newCreateShareExecutor(
@@ -700,6 +727,8 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password", password.ChangePassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password-setup", password.SetupPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Delete("/auth/me/two-factor-authentication", twoFactor.DisableTwoFactor)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Post("/auth/me/email-change-requests", emailChange.RequestEmailChange)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Post("/auth/me/two-factor-authentication/recovery-codes", twoFactor.ReissueRecoveryCodes)
@@ -722,6 +751,7 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Put("/tags/{id}", tg.UpdateTag)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/tags/{id}", tg.DeleteTag)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy-links", fbl.ListFreeBusyLinks)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/free-busy-links", fbl.IssueFreeBusyLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/free-busy-links/{id}", fbl.DeleteFreeBusyLink)
 	return r
 }

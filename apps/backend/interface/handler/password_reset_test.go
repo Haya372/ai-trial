@@ -71,6 +71,7 @@ func TestPasswordResetHandler_RequestPasswordReset_undecodableBody_returns400Wit
 		body string
 	}{
 		{"malformed JSON", `{`},
+		{caseTrailingData, `{"email":"user@example.com"}xyz`},
 		// net/mail.ParseAddress rejects it while decoding the OpenAPI email format.
 		{"unparsable email", `{"email":"not-an-email"}`},
 	}
@@ -180,22 +181,29 @@ func TestPasswordResetHandler_ResetPassword_success_returns204WithoutBodyOrCooki
 }
 
 func TestPasswordResetHandler_ResetPassword_malformedJSON_returns400WithoutDetails(t *testing.T) {
-	exec := &stubResetPasswordExec{fn: func(context.Context, authuc.ResetPasswordInput) error {
-		t.Fatal("Execute() must not be called")
-		return nil
-	}}
+	for name, body := range map[string]string{
+		caseMalformed:    `{`,
+		caseTrailingData: `{"token":"tok","password":"SecurePass1!"}xyz`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			exec := &stubResetPasswordExec{fn: func(context.Context, authuc.ResetPasswordInput) error {
+				t.Fatal("Execute() must not be called")
+				return nil
+			}}
 
-	rec := serveReset(t, exec, `{`)
+			rec := serveReset(t, exec, body)
 
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400", rec.Code)
-	}
-	code, details := decodeErrorBody(t, rec)
-	if code != codeValidationError {
-		t.Errorf("code = %q, want %s", code, codeValidationError)
-	}
-	if len(details) != 0 {
-		t.Errorf("details = %v, want none", details)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400", rec.Code)
+			}
+			code, details := decodeErrorBody(t, rec)
+			if code != codeValidationError {
+				t.Errorf("code = %q, want %s", code, codeValidationError)
+			}
+			if len(details) != 0 {
+				t.Errorf("details = %v, want none", details)
+			}
+		})
 	}
 }
 

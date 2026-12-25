@@ -104,7 +104,7 @@ func TestFreeBusyLinkHandler_ListFreeBusyLinks_Success_Returns200InGivenOrder(t 
 			}, nil
 		},
 	}
-	h := handler.NewFreeBusyLinkHandler(stub, &stubDeleteFreeBusyLinkExec{}, testLogger)
+	h := handler.NewFreeBusyLinkHandler(stub, &stubDeleteFreeBusyLinkExec{}, &stubIssueFreeBusyLinkExec{}, testLogger)
 	w := httptest.NewRecorder()
 
 	h.ListFreeBusyLinks(w, listFreeBusyLinksRequest(t, &userID))
@@ -145,7 +145,7 @@ func TestFreeBusyLinkHandler_ListFreeBusyLinks_NoLinks_ReturnsEmptyArray(t *test
 			return nil, nil
 		},
 	}
-	h := handler.NewFreeBusyLinkHandler(stub, &stubDeleteFreeBusyLinkExec{}, testLogger)
+	h := handler.NewFreeBusyLinkHandler(stub, &stubDeleteFreeBusyLinkExec{}, &stubIssueFreeBusyLinkExec{}, testLogger)
 	w := httptest.NewRecorder()
 
 	h.ListFreeBusyLinks(w, listFreeBusyLinksRequest(t, &userID))
@@ -165,7 +165,7 @@ func TestFreeBusyLinkHandler_ListFreeBusyLinks_Unauthorized_Returns401(t *testin
 			return nil, nil
 		},
 	}
-	h := handler.NewFreeBusyLinkHandler(stub, &stubDeleteFreeBusyLinkExec{}, testLogger)
+	h := handler.NewFreeBusyLinkHandler(stub, &stubDeleteFreeBusyLinkExec{}, &stubIssueFreeBusyLinkExec{}, testLogger)
 	w := httptest.NewRecorder()
 
 	h.ListFreeBusyLinks(w, listFreeBusyLinksRequest(t, nil))
@@ -183,7 +183,7 @@ func TestFreeBusyLinkHandler_ListFreeBusyLinks_InternalError_Returns500(t *testi
 		},
 	}
 	logger, logs := newBufferLogger()
-	h := handler.NewFreeBusyLinkHandler(stub, &stubDeleteFreeBusyLinkExec{}, logger)
+	h := handler.NewFreeBusyLinkHandler(stub, &stubDeleteFreeBusyLinkExec{}, &stubIssueFreeBusyLinkExec{}, logger)
 	w := httptest.NewRecorder()
 
 	h.ListFreeBusyLinks(w, listFreeBusyLinksRequest(t, &userID))
@@ -223,7 +223,7 @@ func deleteFreeBusyLinkRequest(t *testing.T, id string, userID *uuid.UUID) *http
 }
 
 func newDeleteFreeBusyLinkHandler(stub *stubDeleteFreeBusyLinkExec, logger *slog.Logger) *handler.FreeBusyLinkHandler {
-	return handler.NewFreeBusyLinkHandler(&stubListFreeBusyLinksExec{}, stub, logger)
+	return handler.NewFreeBusyLinkHandler(&stubListFreeBusyLinksExec{}, stub, &stubIssueFreeBusyLinkExec{}, logger)
 }
 
 func TestFreeBusyLinkHandler_DeleteFreeBusyLink_Success_Returns204(t *testing.T) {
