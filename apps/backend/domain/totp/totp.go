@@ -135,7 +135,7 @@ func MatchTimeStep(secret Secret, plainCode string, now time.Time, lastUsed int6
 		return 0, false
 	}
 	code := strings.TrimSpace(plainCode)
-	if !isSixDigits(code) {
+	if !IsSixDigits(code) {
 		return 0, false
 	}
 	// Every step is checked and the newest match wins: if a code is valid for
@@ -162,7 +162,9 @@ func MatchTimeStep(secret Secret, plainCode string, now time.Time, lastUsed int6
 	return matched, ok
 }
 
-func isSixDigits(s string) bool {
+// IsSixDigits reports whether s has the form of an authenticator code, which
+// tells it from a recovery code where both are accepted (SPEC-016).
+func IsSixDigits(s string) bool {
 	if len(s) != Digits {
 		return false
 	}

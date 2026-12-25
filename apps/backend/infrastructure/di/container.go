@@ -162,6 +162,7 @@ func providers(ctx context.Context) []any {
 		newReauthenticatePasswordExecutor,
 		newChangePasswordExecutor,
 		newSetupPasswordExecutor,
+		newDisableTwoFactorExecutor,
 		newWithdrawAccountExecutor,
 		newRequestEmailChangeExecutor,
 		newConfirmEmailChangeExecutor,
@@ -399,6 +400,25 @@ func newChangePasswordExecutor(
 	origin authuc.WebAppOrigin,
 ) handler.ChangePasswordExecutor {
 	return authuc.NewChangePasswordCommand(ur, sr, cr, chr, nr, tx, clock, templates, origin)
+}
+
+func newDisableTwoFactorExecutor(
+	ur user.Repository,
+	cr tfc.Repository,
+	rr totpregistration.Repository,
+	chr twofactorchallenge.Repository,
+	nr emailnotification.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+	cipher totp.SecretCipher,
+	hasher tfc.RecoveryCodeHasher,
+) handler.DisableTwoFactorExecutor {
+	return authuc.NewDisableTwoFactorCommand(authuc.DisableTwoFactorDeps{
+		Users: ur, Credentials: cr, Registrations: rr, Challenges: chr, Notifications: nr,
+		Tx: tx, Clock: clock, Templates: templates, Origin: origin, Cipher: cipher, Hasher: hasher,
+	})
 }
 
 func newSetupPasswordExecutor(
@@ -706,6 +726,8 @@ func newRouter(
 		Post("/auth/me/reauthentications", reauth.ReauthenticateWithPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password", password.ChangePassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password-setup", password.SetupPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Delete("/auth/me/two-factor-authentication", twoFactor.DisableTwoFactor)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Post("/auth/me/email-change-requests", emailChange.RequestEmailChange)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).

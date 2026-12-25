@@ -21,6 +21,8 @@ paths:
     $ref: "./paths/auth/me-password.yaml"
   /auth/me/password-setup:
     $ref: "./paths/auth/me-password-setup.yaml"
+  /auth/me/two-factor-authentication:
+    $ref: "./paths/auth/me-two-factor-authentication.yaml"
   /auth/me/email-change-requests:
     $ref: "./paths/auth/me-email-change-requests.yaml"
   /auth/me/two-factor-authentication/recovery-codes:
@@ -75,6 +77,8 @@ components:
       $ref: "./components/schemas/ReauthenticateWithPasswordRequest.yaml"
     PasswordNotSetErrorResponse:
       $ref: "./components/schemas/PasswordNotSetErrorResponse.yaml"
+    DisableTwoFactorAuthenticationRequest:
+      $ref: "./components/schemas/DisableTwoFactorAuthenticationRequest.yaml"
     ChangePasswordRequest:
       $ref: "./components/schemas/ChangePasswordRequest.yaml"
     SetupPasswordRequest:
