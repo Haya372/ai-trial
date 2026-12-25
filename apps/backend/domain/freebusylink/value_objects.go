@@ -71,7 +71,6 @@ func WeekdaysFromMask(mask int) (Weekdays, error) {
 
 func (w Weekdays) Mask() int { return w.mask }
 
-// ISO returns the weekdays from Monday (1) to Sunday (7).
 func (w Weekdays) ISO() []int {
 	var days []int
 	for d := 1; d <= 7; d++ {
@@ -82,7 +81,6 @@ func (w Weekdays) ISO() []int {
 	return days
 }
 
-// Values returns the weekdays in the order of ISO.
 func (w Weekdays) Values() []time.Weekday {
 	iso := w.ISO()
 	days := make([]time.Weekday, len(iso))
@@ -149,12 +147,10 @@ func (t Token) String() string { return t.value }
 
 func (t Token) Hash() TokenHash { return TokenHash{value: securetoken.Hash(t.value)} }
 
-// TokenHash is the stored hash of a plaintext Token.
 type TokenHash struct {
 	value string
 }
 
-// NewTokenHash wraps a hash value read from storage.
 func NewTokenHash(value string) TokenHash { return TokenHash{value: value} }
 
 func (h TokenHash) String() string { return h.value }

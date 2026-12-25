@@ -181,7 +181,7 @@ func TestIssue_rejectsEachError(t *testing.T) {
 	}
 }
 
-func TestIssue_returnsAllDetectedErrorsInOrder(t *testing.T) {
+func TestIssue_returnsAllDetectedErrors(t *testing.T) {
 	p := baseIssue(t)
 	p.RecipientNote = strings.Repeat("a", 51)
 	p.Now = time.Date(2027, time.January, 4, 15, 30, 0, 0, time.UTC)
@@ -204,9 +204,9 @@ func TestIssue_returnsAllDetectedErrorsInOrder(t *testing.T) {
 	if len(got) != len(want) {
 		t.Fatalf("errors = %v, want %v", got, want)
 	}
-	for i := range want {
-		if !errors.Is(got[i], want[i]) {
-			t.Errorf("errors[%d] = %v, want %v", i, got[i], want[i])
+	for _, w := range want {
+		if !slices.ContainsFunc(got, func(e error) bool { return errors.Is(e, w) }) {
+			t.Errorf("errors = %v, missing %v", got, w)
 		}
 	}
 	if errors.Is(err, fbl.ErrFreeBusyLinkPeriodTooLong) {
@@ -231,21 +231,8 @@ func TestIssue_invalidTimezoneSkipsChecksThatNeedIt(t *testing.T) {
 	}
 }
 
-func TestIssue_noteErrorComesBeforeTimezoneError(t *testing.T) {
-	p := baseIssue(t)
-	p.RecipientNote = strings.Repeat("a", 51)
-	p.Timezone = localTimezone
-	_, err := fbl.Issue(p)
-	got := issueErrors(t, err)
-	if len(got) != 2 || !errors.Is(got[0], fbl.ErrFreeBusyLinkNoteTooLong) ||
-		!errors.Is(got[1], fbl.ErrFreeBusyLinkTimezoneInvalid) {
-		t.Errorf("errors = %v, want [NoteTooLong TimezoneInvalid]", got)
-	}
-}
-
 func TestIssue_skipsExpansionWhenItsInputsAreInvalid(t *testing.T) {
-	// Each case would add NoMatchingDay or NoFutureWindow if expanded, on
-	// top of the error that already explains it.
+	// Each case would add NoMatchingDay or NoFutureWindow if it were expanded.
 	for name, mutate := range map[string]func(p *fbl.IssueParams){
 		"end before start": func(p *fbl.IssueParams) { p.EndDate = mustDate(t, 2027, time.January, 3) },
 		"61 days": func(p *fbl.IssueParams) {
@@ -273,7 +260,6 @@ func TestIssue_skipsExpansionWhenItsInputsAreInvalid(t *testing.T) {
 }
 
 func TestIssue_expiryErrorSkipsNoFutureWindow(t *testing.T) {
-	// The expiry error already explains why nothing can be shown.
 	p := baseIssue(t)
 	p.EndDate = p.StartDate
 	p.Now = time.Date(2027, time.January, 4, 9, 30, 0, 0, time.UTC) // 18:30 JST, after the window

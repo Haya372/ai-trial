@@ -109,8 +109,9 @@ func (e *IssueError) Error() string {
 	return "free/busy link is invalid: " + strings.Join(msgs, "; ")
 }
 
-// Issue validates a new link in the order of SPEC-015 POST /free-busy-links
-// and returns an *IssueError with every error it detects.
+// Issue returns an *IssueError with every error it detects, skipping the
+// checks that SPEC-015 POST /free-busy-links steps 3 and 5 skip when their
+// inputs are invalid.
 func Issue(p IssueParams) (FreeBusyLink, error) {
 	note, noteErr := NewRecipientNote(p.RecipientNote)
 	tz, tzErr := NewTimezone(p.Timezone)
@@ -173,8 +174,9 @@ func (l *linkEntity) checkExpiry(now time.Time, hasTimezone bool) []error {
 	return errs
 }
 
-// checkWindows leaves out NoFutureWindow when the expiry is rejected, since
-// that error already explains why nothing can be shown.
+// checkWindows leaves out NoFutureWindow while ExpiresAt itself is rejected,
+// because that check is judged against ExpiresAt (SPEC-015 POST
+// /free-busy-links step 5).
 func (l *linkEntity) checkWindows(now time.Time, expiryOK bool) error {
 	windows := l.Windows()
 	if len(windows) == 0 {
@@ -199,7 +201,6 @@ func hasVisibleWindow(windows []DayWindow, nowCeil, expiresAt time.Time) bool {
 	})
 }
 
-// RestoreParams is a stored link.
 type RestoreParams struct {
 	ID            uuid.UUID
 	UserID        uuid.UUID
@@ -215,9 +216,9 @@ type RestoreParams struct {
 	CreatedAt     time.Time
 }
 
-// Restore rebuilds a stored link. It checks only the values themselves: the
-// checks against the time of issuance would reject a link once its start
-// date has passed.
+// Restore rebuilds a stored link. It skips the checks against now (start
+// date, expiry, visible windows), which a stored link fails as time passes,
+// and the period checks, which the DB's CHECK constraint enforces.
 func Restore(p RestoreParams) (FreeBusyLink, error) {
 	note, noteErr := NewRecipientNote(p.RecipientNote)
 	weekdays, wdErr := WeekdaysFromMask(p.WeekdayMask)
