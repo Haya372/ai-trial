@@ -1,5 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query'
+import {
+  act,
   fireEvent,
   render,
   screen,
@@ -75,14 +81,13 @@ function response(status: number, data?: unknown) {
 
 function renderPage() {
   const onUnauthorized = vi.fn()
+  const queryClient = new QueryClient()
   render(<FreeBusyLinksPage onUnauthorized={onUnauthorized} />, {
     wrapper: ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={new QueryClient()}>
-        {children}
-      </QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     ),
   })
-  return { onUnauthorized }
+  return { onUnauthorized, queryClient }
 }
 
 async function renderLoadedPage(links: FreeBusyLinkSummary[]) {
@@ -112,6 +117,8 @@ beforeEach(() => {
 afterEach(() => {
   useAuthStore.setState({ user: null })
   vi.clearAllMocks()
+  focusManager.setFocused(undefined)
+  onlineManager.setOnline(true)
 })
 
 describe('FreeBusyLinksPage', () => {
@@ -162,6 +169,20 @@ describe('FreeBusyLinksPage', () => {
     fireEvent.click(dialog.getByRole('button', { name: '無効にする' }))
 
     await waitFor(() => expect(screen.queryByText('田中さん')).toBeNull())
+  })
+
+  it('表示した後に期限が切れたリンクを残すため、ウィンドウのフォーカス・再接続では取り直さない', async () => {
+    await renderLoadedPage([tanaka])
+
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+      onlineManager.setOnline(false)
+      onlineManager.setOnline(true)
+    })
+
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(listFreeBusyLinks).toHaveBeenCalledTimes(1)
   })
 
   it('取得中はローディングを表示する', () => {

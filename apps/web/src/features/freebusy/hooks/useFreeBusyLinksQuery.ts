@@ -28,5 +28,9 @@ export function useFreeBusyLinksQuery() {
     // Reopening the page must fetch again (SPEC-015) instead of showing the
     // list of a previous visit or of a user who was logged in before.
     gcTime: 0,
+    // Links that expire after the list is shown stay listed until a reload
+    // (SPEC-015); a refetch on focus or reconnect would drop them.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   })
 }
