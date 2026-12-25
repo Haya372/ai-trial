@@ -133,7 +133,9 @@ func buildRouteTestRouter() *chi.Mux {
 	idRepo := repository.NewUserIdentityRepository(routeTestPool, testTracerProvider)
 	linkIdentity := newRouteTestLinkIdentityCommand(userRepo, sessRepo, linkRepo, idRepo, txMgr)
 	ssoLink := handler.NewSSOLinkHandler(
-		ssouc.NewGetCurrentLinkQuery(linkRepo, usecase.RealClock{}),
+		ssouc.NewGetCurrentLinkQuery(
+			repository.NewSSOLinkQueryRepository(routeTestPool, testTracerProvider), usecase.RealClock{},
+		),
 		ssouc.NewCancelLinkCommand(linkRepo, txMgr),
 		linkIdentity,
 		testMeterProvider,

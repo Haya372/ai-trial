@@ -122,7 +122,9 @@ func (h *SSOLinkHandler) GetCurrentLink(w http.ResponseWriter, r *http.Request) 
 		writeDomainError(w, r, h.logger, err, ssoLinkErrors)
 		return
 	}
-	b, err := json.Marshal(api.SSOLinkResponse{Email: openapi_types.Email(out.Email)})
+	b, err := json.Marshal(api.SSOLinkResponse{
+		Email: openapi_types.Email(out.Email), TwoFactorEnabled: out.TwoFactorEnabled,
+	})
 	if err != nil {
 		h.logger.Error("failed to marshal sso link response", "error", err)
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")

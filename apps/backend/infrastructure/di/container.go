@@ -124,6 +124,7 @@ func providers(ctx context.Context) []any {
 		repository.NewUserRepository,
 		repository.NewSessionRepository,
 		repository.NewAccountQueryRepository,
+		repository.NewSSOLinkQueryRepository,
 		repository.NewEventQueryRepository,
 		repository.NewEventRepository,
 		repository.NewTagQueryRepository,
@@ -546,8 +547,8 @@ func newDeleteSubscriptionExecutor(
 	return eventsubscriptionuc.NewDeleteSubscriptionCommand(s, tx, logger)
 }
 
-func newGetCurrentLinkExecutor(r ssolinkrequest.Repository, clock usecase.Clock) handler.GetCurrentLinkExecutor {
-	return sso.NewGetCurrentLinkQuery(r, clock)
+func newGetCurrentLinkExecutor(s sso.LinkQueryService, clock usecase.Clock) handler.GetCurrentLinkExecutor {
+	return sso.NewGetCurrentLinkQuery(s, clock)
 }
 
 func newCancelLinkExecutor(r ssolinkrequest.Repository, tx usecase.TransactionManager) handler.CancelLinkExecutor {

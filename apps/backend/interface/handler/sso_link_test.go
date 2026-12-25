@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -216,34 +217,38 @@ func assertSSOLinkCookieCleared(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Fatal("expected Set-Cookie for sso_link")
 }
 
-func TestSSOLinkHandler_GetCurrentLink_valid_returns200WithEmail(t *testing.T) {
-	var got ssolinkrequest.Token
-	exec := &stubGetCurrentLinkExec{fn: func(
-		_ context.Context, token ssolinkrequest.Token,
-	) (ssouc.GetCurrentLinkOutput, error) {
-		got = token
-		return ssouc.GetCurrentLinkOutput{Email: user.Email(testAliceEmail)}, nil
-	}}
-	h := newSSOLinkHandler(t, exec, mustNotCancelLink(t), mustNotLinkIdentity(t))
-	rec := httptest.NewRecorder()
+func TestSSOLinkHandler_GetCurrentLink_valid_returns200WithEmailAndTwoFactorEnabled(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("twoFactorEnabled=%v", enabled), func(t *testing.T) {
+			var got ssolinkrequest.Token
+			exec := &stubGetCurrentLinkExec{fn: func(
+				_ context.Context, token ssolinkrequest.Token,
+			) (ssouc.GetCurrentLinkOutput, error) {
+				got = token
+				return ssouc.GetCurrentLinkOutput{Email: user.Email(testAliceEmail), TwoFactorEnabled: enabled}, nil
+			}}
+			h := newSSOLinkHandler(t, exec, mustNotCancelLink(t), mustNotLinkIdentity(t))
+			rec := httptest.NewRecorder()
 
-	h.GetCurrentLink(rec, ssoLinkRequest(t, http.MethodGet, secretLinkToken, true))
+			h.GetCurrentLink(rec, ssoLinkRequest(t, http.MethodGet, secretLinkToken, true))
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
-	}
-	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
-		t.Errorf("Content-Type = %q, want application/json", ct)
-	}
-	var body map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode body: %v", err)
-	}
-	if len(body) != 1 || body[fieldEmail] != testAliceEmail {
-		t.Errorf("body = %v, want only email alice@example.com", body)
-	}
-	if got.String() != secretLinkToken {
-		t.Errorf("Execute() token = %q, want the cookie value", got.String())
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+				t.Errorf("Content-Type = %q, want application/json", ct)
+			}
+			var body map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode body: %v", err)
+			}
+			if len(body) != 2 || body[fieldEmail] != testAliceEmail || body["twoFactorEnabled"] != enabled {
+				t.Errorf("body = %v, want only email alice@example.com and twoFactorEnabled %v", body, enabled)
+			}
+			if got.String() != secretLinkToken {
+				t.Errorf("Execute() token = %q, want the cookie value", got.String())
+			}
+		})
 	}
 }
 
