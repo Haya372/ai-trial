@@ -33,7 +33,8 @@ func (RegistrationURI) String() string { return Redacted }
 // Format prints the placeholder for every verb, for the reason Secret.Format
 // gives.
 func (RegistrationURI) Format(f fmt.State, _ rune) {
-	// fmt.State writes to fmt's in-memory buffer, which never fails.
+	// fmt.State writes to fmt's in-memory buffer, which never fails, and
+	// Format has no way to report an error anyway.
 	if _, err := f.Write([]byte(Redacted)); err != nil {
 		return
 	}

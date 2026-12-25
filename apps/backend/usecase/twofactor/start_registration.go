@@ -56,8 +56,8 @@ func NewStartRegistrationCommand(
 }
 
 // Execute judges the reauthentication first, as SPEC-014 does, and the rest
-// under the users row lock that enabling also takes, so a concurrent enable
-// cannot slip in between the check and the save.
+// under the users row lock that enabling also takes (SPEC-016), so a
+// concurrent enable cannot slip in between the check and the save.
 func (c *StartRegistrationCommand) Execute(
 	ctx context.Context, in StartRegistrationInput,
 ) (StartRegistrationOutput, error) {
@@ -72,9 +72,10 @@ func (c *StartRegistrationCommand) Execute(
 		if err != nil {
 			return fmt.Errorf("lock user: %w", err)
 		}
-		// A password change that committed first deleted the other sessions
-		// under this lock; saving would then fail on the session foreign key,
-		// so the request is answered as signed out instead (SPEC-014).
+		// A password change, setup or reset that committed first deleted this
+		// session under this lock; saving would then fail on the session
+		// foreign key, so the request is answered as signed out instead
+		// (SPEC-016, SPEC-014).
 		exists, err := c.sessionRepo.ExistsByID(ctx, in.Session.ID())
 		if err != nil {
 			return fmt.Errorf("check session: %w", err)
