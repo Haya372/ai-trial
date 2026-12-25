@@ -140,7 +140,7 @@ func TestRoute_GetFreeBusy_returnsPublisherSlotsWithoutEventDetails(t *testing.T
 	}
 }
 
-func TestRoute_GetFreeBusy_errors(t *testing.T) {
+func TestRoute_GetFreeBusy_invalidLink_returns404Or410(t *testing.T) {
 	setupRouteTest(t)
 	router := buildFreeBusyTestRouter()
 	publisherCookie := signupAndGetCookie(t, router, "fb-err-publisher@ex.com")
