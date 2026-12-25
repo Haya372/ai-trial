@@ -15,7 +15,8 @@ export type SSOLinkServerError =
 export type SSOLinkNotice = 'twoFactorEnabled'
 
 /** Result of fetching the pending link again after TWO_FACTOR_REQUIRED. */
-export type SSOLinkRefetchResult = 'twoFactorEnabled' | 'expired' | 'failed'
+export type SSOLinkRefetchResult =
+  'twoFactorEnabled' | 'twoFactorDisabled' | 'expired' | 'failed'
 
 interface UseSSOLinkFormOptions {
   twoFactorEnabled: boolean
@@ -87,6 +88,10 @@ export function useSSOLinkForm({
         switch (await refetchLink()) {
           case 'twoFactorEnabled':
             setNotice('twoFactorEnabled')
+            return
+          case 'twoFactorDisabled':
+            // Turned off again in the meantime: submitting again links with
+            // the password alone, so there is nothing to report.
             return
           case 'expired':
             setEnded('expired')

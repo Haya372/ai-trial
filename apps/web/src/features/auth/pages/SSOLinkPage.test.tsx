@@ -516,6 +516,34 @@ describe('SSOLinkPage', () => {
       expectBackToLoginLink()
     })
 
+    it('取得し直した連携先の2要素認証が無効なら、エラーを表示せず、パスワードだけで送信し直せる', async () => {
+      const { onLinked } = await renderReadyPage()
+      vi.mocked(completeSSOLink)
+        .mockResolvedValueOnce(TWO_FACTOR_REQUIRED_RESPONSE)
+        .mockResolvedValueOnce(response(200, user))
+      vi.mocked(getCurrentSSOLink).mockResolvedValueOnce(
+        response(200, { email: EMAIL, twoFactorEnabled: false }),
+      )
+      submit('Password1!')
+      await waitFor(() => expect(getCurrentSSOLink).toHaveBeenCalledTimes(2))
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: '連携してログイン' }),
+        ).toBeEnabled(),
+      )
+      expect(screen.queryByText(NETWORK_MESSAGE)).not.toBeInTheDocument()
+      expect(
+        screen.queryByText(TWO_FACTOR_ENABLED_NOTICE),
+      ).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('認証コード')).not.toBeInTheDocument()
+      expect(passwordInput().value).toBe('Password1!')
+      fireEvent.click(screen.getByRole('button', { name: '連携してログイン' }))
+      await waitFor(() => expect(onLinked).toHaveBeenCalledTimes(1))
+      expect(completeSSOLink).toHaveBeenLastCalledWith({
+        password: 'Password1!',
+      })
+    })
+
     it('取得し直しに失敗したら、入力を保持して通信失敗のエラーを表示する', async () => {
       await renderReadyPage()
       vi.mocked(completeSSOLink).mockResolvedValueOnce(

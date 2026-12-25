@@ -210,11 +210,12 @@ export default function SSOLinkPage(props: SSOLinkPageProps) {
     if (result.error instanceof SSOLinkExpiredError) {
       return 'expired'
     }
-    // A link whose two-factor authentication was turned off again in the
-    // meantime is accepted with the password alone on the next submit.
-    return result.isSuccess && result.data.twoFactorEnabled
+    if (!result.isSuccess) {
+      return 'failed'
+    }
+    return result.data.twoFactorEnabled
       ? 'twoFactorEnabled'
-      : 'failed'
+      : 'twoFactorDisabled'
   }
   return (
     <SSOLinkForm
