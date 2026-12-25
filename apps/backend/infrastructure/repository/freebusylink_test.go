@@ -45,7 +45,7 @@ func newTestFreeBusyLink(
 		WeekdayMask:   0b0011111,
 		StartMinute:   540,
 		EndMinute:     1080,
-		Timezone:      "Asia/Tokyo",
+		Timezone:      seriesTZ,
 		ExpiresAt:     expiresAt,
 		CreatedAt:     createdAt,
 	})
@@ -99,14 +99,6 @@ func assertSameFreeBusyLink(t *testing.T, got, want freebusylink.FreeBusyLink) {
 	}
 }
 
-func linkIDs(links []freebusylink.FreeBusyLink) []uuid.UUID {
-	ids := make([]uuid.UUID, len(links))
-	for i, l := range links {
-		ids[i] = l.ID()
-	}
-	return ids
-}
-
 func countFreeBusyLinks(t *testing.T, id uuid.UUID) int {
 	t.Helper()
 	var n int
@@ -147,61 +139,6 @@ func TestFreeBusyLinkRepository_Create_FailsOutsideTransaction(t *testing.T) {
 	}
 	if n := countFreeBusyLinks(t, l.ID()); n != 0 {
 		t.Errorf("rows after failed Create: got %d, want 0", n)
-	}
-}
-
-func TestFreeBusyLinkRepository_ListActiveByUser_ReturnsUnexpiredNewestFirst(t *testing.T) {
-	setupTest(t)
-	u := createTestUser(t)
-	other := createTestUser(t)
-	now := time.Date(2026, time.December, 25, 12, 0, 0, 0, time.UTC)
-
-	older := createFreeBusyLink(t, newTestFreeBusyLink(t, u.ID(), "fbl-older", now.Add(time.Hour), now.Add(-2*time.Hour)))
-	newer := createFreeBusyLink(t, newTestFreeBusyLink(t, u.ID(), "fbl-newer", now.Add(time.Second), now.Add(-time.Hour)))
-	// Expiring exactly at now counts as expired (SPEC-015).
-	createFreeBusyLink(t, newTestFreeBusyLink(t, u.ID(), "fbl-expires-now", now, now.Add(-30*time.Minute)))
-	createFreeBusyLink(t, newTestFreeBusyLink(t, u.ID(), "fbl-expired", now.Add(-time.Second), now.Add(-3*time.Hour)))
-	createFreeBusyLink(t, newTestFreeBusyLink(t, other.ID(), "fbl-other", now.Add(time.Hour), now.Add(-time.Minute)))
-
-	got, err := newFreeBusyLinkRepo().ListActiveByUser(context.Background(), u.ID(), now)
-	if err != nil {
-		t.Fatalf("ListActiveByUser: %v", err)
-	}
-	ids := linkIDs(got)
-	want := []uuid.UUID{newer.ID(), older.ID()}
-	if len(ids) != len(want) || ids[0] != want[0] || ids[1] != want[1] {
-		t.Fatalf("IDs: got %v, want %v", ids, want)
-	}
-	assertSameFreeBusyLink(t, got[0], newer)
-}
-
-// The list must use the caller's now, not the DB's NOW(): a link that expired
-// in the real past is still listed when now is earlier.
-func TestFreeBusyLinkRepository_ListActiveByUser_UsesGivenNow(t *testing.T) {
-	setupTest(t)
-	u := createTestUser(t)
-	past := time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
-	l := createFreeBusyLink(t, newTestFreeBusyLink(t, u.ID(), "fbl-past", past.Add(time.Hour), past))
-
-	got, err := newFreeBusyLinkRepo().ListActiveByUser(context.Background(), u.ID(), past)
-	if err != nil {
-		t.Fatalf("ListActiveByUser: %v", err)
-	}
-	if ids := linkIDs(got); len(ids) != 1 || ids[0] != l.ID() {
-		t.Fatalf("IDs: got %v, want [%v]", ids, l.ID())
-	}
-}
-
-func TestFreeBusyLinkRepository_ListActiveByUser_EmptyReturnsNoLinks(t *testing.T) {
-	setupTest(t)
-	u := createTestUser(t)
-
-	got, err := newFreeBusyLinkRepo().ListActiveByUser(context.Background(), u.ID(), time.Now())
-	if err != nil {
-		t.Fatalf("ListActiveByUser: %v", err)
-	}
-	if len(got) != 0 {
-		t.Fatalf("got %d links, want 0", len(got))
 	}
 }
 

@@ -20,3 +20,10 @@ type BusyQueryService interface {
 	// by start.
 	ListBusyIntervals(ctx context.Context, userID uuid.UUID, from, to time.Time) ([]freebusylink.Interval, error)
 }
+
+type LinkQueryService interface {
+	// ListActiveByUser returns the user's links with ExpiresAt after now,
+	// newest first. now is the use case's own clock, not the DB's NOW(), so
+	// the list and viewing agree on what has expired (SPEC-015).
+	ListActiveByUser(ctx context.Context, userID uuid.UUID, now time.Time) ([]LinkReadModel, error)
+}
