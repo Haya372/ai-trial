@@ -65,6 +65,8 @@ git checkout --no-track -b <branch-name> origin/main
 
 upstreamは初回pushの `git push -u origin <branch-name>` で設定する。
 
+Claude Codeで `git checkout` が `.agents/skills`・`.claude/settings.json`・`.claude/hooks` のファイルの書き換えで `Operation not permitted` になった場合は、sandbox 内では書き込めないため、ユーザーにプロンプトで `! git checkout --no-track -b <branch-name> origin/main` を実行するよう依頼する。
+
 ### ステップ 5: 作業内容を整理してユーザーに報告し、次の工程へ進む
 
 以下の内容を簡潔にまとめてユーザーに伝える。

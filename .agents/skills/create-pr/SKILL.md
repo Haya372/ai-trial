@@ -36,8 +36,6 @@ PRのタイトルのtypeに対応するテンプレートを読み込み、そ�
 
 body ファイルは、Write ツールでスクラッチパッドディレクトリ（システムプロンプトに記載の絶対パス）に作成し、その絶対パスを `--body-file` に渡す。
 
-`gh` はsandbox外で実行されるため、`$TMPDIR` の値がsandbox内と異なり、`$TMPDIR/pr-body.md` を渡すと「no such file or directory」で失敗する。
-
 ```bash
 # ※ --body "$(cat <<EOF ... EOF)" はsandbox環境で不安定なため使わない
 # 事前に Write ツールで <scratchpad>/pr-body.md を作成する（テンプレートのセクションを埋める）
