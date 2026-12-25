@@ -27,6 +27,8 @@ paths:
     $ref: "./paths/auth/me-two-factor-authentication-recovery-codes.yaml"
   /auth/me/identities/{provider}:
     $ref: "./paths/auth/me-identities-provider.yaml"
+  /auth/me/two-factor-authentication/registrations:
+    $ref: "./paths/auth/me-two-factor-authentication-registrations.yaml"
   /auth/email-change:
     $ref: "./paths/auth/email-change.yaml"
   /auth/password-reset:
@@ -93,6 +95,10 @@ components:
       $ref: "./components/schemas/AccountIdentityResponse.yaml"
     AccountTwoFactorResponse:
       $ref: "./components/schemas/AccountTwoFactorResponse.yaml"
+    StartTwoFactorRegistrationResponse:
+      $ref: "./components/schemas/StartTwoFactorRegistrationResponse.yaml"
+    TwoFactorRegistrationConflictErrorResponse:
+      $ref: "./components/schemas/TwoFactorRegistrationConflictErrorResponse.yaml"
     ValidationErrorDetail:
       $ref: "./components/schemas/ValidationErrorDetail.yaml"
     ValidationErrorResponse:

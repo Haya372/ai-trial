@@ -1,0 +1,43 @@
+post:
+  operationId: startTwoFactorRegistration
+  summary: Start registering an authenticator app
+  description: >-
+    Requires the current session to be reauthenticated within the last 10
+    minutes. Generates a new TOTP secret and keeps it pending for 10 minutes,
+    tied to the current session, replacing any registration the user started
+    before. Only this response returns the secret and the registration URI.
+  tags:
+    - auth
+  responses:
+    "200":
+      description: The registration is started
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/StartTwoFactorRegistrationResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "403":
+      description: The current session is not reauthenticated or its reauthentication expired
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ReauthRequiredErrorResponse.yaml"
+    "409":
+      description: >-
+        The account has no password (PASSWORD_REQUIRED) or already has
+        two-factor authentication enabled (TWO_FACTOR_ALREADY_ENABLED)
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/TwoFactorRegistrationConflictErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"

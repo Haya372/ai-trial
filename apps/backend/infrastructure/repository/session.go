@@ -103,6 +103,20 @@ func (r *sessionRepository) ExistsByID(ctx context.Context, id uuid.UUID) (bool,
 	return exists, nil
 }
 
+func (r *sessionRepository) LockByID(ctx context.Context, id uuid.UUID) (bool, error) {
+	q, err := r.txQuerier(ctx)
+	if err != nil {
+		return false, fmt.Errorf("lock session: %w", err)
+	}
+	spanCtx, span := r.startDBSpan(ctx, "SELECT", sessionsTable)
+	ids, err := q.LockSessionByID(spanCtx, toPgUUID(id))
+	endDBSpan(span, err)
+	if err != nil {
+		return false, fmt.Errorf("lock session: %w", err)
+	}
+	return len(ids) > 0, nil
+}
+
 func (r *sessionRepository) DeleteByTokenHash(ctx context.Context, tokenHash session.TokenHash) error {
 	q, err := r.txQuerier(ctx)
 	if err != nil {
