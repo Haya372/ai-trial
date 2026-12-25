@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import i18n from 'i18next'
 import { describe, expect, it, vi } from 'vitest'
+import { useAuthStore } from '../../../stores/auth'
 import LoginPage from './LoginPage'
 
 vi.mock('../../../api/generated', async (importOriginal) => {
@@ -158,7 +159,12 @@ describe('LoginPage', () => {
   it('成功したら、ログイン前に取得したクエリのキャッシュを破棄する', async () => {
     const { login } = await import('../../../api/generated')
     vi.mocked(login).mockResolvedValueOnce({
-      data: { id: '1', email: 'test@example.com', displayName: 'Test' },
+      data: {
+        status: 'logged_in',
+        id: '1',
+        email: 'test@example.com',
+        displayName: 'Test',
+      },
       status: 200,
       headers: new Headers(),
     } as never)
@@ -197,6 +203,35 @@ describe('LoginPage', () => {
     await waitFor(() => {
       expect(mockToastError).toHaveBeenCalled()
     })
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
+  })
+
+  it('2段階目が必要な応答では、ログイン済みにせず失敗として扱う', async () => {
+    const { login } = await import('../../../api/generated')
+    vi.mocked(login).mockResolvedValueOnce({
+      data: { status: 'two_factor_required' },
+      status: 200,
+      headers: new Headers(),
+    } as never)
+    useAuthStore.getState().clearUser()
+    const onSuccess = vi.fn()
+    const { queryClient } = renderPage(<LoginPage onSuccess={onSuccess} />)
+    queryClient.setQueryData(['auth', 'me'], null)
+    mockToastError.mockClear()
+    mockToastSuccess.mockClear()
+    fireEvent.change(screen.getByLabelText(/メールアドレス/), {
+      target: { value: 'test@example.com' },
+    })
+    fireEvent.change(screen.getByLabelText(/パスワード/), {
+      target: { value: 'password123' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'ログイン' }))
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledWith('ログインに失敗しました')
+    })
+    expect(onSuccess).not.toHaveBeenCalled()
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    expect(useAuthStore.getState().user).toBeNull()
     expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
   })
 })

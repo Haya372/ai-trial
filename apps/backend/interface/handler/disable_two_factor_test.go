@@ -73,7 +73,7 @@ func deleteTwoFactor(t *testing.T, body string, exec *stubDisableTwoFactorExec) 
 	}
 	ctx := context.WithValue(t.Context(), ctxkey.User, dt.user)
 	ctx = context.WithValue(ctx, ctxkey.Session, dt.sess)
-	handler.NewTwoFactorHandler(nil, nil, exec, mp, testLogger).DisableTwoFactor(dt.rec,
+	handler.NewTwoFactorHandler(nil, nil, nil, exec, mp, testLogger).DisableTwoFactor(dt.rec,
 		httptest.NewRequestWithContext(ctx, http.MethodDelete, twoFactorPath, strings.NewReader(body)))
 	return dt
 }
@@ -211,7 +211,7 @@ func TestTwoFactorHandler_DisableTwoFactor_NoSession_Returns401WithoutCounting(t
 	exec := &stubDisableTwoFactorExec{}
 	rec := httptest.NewRecorder()
 
-	handler.NewTwoFactorHandler(nil, nil, exec, mp, testLogger).DisableTwoFactor(rec,
+	handler.NewTwoFactorHandler(nil, nil, nil, exec, mp, testLogger).DisableTwoFactor(rec,
 		httptest.NewRequestWithContext(t.Context(), http.MethodDelete, twoFactorPath,
 			strings.NewReader(disableTwoFactorBody)))
 

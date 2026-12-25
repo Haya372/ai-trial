@@ -4,12 +4,17 @@ package handler_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Haya372/ai-trial/backend/domain/securetoken"
+	"github.com/Haya372/ai-trial/backend/domain/session"
+	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 )
 
 func TestRoute_Login_validCredentials_returns200_and_new_session_in_DB(t *testing.T) {
@@ -24,13 +29,101 @@ func TestRoute_Login_validCredentials_returns200_and_new_session_in_DB(t *testin
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
+	var body struct {
+		Status string `json:"status"`
+		Email  string `json:"email"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body.Status != string(authuc.LoginStatusLoggedIn) || body.Email != "login@ex.com" {
+		t.Errorf("body = %s, want status logged_in with the user fields", rec.Body.String())
+	}
 	for _, c := range rec.Result().Cookies() {
 		if c.Name == testSessionCookieName {
 			assertSessionExistsInDB(t, c.Value)
+			var via string
+			if err := routeTestPool.QueryRow(context.Background(),
+				"SELECT issued_via FROM sessions WHERE token_hash = $1", securetoken.Hash(c.Value)).Scan(&via); err != nil {
+				t.Fatalf("query issued_via: %v", err)
+			}
+			if via != string(session.IssuedViaPassword) {
+				t.Errorf("issued_via = %q, want password", via)
+			}
 			return
 		}
 	}
 	t.Error("no session cookie in login response")
+}
+
+// A matching password for an account with two-factor authentication only
+// starts the second step: no session, and the counted failures stay
+// (SPEC-016).
+func TestRoute_Login_twoFactorEnabled_issuesChallengeWithoutSession(t *testing.T) {
+	setupRouteTest(t)
+	router := buildRouteTestRouter()
+	const email, otherEmail = "login-2fa@ex.com", "login-2fa-other@ex.com"
+	userID := getUserIDFromCookie(t, router, signupAndGetCookie(t, router, email))
+	otherID := getUserIDFromCookie(t, router, signupAndGetCookie(t, router, otherEmail))
+	enableRouteTestTwoFactor(t, userID)
+	execRouteTestSQL(t, "UPDATE users SET failed_login_count = 3")
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, loginRequest(t, email))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if got := strings.TrimSpace(rec.Body.String()); got != `{"status":"two_factor_required"}` {
+		t.Errorf("body = %s, want only status two_factor_required", got)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != "two_factor" || cookies[0].MaxAge != 300 {
+		t.Fatalf("cookies = %v, want only two_factor with Max-Age=300", cookies)
+	}
+	var challengeUser string
+	var lifetimeSeconds int
+	if err := routeTestPool.QueryRow(context.Background(),
+		"SELECT user_id::text, EXTRACT(EPOCH FROM expires_at - created_at)::int"+
+			" FROM two_factor_challenges WHERE token_hash = $1",
+		securetoken.Hash(cookies[0].Value)).Scan(&challengeUser, &lifetimeSeconds); err != nil {
+		t.Fatalf("query challenge: %v", err)
+	}
+	if challengeUser != userID {
+		t.Errorf("challenge user_id = %s, want %s", challengeUser, userID)
+	}
+	if lifetimeSeconds != 300 {
+		t.Errorf("challenge lifetime = %ds, want 300s", lifetimeSeconds)
+	}
+	if n := countRouteTestRows(t, "SELECT count(*) FROM two_factor_challenges WHERE user_id = $1", otherID); n != 0 {
+		t.Errorf("other user's challenges = %d, want 0", n)
+	}
+	// Only the session the signup opened.
+	if n := countRouteTestRows(t, "SELECT count(*) FROM sessions WHERE user_id = $1", userID); n != 1 {
+		t.Errorf("sessions = %d, want 1", n)
+	}
+	if got := userLockState(t, email).failedCount; got != 3 {
+		t.Errorf("failed_login_count = %d, want 3 until the second step succeeds", got)
+	}
+}
+
+// The 401 must not tell whether two-factor authentication is enabled.
+func TestRoute_Login_twoFactorEnabled_wrongPasswordAnswersSame401(t *testing.T) {
+	setupRouteTest(t)
+	router := buildRouteTestRouter()
+	const email, plainEmail = "login-2fa-wrong@ex.com", "login-plain-wrong@ex.com"
+	enableRouteTestTwoFactor(t, getUserIDFromCookie(t, router, signupAndGetCookie(t, router, email)))
+	signupAndGetCookie(t, router, plainEmail)
+
+	enabled := postLogin(t, router, email, lockTestWrongPassword)
+	plain := postLogin(t, router, plainEmail, lockTestWrongPassword)
+
+	if enabled.code != http.StatusUnauthorized || enabled != plain {
+		t.Errorf("with two-factor = %+v, without = %+v, want the same 401", enabled, plain)
+	}
+	if n := countRouteTestRows(t, "SELECT count(*) FROM two_factor_challenges"); n != 0 {
+		t.Errorf("challenges = %d, want 0", n)
+	}
 }
 
 func TestRoute_Login_errorCases(t *testing.T) {

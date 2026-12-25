@@ -134,7 +134,7 @@ func buildRouteTestRouter() *chi.Mux {
 		changeRepo, challengeRepo, txMgr, usecase.RealClock{},
 	)
 
-	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
+	auth := handler.NewAuthHandler(signup, login, logout, testMeterProvider, testLogger)
 	pwReset := handler.NewPasswordResetHandler(requestReset, resetPassword, testLogger)
 	linkRepo := repository.NewSSOLinkRequestRepository(routeTestPool, testTracerProvider)
 	idRepo := repository.NewUserIdentityRepository(routeTestPool, testTracerProvider)
@@ -185,6 +185,7 @@ func buildRouteTestRouter() *chi.Mux {
 			repository.NewTotpRegistrationRepository(routeTestPool, testTracerProvider),
 			routeTestCipher, txMgr, usecase.RealClock{},
 		),
+		newRouteTestEnableTwoFactorCommand(userRepo, notifRepo, txMgr),
 		nil,
 		newRouteTestDisableTwoFactorCommand(userRepo, notifRepo, txMgr),
 		testMeterProvider, testLogger,
@@ -213,6 +214,7 @@ func buildRouteTestRouter() *chi.Mux {
 		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
 		Post(startRegistrationPath, twoFactor.StartRegistration)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Post(twoFactorPath, twoFactor.EnableTwoFactor)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Delete(twoFactorPath, twoFactor.DisableTwoFactor)
 	return r
 }
@@ -227,6 +229,24 @@ var routeTestTwoFactorKeys = sync.OnceValues(func() (twofactorcrypto.MasterKeys,
 		"1:" + base64.RawURLEncoding.EncodeToString([]byte("route-test-two-factor-master-key")),
 	)
 })
+
+// routeTestHasher hashes the recovery codes that enabling issues, so a test
+// can look a returned code up in storage.
+var routeTestHasher = twofactortest.Hasher{Current: 1}
+
+// newRouteTestEnableTwoFactorCommand uses routeTestCipher, which starting a
+// registration encrypts with, so it can decrypt what the start route stored.
+func newRouteTestEnableTwoFactorCommand(
+	userRepo user.Repository, notifRepo emailnotification.Repository, txMgr usecase.TransactionManager,
+) *twofactoruc.EnableCommand {
+	templates, origin := newRouteTestEmailDeps()
+	return twofactoruc.NewEnableCommand(
+		userRepo,
+		repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
+		repository.NewTotpRegistrationRepository(routeTestPool, testTracerProvider),
+		notifRepo, routeTestCipher, routeTestHasher, templates, origin, txMgr, usecase.RealClock{},
+	)
+}
 
 func newRouteTestDisableTwoFactorCommand(
 	userRepo user.Repository, notifRepo emailnotification.Repository, txMgr usecase.TransactionManager,
@@ -269,7 +289,12 @@ func newRouteTestLoginCommand(
 ) *authuc.LoginCommand {
 	templates, origin := newRouteTestEmailDeps()
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
-	return authuc.NewLoginCommand(userRepo, sessRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin)
+	return authuc.NewLoginCommand(authuc.LoginDeps{
+		Users: userRepo, Sessions: sessRepo, Notifications: notifRepo,
+		Credentials: repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
+		Challenges:  repository.NewTwoFactorChallengeRepository(routeTestPool, testTracerProvider),
+		Tx:          txMgr, Clock: usecase.RealClock{}, Templates: templates, Origin: origin,
+	})
 }
 
 func newRouteTestReauthenticatePasswordCommand(
@@ -577,7 +602,7 @@ func buildEventTestRouter() *chi.Mux {
 	deleteEvent := eventuc.NewDeleteEventCommand(eventRepo, seriesRepo, target, exclusion, txMgr)
 	searchEvents := eventuc.NewSearchEventsQuery(eventQueryRepo)
 
-	auth := handler.NewAuthHandler(signup, login, logout, logger)
+	auth := handler.NewAuthHandler(signup, login, logout, testMeterProvider, logger)
 	ev := handler.NewEventHandler(listEvents, createEvent, updateEvent, deleteEvent, logger)
 	evSearch := handler.NewEventSearchHandler(searchEvents, logger)
 
@@ -793,7 +818,8 @@ func buildEventSubscriptionTestRouter() eventSubscriptionTestDeps {
 	deleteSubscription := eventsubscriptionuc.NewDeleteSubscriptionCommand(subsRepo, txMgr, logger)
 
 	auth := handler.NewAuthHandler(
-		signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr), authuc.NewLogoutCommand(sessRepo, txMgr), logger,
+		signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr), authuc.NewLogoutCommand(sessRepo, txMgr),
+		testMeterProvider, logger,
 	)
 	sub := handler.NewEventSubscriptionHandler(subscribeToShare, deleteSubscription, logger)
 
@@ -859,7 +885,7 @@ func buildTagTestRouter() *chi.Mux {
 	login := newRouteTestLoginCommand(userRepo, sessRepo, txMgr)
 	logout := authuc.NewLogoutCommand(sessRepo, txMgr)
 
-	auth := handler.NewAuthHandler(signup, login, logout, logger)
+	auth := handler.NewAuthHandler(signup, login, logout, testMeterProvider, logger)
 	tg := handler.NewTagHandler(
 		taguc.NewListTagsQuery(repository.NewTagQueryRepository(routeTestPool, logger, testTracerProvider)),
 		taguc.NewCreateTagCommand(tagRepo, txMgr),
@@ -1170,7 +1196,7 @@ func buildFreeBusyLinksTestRouter() *chi.Mux {
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	auth := handler.NewAuthHandler(signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr),
-		authuc.NewLogoutCommand(sessRepo, txMgr), logger)
+		authuc.NewLogoutCommand(sessRepo, txMgr), testMeterProvider, logger)
 	fblRepo := repository.NewFreeBusyLinkRepository(routeTestPool, testTracerProvider)
 	fbl := handler.NewFreeBusyLinkHandler(
 		freebusylinkuc.NewListLinksQuery(
@@ -1235,8 +1261,9 @@ func currentTOTPCode(t *testing.T, secret totp.Secret) string {
 	return code
 }
 
-// enabledTwoFactor is a user whose two-factor authentication was enabled
-// through the repository, with what the user would hold to disable it.
+// enabledTwoFactor holds a user's ID and the second factors (TOTP secret,
+// recovery codes) the user holds after enabling two-factor authentication
+// through the repository.
 type enabledTwoFactor struct {
 	userID string
 	secret totp.Secret
@@ -1282,4 +1309,42 @@ func (e enabledTwoFactor) currentCode(t *testing.T) string {
 		t.Fatalf("GenerateCodeCustom: %v", err)
 	}
 	return code
+}
+
+type startRegistrationRouteResult struct {
+	code       int
+	body       string
+	secret     string
+	otpauthURI string
+}
+
+func postStartRegistrationRoute(t *testing.T, router *chi.Mux, cookie *http.Cookie) startRegistrationRouteResult {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, startRegistrationPath, nil)
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	res := startRegistrationRouteResult{code: rec.Code, body: strings.TrimSpace(rec.Body.String())}
+	if rec.Code == http.StatusOK {
+		var body struct {
+			Secret     string `json:"secret"`
+			OtpauthURI string `json:"otpauthUri"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode body %q: %v", res.body, err)
+		}
+		res.secret, res.otpauthURI = body.Secret, body.OtpauthURI
+	}
+	return res
+}
+
+func countRouteTestRows(t *testing.T, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := routeTestPool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+		t.Fatalf("count rows: %v", err)
+	}
+	return n
 }

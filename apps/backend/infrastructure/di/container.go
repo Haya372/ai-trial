@@ -190,6 +190,7 @@ func providers(ctx context.Context) []any {
 		newCompleteAuthorizationExecutor,
 		newUnlinkIdentityExecutor,
 		newStartRegistrationExecutor,
+		newEnableTwoFactorExecutor,
 		newReissueRecoveryCodesExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
@@ -314,12 +315,17 @@ func newLoginExecutor(
 	ur user.Repository,
 	sr session.Repository,
 	nr emailnotification.Repository,
+	tcr tfc.Repository,
+	chr twofactorchallenge.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 	templates emailnotification.TemplateRegistry,
 	origin authuc.WebAppOrigin,
 ) handler.LoginExecutor {
-	return authuc.NewLoginCommand(ur, sr, nr, tx, clock, templates, origin)
+	return authuc.NewLoginCommand(authuc.LoginDeps{
+		Users: ur, Sessions: sr, Notifications: nr, Credentials: tcr, Challenges: chr,
+		Tx: tx, Clock: clock, Templates: templates, Origin: origin,
+	})
 }
 
 func newLogoutExecutor(sr session.Repository, tx usecase.TransactionManager) handler.LogoutExecutor {
@@ -482,6 +488,21 @@ func newStartRegistrationExecutor(
 	clock usecase.Clock,
 ) handler.StartRegistrationExecutor {
 	return twofactor.NewStartRegistrationCommand(ur, sr, cr, rr, cipher, tx, clock)
+}
+
+func newEnableTwoFactorExecutor(
+	ur user.Repository,
+	cr tfc.Repository,
+	rr totpregistration.Repository,
+	nr emailnotification.Repository,
+	cipher totp.SecretCipher,
+	hasher tfc.RecoveryCodeHasher,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.EnableTwoFactorExecutor {
+	return twofactor.NewEnableCommand(ur, cr, rr, nr, cipher, hasher, templates, origin, tx, clock)
 }
 
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
@@ -741,6 +762,8 @@ func newRouter(
 		Post("/auth/me/reauthentications", reauth.ReauthenticateWithPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password", password.ChangePassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password-setup", password.SetupPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Post("/auth/me/two-factor-authentication", twoFactor.EnableTwoFactor)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Delete("/auth/me/two-factor-authentication", twoFactor.DisableTwoFactor)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).

@@ -56,9 +56,23 @@ export function createPasswordResetSchema(t: TFunction<'auth'>) {
   return z.object({ password: newPasswordField(t) })
 }
 
-export function createSSOLinkSchema(t: TFunction<'auth'>) {
+const AUTHENTICATOR_CODE_PATTERN = /^\d{6}$/
+
+// The code is checked only when the account has two-factor authentication
+// enabled; otherwise the field is not shown and the server ignores it.
+export function createSSOLinkSchema(
+  t: TFunction<'auth'>,
+  twoFactorEnabled: boolean,
+) {
   return z.object({
     password: z.string().min(1, t('validation.passwordRequired')),
+    code: twoFactorEnabled
+      ? z
+          .string()
+          .trim()
+          .min(1, t('validation.codeRequired'))
+          .regex(AUTHENTICATOR_CODE_PATTERN, t('validation.codeInvalid'))
+      : z.string(),
   })
 }
 

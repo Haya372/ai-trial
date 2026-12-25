@@ -84,7 +84,7 @@ func postStartRegistration(t *testing.T, err error, signedOut bool) (*startRegis
 		ctx = context.WithValue(ctx, ctxkey.User, res.user)
 		ctx = context.WithValue(ctx, ctxkey.Session, res.sess)
 	}
-	h := handler.NewTwoFactorHandler(res.exec, nil, nil, mp, logger)
+	h := handler.NewTwoFactorHandler(res.exec, nil, nil, nil, mp, logger)
 	h.StartRegistration(res.rec, httptest.NewRequestWithContext(ctx, http.MethodPost, startRegistrationPath, nil))
 	return res, func(result string) { assertCountedOnce(t, reader, metricEnablements, result) }
 }
