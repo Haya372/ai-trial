@@ -2,7 +2,6 @@ package handler_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,173 +10,197 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
-	"github.com/Haya372/ai-trial/backend/domain/session"
+	"github.com/Haya372/ai-trial/backend/domain"
 	"github.com/Haya372/ai-trial/backend/domain/session/sessiontest"
 	"github.com/Haya372/ai-trial/backend/domain/totp"
-	"github.com/Haya372/ai-trial/backend/domain/totpregistration"
-	"github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
+	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
+	"github.com/Haya372/ai-trial/backend/domain/twofactortest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
-	"github.com/Haya372/ai-trial/backend/usecase/twofactor"
 )
 
 const (
-	startRegistrationPath = "/auth/me/two-factor-authentication/registrations"
-	metricEnablements     = "two_factor_enablements_total"
-	resultUnauthorized    = "unauthorized"
+	reissueRecoveryCodesPath     = "/auth/me/two-factor-authentication/recovery-codes"
+	reissueBody                  = `{"password":"SecurePass1!","code":"123456"}`
+	metricTwoFactorReissuances   = "two_factor_recovery_code_reissuances_total"
+	caseNoTwoFactor              = "two-factor not enabled"
+	resultPasswordOrCodeMismatch = "password_or_code_mismatch"
 )
 
-type stubStartRegistrationExec struct {
+type stubReissueExec struct {
 	calls int
-	in    twofactor.StartRegistrationInput
-	out   twofactor.StartRegistrationOutput
+	in    authuc.ReissueRecoveryCodesInput
+	out   authuc.ReissueRecoveryCodesOutput
 	err   error
 }
 
-func (s *stubStartRegistrationExec) Execute(
-	_ context.Context, in twofactor.StartRegistrationInput,
-) (twofactor.StartRegistrationOutput, error) {
+func (s *stubReissueExec) Execute(
+	_ context.Context,
+	in authuc.ReissueRecoveryCodesInput,
+) (authuc.ReissueRecoveryCodesOutput, error) {
 	s.calls++
 	s.in = in
 	return s.out, s.err
 }
 
-func mustTestSecret(t *testing.T) totp.Secret {
-	t.Helper()
-	s, err := totp.NewSecret([]byte("12345678901234567890"))
-	if err != nil {
-		t.Fatalf("NewSecret: %v", err)
-	}
-	return s
+type reissueTest struct {
+	exec   *stubReissueExec
+	reader *sdkmetric.ManualReader
+	user   user.User
+	rec    *httptest.ResponseRecorder
 }
 
-type startRegistrationResult struct {
-	exec *stubStartRegistrationExec
-	rec  *httptest.ResponseRecorder
-	logs fmt.Stringer
-	user user.User
-	sess session.Session
-}
-
-// postStartRegistration calls the handler with the user and session in the
-// context, as RequireAuth puts them, unless signedOut.
-func postStartRegistration(t *testing.T, err error, signedOut bool) (*startRegistrationResult, func(string)) {
+func postReissueRecoveryCodes(
+	t *testing.T,
+	body string,
+	out authuc.ReissueRecoveryCodesOutput,
+	execErr error,
+) *reissueTest {
 	t.Helper()
 	reader, mp := newSSOLinkTestMeter(t)
-	logger, logs := newBufferLogger()
-	secret := mustTestSecret(t)
 	u := user.NewWithoutPassword(uuid.New(), user.Email(testAliceEmail), "Alice")
-	res := &startRegistrationResult{
-		exec: &stubStartRegistrationExec{err: err, out: twofactor.StartRegistrationOutput{
-			Secret: secret, RegistrationURI: totp.NewRegistrationURI(secret, testAliceEmail),
-		}},
-		rec:  httptest.NewRecorder(),
-		logs: logs,
-		user: u,
-		sess: sessiontest.New(t, uuid.New(), u.ID(), time.Now().Add(time.Hour)),
+	rt := &reissueTest{
+		exec:   &stubReissueExec{out: out, err: execErr},
+		reader: reader,
+		user:   u,
+		rec:    httptest.NewRecorder(),
 	}
-	ctx := t.Context()
-	if !signedOut {
-		ctx = context.WithValue(ctx, ctxkey.User, res.user)
-		ctx = context.WithValue(ctx, ctxkey.Session, res.sess)
-	}
-	h := handler.NewTwoFactorHandler(res.exec, mp, logger)
-	h.StartRegistration(res.rec, httptest.NewRequestWithContext(ctx, http.MethodPost, startRegistrationPath, nil))
-	return res, func(result string) { assertCountedOnce(t, reader, metricEnablements, result) }
-}
-
-func TestTwoFactorHandler_StartRegistration_returnsSecretAndURIOfSession(t *testing.T) {
-	res, assertCounted := postStartRegistration(t, nil, false)
-
-	if res.rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body = %s", res.rec.Code, res.rec.Body)
-	}
-	var body struct {
-		Secret     string `json:"secret"`
-		OtpauthURI string `json:"otpauthUri"`
-	}
-	if err := json.Unmarshal(res.rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode body: %v", err)
-	}
-	if want := res.exec.out.Secret.Base32(); body.Secret != want {
-		t.Errorf("secret = %q, want %q", body.Secret, want)
-	}
-	if want := res.exec.out.RegistrationURI.Value(); body.OtpauthURI != want {
-		t.Errorf("otpauthUri = %q, want %q", body.OtpauthURI, want)
-	}
-	if res.exec.in.User.ID() != res.user.ID() || res.exec.in.Session.ID() != res.sess.ID() {
-		t.Error("use case did not receive the user and session of the context")
-	}
-	assertCounted("registration_started")
-}
-
-func TestTwoFactorHandler_StartRegistration_mapsErrors(t *testing.T) {
-	const (
-		passwordRequiredBody = `{"code":"CONFLICT","message":"Set a password before enabling two-factor authentication",` +
-			`"details":[{"field":"","code":"PASSWORD_REQUIRED",` +
-			`"message":"Set a password before enabling two-factor authentication"}]}`
-		alreadyEnabledBody = `{"code":"CONFLICT","message":"Two-factor authentication is already enabled",` +
-			`"details":[{"field":"","code":"TWO_FACTOR_ALREADY_ENABLED",` +
-			`"message":"Two-factor authentication is already enabled"}]}`
+	sess := sessiontest.New(t, uuid.New(), u.ID(), time.Now().Add(time.Hour))
+	ctx := context.WithValue(t.Context(), ctxkey.User, u)
+	ctx = context.WithValue(ctx, ctxkey.Session, sess)
+	handler.NewTwoFactorHandler(nil, rt.exec, mp, testLogger).ReissueRecoveryCodes(
+		rt.rec,
+		httptest.NewRequestWithContext(ctx, http.MethodPost, reissueRecoveryCodesPath, strings.NewReader(body)),
 	)
-	cases := []struct {
-		name   string
-		err    error
-		status int
-		body   string
-		result string
-	}{
-		{caseReauthExpired, fmt.Errorf("wrap: %w", authuc.ErrReauthRequired),
-			http.StatusForbidden, reauthRequiredBody, resultReauthRequired},
-		{caseNoPassword, fmt.Errorf("wrap: %w", totpregistration.ErrPasswordRequired),
-			http.StatusConflict, passwordRequiredBody, "conflict_password_required"},
-		{"already enabled", fmt.Errorf("wrap: %w", twofactorcredential.ErrTwoFactorAlreadyEnabled),
-			http.StatusConflict, alreadyEnabledBody, "conflict_already_enabled"},
-		{caseUserDeleted, fmt.Errorf("wrap: %w", user.ErrUserNotFound),
-			http.StatusUnauthorized, accountUnauthorizedBody, resultUnauthorized},
-		{caseSessionDeleted, fmt.Errorf("wrap: %w", session.ErrSessionNotFound),
-			http.StatusUnauthorized, accountUnauthorizedBody, resultUnauthorized},
-		{caseUnexpectedFailure, errUnexpected,
-			http.StatusInternalServerError, accountInternalBody, resultErrorInternal},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			res, assertCounted := postStartRegistration(t, tc.err, false)
+	return rt
+}
 
-			if res.rec.Code != tc.status {
-				t.Errorf("status = %d, want %d", res.rec.Code, tc.status)
+// makePlainCodes issues real PlainRecoveryCodes using the domain model.
+func makePlainCodes(t *testing.T) []tfc.PlainRecoveryCode {
+	t.Helper()
+	cipher := twofactortest.Cipher{Current: 1}
+	hasher := twofactortest.Hasher{Current: 1}
+	userID := uuid.New()
+	secret, err := totp.GenerateSecret()
+	if err != nil {
+		t.Fatalf("GenerateSecret: %v", err)
+	}
+	enc, kv, err := cipher.Encrypt(userID, secret)
+	if err != nil {
+		t.Fatalf("Encrypt: %v", err)
+	}
+	cred, _, err := tfc.Enable(tfc.EnableParams{
+		UserID: userID, EncryptedSecret: enc, KeyVersion: kv,
+		LastUsedTimeStep: 0, Now: time.Now(),
+	}, hasher)
+	if err != nil {
+		t.Fatalf("Enable: %v", err)
+	}
+	_, plains, err := cred.ReissueRecoveryCodes(hasher, time.Now())
+	if err != nil {
+		t.Fatalf("ReissueRecoveryCodes: %v", err)
+	}
+	return plains
+}
+
+func TestTwoFactorHandler_ReissueRecoveryCodes_success_returns200WithDisplayCodes(t *testing.T) {
+	plains := makePlainCodes(t)
+	rt := postReissueRecoveryCodes(t, reissueBody, authuc.ReissueRecoveryCodesOutput{RecoveryCodes: plains}, nil)
+
+	if rt.rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rt.rec.Code, rt.rec.Body.String())
+	}
+	body := strings.TrimSpace(rt.rec.Body.String())
+	for i, p := range plains {
+		if !strings.Contains(body, p.Display()) {
+			t.Errorf("recoveryCodes[%d] = %q not found in body: %s", i, p.Display(), body)
+		}
+	}
+	// Each code must be in xxxxx-xxxxx form (10 chars with a hyphen in the middle).
+	for i, p := range plains {
+		d := p.Display()
+		if len(d) != 11 || d[5] != '-' {
+			t.Errorf("recoveryCodes[%d] = %q, want xxxxx-xxxxx format", i, d)
+		}
+	}
+	assertCountedOnce(t, rt.reader, metricTwoFactorReissuances, "reissued")
+}
+
+func TestTwoFactorHandler_ReissueRecoveryCodes_errors(t *testing.T) {
+	const (
+		mismatchBody = `{"code":"VALIDATION_ERROR","message":"Validation failed","details":[` +
+			`{"field":"","code":"PASSWORD_OR_CODE_MISMATCH","message":"Password or code is incorrect"}]}`
+		notEnabledBody = `{"code":"CONFLICT","message":"Two-factor authentication is not enabled","details":[` +
+			`{"field":"","code":"TWO_FACTOR_NOT_ENABLED","message":"Two-factor authentication is not enabled"}]}`
+		unauthorizedBody = `{"code":"UNAUTHORIZED","message":"Authentication required"}`
+		internalBody     = `{"code":"INTERNAL_ERROR","message":"Internal server error"}`
+	)
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantBody   string
+		wantResult string
+	}{
+		{"empty fields", &domain.ValidationError{}, http.StatusBadRequest,
+			validationFailedBody, resultErrorValidation},
+		{"wrong password", fmt.Errorf("compare password: %w", user.ErrPasswordMismatch),
+			http.StatusBadRequest, mismatchBody, resultPasswordOrCodeMismatch},
+		{"wrong code", tfc.ErrTotpCodeMismatch, http.StatusBadRequest,
+			mismatchBody, resultPasswordOrCodeMismatch},
+		{"account locked", authuc.ErrAccountLocked, http.StatusBadRequest,
+			mismatchBody, resultPasswordOrCodeMismatch},
+		{caseNoTwoFactor, tfc.ErrTwoFactorNotEnabled, http.StatusConflict,
+			notEnabledBody, "conflict_not_enabled"},
+		{"user deleted", user.ErrUserNotFound, http.StatusUnauthorized,
+			unauthorizedBody, "unauthorized"},
+		{caseUnexpectedFailure, errUnexpected, http.StatusInternalServerError,
+			internalBody, resultErrorInternal},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rt := postReissueRecoveryCodes(t, reissueBody, authuc.ReissueRecoveryCodesOutput{}, tt.err)
+
+			if rt.rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rt.rec.Code, tt.wantStatus)
 			}
-			assertJSONBody(t, res.rec, tc.body)
-			assertCounted(tc.result)
+			if got := strings.TrimSpace(rt.rec.Body.String()); got != tt.wantBody {
+				t.Errorf("body = %s\nwant %s", got, tt.wantBody)
+			}
+			assertCountedOnce(t, rt.reader, metricTwoFactorReissuances, tt.wantResult)
 		})
 	}
 }
 
-func TestTwoFactorHandler_StartRegistration_withoutSessionInContext_returns401(t *testing.T) {
-	res, assertCounted := postStartRegistration(t, nil, true)
+func TestTwoFactorHandler_ReissueRecoveryCodes_invalidJSON_returns400(t *testing.T) {
+	rt := postReissueRecoveryCodes(t, "not json", authuc.ReissueRecoveryCodesOutput{}, nil)
 
-	if res.rec.Code != http.StatusUnauthorized {
-		t.Errorf("status = %d, want 401", res.rec.Code)
+	if rt.rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", rt.rec.Code)
 	}
-	assertJSONBody(t, res.rec, accountUnauthorizedBody)
-	if res.exec.calls != 0 {
-		t.Errorf("use case calls = %d, want 0", res.exec.calls)
+	if rt.exec.calls != 0 {
+		t.Errorf("Execute() called %d times, want 0", rt.exec.calls)
 	}
-	assertCounted(resultUnauthorized)
+	assertCountedOnce(t, rt.reader, metricTwoFactorReissuances, resultErrorValidation)
 }
 
-func TestTwoFactorHandler_StartRegistration_doesNotLogSecret(t *testing.T) {
-	for _, err := range []error{nil, errUnexpected, authuc.ErrReauthRequired} {
-		res, _ := postStartRegistration(t, err, false)
+func TestTwoFactorHandler_ReissueRecoveryCodes_notAuthenticated_returns401(t *testing.T) {
+	_, mp := newSSOLinkTestMeter(t)
+	exec := &stubReissueExec{}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(
+		t.Context(), http.MethodPost, reissueRecoveryCodesPath, strings.NewReader(reissueBody),
+	)
+	handler.NewTwoFactorHandler(nil, exec, mp, testLogger).ReissueRecoveryCodes(rec, req)
 
-		logs := res.logs.String()
-		for _, secret := range []string{res.exec.out.Secret.Base32(), res.exec.out.RegistrationURI.Value()} {
-			if strings.Contains(logs, secret) {
-				t.Errorf("logs for err=%v contain the secret:\n%s", err, logs)
-			}
-		}
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
+	}
+	if exec.calls != 0 {
+		t.Errorf("Execute() called %d times, want 0", exec.calls)
 	}
 }

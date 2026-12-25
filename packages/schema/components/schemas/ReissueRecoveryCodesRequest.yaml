@@ -1,0 +1,11 @@
+type: object
+required:
+  - password
+  - code
+properties:
+  password:
+    type: string
+    description: The user's current password
+  code:
+    type: string
+    description: The current TOTP code from the authenticator app

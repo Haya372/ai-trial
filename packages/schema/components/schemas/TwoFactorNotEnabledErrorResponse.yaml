@@ -1,0 +1,33 @@
+type: object
+required:
+  - code
+  - message
+  - details
+properties:
+  code:
+    type: string
+    enum: ["CONFLICT"]
+    example: "CONFLICT"
+  message:
+    type: string
+    example: "Two-factor authentication is not enabled"
+  details:
+    type: array
+    items:
+      type: object
+      required:
+        - field
+        - code
+        - message
+      properties:
+        field:
+          type: string
+          description: Always empty, because the conflict is not about a request field (ADR-013 requires the key)
+          example: ""
+        code:
+          type: string
+          enum: ["TWO_FACTOR_NOT_ENABLED"]
+          example: "TWO_FACTOR_NOT_ENABLED"
+        message:
+          type: string
+          example: "Two-factor authentication is not enabled"
