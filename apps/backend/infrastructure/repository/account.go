@@ -40,6 +40,13 @@ func (r *accountQueryRepository) FindByUserID(
 		HasPassword: rows[0].HasPassword,
 		Identities:  make([]accountuc.IdentityReadModel, 0, len(rows)),
 	}
+	// The LEFT JOIN yields a NULL enabled_at while two-factor is disabled.
+	if rows[0].TwoFactorEnabledAt.Valid {
+		account.TwoFactor = &accountuc.TwoFactorReadModel{
+			EnabledAt:             rows[0].TwoFactorEnabledAt.Time,
+			RecoveryCodeRemaining: int(rows[0].RecoveryCodeRemaining),
+		}
+	}
 	for _, row := range rows {
 		// The LEFT JOIN yields one row with a NULL provider for an account
 		// without identities.

@@ -24,6 +24,13 @@ func tableExists(t *testing.T, table string) bool {
 
 func TestSSOTablesMigration_DownDropsTables(t *testing.T) {
 	setupTest(t)
+	assertMigrationDownDropsTables(t, ssoTablesMigrationVersion, []string{"sso_authorizations", "sso_link_requests"})
+}
+
+// assertMigrationDownDropsTables migrates down to just before version, checks
+// that the tables are gone, and migrates back up so later tests see them.
+func assertMigrationDownDropsTables(t *testing.T, version uint, tables []string) {
+	t.Helper()
 	mg, err := migrate.New("file://../../db/migrations", testMigrateDSN)
 	if err != nil {
 		t.Fatalf("create migrate: %v", err)
@@ -37,18 +44,23 @@ func TestSSOTablesMigration_DownDropsTables(t *testing.T) {
 		if srcErr != nil || dbErr != nil {
 			t.Errorf("close migrate: source %v, database %v", srcErr, dbErr)
 		}
-		for _, table := range []string{"sso_authorizations", "sso_link_requests"} {
+		for _, table := range tables {
 			if !tableExists(t, table) {
 				t.Errorf("expected migrate up to recreate %s", table)
 			}
 		}
 	})
+	for _, table := range tables {
+		if !tableExists(t, table) {
+			t.Fatalf("expected %s to exist before down", table)
+		}
+	}
 
-	if err := mg.Migrate(ssoTablesMigrationVersion - 1); err != nil {
+	if err := mg.Migrate(version - 1); err != nil {
 		t.Fatalf("migrate down: %v", err)
 	}
 
-	for _, table := range []string{"sso_authorizations", "sso_link_requests"} {
+	for _, table := range tables {
 		if tableExists(t, table) {
 			t.Errorf("expected %s to be dropped after down", table)
 		}

@@ -65,6 +65,8 @@ const account: AccountResponse = {
       linkedAt: '2026-11-30T15:30:00Z',
     },
   ],
+  twoFactor: { enabled: false },
+  sessionIssuedVia: 'password',
 }
 
 function response(status: number, data?: unknown) {

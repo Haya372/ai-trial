@@ -36,6 +36,7 @@ func TestGetAccountQuery_Execute_ReturnsAccountOfSessionUser(t *testing.T) {
 		DisplayName: "Alice",
 		HasPassword: true,
 		Identities:  []account.IdentityReadModel{{Provider: "mock", LinkedAt: testNow}},
+		TwoFactor:   &account.TwoFactorReadModel{EnabledAt: testNow, RecoveryCodeRemaining: 10},
 	}
 	qs := &stubQueryService{fn: func(_ context.Context, userID uuid.UUID) (account.AccountReadModel, error) {
 		if userID != sess.UserID() {
@@ -93,5 +94,27 @@ func TestGetAccountQuery_Execute_QueryError(t *testing.T) {
 	_, err := account.NewGetAccountQuery(qs, testutil.FixedClock{Time: testNow}).Execute(t.Context(), sess)
 	if !errors.Is(err, errDBFailure) {
 		t.Errorf("error = %v, want wrapped errDBFailure", err)
+	}
+}
+
+func TestGetAccountQuery_Execute_SessionIssuedVia(t *testing.T) {
+	for _, issuedVia := range []session.IssuedVia{session.IssuedViaPassword, session.IssuedViaSSO} {
+		t.Run(string(issuedVia), func(t *testing.T) {
+			sess, err := session.New(uuid.New(), uuid.New(), session.ExpiresAt(testNow), issuedVia)
+			if err != nil {
+				t.Fatalf("session.New: %v", err)
+			}
+			qs := &stubQueryService{fn: func(context.Context, uuid.UUID) (account.AccountReadModel, error) {
+				return account.AccountReadModel{}, nil
+			}}
+
+			got, err := account.NewGetAccountQuery(qs, testutil.FixedClock{Time: testNow}).Execute(t.Context(), sess)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got.SessionIssuedVia != issuedVia {
+				t.Errorf("SessionIssuedVia = %q, want %q", got.SessionIssuedVia, issuedVia)
+			}
+		})
 	}
 }
