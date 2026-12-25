@@ -24,9 +24,14 @@ FOR UPDATE OF c;
 INSERT INTO user_totp_credentials (user_id, encrypted_secret, key_version, last_used_time_step, enabled_at, created_at)
 VALUES ($1, $2, $3, $4, $5, $6);
 
--- name: InsertRecoveryCode :exec
+-- name: InsertRecoveryCodes :exec
+-- Parallel unnest calls in one SELECT zip the arrays row by row; sqlc
+-- cannot type the multi-argument form unnest(a, b, ...).
 INSERT INTO user_recovery_codes (user_id, code_hash, key_version, created_at)
-VALUES ($1, $2, $3, $4);
+SELECT sqlc.arg('user_id')::uuid,
+       unnest(sqlc.arg('code_hashes')::text[]),
+       unnest(sqlc.arg('key_versions')::smallint[]),
+       unnest(sqlc.arg('created_ats')::timestamptz[]);
 
 -- name: UpdateTwoFactorCredentialVerification :execrows
 UPDATE user_totp_credentials

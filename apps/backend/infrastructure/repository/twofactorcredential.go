@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/trace"
 
@@ -183,18 +184,23 @@ func (r *twoFactorCredentialRepository) insertRecoveryCodes(
 	if err != nil {
 		return fmt.Errorf("insert recovery codes: %w", err)
 	}
-	for _, rc := range c.RecoveryCodes() {
-		spanCtx, span := r.startDBSpan(ctx, "INSERT", userRecoveryCodesTable)
-		err = q.InsertRecoveryCode(spanCtx, query.InsertRecoveryCodeParams{
-			UserID:     toPgUUID(c.UserID()),
-			CodeHash:   rc.Hash().String(),
-			KeyVersion: int16(rc.KeyVersion()),
-			CreatedAt:  toPgTimestamptz(rc.CreatedAt(), true),
-		})
-		endDBSpan(span, err)
-		if err != nil {
-			return fmt.Errorf("insert recovery code: %w", err)
-		}
+	codes := c.RecoveryCodes()
+	params := query.InsertRecoveryCodesParams{
+		UserID:      toPgUUID(c.UserID()),
+		CodeHashes:  make([]string, len(codes)),
+		KeyVersions: make([]int16, len(codes)),
+		CreatedAts:  make([]pgtype.Timestamptz, len(codes)),
+	}
+	for i, rc := range codes {
+		params.CodeHashes[i] = rc.Hash().String()
+		params.KeyVersions[i] = int16(rc.KeyVersion())
+		params.CreatedAts[i] = toPgTimestamptz(rc.CreatedAt(), true)
+	}
+	spanCtx, span := r.startDBSpan(ctx, "INSERT", userRecoveryCodesTable)
+	err = q.InsertRecoveryCodes(spanCtx, params)
+	endDBSpan(span, err)
+	if err != nil {
+		return fmt.Errorf("insert recovery codes: %w", err)
 	}
 	return nil
 }
