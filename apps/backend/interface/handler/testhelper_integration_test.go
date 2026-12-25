@@ -36,6 +36,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
+	"github.com/Haya372/ai-trial/backend/domain/twofactortest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
@@ -46,9 +47,11 @@ import (
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
+	freebusylinkuc "github.com/Haya372/ai-trial/backend/usecase/freebusylink"
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 	ssouc "github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
+	twofactoruc "github.com/Haya372/ai-trial/backend/usecase/twofactor"
 )
 
 const (
@@ -167,6 +170,17 @@ func buildRouteTestRouter() *chi.Mux {
 		providers, testMeterProvider, testLogger,
 	)
 
+	twoFactor := handler.NewTwoFactorHandler(
+		twofactoruc.NewStartRegistrationCommand(
+			userRepo, sessRepo,
+			repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
+			repository.NewTotpRegistrationRepository(routeTestPool, testTracerProvider),
+			routeTestCipher, txMgr, usecase.RealClock{},
+		),
+		nil,
+		testMeterProvider, testLogger,
+	)
+
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
@@ -188,8 +202,13 @@ func buildRouteTestRouter() *chi.Mux {
 	).WithdrawAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
 		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
+		Post(startRegistrationPath, twoFactor.StartRegistration)
 	return r
 }
+
+// routeTestCipher lets a test decrypt what the route stored.
+var routeTestCipher = twofactortest.Cipher{Current: 1}
 
 // routeTestIdentityProvider is the only provider registered in the route test
 // router. Its IdentityProvider is nil: unlinking only checks registration.
@@ -1071,4 +1090,53 @@ func assertTwoFactorChallengesDeleted(t *testing.T, email, otherEmail string) {
 	if got := twoFactorRowCounts(t, otherEmail); got != wantOther {
 		t.Errorf("other user's two-factor rows = %+v, want %+v unchanged", got, wantOther)
 	}
+}
+
+// buildFreeBusyLinksTestRouter serves the free/busy link issuer endpoints
+// with real repositories.
+func buildFreeBusyLinksTestRouter() *chi.Mux {
+	logger := slog.New(slog.DiscardHandler)
+	userRepo := repository.NewUserRepository(routeTestPool, testTracerProvider)
+	sessRepo := repository.NewSessionRepository(routeTestPool, testTracerProvider)
+	txMgr := db.NewPgxTxManager(routeTestPool)
+
+	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
+	auth := handler.NewAuthHandler(signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr),
+		authuc.NewLogoutCommand(sessRepo, txMgr), logger)
+	fbl := handler.NewFreeBusyLinkHandler(
+		freebusylinkuc.NewListLinksQuery(
+			repository.NewFreeBusyLinkQueryRepository(routeTestPool, testTracerProvider), usecase.RealClock{},
+		),
+		freebusylinkuc.NewDeleteLinkCommand(
+			repository.NewFreeBusyLinkRepository(routeTestPool, testTracerProvider), txMgr,
+		),
+		logger,
+	)
+
+	r := chi.NewRouter()
+	r.Post("/auth/signup", auth.Signup)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/auth/me", auth.GetMe)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy-links", fbl.ListFreeBusyLinks)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/free-busy-links/{id}", fbl.DeleteFreeBusyLink)
+	return r
+}
+
+func insertFreeBusyLinksTestLink(
+	t *testing.T, userID, tokenHash, note string, expiresAt, createdAt time.Time,
+) string {
+	t.Helper()
+	var id string
+	err := routeTestPool.QueryRow(t.Context(),
+		`INSERT INTO free_busy_links (
+		    user_id, token_hash, recipient_note, start_date, end_date,
+		    weekday_mask, start_minute, end_minute, timezone, expires_at, created_at
+		)
+		VALUES ($1, $2, $3, '2027-01-04', '2027-02-28', 21, 540, 1080, 'Asia/Tokyo', $4, $5)
+		RETURNING id`,
+		userID, tokenHash, note, expiresAt, createdAt,
+	).Scan(&id)
+	if err != nil {
+		t.Fatalf("insert free_busy_links: %v", err)
+	}
+	return id
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/event"
 	"github.com/Haya372/ai-trial/backend/domain/eventshare"
 	"github.com/Haya372/ai-trial/backend/domain/eventsubscription"
+	"github.com/Haya372/ai-trial/backend/domain/freebusylink"
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 	rs "github.com/Haya372/ai-trial/backend/domain/recurringeventseries"
 	"github.com/Haya372/ai-trial/backend/domain/service/occurrencetarget"
@@ -35,6 +36,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/tag"
 	"github.com/Haya372/ai-trial/backend/domain/totp"
+	"github.com/Haya372/ai-trial/backend/domain/totpregistration"
 	"github.com/Haya372/ai-trial/backend/domain/twofactorchallenge"
 	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
 	"github.com/Haya372/ai-trial/backend/domain/user"
@@ -57,6 +59,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 	"github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
+	"github.com/Haya372/ai-trial/backend/usecase/twofactor"
 )
 
 const serviceName = "ai-trial-backend"
@@ -138,6 +141,7 @@ func providers(ctx context.Context) []any {
 		repository.NewTotpRegistrationRepository,
 		repository.NewTwoFactorChallengeRepository,
 		repository.NewFreeBusyLinkQueryRepository,
+		repository.NewFreeBusyLinkRepository,
 		newTwoFactorMasterKeys,
 		twofactorcrypto.NewSecretCipher,
 		twofactorcrypto.NewRecoveryCodeHasher,
@@ -172,12 +176,14 @@ func providers(ctx context.Context) []any {
 		newUpdateTagExecutor,
 		newDeleteTagExecutor,
 		newListFreeBusyLinksExecutor,
+		newDeleteFreeBusyLinkExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
 		newCreateAuthorizationExecutor,
 		newLinkIdentityExecutor,
 		newCompleteAuthorizationExecutor,
 		newUnlinkIdentityExecutor,
+		newStartRegistrationExecutor,
 		newReissueRecoveryCodesExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
@@ -440,6 +446,18 @@ func newUnlinkIdentityExecutor(
 	return sso.NewUnlinkIdentityCommand(registry, ur, sr, ir, tx, clock)
 }
 
+func newStartRegistrationExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	cr tfc.Repository,
+	rr totpregistration.Repository,
+	cipher totp.SecretCipher,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.StartRegistrationExecutor {
+	return twofactor.NewStartRegistrationCommand(ur, sr, cr, rr, cipher, tx, clock)
+}
+
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
 	return eventuc.NewListEventsQuery(s)
 }
@@ -495,6 +513,12 @@ func newListFreeBusyLinksExecutor(
 	s freebusylinkuc.LinkQueryService, clock usecase.Clock,
 ) handler.ListFreeBusyLinksExecutor {
 	return freebusylinkuc.NewListLinksQuery(s, clock)
+}
+
+func newDeleteFreeBusyLinkExecutor(
+	r freebusylink.Repository, tx usecase.TransactionManager,
+) handler.DeleteFreeBusyLinkExecutor {
+	return freebusylinkuc.NewDeleteLinkCommand(r, tx)
 }
 
 func newCreateShareExecutor(
@@ -682,6 +706,8 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/auth/me", withdrawal.WithdrawAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Post("/auth/me/two-factor-authentication/registrations", twoFactor.StartRegistration)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events/search", evSearch.SearchEvents)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)
@@ -696,5 +722,6 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Put("/tags/{id}", tg.UpdateTag)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/tags/{id}", tg.DeleteTag)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy-links", fbl.ListFreeBusyLinks)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/free-busy-links/{id}", fbl.DeleteFreeBusyLink)
 	return r
 }

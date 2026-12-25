@@ -1,0 +1,43 @@
+delete:
+  operationId: deleteFreeBusyLink
+  summary: Disable a free/busy link the current user issued by deleting it
+  tags:
+    - free-busy-links
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    "204":
+      description: >-
+        Link deleted. An expired link can be deleted too. Opening the link
+        afterwards shows it as invalid.
+    "400":
+      description: Validation error (the id is not a UUID)
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "404":
+      description: >-
+        Link not found (also returned when the link was already deleted or
+        was issued by another user)
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/NotFoundErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"
