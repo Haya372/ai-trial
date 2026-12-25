@@ -35,7 +35,7 @@ func buildFreeBusyTestRouter() *chi.Mux {
 
 	signup := authuc.NewSignupCommand(userRepo, sessRepo, txMgr, usecase.RealClock{})
 	auth := handler.NewAuthHandler(signup, newRouteTestLoginCommand(userRepo, sessRepo, txMgr),
-		authuc.NewLogoutCommand(sessRepo, txMgr), logger)
+		authuc.NewLogoutCommand(sessRepo, txMgr), testMeterProvider, logger)
 	fb := handler.NewFreeBusyHandler(freebusylinkuc.NewViewFreeBusyQuery(
 		repository.NewFreeBusyLinkViewQueryRepository(routeTestPool, testTracerProvider),
 		repository.NewFreeBusyQueryRepository(routeTestPool, testTracerProvider),
