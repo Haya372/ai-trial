@@ -56,15 +56,6 @@ func TestRoute_Login_validCredentials_returns200_and_new_session_in_DB(t *testin
 	t.Error("no session cookie in login response")
 }
 
-func countRouteTestRows(t *testing.T, sql string, args ...any) int {
-	t.Helper()
-	var n int
-	if err := routeTestPool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
-		t.Fatalf("count rows: %v", err)
-	}
-	return n
-}
-
 // A matching password for an account with two-factor authentication only
 // starts the second step: no session, and the counted failures stay
 // (SPEC-016).

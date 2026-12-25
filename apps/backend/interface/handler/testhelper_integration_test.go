@@ -190,9 +190,14 @@ func buildRouteTestRouter() *chi.Mux {
 		testMeterProvider, testLogger,
 	)
 
+	twoFactorLogin := handler.NewTwoFactorLoginHandler(
+		newRouteTestCompleteTwoFactorLoginCommand(userRepo, sessRepo, notifRepo, txMgr), testMeterProvider, testLogger,
+	)
+
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
+	r.Post(twoFactorLoginPath, twoFactorLogin.CompleteLogin)
 	r.Post("/auth/email-change", emailChange.ConfirmEmailChange)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
@@ -242,6 +247,24 @@ func newRouteTestDisableTwoFactorCommand(
 		Registrations: repository.NewTotpRegistrationRepository(routeTestPool, testTracerProvider),
 		Challenges:    repository.NewTwoFactorChallengeRepository(routeTestPool, testTracerProvider),
 		Notifications: notifRepo, Tx: txMgr, Clock: usecase.RealClock{}, Templates: templates, Origin: origin,
+		Cipher: twofactorcrypto.NewSecretCipher(keys), Hasher: twofactorcrypto.NewRecoveryCodeHasher(keys),
+	})
+}
+
+func newRouteTestCompleteTwoFactorLoginCommand(
+	userRepo user.Repository, sessRepo session.Repository, notifRepo emailnotification.Repository,
+	txMgr usecase.TransactionManager,
+) *authuc.CompleteTwoFactorLoginCommand {
+	keys, err := routeTestTwoFactorKeys()
+	if err != nil {
+		panic("parse two-factor master keys: " + err.Error())
+	}
+	templates, origin := newRouteTestEmailDeps()
+	return authuc.NewCompleteTwoFactorLoginCommand(authuc.CompleteTwoFactorLoginDeps{
+		Users: userRepo, Sessions: sessRepo, Notifications: notifRepo,
+		Credentials: repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
+		Challenges:  repository.NewTwoFactorChallengeRepository(routeTestPool, testTracerProvider),
+		Tx:          txMgr, Clock: usecase.RealClock{}, Templates: templates, Origin: origin,
 		Cipher: twofactorcrypto.NewSecretCipher(keys), Hasher: twofactorcrypto.NewRecoveryCodeHasher(keys),
 	})
 }
@@ -1289,4 +1312,46 @@ func (e enabledTwoFactor) currentCode(t *testing.T) string {
 		t.Fatalf("GenerateCodeCustom: %v", err)
 	}
 	return code
+}
+
+// twoFactorLinkWrongCode is a fixed wrong authenticator code; tests that send
+// it call skipIfWrongCodeAccepted first.
+const twoFactorLinkWrongCode = "000000"
+
+func countRouteTestRows(t *testing.T, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := routeTestPool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+		t.Fatalf("count rows: %v", err)
+	}
+	return n
+}
+
+// skipIfWrongCodeAccepted skips when the random secret happens to accept the
+// wrong code, as the steps before and after the current one are accepted too.
+func skipIfWrongCodeAccepted(t *testing.T, e enabledTwoFactor) {
+	t.Helper()
+	now := time.Now()
+	for _, d := range []time.Duration{-totp.PeriodSeconds * time.Second, 0, totp.PeriodSeconds * time.Second} {
+		code, err := pqtotp.GenerateCodeCustom(e.secret.Base32(), now.Add(d), pqtotp.ValidateOpts{
+			Period: totp.PeriodSeconds, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1,
+		})
+		if err != nil {
+			t.Fatalf("GenerateCodeCustom: %v", err)
+		}
+		if code == twoFactorLinkWrongCode {
+			t.Skip("the secret accepts the wrong code")
+		}
+	}
+}
+
+func lastUsedTimeStep(t *testing.T, email string) int64 {
+	t.Helper()
+	var step int64
+	if err := routeTestPool.QueryRow(context.Background(), `
+		SELECT c.last_used_time_step FROM user_totp_credentials c JOIN users u ON u.id = c.user_id
+		WHERE u.email = $1`, email).Scan(&step); err != nil {
+		t.Fatalf("query last_used_time_step: %v", err)
+	}
+	return step
 }
