@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 	"net/http"
 
@@ -36,7 +35,7 @@ func NewPasswordResetHandler(
 // so the response does not reveal registration (SPEC-011).
 func (h *PasswordResetHandler) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
 	var body api.RequestPasswordResetJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeJSONBody(r, &body); err != nil {
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
 		return
 	}
@@ -66,7 +65,7 @@ var resetPasswordErrors = map[string]domainErrorResponse{
 // the new password (SPEC-011).
 func (h *PasswordResetHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	var body api.ResetPasswordJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeJSONBody(r, &body); err != nil {
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
 		return
 	}
