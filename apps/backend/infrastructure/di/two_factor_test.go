@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/totp"
+	"github.com/Haya372/ai-trial/backend/domain/totpregistration"
+	"github.com/Haya372/ai-trial/backend/domain/twofactorchallenge"
 	"github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
 	"github.com/Haya372/ai-trial/backend/infrastructure/twofactorcrypto"
 )
@@ -74,5 +76,19 @@ func TestProviders_ResolveTwoFactorCredentialRepository(t *testing.T) {
 	c := newDryRunContainer(t)
 	if err := c.Invoke(func(twofactorcredential.Repository) {}); err != nil {
 		t.Fatalf("resolve two-factor credential repository: %v", err)
+	}
+}
+
+func TestProviders_ResolveTotpRegistrationRepository(t *testing.T) {
+	c := newDryRunContainer(t)
+	if err := c.Invoke(func(totpregistration.Repository) {}); err != nil {
+		t.Fatalf("resolve totp registration repository: %v", err)
+	}
+}
+
+func TestProviders_ResolveTwoFactorChallengeRepository(t *testing.T) {
+	c := newDryRunContainer(t)
+	if err := c.Invoke(func(twofactorchallenge.Repository) {}); err != nil {
+		t.Fatalf("resolve two-factor challenge repository: %v", err)
 	}
 }

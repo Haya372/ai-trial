@@ -4,7 +4,6 @@ package freebusylink
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 )
@@ -13,10 +12,6 @@ type Repository interface {
 	// Create saves an issued link. Call it inside a transaction (ADR-024,
 	// ADR-047).
 	Create(ctx context.Context, l FreeBusyLink) (FreeBusyLink, error)
-	// ListActiveByUser returns the user's links with ExpiresAt after now,
-	// newest first. now is the use case's own clock, not the DB's NOW(), so
-	// the list and viewing agree on what has expired (SPEC-015).
-	ListActiveByUser(ctx context.Context, userID uuid.UUID, now time.Time) ([]FreeBusyLink, error)
 	// DeleteByUser deletes the link only if userID issued it, and returns
 	// ErrFreeBusyLinkNotFound otherwise, so another user's link looks like
 	// a missing one. Call it inside a transaction (ADR-024, ADR-047).

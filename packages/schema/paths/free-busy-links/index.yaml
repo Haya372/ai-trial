@@ -1,0 +1,27 @@
+get:
+  operationId: listFreeBusyLinks
+  summary: List the current user's unexpired free/busy links, newest first
+  tags:
+    - free-busy-links
+  responses:
+    "200":
+      description: >-
+        Links whose expiresAt is after the server's current time, ordered by
+        createdAt descending. The plain token and view URL are not included;
+        they are returned only when a link is issued.
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/FreeBusyLinksListResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"

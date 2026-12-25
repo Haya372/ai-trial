@@ -50,6 +50,7 @@ import (
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 	eventshareuc "github.com/Haya372/ai-trial/backend/usecase/eventshare"
 	eventsubscriptionuc "github.com/Haya372/ai-trial/backend/usecase/eventsubscription"
+	freebusylinkuc "github.com/Haya372/ai-trial/backend/usecase/freebusylink"
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 	"github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
@@ -131,6 +132,9 @@ func providers(ctx context.Context) []any {
 		repository.NewSSOLinkRequestRepository,
 		repository.NewEmailChangeRequestRepository,
 		repository.NewTwoFactorCredentialRepository,
+		repository.NewTotpRegistrationRepository,
+		repository.NewTwoFactorChallengeRepository,
+		repository.NewFreeBusyLinkQueryRepository,
 		newTwoFactorMasterKeys,
 		twofactorcrypto.NewSecretCipher,
 		twofactorcrypto.NewRecoveryCodeHasher,
@@ -164,6 +168,7 @@ func providers(ctx context.Context) []any {
 		newCreateTagExecutor,
 		newUpdateTagExecutor,
 		newDeleteTagExecutor,
+		newListFreeBusyLinksExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
 		newCreateAuthorizationExecutor,
@@ -180,6 +185,7 @@ func providers(ctx context.Context) []any {
 		handler.NewShareHandler,
 		handler.NewEventSubscriptionHandler,
 		handler.NewTagHandler,
+		handler.NewFreeBusyLinkHandler,
 		handler.NewSSOLinkHandler,
 		handler.NewSSOAuthorizationHandler,
 		handler.NewSSOCallbackHandler,
@@ -463,6 +469,12 @@ func newDeleteTagExecutor(r tag.Repository, tx usecase.TransactionManager) handl
 	return taguc.NewDeleteTagCommand(r, tx)
 }
 
+func newListFreeBusyLinksExecutor(
+	s freebusylinkuc.LinkQueryService, clock usecase.Clock,
+) handler.ListFreeBusyLinksExecutor {
+	return freebusylinkuc.NewListLinksQuery(s, clock)
+}
+
 func newCreateShareExecutor(
 	owned *ownedevent.Finder, sr eventshare.Repository, tx usecase.TransactionManager,
 ) handler.CreateShareExecutor {
@@ -596,6 +608,7 @@ func newRouter(
 	share *handler.ShareHandler,
 	sub *handler.EventSubscriptionHandler,
 	tg *handler.TagHandler,
+	fbl *handler.FreeBusyLinkHandler,
 	ssoLink *handler.SSOLinkHandler,
 	ssoAuthz *handler.SSOAuthorizationHandler,
 	ssoCallback *handler.SSOCallbackHandler,
@@ -657,5 +670,6 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/tags", tg.CreateTag)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Put("/tags/{id}", tg.UpdateTag)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/tags/{id}", tg.DeleteTag)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy-links", fbl.ListFreeBusyLinks)
 	return r
 }

@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-migrate/migrate/v4"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -539,39 +538,6 @@ func TestUserRecoveryCodesTable_DuplicateCodeHashPerUser_RejectedByUniqueIndex(t
 
 func TestTwoFactorCredentialsMigration_DownDropsTables(t *testing.T) {
 	setupTest(t)
-	tables := []string{"user_totp_credentials", "user_recovery_codes"}
-	mg, err := migrate.New("file://../../db/migrations", testMigrateDSN)
-	if err != nil {
-		t.Fatalf("create migrate: %v", err)
-	}
-	t.Cleanup(func() {
-		upErr := mg.Up()
-		srcErr, dbErr := mg.Close()
-		if upErr != nil && !errors.Is(upErr, migrate.ErrNoChange) {
-			t.Fatalf("migrate up: %v", upErr)
-		}
-		if srcErr != nil || dbErr != nil {
-			t.Errorf("close migrate: source %v, database %v", srcErr, dbErr)
-		}
-		for _, table := range tables {
-			if !tableExists(t, table) {
-				t.Errorf("expected migrate up to recreate %s", table)
-			}
-		}
-	})
-	for _, table := range tables {
-		if !tableExists(t, table) {
-			t.Fatalf("expected %s to exist before down", table)
-		}
-	}
-
-	if err := mg.Migrate(twoFactorCredentialsMigrationVersion - 1); err != nil {
-		t.Fatalf("migrate down: %v", err)
-	}
-
-	for _, table := range tables {
-		if tableExists(t, table) {
-			t.Errorf("expected %s to be dropped after down", table)
-		}
-	}
+	assertMigrationDownDropsTables(t, twoFactorCredentialsMigrationVersion,
+		[]string{"user_totp_credentials", "user_recovery_codes"})
 }
