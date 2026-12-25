@@ -61,3 +61,11 @@ WHERE es.user_id = sqlc.arg('user_id')
   AND e.start_at < sqlc.arg('to_at')
 
 ORDER BY start_at, end_at;
+
+-- name: FindFreeBusyLinkViewByTokenHash :one
+-- The inner join also leaves out a link whose publisher no longer exists,
+-- which SPEC-015 answers with the same 404 as a missing link.
+SELECT sqlc.embed(fbl), u.display_name AS publisher_display_name
+FROM free_busy_links fbl
+JOIN users u ON u.id = fbl.user_id
+WHERE fbl.token_hash = $1;
