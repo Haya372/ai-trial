@@ -11,6 +11,7 @@ import (
 	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	api "github.com/Haya372/ai-trial/backend/interface/api/generated"
+	"github.com/Haya372/ai-trial/backend/interface/ctxkey"
 	"github.com/Haya372/ai-trial/backend/interface/handler/response"
 	"github.com/Haya372/ai-trial/backend/interface/route"
 	"github.com/Haya372/ai-trial/backend/usecase/twofactor"
@@ -24,12 +25,17 @@ const (
 	msgTwoFactorRegistrationGone = "The registration has expired"
 )
 
-// EnableTwoFactor handles POST /auth/me/two-factor-authentication. A 401
-// that RequireAuth answers before the handler runs is not counted.
+// EnableTwoFactor handles POST /auth/me/two-factor-authentication. Like
+// StartRegistration, which records on the same counter, it counts the 401s
+// it answers itself; those RequireAuth answers before the handler runs
+// cannot be counted here.
 func (h *TwoFactorHandler) EnableTwoFactor(w http.ResponseWriter, r *http.Request) {
 	var body api.EnableTwoFactorAuthenticationJSONRequestBody
 	u, sess, ok := readSessionRequest(w, r, h.logger, opEnableTwoFactor, &body, h.countEnablement)
 	if !ok {
+		if !hasSessionInContext(r) {
+			h.countEnablement(r.Context(), "unauthorized")
+		}
 		return
 	}
 
@@ -97,4 +103,10 @@ func (h *TwoFactorHandler) writeEnableError(w http.ResponseWriter, r *http.Reque
 			"error", err, "user_id", u.ID(), "path", route.Pattern(r))
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")
 	}
+}
+
+func hasSessionInContext(r *http.Request) bool {
+	_, okUser := r.Context().Value(ctxkey.User).(user.User)
+	_, okSession := r.Context().Value(ctxkey.Session).(session.Session)
+	return okUser && okSession
 }

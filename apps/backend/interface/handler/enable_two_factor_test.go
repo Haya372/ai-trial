@@ -169,7 +169,7 @@ func TestTwoFactorHandler_EnableTwoFactor_rejectsUndecodableBody(t *testing.T) {
 }
 
 func TestTwoFactorHandler_EnableTwoFactor_withoutSessionInContext_returns401(t *testing.T) {
-	res, _ := postEnableTwoFactor(t, `{"code":"123456"}`, nil, true)
+	res, assertCounted := postEnableTwoFactor(t, `{"code":"123456"}`, nil, true)
 
 	if res.rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", res.rec.Code)
@@ -178,6 +178,7 @@ func TestTwoFactorHandler_EnableTwoFactor_withoutSessionInContext_returns401(t *
 	if res.exec.calls != 0 {
 		t.Errorf("use case calls = %d, want 0", res.exec.calls)
 	}
+	assertCounted(resultUnauthorized)
 }
 
 func TestTwoFactorHandler_EnableTwoFactor_doesNotLogCodes(t *testing.T) {
