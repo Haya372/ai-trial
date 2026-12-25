@@ -246,6 +246,18 @@ describe('toSSOLinkSubmitOutcome', () => {
     ).toEqual({ kind: 'emailAnotherMethod' })
   })
 
+  it('maps 400 TWO_FACTOR_REQUIRED to twoFactorRequired', () => {
+    expect(
+      toSSOLinkSubmitOutcome(
+        linkResponse(400, {
+          code: 'VALIDATION_ERROR',
+          message: 'x',
+          details: [{ field: 'code', code: 'TWO_FACTOR_REQUIRED' }],
+        }),
+      ),
+    ).toEqual({ kind: 'twoFactorRequired' })
+  })
+
   it.each([
     [409, { code: 'CONFLICT', message: 'x' }],
     [400, { code: 'VALIDATION_ERROR', message: 'x' }],

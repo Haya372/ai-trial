@@ -10,9 +10,25 @@ import { toSSOLinkSubmitOutcome } from '../sso'
 import { createSSOLinkSchema, type SSOLinkFormValues } from '../types'
 
 export type SSOLinkEnded = 'expired' | 'emailAnotherMethod'
-export type SSOLinkServerError = 'passwordMismatch' | 'network'
+export type SSOLinkServerError =
+  'passwordMismatch' | 'passwordOrCodeMismatch' | 'network'
+export type SSOLinkNotice = 'twoFactorEnabled'
 
-export function useSSOLinkForm(onLinked: () => void) {
+/** Result of fetching the pending link again after TWO_FACTOR_REQUIRED. */
+export type SSOLinkRefetchResult =
+  'twoFactorEnabled' | 'twoFactorDisabled' | 'expired' | 'failed'
+
+interface UseSSOLinkFormOptions {
+  twoFactorEnabled: boolean
+  refetchLink: () => Promise<SSOLinkRefetchResult>
+  onLinked: () => void
+}
+
+export function useSSOLinkForm({
+  twoFactorEnabled,
+  refetchLink,
+  onLinked,
+}: UseSSOLinkFormOptions) {
   const { t } = useTranslation('auth')
   const setUser = useAuthStore((s) => s.setUser)
   const queryClient = useQueryClient()
@@ -23,21 +39,30 @@ export function useSSOLinkForm(onLinked: () => void) {
   const [serverError, setServerError] = useState<SSOLinkServerError | null>(
     null,
   )
-  const schema = useMemo(() => createSSOLinkSchema(t), [t])
+  const [notice, setNotice] = useState<SSOLinkNotice | null>(null)
+  const schema = useMemo(
+    () => createSSOLinkSchema(t, twoFactorEnabled),
+    [t, twoFactorEnabled],
+  )
   const form = useForm<SSOLinkFormValues>({
     resolver: zodResolver(schema),
     mode: 'onTouched',
-    defaultValues: { password: '' },
+    defaultValues: { password: '', code: '' },
   })
 
   useRevalidateOnLanguageChange(form)
 
   const onSubmit = async (data: SSOLinkFormValues) => {
     setServerError(null)
+    setNotice(null)
     let outcome: ReturnType<typeof toSSOLinkSubmitOutcome>
     try {
       outcome = toSSOLinkSubmitOutcome(
-        await completeSSOLink({ password: data.password }),
+        await completeSSOLink(
+          twoFactorEnabled
+            ? { password: data.password, code: data.code }
+            : { password: data.password },
+        ),
       )
     } catch {
       outcome = { kind: 'failed' }
@@ -51,7 +76,30 @@ export function useSSOLinkForm(onLinked: () => void) {
         return
       case 'passwordMismatch':
         form.setValue('password', '')
-        setServerError('passwordMismatch')
+        if (twoFactorEnabled) {
+          form.setValue('code', '')
+          setServerError('passwordOrCodeMismatch')
+        } else {
+          setServerError('passwordMismatch')
+        }
+        return
+      case 'twoFactorRequired':
+        // The password is kept so that only the code has to be entered.
+        switch (await refetchLink()) {
+          case 'twoFactorEnabled':
+            setNotice('twoFactorEnabled')
+            return
+          case 'twoFactorDisabled':
+            // Turned off again in the meantime: submitting again links with
+            // the password alone, so there is nothing to report.
+            return
+          case 'expired':
+            setEnded('expired')
+            return
+          case 'failed':
+            setServerError('network')
+            return
+        }
         return
       case 'expired':
       case 'emailAnotherMethod':
@@ -65,5 +113,5 @@ export function useSSOLinkForm(onLinked: () => void) {
 
   const clearServerError = () => setServerError(null)
 
-  return { form, onSubmit, ended, serverError, clearServerError }
+  return { form, onSubmit, ended, serverError, notice, clearServerError }
 }
