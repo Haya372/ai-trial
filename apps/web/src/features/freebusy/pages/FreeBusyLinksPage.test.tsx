@@ -16,6 +16,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FreeBusyLinkSummary } from '../../../api/generated'
 import { deleteFreeBusyLink, listFreeBusyLinks } from '../../../api/generated'
+import { freeBusyLinksKeys } from '../../../lib/queryKeys'
 import { useAuthStore } from '../../../stores/auth'
 import FreeBusyLinksPage from './FreeBusyLinksPage'
 
@@ -274,6 +275,32 @@ describe('FreeBusyLinksPage', () => {
       expect(listFreeBusyLinks).toHaveBeenCalledTimes(1)
     },
   )
+
+  it('無効化の前に始まった一覧の取得が後から返っても、無効にした行を戻さない', async () => {
+    vi.mocked(deleteFreeBusyLink).mockResolvedValueOnce(response(204))
+    vi.mocked(listFreeBusyLinks).mockResolvedValueOnce(
+      response(200, { links: [tanaka] }),
+    )
+    const { queryClient } = renderPage()
+    await screen.findByText('田中さん')
+    let resolveStaleList: (value: unknown) => void = () => {}
+    vi.mocked(listFreeBusyLinks).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveStaleList = resolve
+      }) as never,
+    )
+    void queryClient.refetchQueries({ queryKey: freeBusyLinksKeys.list })
+
+    const dialog = await openRevokeDialog('田中さん')
+    fireEvent.click(dialog.getByRole('button', { name: '無効にする' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await act(async () => {
+      resolveStaleList(response(200, { links: [tanaka] }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+    expect(screen.queryByText('田中さん')).toBeNull()
+  })
 
   it('最後の1件を無効にしたら空の文言を表示する', async () => {
     vi.mocked(deleteFreeBusyLink).mockResolvedValueOnce(response(204))

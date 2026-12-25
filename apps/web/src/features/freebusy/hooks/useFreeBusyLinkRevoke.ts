@@ -42,6 +42,8 @@ export function useFreeBusyLinkRevoke({
       if (res.status === 204 || res.status === 404) {
         // Removed from the cache instead of refetched: links that expired
         // after the page loaded stay listed until a reload (SPEC-015).
+        // A fetch that started before the delete would put the row back.
+        await queryClient.cancelQueries({ queryKey: freeBusyLinksKeys.list })
         queryClient.setQueryData<FreeBusyLinkSummary[]>(
           freeBusyLinksKeys.list,
           (links) => links?.filter((link) => link.id !== target.id),
