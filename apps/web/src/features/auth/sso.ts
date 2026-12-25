@@ -166,6 +166,7 @@ export type SSOCallbackDestination =
 export type SSOLinkSubmitOutcome =
   | { kind: 'linked'; user: UserResponse }
   | { kind: 'passwordMismatch' }
+  | { kind: 'twoFactorRequired' }
   | { kind: 'expired' }
   | { kind: 'emailAnotherMethod' }
   | { kind: 'failed' }
@@ -176,6 +177,13 @@ export function toSSOLinkSubmitOutcome(
   switch (res.status) {
     case 200:
       return { kind: 'linked', user: res.data }
+    case 400:
+      return hasDetailCode(
+        res.data,
+        ValidationErrorDetailCode.TWO_FACTOR_REQUIRED,
+      )
+        ? { kind: 'twoFactorRequired' }
+        : { kind: 'failed' }
     case 401:
       return { kind: 'passwordMismatch' }
     case 410:
