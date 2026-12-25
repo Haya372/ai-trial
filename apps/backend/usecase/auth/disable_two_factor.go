@@ -97,11 +97,10 @@ func (c *DisableTwoFactorCommand) judge(
 	if err != nil {
 		return "", nil, fmt.Errorf("lock user: %w", err)
 	}
+	// ErrTwoFactorNotEnabled rolls back too: nothing is compared or counted
+	// when another tab disabled it first (SPEC-016).
 	cred, err := c.d.Credentials.FindByUserIDForUpdate(ctx, current.ID())
 	if err != nil {
-		if errors.Is(err, twofactorcredential.ErrTwoFactorNotEnabled) {
-			return "", fmt.Errorf("lock two-factor credential: %w", err), nil
-		}
 		return "", nil, fmt.Errorf("lock two-factor credential: %w", err)
 	}
 

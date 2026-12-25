@@ -287,8 +287,8 @@ func TestDisableTwoFactorCommand_Execute_NotEnabled_ReturnsConflictWithoutCounti
 	if !errors.Is(err, twofactorcredential.ErrTwoFactorNotEnabled) {
 		t.Fatalf("error = %v, want ErrTwoFactorNotEnabled", err)
 	}
-	if f.tx.result != nil {
-		t.Errorf("transaction result = %v, want commit", f.tx.result)
+	if !errors.Is(f.tx.result, twofactorcredential.ErrTwoFactorNotEnabled) {
+		t.Errorf("transaction result = %v, want rollback", f.tx.result)
 	}
 }
 
