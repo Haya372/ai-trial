@@ -134,9 +134,9 @@ merge後の対象は、次の3つである。
 | 必須 | このままマージすると、誤った結果・データの不整合・セキュリティの問題が起きる。または、承認済みの仕様書・ADR・PRDと矛盾する | `[必須]` |
 | 任意 | 必須に当たらない（誤字・表記の揺れ・説明の補足・より良い書き方の提案） | `[任意]` |
 
-指摘が、前回までの `pr-review` の指摘への修正で生じたもの（修正したコミットの変更行への指摘）の場合は、本文に元のスレッドのURLを書く。修正したコミットは、元のスレッドへの作成者の返信にある `コミット: <SHA>` で見分ける。`review-response` スキルは、このURLを見て修正の方式を見直す。
+指摘が、前回までの `pr-review` の指摘への修正で生じたもの（修正したコミットの変更行への指摘）の場合は、本文に元のスレッドのURLを書く。修正したコミットは、元のスレッドへの作成者の返信にある `コミット: <SHA>` で見分ける。そのSHAが `headRefOid` の祖先でない場合（リベース後）は、元のスレッドの `path` と、返信の「方針」に書かれた箇所で見分ける。`review-response` スキルは、このURLを見て修正の方式を見直す。
 
-今回そのような必須の指摘がある場合は、前回の `pr-review` の指摘と返信（`threads[].comments[]` のうち、`body` が `<!-- pr-review -->` で始まり、`created_at` が、`reviews[]` のうち `commit_id` が `last_review_commit_id` で本文が `<!-- pr-review -->` で始まるレビューの `submitted_at` 以降のもの）に、`[必須]` で元のスレッドのURLを持つものがあるかを確かめる。あれば、ステップ6で方式の見直しを提案する。
+今回そのような必須の指摘がある場合は、前回の `pr-review` の指摘と返信（`threads[].comments[]` のうち、`body` が `<!-- pr-review -->` で始まり、`created_at` が、`reviews[]` のうち `commit_id` が `last_review_commit_id` で本文が `<!-- pr-review -->` で始まるレビューの、最も早い `submitted_at` 以降のもの）に、`[必須]` で元のスレッドのURLを持つものがあるかを確かめる。あれば、ステップ6で方式の見直しを提案する。
 
 ### ステップ 5: 投稿する
 
@@ -183,7 +183,7 @@ gh api repos/{owner}/{repo}/pulls/<PR番号>/reviews --method POST --input "<pay
 - `body` の先頭に `<!-- pr-review -->` を書く。この印のあるレビューだけが、次回のレビューで `last_review_commit_id` の起点になる
 - インラインの指摘の本文の先頭にも `<!-- pr-review -->` を書く。次回のレビューで、resolveを判断するスレッドを見分けるために使う
 - ステップ4でresolveすると決めたスレッドは、レビューを投稿した後に `gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }' -f id=<threads[].thread_id>` でresolveする。resolveしたスレッドの件数は `body` にも書く
-- 既存スレッドへの返信は、先頭に `<!-- pr-review -->` を書いた本文をpayloadと同じ場所のファイルに書き、`gh api repos/{owner}/{repo}/pulls/<PR番号>/comments/<comment_id>/replies --method POST -F body=@<返信ファイルの絶対パス>` で投稿する（`comment_id` は `threads[].comments[0].id`）。本文をコマンドラインに書くと、バッククォートがシェルのコマンド置換として実行される
+- 既存スレッドへの返信は、レビューを投稿した後に投稿する。先頭に `<!-- pr-review -->` を書いた本文をpayloadと同じ場所のファイルに書き、`gh api repos/{owner}/{repo}/pulls/<PR番号>/comments/<comment_id>/replies --method POST -F body=@<返信ファイルの絶対パス>` で投稿する（`comment_id` は `threads[].comments[0].id`）。本文をコマンドラインに書くと、バッククォートがシェルのコマンド置換として実行される
 
 ### ステップ 6: ユーザーに報告する
 
