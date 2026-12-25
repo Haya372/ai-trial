@@ -49,7 +49,7 @@ post:
       content:
         application/json:
           schema:
-            $ref: "../../components/schemas/TwoFactorRegistrationConflictErrorResponse.yaml"
+            $ref: "../../components/schemas/TwoFactorAlreadyEnabledErrorResponse.yaml"
     "410":
       description: >-
         There is no pending registration, it has expired, or another session
