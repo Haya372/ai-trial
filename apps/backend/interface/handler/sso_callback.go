@@ -138,7 +138,7 @@ func (h *SSOCallbackHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	var body ssoCallbackRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeJSONBody(r, &body); err != nil {
 		result = ssoResultValidation
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
 		return

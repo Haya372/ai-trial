@@ -63,7 +63,7 @@ func NewAuthHandler(s SignupExecutor, l LoginExecutor, lo LogoutExecutor, logger
 
 func (h *AuthHandler) Signup(w http.ResponseWriter, r *http.Request) {
 	var body api.SignupJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeJSONBody(r, &body); err != nil {
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
 		return
 	}
@@ -93,7 +93,7 @@ func (h *AuthHandler) Signup(w http.ResponseWriter, r *http.Request) {
 
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var body api.LoginJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeJSONBody(r, &body); err != nil {
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
 		return
 	}

@@ -104,7 +104,7 @@ func (h *TagHandler) CreateTag(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body api.CreateTagJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeJSONBody(r, &body); err != nil {
 		h.logger.Warn("invalid JSON body for POST /tags", "error", err)
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
 		return
@@ -152,7 +152,7 @@ func (h *TagHandler) UpdateTag(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body api.UpdateTagJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeJSONBody(r, &body); err != nil {
 		h.logger.Warn("invalid JSON body for PUT /tags/{id}", "error", err)
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
 		return
