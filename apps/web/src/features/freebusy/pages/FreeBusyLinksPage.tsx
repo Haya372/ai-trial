@@ -1,0 +1,78 @@
+import { Alert, AlertDescription, Button, Loading, Text } from '@repo/ui'
+import { Link } from '@tanstack/react-router'
+import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import FreeBusyLinkList from '../components/FreeBusyLinkList'
+import RevokeFreeBusyLinkDialog from '../components/RevokeFreeBusyLinkDialog'
+import { useFreeBusyLinkRevoke } from '../hooks/useFreeBusyLinkRevoke'
+import {
+  FreeBusyLinksUnauthorizedError,
+  useFreeBusyLinksQuery,
+} from '../hooks/useFreeBusyLinksQuery'
+
+interface FreeBusyLinksPageProps {
+  onUnauthorized: () => void
+}
+
+export default function FreeBusyLinksPage({
+  onUnauthorized,
+}: FreeBusyLinksPageProps) {
+  const { t } = useTranslation('freebusy')
+  const { data, error, isPending, isFetching, refetch } =
+    useFreeBusyLinksQuery()
+  const isUnauthorized = error instanceof FreeBusyLinksUnauthorizedError
+  const revoke = useFreeBusyLinkRevoke({ onUnauthorized })
+
+  useEffect(() => {
+    if (isUnauthorized) {
+      onUnauthorized()
+    }
+  }, [isUnauthorized, onUnauthorized])
+
+  return (
+    <div className="mx-auto flex max-w-xl flex-col gap-6 p-4">
+      <Link
+        to="/"
+        className="text-sm text-primary underline-offset-4 hover:underline"
+      >
+        {t('page.backToCalendar')}
+      </Link>
+      <Text variant="h1">{t('page.title')}</Text>
+      {/* The issue dialog is wired up in #712. */}
+      <div>
+        <Button variant="primary" disabled>
+          {t('page.issueButton')}
+        </Button>
+      </div>
+      {data ? (
+        data.length > 0 ? (
+          <FreeBusyLinkList links={data} onRevoke={revoke.requestRevoke} />
+        ) : (
+          <Text>{t('list.empty')}</Text>
+        )
+      ) : isPending ? (
+        <Loading label={t('list.loading')} />
+      ) : isUnauthorized ? null : (
+        <div className="flex flex-col items-start gap-2">
+          <Alert variant="destructive">
+            <AlertDescription>{t('list.fetchError')}</AlertDescription>
+          </Alert>
+          <Button
+            variant="outline"
+            loading={isFetching}
+            onClick={() => void refetch()}
+          >
+            {t('list.reload')}
+          </Button>
+        </div>
+      )}
+      <RevokeFreeBusyLinkDialog
+        open={revoke.target !== null}
+        isRevoking={revoke.isRevoking}
+        hasError={revoke.hasError}
+        onConfirm={() => void revoke.confirmRevoke()}
+        onCancel={revoke.cancelRevoke}
+      />
+    </div>
+  )
+}

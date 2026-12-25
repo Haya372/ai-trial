@@ -189,6 +189,12 @@ export default function CalendarPage() {
           <TagManagementButton />
           <CalendarViewTabs view={view} onViewChange={setView} />
           <Link
+            to="/free-busy-links"
+            className="text-sm text-primary underline-offset-4 hover:underline"
+          >
+            {t('page.freeBusyLinksLink')}
+          </Link>
+          <Link
             to="/settings/account"
             className="text-sm text-primary underline-offset-4 hover:underline"
           >

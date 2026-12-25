@@ -485,6 +485,25 @@ describe('CalendarPage', () => {
         screen.getByRole('button', { name: 'ログアウト' }),
       )
     })
+
+    it('ヘッダーの「アカウント設定」リンクの左に「空き時間の共有」リンクを表示する', async () => {
+      const { useEventsQuery } = await import('../../../hooks/useEventsQuery')
+      vi.mocked(useEventsQuery).mockReturnValue({
+        data: { events: [] },
+        isPending: false,
+        isError: false,
+        isSuccess: true,
+        error: null,
+      } as never)
+
+      render(<CalendarPage />, { wrapper: createWrapper() })
+
+      const link = screen.getByRole('link', { name: '空き時間の共有' })
+      expect(link).toHaveAttribute('href', '/free-busy-links')
+      expect(link.nextElementSibling).toBe(
+        screen.getByRole('link', { name: 'アカウント設定' }),
+      )
+    })
   })
 
   describe('タグによる絞り込み', () => {
