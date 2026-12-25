@@ -24,6 +24,7 @@ import (
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/pquerna/otp"
 	pqtotp "github.com/pquerna/otp/totp"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"go.opentelemetry.io/otel/metric/noop"
@@ -39,6 +40,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/totp"
+	"github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
 	"github.com/Haya372/ai-trial/backend/domain/twofactortest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
@@ -898,10 +900,6 @@ func insertRouteTestEventTag(t *testing.T, eventID, tagID string, position int) 
 	}
 }
 
-// routeTestTwoFactorCipher is shared so a test can encrypt a secret that the
-// link confirmation decrypts.
-var routeTestTwoFactorCipher = twofactortest.Cipher{Current: 1}
-
 func newRouteTestLinkIdentityCommand(
 	userRepo user.Repository,
 	sessRepo session.Repository,
@@ -909,12 +907,16 @@ func newRouteTestLinkIdentityCommand(
 	idRepo useridentity.Repository,
 	txMgr usecase.TransactionManager,
 ) *ssouc.LinkIdentityCommand {
+	keys, err := routeTestTwoFactorKeys()
+	if err != nil {
+		panic("parse two-factor master keys: " + err.Error())
+	}
 	templates, origin := newRouteTestEmailDeps()
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
 	return ssouc.NewLinkIdentityCommand(
 		linkRepo, userRepo, idRepo, sessRepo, notifRepo,
 		repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
-		txMgr, usecase.RealClock{}, routeTestTwoFactorCipher, templates, origin,
+		txMgr, usecase.RealClock{}, twofactorcrypto.NewSecretCipher(keys), templates, origin,
 	)
 }
 
@@ -1228,6 +1230,55 @@ func currentTOTPCode(t *testing.T, secret totp.Secret) string {
 	code, err := pqtotp.GenerateCode(secret.Base32(), time.Now())
 	if err != nil {
 		t.Fatalf("GenerateCode: %v", err)
+	}
+	return code
+}
+
+// enabledTwoFactor is a user whose two-factor authentication was enabled
+// through the repository, with what the user would hold to disable it.
+type enabledTwoFactor struct {
+	userID string
+	secret totp.Secret
+	codes  []twofactorcredential.PlainRecoveryCode
+}
+
+func enableRouteTestTwoFactor(t *testing.T, userID string) enabledTwoFactor {
+	t.Helper()
+	keys, err := routeTestTwoFactorKeys()
+	if err != nil {
+		t.Fatalf("parse master keys: %v", err)
+	}
+	id := uuid.MustParse(userID)
+	secret, err := totp.GenerateSecret()
+	if err != nil {
+		t.Fatalf("GenerateSecret: %v", err)
+	}
+	enc, version, err := twofactorcrypto.NewSecretCipher(keys).Encrypt(id, secret)
+	if err != nil {
+		t.Fatalf("Encrypt: %v", err)
+	}
+	cred, codes, err := twofactorcredential.Enable(twofactorcredential.EnableParams{
+		UserID: id, EncryptedSecret: enc, KeyVersion: version, Now: time.Now(),
+	}, twofactorcrypto.NewRecoveryCodeHasher(keys))
+	if err != nil {
+		t.Fatalf("Enable: %v", err)
+	}
+	repo := repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider)
+	if err := db.NewPgxTxManager(routeTestPool).RunInTx(t.Context(), func(ctx context.Context) error {
+		return repo.Create(ctx, cred)
+	}); err != nil {
+		t.Fatalf("create credential: %v", err)
+	}
+	return enabledTwoFactor{userID: userID, secret: secret, codes: codes}
+}
+
+func (e enabledTwoFactor) currentCode(t *testing.T) string {
+	t.Helper()
+	code, err := pqtotp.GenerateCodeCustom(e.secret.Base32(), time.Now(), pqtotp.ValidateOpts{
+		Period: totp.PeriodSeconds, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1,
+	})
+	if err != nil {
+		t.Fatalf("GenerateCodeCustom: %v", err)
 	}
 	return code
 }

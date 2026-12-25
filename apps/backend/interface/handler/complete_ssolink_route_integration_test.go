@@ -12,14 +12,9 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/totp"
-	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
-	"github.com/Haya372/ai-trial/backend/domain/twofactortest"
-	"github.com/Haya372/ai-trial/backend/infrastructure/db"
-	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 )
 
 // completeSSOLinkRouteRequest builds a POST to /auth/sso/links/current with
@@ -227,36 +222,15 @@ const twoFactorLinkEmail = "link-2fa@ex.com"
 
 // setupTwoFactorLink signs up a user with two-factor authentication enabled
 // and a pending link request for them.
-func setupTwoFactorLink(t *testing.T, lastUsedStep int64) (*chi.Mux, ssolinkrequest.Token, totp.Secret) {
+func setupTwoFactorLink(t *testing.T, lastUsedStep int64) (*chi.Mux, ssolinkrequest.Token, enabledTwoFactor) {
 	t.Helper()
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
 	userID := getUserIDFromCookie(t, router, signupAndGetCookie(t, router, twoFactorLinkEmail))
-
-	secret, err := totp.GenerateSecret()
-	if err != nil {
-		t.Fatalf("GenerateSecret: %v", err)
-	}
-	id := uuid.MustParse(userID)
-	enc, kv, err := routeTestTwoFactorCipher.Encrypt(id, secret)
-	if err != nil {
-		t.Fatalf("encrypt: %v", err)
-	}
-	cred, _, err := tfc.Enable(tfc.EnableParams{
-		UserID: id, EncryptedSecret: enc, KeyVersion: kv,
-		LastUsedTimeStep: lastUsedStep, Now: time.Now().Truncate(time.Microsecond),
-	}, twofactortest.Hasher{Current: 1})
-	if err != nil {
-		t.Fatalf("Enable: %v", err)
-	}
-	credRepo := repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider)
-	if err := db.NewPgxTxManager(routeTestPool).RunInTx(t.Context(), func(ctx context.Context) error {
-		return credRepo.Create(ctx, cred)
-	}); err != nil {
-		t.Fatalf("create credential: %v", err)
-	}
-
-	return router, insertRouteTestLinkRequest(t, userID, twoFactorLinkEmail, time.Now()), secret
+	enabled := enableRouteTestTwoFactor(t, userID)
+	execRouteTestSQL(t, "UPDATE user_totp_credentials SET last_used_time_step = $1 WHERE user_id = $2",
+		lastUsedStep, userID)
+	return router, insertRouteTestLinkRequest(t, userID, twoFactorLinkEmail, time.Now()), enabled
 }
 
 func completeSSOLinkWithCode(
@@ -333,9 +307,9 @@ func TestRoute_CompleteSSOLink_twoFactorEnabled_wrongOrReusedCode_returns401AndC
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			router, token, secret := setupTwoFactorLink(t, tt.lastUsed)
-			code := tt.code(secret)
-			if tt.name == "wrong" && code == currentTOTPCode(t, secret) {
+			router, token, enabled := setupTwoFactorLink(t, tt.lastUsed)
+			code := tt.code(enabled.secret)
+			if tt.name == "wrong" && code == enabled.currentCode(t) {
 				t.Skip("the current code collides with the wrong code")
 			}
 
@@ -369,10 +343,10 @@ func TestRoute_CompleteSSOLink_twoFactorEnabled_fifthWrongCode_locks(t *testing.
 }
 
 func TestRoute_CompleteSSOLink_twoFactorEnabled_correctCode_linksAndRecordsTimeStep(t *testing.T) {
-	router, token, secret := setupTwoFactorLink(t, 0)
+	router, token, enabled := setupTwoFactorLink(t, 0)
 	execRouteTestSQL(t, "UPDATE users SET failed_login_count = 2 WHERE email = $1", twoFactorLinkEmail)
 
-	rec := completeSSOLinkWithCode(t, router, token, currentTOTPCode(t, secret))
+	rec := completeSSOLinkWithCode(t, router, token, enabled.currentCode(t))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
