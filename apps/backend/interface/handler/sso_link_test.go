@@ -22,6 +22,7 @@ import (
 	tfc "github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
+	api "github.com/Haya372/ai-trial/backend/interface/api/generated"
 	"github.com/Haya372/ai-trial/backend/interface/handler"
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 	ssouc "github.com/Haya372/ai-trial/backend/usecase/sso"
@@ -642,7 +643,8 @@ func TestSSOLinkHandler_CompleteLink_twoFactorRequired_returns400WithDetailAndMe
 		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
 	}
 	want := `{"code":"VALIDATION_ERROR","message":"Validation failed",` +
-		`"details":[{"field":"code","code":"TWO_FACTOR_REQUIRED","message":"Authenticator code is required"}]}`
+		`"details":[{"field":"code","code":"` + string(api.ValidationErrorDetailCodeTWOFACTORREQUIRED) +
+		`","message":"Authenticator code is required"}]}`
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Errorf("body = %s\nwant %s", got, want)
 	}
