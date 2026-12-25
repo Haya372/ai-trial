@@ -48,11 +48,21 @@ git fetch origin <baseRefName> pull/<PR番号>/head
 | 条件 | 対象 |
 |---|---|
 | `last_review_commit_id` が `null`（初回） | `git diff origin/<baseRefName>...<headRefOid>` |
-| `git merge-base --is-ancestor <last_review_commit_id> <headRefOid>` が失敗する（リベース・force-push後） | `git diff origin/<baseRefName>...<headRefOid>` と、未解決のスレッド |
-| `git log --merges <last_review_commit_id>..<headRefOid>` が1件以上出力する（ベースブランチをmerge済み） | `git diff <last_review_commit_id>..<headRefOid>` のうち、`git diff origin/<baseRefName>...<headRefOid>` にも含まれる変更行（ベースブランチから取り込んだ行を除く）と、未解決のスレッド |
+| `git fetch origin <last_review_commit_id>` が失敗する | `git diff origin/<baseRefName>...<headRefOid>` と、未解決のスレッド |
+| `git merge-base --is-ancestor <last_review_commit_id> <headRefOid>` が失敗する（リベース・force-push後）、または `git log --merges <last_review_commit_id>..<headRefOid>` が1件以上出力する（ベースブランチをmerge済み） | 下記の「PRの差分の変化」と、未解決のスレッド |
 | 上のどれにも当たらない | `git diff <last_review_commit_id>..<headRefOid>` と、未解決のスレッド |
 
-ベースブランチをmerge済みでも差分全体を対象にしない。前回までのレビューで対象にした行を毎回読み直すと、そのたびに新しい指摘が出て、レビューが収束しない。
+リベース・mergeの後も差分全体を対象にしない。前回までのレビューで対象にした行を毎回読み直すと、そのたびに新しい指摘が出て、レビューが収束しない。
+
+PRの差分の変化は、前回のレビュー時点のPRの差分と、今回のPRの差分を比べて求める。ベースブランチから取り込んだ変更は両方の差分に出ないので除かれ、PRが前回以降に追加・削除・取り消した変更が残る。
+
+```bash
+git diff $(git merge-base origin/<baseRefName> <last_review_commit_id>) <last_review_commit_id> >| "$TMPDIR/pr-<PR番号>-prev.diff"
+git diff origin/<baseRefName>...<headRefOid> >| "$TMPDIR/pr-<PR番号>-curr.diff"
+git diff --no-index "$TMPDIR/pr-<PR番号>-prev.diff" "$TMPDIR/pr-<PR番号>-curr.diff"
+```
+
+最後の出力で `+`・`-` の付いた差分の行が、レビューの対象になる変更である。指摘する行番号は、`git diff origin/<baseRefName>...<headRefOid>` の同じ変更の行で確かめる。
 
 2回目以降で `last_review_commit_id` からの差分を対象にする場合も、変更した関数・コンポーネント・型の呼び出し元と依存先を `git grep` で探し、変更による影響（共有の状態・フック・インターフェースの変化）を確認する。
 
