@@ -37,6 +37,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/service/validshare"
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
+	"github.com/Haya372/ai-trial/backend/domain/twofactortest"
 	"github.com/Haya372/ai-trial/backend/domain/user"
 	"github.com/Haya372/ai-trial/backend/domain/useridentity"
 	"github.com/Haya372/ai-trial/backend/infrastructure/db"
@@ -52,6 +53,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 	ssouc "github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
+	twofactoruc "github.com/Haya372/ai-trial/backend/usecase/twofactor"
 )
 
 const (
@@ -122,9 +124,10 @@ func buildRouteTestRouter() *chi.Mux {
 	logout := authuc.NewLogoutCommand(sessRepo, txMgr)
 	requestReset := newRouteTestRequestPasswordResetCommand(userRepo, txMgr)
 	changeRepo := repository.NewEmailChangeRequestRepository(routeTestPool, testTracerProvider)
+	challengeRepo := repository.NewTwoFactorChallengeRepository(routeTestPool, testTracerProvider)
 	resetPassword := authuc.NewResetPasswordCommand(
 		userRepo, repository.NewPasswordResetTokenRepository(routeTestPool, testTracerProvider), sessRepo,
-		changeRepo, txMgr, usecase.RealClock{},
+		changeRepo, challengeRepo, txMgr, usecase.RealClock{},
 	)
 
 	auth := handler.NewAuthHandler(signup, login, logout, testLogger)
@@ -147,9 +150,9 @@ func buildRouteTestRouter() *chi.Mux {
 	notifRepo := repository.NewEmailNotificationRepository(routeTestPool, testLogger, testTracerProvider)
 	password := handler.NewPasswordHandler(
 		authuc.NewChangePasswordCommand(
-			userRepo, sessRepo, changeRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
+			userRepo, sessRepo, changeRepo, challengeRepo, notifRepo, txMgr, usecase.RealClock{}, templates, origin,
 		),
-		authuc.NewSetupPasswordCommand(userRepo, sessRepo, changeRepo, txMgr, usecase.RealClock{}),
+		authuc.NewSetupPasswordCommand(userRepo, sessRepo, changeRepo, challengeRepo, txMgr, usecase.RealClock{}),
 		testMeterProvider, testLogger,
 	)
 	emailChange := handler.NewEmailChangeHandler(
@@ -169,8 +172,17 @@ func buildRouteTestRouter() *chi.Mux {
 		providers, testMeterProvider, testLogger,
 	)
 
-	twoFactor := handler.NewTwoFactorHandler(nil, newRouteTestDisableTwoFactorCommand(userRepo, notifRepo, txMgr),
-		testMeterProvider, testLogger)
+	twoFactor := handler.NewTwoFactorHandler(
+		twofactoruc.NewStartRegistrationCommand(
+			userRepo, sessRepo,
+			repository.NewTwoFactorCredentialRepository(routeTestPool, testTracerProvider),
+			repository.NewTotpRegistrationRepository(routeTestPool, testTracerProvider),
+			routeTestCipher, txMgr, usecase.RealClock{},
+		),
+		nil,
+		newRouteTestDisableTwoFactorCommand(userRepo, notifRepo, txMgr),
+		testMeterProvider, testLogger,
+	)
 
 	r := chi.NewRouter()
 	r.Post("/auth/signup", auth.Signup)
@@ -193,9 +205,14 @@ func buildRouteTestRouter() *chi.Mux {
 	).WithdrawAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
 		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
+	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).
+		Post(startRegistrationPath, twoFactor.StartRegistration)
 	r.With(mw.RequireAuth(sessRepo, userRepo, testLogger)).Delete(twoFactorPath, twoFactor.DisableTwoFactor)
 	return r
 }
+
+// routeTestCipher lets a test decrypt what the route stored.
+var routeTestCipher = twofactortest.Cipher{Current: 1}
 
 // routeTestTwoFactorKeys is one 32-byte master key generation, so the route
 // tests encrypt and hash with the real algorithms (ADR-051, ADR-052).
@@ -1053,6 +1070,58 @@ const (
 	sqlClearReauthentication  = "UPDATE sessions SET reauthenticated_at = NULL"
 	sqlExpireReauthentication = "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '10 minutes'"
 )
+
+// seedRouteTestTwoFactor stores, for the user registered with email, enabled
+// two-factor settings with two recovery codes and two unexpired challenges,
+// as if they had passed the first login step on two devices.
+func seedRouteTestTwoFactor(t *testing.T, email string) {
+	t.Helper()
+	execRouteTestSQL(t, `
+		INSERT INTO user_totp_credentials (user_id, encrypted_secret, key_version, enabled_at)
+		SELECT id, '\x00'::bytea, 1, NOW() FROM users WHERE email = $1`, email)
+	execRouteTestSQL(t, `
+		INSERT INTO user_recovery_codes (user_id, code_hash, key_version)
+		SELECT id, gen_random_uuid()::text, 1 FROM users, generate_series(1, 2) WHERE email = $1`, email)
+	execRouteTestSQL(t, `
+		INSERT INTO two_factor_challenges (token_hash, user_id, expires_at)
+		SELECT gen_random_uuid()::text, id, NOW() + INTERVAL '5 minutes'
+		FROM users, generate_series(1, 2) WHERE email = $1`, email)
+}
+
+type twoFactorRows struct {
+	challenges, credentials, recoveryCodes, registrations int
+}
+
+func twoFactorRowCounts(t *testing.T, email string) twoFactorRows {
+	t.Helper()
+	var got twoFactorRows
+	if err := routeTestPool.QueryRow(context.Background(), `
+		SELECT
+			(SELECT COUNT(*) FROM two_factor_challenges c WHERE c.user_id = u.id),
+			(SELECT COUNT(*) FROM user_totp_credentials c WHERE c.user_id = u.id),
+			(SELECT COUNT(*) FROM user_recovery_codes c WHERE c.user_id = u.id),
+			(SELECT COUNT(*) FROM totp_registrations c WHERE c.user_id = u.id)
+		FROM users u WHERE u.email = $1`, email,
+	).Scan(&got.challenges, &got.credentials, &got.recoveryCodes, &got.registrations); err != nil {
+		t.Fatalf("count two-factor rows: %v", err)
+	}
+	return got
+}
+
+// assertTwoFactorChallengesDeleted checks that only the challenges of email
+// were deleted, keeping its settings and the other user's challenges
+// (SPEC-016).
+func assertTwoFactorChallengesDeleted(t *testing.T, email, otherEmail string) {
+	t.Helper()
+	want := twoFactorRows{challenges: 0, credentials: 1, recoveryCodes: 2}
+	if got := twoFactorRowCounts(t, email); got != want {
+		t.Errorf("two-factor rows = %+v, want %+v", got, want)
+	}
+	wantOther := twoFactorRows{challenges: 2, credentials: 1, recoveryCodes: 2}
+	if got := twoFactorRowCounts(t, otherEmail); got != wantOther {
+		t.Errorf("other user's two-factor rows = %+v, want %+v unchanged", got, wantOther)
+	}
+}
 
 // buildFreeBusyLinksTestRouter serves the free/busy link issuer endpoints
 // with real repositories.

@@ -199,3 +199,19 @@ func TestRoute_ResetPassword_concurrentSameToken_onlyOneSucceeds(t *testing.T) {
 		t.Errorf("status counts = %v, want one 204 and %d 410", counts, n-1)
 	}
 }
+
+func TestRoute_ResetPassword_deletesTwoFactorChallengesAndKeepsSettings(t *testing.T) {
+	setupRouteTest(t)
+	router := buildRouteTestRouter()
+	const email, otherEmail = "reset-2fa@ex.com", "reset-2fa-other@ex.com"
+	signupAndGetCookie(t, router, email)
+	signupAndGetCookie(t, router, otherEmail)
+	token := requestResetToken(t, router, email)
+	seedRouteTestTwoFactor(t, email)
+	seedRouteTestTwoFactor(t, otherEmail)
+
+	if res := postReset(t, router, token, resetNewPassword); res.code != http.StatusNoContent {
+		t.Fatalf("expected 204, got %d: %s", res.code, res.body)
+	}
+	assertTwoFactorChallengesDeleted(t, email, otherEmail)
+}

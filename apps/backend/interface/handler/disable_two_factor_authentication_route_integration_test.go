@@ -105,22 +105,6 @@ func insertRouteTestPendingTwoFactor(t *testing.T, userID string, cookie *http.C
 		VALUES (gen_random_uuid()::text, $1, NOW() + INTERVAL '5 minutes')`, userID)
 }
 
-func twoFactorRowCounts(t *testing.T, userID string) map[string]int {
-	t.Helper()
-	counts := map[string]int{}
-	for _, table := range []string{
-		tableTotpCredentials, tableRecoveryCodes, tableTotpRegistrations, tableTwoFactorChallenge,
-	} {
-		var n int
-		if err := routeTestPool.QueryRow(t.Context(),
-			"SELECT COUNT(*) FROM "+table+" WHERE user_id = $1", userID).Scan(&n); err != nil {
-			t.Fatalf("count %s: %v", table, err)
-		}
-		counts[table] = n
-	}
-	return counts
-}
-
 func disabledEmailCount(t *testing.T, userID string) int {
 	t.Helper()
 	var n int
@@ -135,28 +119,16 @@ func disabledEmailCount(t *testing.T, userID string) int {
 	return n
 }
 
-func assertTwoFactorRows(t *testing.T, userID string, want map[string]int) {
+func assertTwoFactorRows(t *testing.T, email string, want twoFactorRows) {
 	t.Helper()
-	got := twoFactorRowCounts(t, userID)
-	for table, n := range want {
-		if got[table] != n {
-			t.Errorf("%s rows = %d, want %d", table, got[table], n)
-		}
+	if got := twoFactorRowCounts(t, email); got != want {
+		t.Errorf("two-factor rows of %s = %+v, want %+v", email, got, want)
 	}
 }
 
-const (
-	tableTotpCredentials    = "user_totp_credentials"
-	tableRecoveryCodes      = "user_recovery_codes"
-	tableTotpRegistrations  = "totp_registrations"
-	tableTwoFactorChallenge = "two_factor_challenges"
-)
-
 var (
-	twoFactorEnabledRows  = map[string]int{tableTotpCredentials: 1, tableRecoveryCodes: 10}
-	twoFactorDisabledRows = map[string]int{
-		tableTotpCredentials: 0, tableRecoveryCodes: 0, tableTotpRegistrations: 0, tableTwoFactorChallenge: 0,
-	}
+	twoFactorEnabledRows  = twoFactorRows{credentials: 1, recoveryCodes: 10}
+	twoFactorDisabledRows = twoFactorRows{}
 )
 
 func TestRoute_DisableTwoFactorAuthentication_withoutSession_returns401(t *testing.T) {
@@ -189,10 +161,9 @@ func TestRoute_DisableTwoFactorAuthentication_correctPasswordAndCode_disablesOnl
 	if got.code != http.StatusNoContent || got.body != "" {
 		t.Fatalf("response = %+v, want 204 without a body", got)
 	}
-	assertTwoFactorRows(t, userID, twoFactorDisabledRows)
-	assertTwoFactorRows(t, otherID, map[string]int{
-		tableTotpCredentials: 1, tableRecoveryCodes: 10, tableTotpRegistrations: 1, tableTwoFactorChallenge: 1,
-	})
+	assertTwoFactorRows(t, email, twoFactorDisabledRows)
+	assertTwoFactorRows(t, otherEmail,
+		twoFactorRows{challenges: 1, credentials: 1, recoveryCodes: 10, registrations: 1})
 	if n := userLockState(t, email).failedCount; n != 0 {
 		t.Errorf("failed_login_count = %d, want 0", n)
 	}
@@ -211,7 +182,8 @@ func TestRoute_DisableTwoFactorAuthentication_correctPasswordAndCode_disablesOnl
 func TestRoute_DisableTwoFactorAuthentication_recoveryCode_disables(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
-	cookie := signupAndGetCookie(t, router, "disable-2fa-recovery@ex.com")
+	const email = "disable-2fa-recovery@ex.com"
+	cookie := signupAndGetCookie(t, router, email)
 	userID := getUserIDFromCookie(t, router, cookie)
 	enabled := enableRouteTestTwoFactor(t, userID)
 
@@ -221,14 +193,15 @@ func TestRoute_DisableTwoFactorAuthentication_recoveryCode_disables(t *testing.T
 	if got.code != http.StatusNoContent {
 		t.Fatalf("response = %+v, want 204", got)
 	}
-	assertTwoFactorRows(t, userID, twoFactorDisabledRows)
+	assertTwoFactorRows(t, email, twoFactorDisabledRows)
 }
 
 // An SSO session disables with the password alone (SPEC-016).
 func TestRoute_DisableTwoFactorAuthentication_ssoSession_disablesWithPasswordOnly(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
-	cookie := signupAndGetCookie(t, router, "disable-2fa-sso@ex.com")
+	const email = "disable-2fa-sso@ex.com"
+	cookie := signupAndGetCookie(t, router, email)
 	userID := getUserIDFromCookie(t, router, cookie)
 	enableRouteTestTwoFactor(t, userID)
 	execRouteTestSQL(t, "UPDATE sessions SET issued_via = 'sso' WHERE user_id = $1", userID)
@@ -238,7 +211,7 @@ func TestRoute_DisableTwoFactorAuthentication_ssoSession_disablesWithPasswordOnl
 	if got.code != http.StatusNoContent {
 		t.Fatalf("response = %+v, want 204", got)
 	}
-	assertTwoFactorRows(t, userID, twoFactorDisabledRows)
+	assertTwoFactorRows(t, email, twoFactorDisabledRows)
 }
 
 func TestRoute_DisableTwoFactorAuthentication_withoutCodeInPasswordSession_returns400AndCounts(t *testing.T) {
@@ -258,7 +231,7 @@ func TestRoute_DisableTwoFactorAuthentication_withoutCodeInPasswordSession_retur
 	if n := userLockState(t, email).failedCount; n != 1 {
 		t.Errorf("failed_login_count = %d, want 1", n)
 	}
-	assertTwoFactorRows(t, userID, twoFactorEnabledRows)
+	assertTwoFactorRows(t, email, twoFactorEnabledRows)
 }
 
 func TestRoute_DisableTwoFactorAuthentication_fifthFailure_locksAndRequestsLockEmail(t *testing.T) {
@@ -291,7 +264,7 @@ func TestRoute_DisableTwoFactorAuthentication_fifthFailure_locksAndRequestsLockE
 	if got != want {
 		t.Errorf("locked: response = %+v, want %+v", got, want)
 	}
-	assertTwoFactorRows(t, userID, twoFactorEnabledRows)
+	assertTwoFactorRows(t, email, twoFactorEnabledRows)
 }
 
 // Another tab disabled it first: the wrong password is neither compared nor

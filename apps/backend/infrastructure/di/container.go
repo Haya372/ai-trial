@@ -59,6 +59,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase/ratelimit"
 	"github.com/Haya372/ai-trial/backend/usecase/sso"
 	taguc "github.com/Haya372/ai-trial/backend/usecase/tag"
+	"github.com/Haya372/ai-trial/backend/usecase/twofactor"
 )
 
 const serviceName = "ai-trial-backend"
@@ -183,6 +184,7 @@ func providers(ctx context.Context) []any {
 		newLinkIdentityExecutor,
 		newCompleteAuthorizationExecutor,
 		newUnlinkIdentityExecutor,
+		newStartRegistrationExecutor,
 		newReissueRecoveryCodesExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
@@ -339,10 +341,11 @@ func newResetPasswordExecutor(
 	tr passwordresettoken.Repository,
 	sr session.Repository,
 	cr emailchangerequest.Repository,
+	chr twofactorchallenge.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) handler.ResetPasswordExecutor {
-	return authuc.NewResetPasswordCommand(ur, tr, sr, cr, tx, clock)
+	return authuc.NewResetPasswordCommand(ur, tr, sr, cr, chr, tx, clock)
 }
 
 func newConfirmEmailChangeExecutor(
@@ -388,13 +391,14 @@ func newChangePasswordExecutor(
 	ur user.Repository,
 	sr session.Repository,
 	cr emailchangerequest.Repository,
+	chr twofactorchallenge.Repository,
 	nr emailnotification.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 	templates emailnotification.TemplateRegistry,
 	origin authuc.WebAppOrigin,
 ) handler.ChangePasswordExecutor {
-	return authuc.NewChangePasswordCommand(ur, sr, cr, nr, tx, clock, templates, origin)
+	return authuc.NewChangePasswordCommand(ur, sr, cr, chr, nr, tx, clock, templates, origin)
 }
 
 func newDisableTwoFactorExecutor(
@@ -420,10 +424,11 @@ func newSetupPasswordExecutor(
 	ur user.Repository,
 	sr session.Repository,
 	cr emailchangerequest.Repository,
+	chr twofactorchallenge.Repository,
 	tx usecase.TransactionManager,
 	clock usecase.Clock,
 ) handler.SetupPasswordExecutor {
-	return authuc.NewSetupPasswordCommand(ur, sr, cr, tx, clock)
+	return authuc.NewSetupPasswordCommand(ur, sr, cr, chr, tx, clock)
 }
 
 func newWithdrawAccountExecutor(
@@ -459,6 +464,18 @@ func newUnlinkIdentityExecutor(
 	clock usecase.Clock,
 ) handler.UnlinkIdentityExecutor {
 	return sso.NewUnlinkIdentityCommand(registry, ur, sr, ir, tx, clock)
+}
+
+func newStartRegistrationExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	cr tfc.Repository,
+	rr totpregistration.Repository,
+	cipher totp.SecretCipher,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.StartRegistrationExecutor {
+	return twofactor.NewStartRegistrationCommand(ur, sr, cr, rr, cipher, tx, clock)
 }
 
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
@@ -711,6 +728,8 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/auth/me", withdrawal.WithdrawAccount)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Delete("/auth/me/identities/{provider}", identity.UnlinkIdentity)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Post("/auth/me/two-factor-authentication/registrations", twoFactor.StartRegistration)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events", ev.ServeHTTP)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/events/search", evSearch.SearchEvents)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/events", ev.CreateEvent)

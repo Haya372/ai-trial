@@ -72,7 +72,7 @@ func postReissueRecoveryCodes(
 	sess := sessiontest.New(t, uuid.New(), u.ID(), time.Now().Add(time.Hour))
 	ctx := context.WithValue(t.Context(), ctxkey.User, u)
 	ctx = context.WithValue(ctx, ctxkey.Session, sess)
-	handler.NewTwoFactorHandler(rt.exec, nil, mp, testLogger).ReissueRecoveryCodes(
+	handler.NewTwoFactorHandler(nil, rt.exec, nil, mp, testLogger).ReissueRecoveryCodes(
 		rt.rec,
 		httptest.NewRequestWithContext(ctx, http.MethodPost, reissueRecoveryCodesPath, strings.NewReader(body)),
 	)
@@ -195,7 +195,7 @@ func TestTwoFactorHandler_ReissueRecoveryCodes_notAuthenticated_returns401(t *te
 	req := httptest.NewRequestWithContext(
 		t.Context(), http.MethodPost, reissueRecoveryCodesPath, strings.NewReader(reissueBody),
 	)
-	handler.NewTwoFactorHandler(exec, nil, mp, testLogger).ReissueRecoveryCodes(rec, req)
+	handler.NewTwoFactorHandler(nil, exec, nil, mp, testLogger).ReissueRecoveryCodes(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", rec.Code)

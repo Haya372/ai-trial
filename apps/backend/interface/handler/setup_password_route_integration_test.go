@@ -110,3 +110,20 @@ func TestRoute_SetupPassword_passwordAlreadySet_returns409(t *testing.T) {
 		t.Errorf("login with the original password = %d, want 200", res.code)
 	}
 }
+
+func TestRoute_SetupPassword_deletesTwoFactorChallengesAndKeepsSettings(t *testing.T) {
+	setupRouteTest(t)
+	router := buildRouteTestRouter()
+	const email, otherEmail = "setup-2fa@ex.com", "setup-2fa-other@ex.com"
+	current := signupAndGetCookie(t, router, email)
+	signupAndGetCookie(t, router, otherEmail)
+	seedRouteTestTwoFactor(t, email)
+	seedRouteTestTwoFactor(t, otherEmail)
+	execRouteTestSQL(t, "UPDATE users SET password_hash = NULL WHERE email = $1", email)
+	execRouteTestSQL(t, "UPDATE sessions SET reauthenticated_at = NOW() - INTERVAL '1 minute'")
+
+	if got := postSetupPasswordRoute(t, router, current); got.code != http.StatusNoContent {
+		t.Fatalf("response = %+v, want 204", got)
+	}
+	assertTwoFactorChallengesDeleted(t, email, otherEmail)
+}
