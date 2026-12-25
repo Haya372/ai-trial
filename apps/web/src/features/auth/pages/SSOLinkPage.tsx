@@ -68,6 +68,11 @@ function SSOLinkForm({
   const { t } = useTranslation('auth')
   const { form, onSubmit, ended, serverError, notice, clearServerError } =
     useSSOLinkForm({ twoFactorEnabled, refetchLink, onLinked })
+  // The mismatch concerns both inputs and goes under the last one; the other
+  // errors stay under the password as in SPEC-012.
+  const codeServerError =
+    serverError === 'passwordOrCodeMismatch' ? serverError : null
+  const passwordServerError = codeServerError === null ? serverError : null
   const { cancel, isCancelling } = useSSOLinkCancel(onCancelled)
 
   switch (ended) {
@@ -109,9 +114,9 @@ function SSOLinkForm({
                     field.onChange(e)
                   }}
                 />
-                {!twoFactorEnabled && serverError && !fieldState.error ? (
+                {passwordServerError && !fieldState.error ? (
                   <ServerErrorMessage>
-                    {t(`sso.link.errors.${serverError}`)}
+                    {t(`sso.link.errors.${passwordServerError}`)}
                   </ServerErrorMessage>
                 ) : (
                   <FormMessage />
@@ -127,7 +132,7 @@ function SSOLinkForm({
               control={form.control}
               name="code"
               render={({ field, fieldState }) => {
-                const hasError = !!fieldState.error || serverError !== null
+                const hasError = !!fieldState.error || codeServerError !== null
                 return (
                   <FormItem>
                     <FormLabel>{t('sso.link.codeLabel')}</FormLabel>
@@ -144,9 +149,9 @@ function SSOLinkForm({
                         field.onChange(e)
                       }}
                     />
-                    {serverError && !fieldState.error ? (
+                    {codeServerError && !fieldState.error ? (
                       <ServerErrorMessage>
-                        {t(`sso.link.errors.${serverError}`)}
+                        {t(`sso.link.errors.${codeServerError}`)}
                       </ServerErrorMessage>
                     ) : (
                       <FormMessage />

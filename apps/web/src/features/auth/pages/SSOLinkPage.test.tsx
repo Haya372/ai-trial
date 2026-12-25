@@ -391,6 +391,23 @@ describe('SSOLinkPage', () => {
       expect(codeInput().value).toBe('')
     })
 
+    it('通信に失敗したら、パスワード欄の下に通信失敗のエラーを表示し、入力を保持する', async () => {
+      await renderReadyPage(undefined, true)
+      vi.mocked(completeSSOLink).mockRejectedValueOnce(new TypeError('x'))
+      submitWithCode('Password1!', '123456')
+      const message = await screen.findByText(NETWORK_MESSAGE)
+      expect(
+        passwordInput().compareDocumentPosition(message) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+      expect(
+        message.compareDocumentPosition(codeInput()) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+      expect(passwordInput().value).toBe('Password1!')
+      expect(codeInput().value).toBe('123456')
+    })
+
     it('コードを入力し直すと、サーバーのエラーが消える', async () => {
       await renderReadyPage(undefined, true)
       vi.mocked(completeSSOLink).mockResolvedValueOnce(
