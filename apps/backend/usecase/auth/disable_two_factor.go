@@ -114,13 +114,27 @@ func (c *DisableTwoFactorCommand) judge(
 	}
 
 	if matchErr != nil {
-		return "", fmt.Errorf("compare password: %w", matchErr), c.recordFailure(ctx, current, now)
+		return c.reject(ctx, current, now, fmt.Errorf("compare password: %w", matchErr))
 	}
 	factor, codeErr := c.verifySecondFactor(in, cred, now)
 	if codeErr != nil {
-		return "", codeErr, c.recordFailure(ctx, current, now)
+		return c.reject(ctx, current, now, codeErr)
 	}
 	return factor, nil, c.disable(ctx, current, now)
+}
+
+// reject counts only a wrong password or code. A failure of bcrypt, the
+// cipher or the hasher is the server's, so it rolls back uncounted instead of
+// locking a user who typed everything right (SPEC-016).
+func (c *DisableTwoFactorCommand) reject(
+	ctx context.Context, current user.User, now time.Time, err error,
+) (SecondFactor, error, error) {
+	if !errors.Is(err, user.ErrPasswordMismatch) &&
+		!errors.Is(err, twofactorcredential.ErrTotpCodeMismatch) &&
+		!errors.Is(err, twofactorcredential.ErrRecoveryCodeMismatch) {
+		return "", nil, err
+	}
+	return "", err, c.recordFailure(ctx, current, now)
 }
 
 // verifySecondFactor treats six digits as an authenticator code and anything

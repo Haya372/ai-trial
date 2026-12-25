@@ -390,6 +390,32 @@ func TestDisableTwoFactorCommand_Execute_DeleteFails_RollsBack(t *testing.T) {
 	}
 }
 
+// A secret that cannot be decrypted is a server failure, not a wrong code, so
+// it must not count toward the lock.
+func TestDisableTwoFactorCommand_Execute_DecryptFails_RollsBackWithoutCounting(t *testing.T) {
+	f := newDisableTwoFactorFixture(t, userState{})
+	enc, kv, err := twofactortest.Cipher{Current: 1}.Encrypt(uuid.New(), f.secret)
+	if err != nil {
+		t.Fatalf("Encrypt() unexpected error: %v", err)
+	}
+	if f.cred, err = twofactorcredential.Restore(twofactorcredential.RestoreParams{
+		UserID: f.user.ID(), EncryptedSecret: enc, KeyVersion: kv, EnabledAt: fixedNow, CreatedAt: fixedNow,
+	}); err != nil {
+		t.Fatalf("Restore() unexpected error: %v", err)
+	}
+	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil)
+	f.creds.EXPECT().FindByUserIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.cred, nil)
+
+	_, err = f.execute(testPassword, f.code(t))
+
+	if err == nil || errors.Is(err, twofactorcredential.ErrTotpCodeMismatch) {
+		t.Fatalf("error = %v, want a decryption failure", err)
+	}
+	if f.tx.result == nil {
+		t.Error("transaction committed, want rollback")
+	}
+}
+
 func TestDisableTwoFactorCommand_Execute_UserDeletedBeforeLock_ReturnsUserNotFound(t *testing.T) {
 	f := newDisableTwoFactorFixture(t, userState{})
 	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(nil, user.ErrUserNotFound)
