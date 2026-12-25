@@ -24,6 +24,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/event"
 	"github.com/Haya372/ai-trial/backend/domain/eventshare"
 	"github.com/Haya372/ai-trial/backend/domain/eventsubscription"
+	"github.com/Haya372/ai-trial/backend/domain/freebusylink"
 	"github.com/Haya372/ai-trial/backend/domain/passwordresettoken"
 	rs "github.com/Haya372/ai-trial/backend/domain/recurringeventseries"
 	"github.com/Haya372/ai-trial/backend/domain/service/occurrencetarget"
@@ -137,6 +138,7 @@ func providers(ctx context.Context) []any {
 		repository.NewTotpRegistrationRepository,
 		repository.NewTwoFactorChallengeRepository,
 		repository.NewFreeBusyLinkQueryRepository,
+		repository.NewFreeBusyLinkRepository,
 		newTwoFactorMasterKeys,
 		twofactorcrypto.NewSecretCipher,
 		twofactorcrypto.NewRecoveryCodeHasher,
@@ -171,6 +173,7 @@ func providers(ctx context.Context) []any {
 		newUpdateTagExecutor,
 		newDeleteTagExecutor,
 		newListFreeBusyLinksExecutor,
+		newDeleteFreeBusyLinkExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
 		newCreateAuthorizationExecutor,
@@ -493,6 +496,12 @@ func newListFreeBusyLinksExecutor(
 	return freebusylinkuc.NewListLinksQuery(s, clock)
 }
 
+func newDeleteFreeBusyLinkExecutor(
+	r freebusylink.Repository, tx usecase.TransactionManager,
+) handler.DeleteFreeBusyLinkExecutor {
+	return freebusylinkuc.NewDeleteLinkCommand(r, tx)
+}
+
 func newCreateShareExecutor(
 	owned *ownedevent.Finder, sr eventshare.Repository, tx usecase.TransactionManager,
 ) handler.CreateShareExecutor {
@@ -692,5 +701,6 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Put("/tags/{id}", tg.UpdateTag)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/tags/{id}", tg.DeleteTag)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy-links", fbl.ListFreeBusyLinks)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/free-busy-links/{id}", fbl.DeleteFreeBusyLink)
 	return r
 }
