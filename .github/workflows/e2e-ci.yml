@@ -47,6 +47,8 @@ jobs:
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/ai_trial_dev?sslmode=disable
       REDIS_URL: redis://localhost:6379/0
+      # Same test-only value as .env.example (ADR-051). Production uses another.
+      TWO_FACTOR_MASTER_KEYS: "1:qtOEcczY7113pleDZYGpmZiDWZewzAHSnwiYdbyI0j8"
     steps:
       - uses: actions/checkout@v7.0.1
         with:

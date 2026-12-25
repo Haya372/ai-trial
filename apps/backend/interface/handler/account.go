@@ -71,6 +71,15 @@ func toAccountResponse(out accountuc.GetAccountOutput) api.AccountResponse {
 		DisplayName: out.Account.DisplayName,
 		HasPassword: out.Account.HasPassword,
 		Identities:  make([]api.AccountIdentityResponse, len(out.Account.Identities)),
+		TwoFactor:   api.AccountTwoFactorResponse{Enabled: out.Account.TwoFactor != nil},
+		// The enum mirrors session.IssuedVia, which rejects any other value.
+		SessionIssuedVia: api.AccountResponseSessionIssuedVia(out.SessionIssuedVia),
+	}
+	if tf := out.Account.TwoFactor; tf != nil {
+		enabledAt := tf.EnabledAt.UTC()
+		resp.TwoFactor.EnabledAt = &enabledAt
+		remaining := tf.RecoveryCodeRemaining
+		resp.TwoFactor.RecoveryCodeRemaining = &remaining
 	}
 	for i, identity := range out.Account.Identities {
 		resp.Identities[i] = api.AccountIdentityResponse{

@@ -18,6 +18,13 @@ type AccountReadModel struct {
 	HasPassword bool
 	// Identities are in the order they were linked.
 	Identities []IdentityReadModel
+	// TwoFactor is nil while two-factor authentication is disabled.
+	TwoFactor *TwoFactorReadModel
+}
+
+type TwoFactorReadModel struct {
+	EnabledAt             time.Time
+	RecoveryCodeRemaining int
 }
 
 type IdentityReadModel struct {
@@ -29,6 +36,7 @@ type GetAccountOutput struct {
 	Account AccountReadModel
 	// ReauthenticatedUntil is nil unless the session is reauthenticated now.
 	ReauthenticatedUntil *time.Time
+	SessionIssuedVia     session.IssuedVia
 }
 
 type GetAccountQuery struct {
@@ -48,5 +56,6 @@ func (q *GetAccountQuery) Execute(ctx context.Context, sess session.Session) (Ge
 	return GetAccountOutput{
 		Account:              a,
 		ReauthenticatedUntil: sess.ReauthenticatedUntil(q.clock.Now()),
+		SessionIssuedVia:     sess.IssuedVia(),
 	}, nil
 }

@@ -5,6 +5,8 @@ required:
   - displayName
   - hasPassword
   - identities
+  - twoFactor
+  - sessionIssuedVia
 properties:
   id:
     type: string
@@ -31,3 +33,14 @@ properties:
     description: >-
       When the session's reauthentication expires, in UTC (ending with Z).
       Omitted when the session is not reauthenticated or it has expired.
+  twoFactor:
+    $ref: "./AccountTwoFactorResponse.yaml"
+  sessionIssuedVia:
+    type: string
+    enum: ["password", "sso"]
+    # Without these, oapi-codegen declares package-level constants named
+    # Password and Sso, which other enums would collide with.
+    x-enum-varnames: ["SessionIssuedViaPassword", "SessionIssuedViaSSO"]
+    description: >-
+      How the current session was issued. The SPA uses it only to switch what
+      the disable dialog shows; the server makes the decision.

@@ -82,8 +82,13 @@ func TestAccountHandler_GetAccount_fullAccount_returnsAllFieldsInUTC(t *testing.
 			Identities: []accountuc.IdentityReadModel{
 				{Provider: testSSOProvider, LinkedAt: time.Date(2026, 12, 1, 18, 0, 0, 0, jst)},
 			},
+			TwoFactor: &accountuc.TwoFactorReadModel{
+				EnabledAt:             time.Date(2026, 12, 2, 18, 0, 0, 0, jst),
+				RecoveryCodeRemaining: 3,
+			},
 		},
 		ReauthenticatedUntil: &until,
+		SessionIssuedVia:     session.IssuedViaSSO,
 	}, nil)
 
 	if rec.Code != http.StatusOK {
@@ -95,17 +100,20 @@ func TestAccountHandler_GetAccount_fullAccount_returnsAllFieldsInUTC(t *testing.
 		"displayName": "Account Owner",
 		"hasPassword": true,
 		"identities": [{"provider": "mock", "linkedAt": "2026-12-01T09:00:00Z"}],
-		"reauthenticatedUntil": "2026-12-11T10:10:00Z"
+		"reauthenticatedUntil": "2026-12-11T10:10:00Z",
+		"twoFactor": {"enabled": true, "enabledAt": "2026-12-02T09:00:00Z", "recoveryCodeRemaining": 3},
+		"sessionIssuedVia": "sso"
 	}`)
 }
 
-func TestAccountHandler_GetAccount_noIdentities_notReauthenticated_returnsEmptyArrayAndOmitsField(t *testing.T) {
+func TestAccountHandler_GetAccount_minimalAccount_returnsEmptyArrayAndOmitsOptionalFields(t *testing.T) {
 	rec := getAccount(t, newAccountTestSession(t), accountuc.GetAccountOutput{
 		Account: accountuc.AccountReadModel{
 			ID:          uuid.MustParse("dddddddd-dddd-dddd-dddd-dddddddddddd"),
 			Email:       testAliceEmail,
 			DisplayName: "Account Owner",
 		},
+		SessionIssuedVia: session.IssuedViaPassword,
 	}, nil)
 
 	if rec.Code != http.StatusOK {
@@ -116,7 +124,9 @@ func TestAccountHandler_GetAccount_noIdentities_notReauthenticated_returnsEmptyA
 		"email": "alice@example.com",
 		"displayName": "Account Owner",
 		"hasPassword": false,
-		"identities": []
+		"identities": [],
+		"twoFactor": {"enabled": false},
+		"sessionIssuedVia": "password"
 	}`)
 }
 

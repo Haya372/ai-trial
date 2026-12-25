@@ -81,7 +81,6 @@ artifact名は `SPEC-XXX 画面モック`・`SPEC-XXX 画面遷移` とする（
 gh pr-artifact publish <PR番号> "<作業ディレクトリ>/ui-mock/SPEC-XXX/screens.html#SPEC-XXX 画面モック" "<作業ディレクトリ>/ui-mock/SPEC-XXX/flow.html#SPEC-XXX 画面遷移"
 ```
 
-- Claude Codeでは `gh` はsandbox外で実行されるため、ファイルはスクラッチパッドの絶対パスで渡す（`$TMPDIR` はsandbox内と値が異なる）。パイプ・`&&`・`;` で他のコマンドと連結すると、コマンド全体がsandbox内で実行されて認証に失敗するため、単独で実行する
 - 発行したartifactは、発行時点のPRのheadコミットに紐づく。`gh pr-artifact list` と「成果物」タブは、headコミットに紐づく版を表示する
 
 発行後、`gh pr-artifact list <PR番号> --json number,name,url` で2件が表示されることを確認し、artifactのURLをユーザーに伝える。

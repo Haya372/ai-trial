@@ -38,6 +38,8 @@ git checkout -b <first-branch>
 gh stack init
 ```
 
+Claude Codeで `git checkout main` が `.agents/skills`・`.claude/settings.json`・`.claude/hooks` のファイルの書き換えで `Operation not permitted` になった場合は、sandbox 内では書き込めないため、ユーザーにプロンプトで `! git checkout main` を実行するよう依頼する。
+
 ### ステップ 3: ブランチを積み上げる
 
 1つ目の関心事を実装・コミットしたら、次のブランチを追加する。

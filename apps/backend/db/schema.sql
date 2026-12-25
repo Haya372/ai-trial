@@ -198,3 +198,45 @@ CREATE TABLE email_change_requests (
 );
 
 CREATE UNIQUE INDEX idx_email_change_requests_user_id ON email_change_requests (user_id);
+
+CREATE TABLE user_totp_credentials (
+    user_id             UUID        PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    encrypted_secret    BYTEA       NOT NULL,
+    key_version         SMALLINT    NOT NULL,
+    last_used_time_step BIGINT      NOT NULL DEFAULT 0 CHECK (last_used_time_step >= 0),
+    enabled_at          TIMESTAMPTZ NOT NULL,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE user_recovery_codes (
+    id          UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id     UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash   TEXT        NOT NULL,
+    key_version SMALLINT    NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX idx_user_recovery_codes_user_id_code_hash ON user_recovery_codes (user_id, code_hash);
+
+CREATE TABLE free_busy_links (
+    id             UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id        UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash     TEXT        NOT NULL UNIQUE,
+    recipient_note TEXT        NOT NULL DEFAULT '',
+    start_date     DATE        NOT NULL,
+    end_date       DATE        NOT NULL,
+    weekday_mask   SMALLINT    NOT NULL,
+    start_minute   SMALLINT    NOT NULL,
+    end_minute     SMALLINT    NOT NULL,
+    timezone       TEXT        NOT NULL,
+    expires_at     TIMESTAMPTZ NOT NULL,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (end_date >= start_date AND end_date - start_date <= 59),
+    CHECK (weekday_mask BETWEEN 1 AND 127),
+    CHECK (start_minute >= 0 AND end_minute <= 1440 AND start_minute < end_minute
+           AND start_minute % 30 = 0 AND end_minute % 30 = 0),
+    CHECK (char_length(recipient_note) <= 50),
+    CHECK (char_length(timezone) BETWEEN 1 AND 100)
+);
+
+CREATE INDEX idx_free_busy_links_user_id_created_at ON free_busy_links (user_id, created_at DESC);

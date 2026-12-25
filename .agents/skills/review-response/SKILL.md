@@ -218,6 +218,8 @@ git diff $(git merge-base HEAD origin/<baseRefName>) origin/<baseRefName> --stat
 | `stack-pr` スキルで作成したスタックPR | `stack-pr` スキルの「ステップ 5: レビュー後の修正」の `gh stack rebase`。push も同じ節の `gh stack submit` で行う |
 | それ以外 | `git merge origin/<baseRefName>` |
 
+Claude Codeで、取り込む変更に `.agents/skills`・`.claude/settings.json`・`.claude/hooks` のファイルが含まれる場合は、sandbox 内では書き込めずに失敗するため、ユーザーにプロンプトで `! git merge origin/<baseRefName>` を実行するよう依頼する。途中で失敗した場合は、先に `git merge --abort` で戻す。
+
 取り込んだ後は、衝突がなかった場合も、次の2つを確認してから push する。
 
 - 取り込む前に一覧にした変更に、このPRで追加した定数・ヘルパー・エラー・スキーマと同じ役割のものがないか。あれば、このPRの側を削除して取り込んだ側を使う

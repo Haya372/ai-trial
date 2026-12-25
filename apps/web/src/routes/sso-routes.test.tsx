@@ -113,6 +113,8 @@ describe('SSO routes', () => {
           displayName: 'Alice',
           hasPassword: false,
           identities: [],
+          twoFactor: { enabled: false },
+          sessionIssuedVia: 'sso',
         },
         headers: new Headers(),
       })
