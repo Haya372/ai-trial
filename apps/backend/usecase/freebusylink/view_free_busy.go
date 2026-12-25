@@ -13,8 +13,7 @@ type ViewFreeBusyOutput struct {
 	Timezone             string
 	StartMinute          int
 	EndMinute            int
-	// Days is never nil so the API returns [] rather than null when nothing
-	// is left to show (SPEC-015).
+	// Days is never nil: SPEC-015 answers days as [] when no day is left.
 	Days []freebusylink.DaySlots
 }
 
@@ -52,9 +51,9 @@ func (q *ViewFreeBusyQuery) Execute(ctx context.Context, token freebusylink.Toke
 	if len(windows) == 0 {
 		return out, nil
 	}
-	// Windows are in date order and never overlap, so the first and last
-	// bound every window; fetching only that range keeps the query small
-	// (SPEC-015).
+	// ExpandWindows returns the windows in date order, each within its own
+	// date, so the first and last bound every window; fetching only that
+	// range keeps the query small (SPEC-015).
 	events, err := q.busyQuery.ListBusyIntervals(
 		ctx, l.UserID(), windows[0].StartAt, windows[len(windows)-1].EndAt)
 	if err != nil {

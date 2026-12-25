@@ -45,8 +45,6 @@ func (h *FreeBusyHandler) GetFreeBusy(w http.ResponseWriter, r *http.Request) {
 	// gets the same 404 as a missing link (SPEC-015).
 	out, err := h.viewFreeBusy.Execute(r.Context(), freebusylink.NewToken(chi.URLParam(r, "token")))
 	if err != nil {
-		// Missing, disabled and deleted-publisher links share one 404 message
-		// so the response doesn't tell them apart (SPEC-015).
 		writeDomainError(w, r, h.logger, err, map[string]domainErrorResponse{
 			freebusylink.CodeFreeBusyLinkNotFound: {
 				status: http.StatusNotFound, code: errCodeNotFound, message: "Free/busy link not found",
