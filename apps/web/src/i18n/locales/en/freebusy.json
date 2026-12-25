@@ -1,0 +1,42 @@
+{
+  "page": {
+    "title": "Share availability",
+    "backToCalendar": "Back to calendar",
+    "issueButton": "Create link"
+  },
+  "list": {
+    "loading": "Loading...",
+    "fetchError": "Could not load your availability links.",
+    "reload": "Reload",
+    "empty": "You have no active availability links.",
+    "noRecipientNote": "No recipient note",
+    "period": "{{start}} – {{end}}",
+    "expiresAt": "Until {{dateTime}}",
+    "createdAt": "Created {{dateTime}}",
+    "timeWindow": "{{start}}–{{end}}",
+    "timeZoneLabel": " ({{timeZone}})",
+    "timeZoneUnsupported": "(Expiry and creation times are shown in this device's time zone because {{timeZone}} is not supported.)",
+    "revoke": "Revoke",
+    "revokeAriaLabel": "Revoke the link for {{name}}"
+  },
+  "date": "{{month}}/{{day}}/{{year}}",
+  "dateTime": "{{month}}/{{day}}/{{year}} {{hour}}:{{minute}}",
+  "weekday": {
+    "1": "Mon",
+    "2": "Tue",
+    "3": "Wed",
+    "4": "Thu",
+    "5": "Fri",
+    "6": "Sat",
+    "7": "Sun"
+  },
+  "weekdaySeparator": ", ",
+  "revoke": {
+    "title": "Revoke this link?",
+    "description": "Once revoked, this link will no longer show your availability. This cannot be undone.",
+    "confirm": "Revoke",
+    "cancel": "Cancel",
+    "success": "Link revoked",
+    "error": "Could not revoke the link. Please try again later."
+  }
+}
