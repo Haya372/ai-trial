@@ -79,18 +79,23 @@ func TestIssue_valid(t *testing.T) {
 }
 
 func TestIssue_acceptsBoundaries(t *testing.T) {
+	// Built here rather than in the cases, which run in subtests and so
+	// must not call t.Fatal on this test.
+	jan5 := mustDate(t, 2027, time.January, 5)
+	mar4 := mustDate(t, 2027, time.March, 4)
+	jan11 := mustDate(t, 2027, time.January, 11)
 	cases := map[string]func(p *fbl.IssueParams){
 		"start date is today in the link's timezone": func(p *fbl.IssueParams) {
 			// 00:30 JST on 2027-01-05 is still 2027-01-04 in UTC.
 			p.Now = time.Date(2027, time.January, 4, 15, 30, 0, 0, time.UTC)
-			p.StartDate = mustDate(t, 2027, time.January, 5)
+			p.StartDate = jan5
 		},
 		"one-day period": func(p *fbl.IssueParams) {
 			p.EndDate = p.StartDate
 			p.ExpiresAt = time.Date(2027, time.January, 4, 15, 0, 0, 0, time.UTC)
 		},
 		"exactly 60 days": func(p *fbl.IssueParams) {
-			p.EndDate = mustDate(t, 2027, time.March, 4)
+			p.EndDate = mar4
 		},
 		"window ends a minute after the rounded-up now": func(p *fbl.IssueParams) {
 			p.EndDate = p.StartDate
@@ -98,7 +103,7 @@ func TestIssue_acceptsBoundaries(t *testing.T) {
 			p.Now = time.Date(2027, time.January, 4, 8, 59, 0, 0, time.UTC) // 17:59:00 JST
 		},
 		"expiry a minute after the only window starts": func(p *fbl.IssueParams) {
-			p.StartDate = mustDate(t, 2027, time.January, 11)
+			p.StartDate = jan11
 			p.EndDate = p.StartDate
 			p.ExpiresAt = time.Date(2027, time.January, 11, 0, 1, 0, 0, time.UTC) // 9:01 JST
 		},
@@ -116,6 +121,13 @@ func TestIssue_acceptsBoundaries(t *testing.T) {
 }
 
 func TestIssue_rejectsEachError(t *testing.T) {
+	// Built here rather than in the cases, which run in subtests and so
+	// must not call t.Fatal on this test.
+	jan6 := mustDate(t, 2027, time.January, 6)
+	jan5 := mustDate(t, 2027, time.January, 5)
+	mar5 := mustDate(t, 2027, time.March, 5)
+	mar14 := mustDate(t, 2027, time.March, 14)
+	jan11 := mustDate(t, 2027, time.January, 11)
 	cases := []struct {
 		name   string
 		mutate func(p *fbl.IssueParams)
@@ -130,11 +142,11 @@ func TestIssue_rejectsEachError(t *testing.T) {
 			p.Now = time.Date(2027, time.January, 4, 15, 30, 0, 0, time.UTC)
 		}, fbl.ErrFreeBusyLinkStartDatePast},
 		{"end before start", func(p *fbl.IssueParams) {
-			p.StartDate = mustDate(t, 2027, time.January, 6)
-			p.EndDate = mustDate(t, 2027, time.January, 5)
+			p.StartDate = jan6
+			p.EndDate = jan5
 			p.ExpiresAt = time.Date(2027, time.January, 5, 15, 0, 0, 0, time.UTC)
 		}, fbl.ErrFreeBusyLinkEndBeforeStart},
-		{"61 days", func(p *fbl.IssueParams) { p.EndDate = mustDate(t, 2027, time.March, 5) },
+		{"61 days", func(p *fbl.IssueParams) { p.EndDate = mar5 },
 			fbl.ErrFreeBusyLinkPeriodTooLong},
 		{"no weekday", func(p *fbl.IssueParams) { p.Weekdays = nil },
 			fbl.ErrFreeBusyLinkNoWeekdaySelected},
@@ -153,7 +165,7 @@ func TestIssue_rejectsEachError(t *testing.T) {
 		}, fbl.ErrFreeBusyLinkNoMatchingDay},
 		{"only window skipped by DST", func(p *fbl.IssueParams) {
 			p.Timezone = newYork
-			p.StartDate = mustDate(t, 2027, time.March, 14)
+			p.StartDate = mar14
 			p.EndDate = p.StartDate
 			p.StartMinute, p.EndMinute = 2*60, 3*60
 			p.ExpiresAt = time.Date(2027, time.March, 15, 4, 0, 0, 0, time.UTC)
@@ -164,7 +176,7 @@ func TestIssue_rejectsEachError(t *testing.T) {
 			p.Now = time.Date(2027, time.January, 4, 8, 59, 30, 0, time.UTC) // 17:59:30 JST
 		}, fbl.ErrFreeBusyLinkNoFutureWindow},
 		{"expiry at the start of the only window", func(p *fbl.IssueParams) {
-			p.StartDate = mustDate(t, 2027, time.January, 11)
+			p.StartDate = jan11
 			p.EndDate = p.StartDate
 			p.ExpiresAt = time.Date(2027, time.January, 11, 0, 0, 0, 0, time.UTC) // 9:00 JST
 		}, fbl.ErrFreeBusyLinkNoFutureWindow},
@@ -232,12 +244,17 @@ func TestIssue_invalidTimezoneSkipsChecksThatNeedIt(t *testing.T) {
 }
 
 func TestIssue_skipsExpansionWhenItsInputsAreInvalid(t *testing.T) {
+	// Built here rather than in the cases, which run in subtests and so
+	// must not call t.Fatal on this test.
+	jan3 := mustDate(t, 2027, time.January, 3)
+	jan5 := mustDate(t, 2027, time.January, 5)
+	mar6 := mustDate(t, 2027, time.March, 6)
 	// Each case would add NoMatchingDay or NoFutureWindow if it were expanded.
 	for name, mutate := range map[string]func(p *fbl.IssueParams){
-		"end before start": func(p *fbl.IssueParams) { p.EndDate = mustDate(t, 2027, time.January, 3) },
+		"end before start": func(p *fbl.IssueParams) { p.EndDate = jan3 },
 		"61 days": func(p *fbl.IssueParams) {
-			p.StartDate = mustDate(t, 2027, time.January, 5)
-			p.EndDate = mustDate(t, 2027, time.March, 6)
+			p.StartDate = jan5
+			p.EndDate = mar6
 			p.Weekdays = []int{1, 2, 3, 4, 5, 6, 7}
 			p.ExpiresAt = time.Date(2027, time.January, 5, 0, 0, 0, 0, time.UTC) // 9:00 JST, the first start
 		},
