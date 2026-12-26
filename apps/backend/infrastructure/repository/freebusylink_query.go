@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/Haya372/ai-trial/backend/domain/freebusylink"
 	query "github.com/Haya372/ai-trial/backend/infrastructure/db/generated"
 	freebusylinkuc "github.com/Haya372/ai-trial/backend/usecase/freebusylink"
 )
@@ -56,4 +57,33 @@ func (r *freeBusyLinkQueryRepository) ListActiveByUser(
 		}
 	}
 	return links, nil
+}
+
+type freeBusyLinkViewQueryRepository struct {
+	baseRepository
+}
+
+func NewFreeBusyLinkViewQueryRepository(
+	pool *pgxpool.Pool, tp trace.TracerProvider,
+) freebusylinkuc.ViewLinkQueryService {
+	return &freeBusyLinkViewQueryRepository{baseRepository{pool: pool, tracer: tp.Tracer(tracerName)}}
+}
+
+func (r *freeBusyLinkViewQueryRepository) FindViewByTokenHash(
+	ctx context.Context, hash freebusylink.TokenHash,
+) (freebusylinkuc.ViewLinkReadModel, error) {
+	spanCtx, span := r.startDBSpan(ctx, "SELECT", freeBusyLinksTable)
+	row, err := r.querier(spanCtx).FindFreeBusyLinkViewByTokenHash(spanCtx, hash.String())
+	endDBSpanNotFound(span, err)
+	if notFound, wasNoRows, mappedErr := checkNotFound(err, freebusylink.ErrFreeBusyLinkNotFound); notFound {
+		if wasNoRows {
+			return freebusylinkuc.ViewLinkReadModel{}, mappedErr
+		}
+		return freebusylinkuc.ViewLinkReadModel{}, fmt.Errorf("find free busy link view by token hash: %w", mappedErr)
+	}
+	l, err := freeBusyLinkFromRow(row.FreeBusyLink)
+	if err != nil {
+		return freebusylinkuc.ViewLinkReadModel{}, err
+	}
+	return freebusylinkuc.ViewLinkReadModel{Link: l, PublisherDisplayName: row.PublisherDisplayName}, nil
 }

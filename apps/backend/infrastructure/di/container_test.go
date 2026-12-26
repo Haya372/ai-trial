@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"go.uber.org/mock/gomock"
 
@@ -34,18 +36,26 @@ const routerTestToken = "router-test-token"
 // calling one are exercised, so no database or use case is needed.
 func newNilHandlerTestRouter(t *testing.T, token string) http.Handler {
 	t.Helper()
+	r, _ := newNilHandlerTestRouterWithReader(t, token)
+	return r
+}
+
+// newNilHandlerTestRouterWithReader also returns the reader of the router's
+// HTTP metrics, for tests that check which labels a route records.
+func newNilHandlerTestRouterWithReader(t *testing.T, token string) (http.Handler, *sdkmetric.ManualReader) {
+	t.Helper()
 	t.Setenv("METRICS_BEARER_TOKEN", token)
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	return newRouter(
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		slog.New(slog.DiscardHandler),
 		tracenoop.NewTracerProvider(),
 		mp,
 		reader,
 		nil, // no trusted proxies in tests
-	)
+	), reader
 }
 
 func TestNewRouter_metricsRequiresBearerToken(t *testing.T) {
@@ -94,7 +104,7 @@ func TestNewRouter_ssoLinkRoutesArePublic(t *testing.T) {
 			reader := sdkmetric.NewManualReader()
 			mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 			r := newRouter(
-				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 				handler.NewSSOLinkHandler(nil, nil, nil, mp, slog.New(slog.DiscardHandler)),
 				nil, nil, nil, nil, nil, nil, nil, nil,
 				nil, nil,
@@ -127,7 +137,7 @@ func TestNewRouter_ssoAuthorizationRouteIsPublic(t *testing.T) {
 		sso.NewIdentityProviderRegistry(nil), nil, nil, nil, usecase.RealClock{}, logger,
 	)
 	r := newRouter(
-		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		handler.NewSSOAuthorizationHandler(create, logger),
 		nil, nil, nil, nil, nil, nil, nil,
 		nil, nil,
@@ -199,7 +209,7 @@ func TestNewRouter_ssoAuthorizationRouteResolvesSessionForReauth(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	exec := &captureAuthorizationExecutor{}
 	r := newRouter(
-		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		handler.NewSSOAuthorizationHandler(exec, logger),
 		nil, nil, nil, nil, nil, nil, nil,
 		sessRepo, userRepo,
@@ -298,4 +308,64 @@ func TestNewRouter_oversizedBodyReturns413(t *testing.T) {
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("status = %d, want 413", rec.Code)
 	}
+}
+
+// RequireAuth rejects a request without a cookie before it reaches the nil
+// handler, so this needs no database.
+func TestNewRouter_freeBusyRouteRequiresAuth(t *testing.T) {
+	r := newNilHandlerTestRouter(t, routerTestToken)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/free-busy/some-token", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
+	}
+}
+
+// SPEC-015 measures the viewing API's latency and its 404 and 410 responses
+// by filtering http_request_duration_seconds and http_requests_total on path
+// and status, so the path must be the route pattern, not the token.
+func TestNewRouter_freeBusyRouteRecordsMetricsByRoutePattern(t *testing.T) {
+	r, reader := newNilHandlerTestRouterWithReader(t, routerTestToken)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/free-busy/some-token", nil)
+	r.ServeHTTP(httptest.NewRecorder(), req)
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &rm); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	wantPath := attribute.String("path", "/free-busy/{token}")
+	for _, name := range []string{"http_requests_total", "http_request_duration_seconds"} {
+		if !hasDataPointWith(rm, name, wantPath) {
+			t.Errorf("%s: no data point with %v", name, wantPath)
+		}
+	}
+}
+
+func hasDataPointWith(rm metricdata.ResourceMetrics, name string, attr attribute.KeyValue) bool {
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != name {
+				continue
+			}
+			switch data := m.Data.(type) {
+			case metricdata.Sum[int64]:
+				for _, dp := range data.DataPoints {
+					if v, ok := dp.Attributes.Value(attr.Key); ok && v == attr.Value {
+						return true
+					}
+				}
+			case metricdata.Histogram[float64]:
+				for _, dp := range data.DataPoints {
+					if v, ok := dp.Attributes.Value(attr.Key); ok && v == attr.Value {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
 }

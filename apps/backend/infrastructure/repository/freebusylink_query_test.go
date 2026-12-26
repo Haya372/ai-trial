@@ -4,12 +4,14 @@ package repository_test
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/Haya372/ai-trial/backend/domain/freebusylink"
 	"github.com/Haya372/ai-trial/backend/infrastructure/repository"
 	freebusylinkuc "github.com/Haya372/ai-trial/backend/usecase/freebusylink"
 )
@@ -111,5 +113,56 @@ func TestFreeBusyLinkQueryRepository_ListActiveByUser_EmptyReturnsNoLinks(t *tes
 
 	if got == nil || len(got) != 0 {
 		t.Fatalf("got %#v, want an empty non-nil slice", got)
+	}
+}
+
+func newFreeBusyLinkViewQueryRepo() freebusylinkuc.ViewLinkQueryService {
+	return repository.NewFreeBusyLinkViewQueryRepository(testPool, testTracerProvider)
+}
+
+// An expired link is still returned so the use case can answer 410 rather
+// than 404 (SPEC-015).
+func TestFreeBusyLinkViewQueryRepository_FindViewByTokenHash_ReturnsExpiredLinkWithPublisherName(t *testing.T) {
+	setupTest(t)
+	u := createTestUser(t)
+	createTestUser(t)
+	past := time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
+	l := createFreeBusyLink(t, newTestFreeBusyLink(t, u.ID(), "fbl-view-expired", past.Add(time.Hour), past))
+
+	got, err := newFreeBusyLinkViewQueryRepo().FindViewByTokenHash(context.Background(), l.TokenHash())
+	if err != nil {
+		t.Fatalf("FindViewByTokenHash: %v", err)
+	}
+	assertSameFreeBusyLink(t, got.Link, l)
+	if got.PublisherDisplayName != u.DisplayName() {
+		t.Errorf("PublisherDisplayName: got %q, want %q", got.PublisherDisplayName, u.DisplayName())
+	}
+}
+
+func TestFreeBusyLinkViewQueryRepository_FindViewByTokenHash_UnknownHashIsNotFound(t *testing.T) {
+	setupTest(t)
+	u := createTestUser(t)
+	createFreeBusyLink(t, newTestFreeBusyLink(t, u.ID(), "fbl-view-known", time.Now().Add(time.Hour), time.Now()))
+
+	_, err := newFreeBusyLinkViewQueryRepo().FindViewByTokenHash(
+		context.Background(), freebusylink.NewToken("fbl-view-unknown").Hash())
+	if !errors.Is(err, freebusylink.ErrFreeBusyLinkNotFound) {
+		t.Fatalf("FindViewByTokenHash: got %v, want ErrFreeBusyLinkNotFound", err)
+	}
+}
+
+// A deleted publisher's links are gone with the account, so the link reads
+// as missing (SPEC-015).
+func TestFreeBusyLinkViewQueryRepository_FindViewByTokenHash_DeletedPublisherIsNotFound(t *testing.T) {
+	setupTest(t)
+	u := createTestUser(t)
+	l := createFreeBusyLink(t, newTestFreeBusyLink(t, u.ID(), "fbl-view-deleted", time.Now().Add(time.Hour), time.Now()))
+	if _, err := testPool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", u.ID()); err != nil {
+		t.Fatalf("delete user: %v", err)
+	}
+
+	_, err := newFreeBusyLinkViewQueryRepo().FindViewByTokenHash(context.Background(), l.TokenHash())
+	if !errors.Is(err, freebusylink.ErrFreeBusyLinkNotFound) {
+		t.Fatalf("FindViewByTokenHash: got %v, want ErrFreeBusyLinkNotFound", err)
 	}
 }
