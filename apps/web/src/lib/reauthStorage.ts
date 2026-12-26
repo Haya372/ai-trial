@@ -6,6 +6,7 @@ const REAUTH_OPERATIONS = [
   'passwordSetup',
   'unlinkIdentity',
   'withdrawal',
+  'twoFactorEnable',
 ] as const
 
 export type ReauthOperation = (typeof REAUTH_OPERATIONS)[number]

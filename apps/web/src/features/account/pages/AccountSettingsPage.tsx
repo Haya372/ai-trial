@@ -10,6 +10,7 @@ import PasswordChangeDialog from '../components/PasswordChangeDialog'
 import PasswordRequiredDialog from '../components/PasswordRequiredDialog'
 import PasswordSection from '../components/PasswordSection'
 import ReauthDialog from '../components/ReauthDialog'
+import TwoFactorSection from '../components/TwoFactorSection'
 import WithdrawalSection from '../components/WithdrawalSection'
 import {
   AccountUnauthorizedError,
@@ -148,6 +149,11 @@ function AccountSections({
         hasPassword={account.hasPassword}
         onChange={() => setPasswordChangeOpen(true)}
         onSetup={() => gate.request('passwordSetup')}
+      />
+      <TwoFactorSection
+        hasPassword={account.hasPassword}
+        twoFactor={account.twoFactor}
+        onEnable={() => gate.request('twoFactorEnable')}
       />
       <IdentitySection
         identities={account.identities}

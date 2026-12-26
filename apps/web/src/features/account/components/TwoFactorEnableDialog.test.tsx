@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { type ReactNode, StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   enableTwoFactorAuthentication,
@@ -135,6 +135,25 @@ describe('TwoFactorEnableDialog（登録の開始）', () => {
 
     expect(screen.getByRole('heading', { name: TITLE })).toBeInTheDocument()
     expect(screen.getByText('準備しています…')).toBeInTheDocument()
+    expect(startTwoFactorRegistration).toHaveBeenCalledTimes(1)
+  })
+
+  it('StrictModeで描画しても、登録の開始は1回だけ要求する', async () => {
+    mockStarted()
+    render(
+      <StrictMode>
+        <TwoFactorEnableDialog
+          open
+          onClose={vi.fn()}
+          onReauthRequired={vi.fn()}
+          onAccountStale={vi.fn()}
+          onUnauthorized={vi.fn()}
+        />
+      </StrictMode>,
+      { wrapper },
+    )
+
+    expect(await screen.findByLabelText('認証コード')).toBeInTheDocument()
     expect(startTwoFactorRegistration).toHaveBeenCalledTimes(1)
   })
 
@@ -481,6 +500,10 @@ describe('TwoFactorEnableDialog（リカバリーコードの表示）', () => {
   it('ダイアログの外側のクリックでは閉じない', async () => {
     const { onClose } = await renderRecoveryCodes()
     fireEvent.pointerDown(document.body)
+    fireEvent.mouseDown(document.body)
+    fireEvent.pointerUp(document.body)
+    fireEvent.mouseUp(document.body)
+    fireEvent.click(document.body)
     expect(onClose).not.toHaveBeenCalled()
   })
 

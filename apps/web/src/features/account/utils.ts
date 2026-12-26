@@ -22,3 +22,7 @@ export function providerLabel(
   }
   return provider
 }
+
+export function formatTotpSecret(secret: string): string {
+  return secret.match(/.{1,4}/g)?.join(' ') ?? ''
+}
