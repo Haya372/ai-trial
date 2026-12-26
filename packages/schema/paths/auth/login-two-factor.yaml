@@ -29,7 +29,7 @@ post:
           schema:
             $ref: "../../components/schemas/TwoFactorLoginResponse.yaml"
     "400":
-      description: The body is not valid JSON, or both or neither of code and recoveryCode is given
+      description: The body is not valid JSON, or both or neither of code and recoveryCode is given (an empty or whitespace-only value counts as not given)
       content:
         application/json:
           schema:

@@ -1,5 +1,5 @@
 type: object
-description: Send exactly one of code and recoveryCode. Both or neither is answered with 400
+description: Send exactly one of code and recoveryCode. A value that is empty or only whitespace counts as not given. Both or neither is answered with 400
 properties:
   code:
     type: string
