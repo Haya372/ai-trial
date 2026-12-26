@@ -1,0 +1,46 @@
+get:
+  operationId: getFreeBusy
+  summary: Get the free/busy time of the publisher of a free/busy link
+  tags:
+    - free-busy-links
+  parameters:
+    - name: token
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    "200":
+      description: >-
+        Free and busy slots worked out from the publisher's events at the
+        time of the request.
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/FreeBusyViewResponse.yaml"
+    "401":
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "404":
+      description: >-
+        No link matches the token (never issued, disabled, malformed token, or
+        the publisher deleted their account)
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/NotFoundErrorResponse.yaml"
+    "410":
+      description: The link has expired
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/GoneErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"

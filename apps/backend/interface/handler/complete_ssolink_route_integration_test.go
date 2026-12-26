@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pquerna/otp"
-	pqtotp "github.com/pquerna/otp/totp"
 
 	"github.com/Haya372/ai-trial/backend/domain/ssolinkrequest"
 	"github.com/Haya372/ai-trial/backend/domain/totp"
@@ -220,28 +218,7 @@ func TestRoute_CompleteSSOLink_deletedUser_returns410ClearingCookie(t *testing.T
 	assertSSOLinkCookieCleared(t, rec)
 }
 
-const (
-	twoFactorLinkEmail     = "link-2fa@ex.com"
-	twoFactorLinkWrongCode = "000000"
-)
-
-// skipIfWrongCodeAccepted skips when the random secret happens to accept the
-// wrong code, as the steps before and after the current one are accepted too.
-func skipIfWrongCodeAccepted(t *testing.T, e enabledTwoFactor) {
-	t.Helper()
-	now := time.Now()
-	for _, d := range []time.Duration{-totp.PeriodSeconds * time.Second, 0, totp.PeriodSeconds * time.Second} {
-		code, err := pqtotp.GenerateCodeCustom(e.secret.Base32(), now.Add(d), pqtotp.ValidateOpts{
-			Period: totp.PeriodSeconds, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1,
-		})
-		if err != nil {
-			t.Fatalf("GenerateCodeCustom: %v", err)
-		}
-		if code == twoFactorLinkWrongCode {
-			t.Skip("the secret accepts the wrong code")
-		}
-	}
-}
+const twoFactorLinkEmail = "link-2fa@ex.com"
 
 // setupTwoFactorLink signs up a user with two-factor authentication enabled
 // and a pending link request for them.
@@ -269,17 +246,6 @@ func completeSSOLinkWithCode(
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return rec
-}
-
-func lastUsedTimeStep(t *testing.T, email string) int64 {
-	t.Helper()
-	var step int64
-	if err := routeTestPool.QueryRow(context.Background(), `
-		SELECT c.last_used_time_step FROM user_totp_credentials c JOIN users u ON u.id = c.user_id
-		WHERE u.email = $1`, email).Scan(&step); err != nil {
-		t.Fatalf("query last_used_time_step: %v", err)
-	}
-	return step
 }
 
 func TestRoute_CompleteSSOLink_twoFactorDisabled_issuesSSOSession(t *testing.T) {

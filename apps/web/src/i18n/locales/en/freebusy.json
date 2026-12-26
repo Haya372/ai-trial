@@ -78,5 +78,22 @@
     "cancel": "Cancel",
     "success": "Link revoked",
     "error": "Could not revoke the link. Please try again later."
+  },
+  "view": {
+    "loading": "Loading...",
+    "title": "{{name}}'s availability",
+    "timeZone": "Times are shown in {{timeZone}}.",
+    "timeZoneUnsupported": "This link was issued in {{timeZone}}, which your browser cannot interpret, so times are shown in your device's time zone.",
+    "dayHeading": "{{weekday}}, {{month}}/{{day}}",
+    "timeRange": "{{start}}–{{end}}",
+    "status": {
+      "free": "Free",
+      "busy": "Busy"
+    },
+    "empty": "No available times to show.",
+    "invalidTitle": "This link is no longer valid",
+    "invalidDescription": "The link was revoked or has expired. Ask the person who shared it for a new link.",
+    "fetchError": "Couldn't load the availability.",
+    "reload": "Reload"
   }
 }

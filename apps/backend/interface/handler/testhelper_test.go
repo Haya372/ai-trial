@@ -102,7 +102,7 @@ const (
 	reasonUserNotFound      = "USER_NOT_FOUND"
 	reasonSessionNotFound   = "SESSION_NOT_FOUND"
 	// validationFailedBody is a 400 whose ValidationError has no details.
-	validationFailedBody = `{"code":"VALIDATION_ERROR","message":"Validation failed"}`
+	validationFailedBody = `{"code":"VALIDATION_ERROR","message":"Validation failed","details":[]}`
 	levelWarn            = "WARN"
 	levelError           = "ERROR"
 	fieldNewPassword     = "newPassword"

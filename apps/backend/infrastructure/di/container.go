@@ -143,6 +143,8 @@ func providers(ctx context.Context) []any {
 		repository.NewTwoFactorChallengeRepository,
 		repository.NewFreeBusyLinkQueryRepository,
 		repository.NewFreeBusyLinkRepository,
+		repository.NewFreeBusyLinkViewQueryRepository,
+		repository.NewFreeBusyQueryRepository,
 		newTwoFactorMasterKeys,
 		twofactorcrypto.NewSecretCipher,
 		twofactorcrypto.NewRecoveryCodeHasher,
@@ -164,6 +166,7 @@ func providers(ctx context.Context) []any {
 		newChangePasswordExecutor,
 		newSetupPasswordExecutor,
 		newDisableTwoFactorExecutor,
+		newCompleteTwoFactorLoginExecutor,
 		newWithdrawAccountExecutor,
 		newRequestEmailChangeExecutor,
 		newConfirmEmailChangeExecutor,
@@ -180,6 +183,7 @@ func providers(ctx context.Context) []any {
 		newListFreeBusyLinksExecutor,
 		newDeleteFreeBusyLinkExecutor,
 		newIssueFreeBusyLinkExecutor,
+		newViewFreeBusyExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
 		newCreateAuthorizationExecutor,
@@ -187,6 +191,7 @@ func providers(ctx context.Context) []any {
 		newCompleteAuthorizationExecutor,
 		newUnlinkIdentityExecutor,
 		newStartRegistrationExecutor,
+		newEnableTwoFactorExecutor,
 		newReissueRecoveryCodesExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
@@ -199,6 +204,7 @@ func providers(ctx context.Context) []any {
 		handler.NewEventSubscriptionHandler,
 		handler.NewTagHandler,
 		handler.NewFreeBusyLinkHandler,
+		handler.NewFreeBusyHandler,
 		handler.NewSSOLinkHandler,
 		handler.NewSSOAuthorizationHandler,
 		handler.NewSSOCallbackHandler,
@@ -208,6 +214,7 @@ func providers(ctx context.Context) []any {
 		handler.NewWithdrawalHandler,
 		handler.NewIdentityHandler,
 		handler.NewTwoFactorHandler,
+		handler.NewTwoFactorLoginHandler,
 		newRouter,
 	}
 }
@@ -427,6 +434,25 @@ func newDisableTwoFactorExecutor(
 	})
 }
 
+func newCompleteTwoFactorLoginExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	nr emailnotification.Repository,
+	cr tfc.Repository,
+	chr twofactorchallenge.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+	cipher totp.SecretCipher,
+	hasher tfc.RecoveryCodeHasher,
+) handler.CompleteTwoFactorLoginExecutor {
+	return authuc.NewCompleteTwoFactorLoginCommand(authuc.CompleteTwoFactorLoginDeps{
+		Users: ur, Sessions: sr, Notifications: nr, Credentials: cr, Challenges: chr,
+		Tx: tx, Clock: clock, Templates: templates, Origin: origin, Cipher: cipher, Hasher: hasher,
+	})
+}
+
 func newSetupPasswordExecutor(
 	ur user.Repository,
 	sr session.Repository,
@@ -483,6 +509,21 @@ func newStartRegistrationExecutor(
 	clock usecase.Clock,
 ) handler.StartRegistrationExecutor {
 	return twofactor.NewStartRegistrationCommand(ur, sr, cr, rr, cipher, tx, clock)
+}
+
+func newEnableTwoFactorExecutor(
+	ur user.Repository,
+	cr tfc.Repository,
+	rr totpregistration.Repository,
+	nr emailnotification.Repository,
+	cipher totp.SecretCipher,
+	hasher tfc.RecoveryCodeHasher,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.EnableTwoFactorExecutor {
+	return twofactor.NewEnableCommand(ur, cr, rr, nr, cipher, hasher, templates, origin, tx, clock)
 }
 
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
@@ -552,6 +593,12 @@ func newIssueFreeBusyLinkExecutor(
 	r freebusylink.Repository, tx usecase.TransactionManager, clock usecase.Clock,
 ) handler.IssueFreeBusyLinkExecutor {
 	return freebusylinkuc.NewIssueLinkCommand(r, tx, clock)
+}
+
+func newViewFreeBusyExecutor(
+	l freebusylinkuc.ViewLinkQueryService, b freebusylinkuc.BusyQueryService, clock usecase.Clock,
+) handler.ViewFreeBusyExecutor {
+	return freebusylinkuc.NewViewFreeBusyQuery(l, b, clock)
 }
 
 func newCreateShareExecutor(
@@ -690,6 +737,7 @@ func newRouter(
 	sub *handler.EventSubscriptionHandler,
 	tg *handler.TagHandler,
 	fbl *handler.FreeBusyLinkHandler,
+	fb *handler.FreeBusyHandler,
 	ssoLink *handler.SSOLinkHandler,
 	ssoAuthz *handler.SSOAuthorizationHandler,
 	ssoCallback *handler.SSOCallbackHandler,
@@ -699,6 +747,7 @@ func newRouter(
 	withdrawal *handler.WithdrawalHandler,
 	identity *handler.IdentityHandler,
 	twoFactor *handler.TwoFactorHandler,
+	twoFactorLogin *handler.TwoFactorLoginHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -718,6 +767,7 @@ func newRouter(
 		Handle("/metrics", telemetry.NewMetricsHandler(metricsReader))
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
+	r.Post("/auth/login/two-factor", twoFactorLogin.CompleteLogin)
 	r.Post("/auth/email-change", emailChange.ConfirmEmailChange)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
@@ -735,6 +785,8 @@ func newRouter(
 		Post("/auth/me/reauthentications", reauth.ReauthenticateWithPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password", password.ChangePassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password-setup", password.SetupPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Post("/auth/me/two-factor-authentication", twoFactor.EnableTwoFactor)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Delete("/auth/me/two-factor-authentication", twoFactor.DisableTwoFactor)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
@@ -762,5 +814,6 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy-links", fbl.ListFreeBusyLinks)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/free-busy-links", fbl.IssueFreeBusyLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/free-busy-links/{id}", fbl.DeleteFreeBusyLink)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy/{token}", fb.GetFreeBusy)
 	return r
 }

@@ -111,7 +111,7 @@ type issueFreeBusyLinkBody struct {
 var errIssueFreeBusyLinkFieldMissing = errors.New("required field is missing")
 
 // decodeIssueFreeBusyLinkInput rejects a malformed body with an error that
-// carries no field: SPEC-015 answers it with a 400 without details, unlike
+// carries no field: SPEC-015 answers it with a 400 with empty details, unlike
 // the out-of-range values the use case lists in details.
 func decodeIssueFreeBusyLinkInput(r *http.Request) (freebusylinkuc.IssueLinkInput, error) {
 	var body issueFreeBusyLinkBody

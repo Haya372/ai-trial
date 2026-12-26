@@ -9,6 +9,8 @@ paths:
     $ref: "./paths/auth/signup.yaml"
   /auth/login:
     $ref: "./paths/auth/login.yaml"
+  /auth/login/two-factor:
+    $ref: "./paths/auth/login-two-factor.yaml"
   /auth/logout:
     $ref: "./paths/auth/logout.yaml"
   /auth/me:
@@ -65,6 +67,8 @@ paths:
     $ref: "./paths/free-busy-links/index.yaml"
   /free-busy-links/{id}:
     $ref: "./paths/free-busy-links/detail.yaml"
+  /free-busy/{token}:
+    $ref: "./paths/free-busy/detail.yaml"
 components:
   schemas:
     HealthResponse:
@@ -99,6 +103,10 @@ components:
       $ref: "./components/schemas/LoggedInLoginResponse.yaml"
     TwoFactorRequiredLoginResponse:
       $ref: "./components/schemas/TwoFactorRequiredLoginResponse.yaml"
+    TwoFactorLoginRequest:
+      $ref: "./components/schemas/TwoFactorLoginRequest.yaml"
+    TwoFactorLoginResponse:
+      $ref: "./components/schemas/TwoFactorLoginResponse.yaml"
     AccountResponse:
       $ref: "./components/schemas/AccountResponse.yaml"
     AccountIdentityResponse:
@@ -149,8 +157,6 @@ components:
       $ref: "./components/schemas/SSOAuthorizationResponse.yaml"
     TooManyRequestsErrorResponse:
       $ref: "./components/schemas/TooManyRequestsErrorResponse.yaml"
-    BadRequestErrorResponse:
-      $ref: "./components/schemas/BadRequestErrorResponse.yaml"
     SSOLinkCompleteRequest:
       $ref: "./components/schemas/SSOLinkCompleteRequest.yaml"
     SSOConflictErrorResponse:
@@ -193,3 +199,9 @@ components:
       $ref: "./components/schemas/FreeBusyLinkSummary.yaml"
     FreeBusyLinksListResponse:
       $ref: "./components/schemas/FreeBusyLinksListResponse.yaml"
+    FreeBusySlot:
+      $ref: "./components/schemas/FreeBusySlot.yaml"
+    FreeBusyDay:
+      $ref: "./components/schemas/FreeBusyDay.yaml"
+    FreeBusyViewResponse:
+      $ref: "./components/schemas/FreeBusyViewResponse.yaml"

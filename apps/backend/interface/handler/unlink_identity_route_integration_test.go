@@ -128,7 +128,7 @@ func TestRoute_UnlinkIdentity_unknownProvider_returns400(t *testing.T) {
 
 	got := deleteIdentityRoute(t, router, cookie, "unknown")
 
-	want := `{"code":"VALIDATION_ERROR","message":"Unknown identity provider"}`
+	want := `{"code":"VALIDATION_ERROR","message":"Unknown identity provider","details":[]}`
 	if got.code != http.StatusBadRequest || got.body != want {
 		t.Errorf("response = %+v, want 400 %s", got, want)
 	}

@@ -21,16 +21,14 @@ post:
       description: Request accepted
     "400":
       description: >-
-        The body is malformed or newEmail is not an address (no details), or
+        The body is malformed or newEmail is not an address (empty details), or
         newEmail fails the format check (details code INVALID_FORMAT) or
         equals the current address ignoring case (details code
         SAME_AS_CURRENT).
       content:
         application/json:
           schema:
-            anyOf:
-              - $ref: "../../components/schemas/ValidationErrorResponse.yaml"
-              - $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
     "401":
       description: Not authenticated
       content:
