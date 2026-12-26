@@ -10,6 +10,8 @@ import PasswordChangeDialog from '../components/PasswordChangeDialog'
 import PasswordRequiredDialog from '../components/PasswordRequiredDialog'
 import PasswordSection from '../components/PasswordSection'
 import ReauthDialog from '../components/ReauthDialog'
+import RecoveryCodesReissueDialog from '../components/RecoveryCodesReissueDialog'
+import TwoFactorDisableDialog from '../components/TwoFactorDisableDialog'
 import TwoFactorSection from '../components/TwoFactorSection'
 import WithdrawalSection from '../components/WithdrawalSection'
 import {
@@ -102,6 +104,11 @@ function AccountSections({
   // reauthentication (SPEC-014).
   const [passwordChangeOpen, setPasswordChangeOpen] = useState(false)
   const [passwordRequiredOpen, setPasswordRequiredOpen] = useState(false)
+  // Not ReauthOperations either: both dialogs ask for the password themselves
+  // (SPEC-016).
+  const [twoFactorDialog, setTwoFactorDialog] = useState<
+    'disable' | 'reissue' | null
+  >(null)
   const [unlinkProvider, setUnlinkProvider] = useState<string | null>(
     // When /sso/callback passes unlinkIdentity, infer the provider from the
     // account since the page doesn't carry it through the SSO redirect.
@@ -154,6 +161,8 @@ function AccountSections({
         hasPassword={account.hasPassword}
         twoFactor={account.twoFactor}
         onEnable={() => gate.request('twoFactorEnable')}
+        onReissue={() => setTwoFactorDialog('reissue')}
+        onDisable={() => setTwoFactorDialog('disable')}
       />
       <IdentitySection
         identities={account.identities}
@@ -181,6 +190,19 @@ function AccountSections({
       <PasswordChangeDialog
         open={passwordChangeOpen}
         onClose={() => setPasswordChangeOpen(false)}
+        onAccountStale={onAccountStale}
+        onUnauthorized={onUnauthorized}
+      />
+      <TwoFactorDisableDialog
+        open={twoFactorDialog === 'disable'}
+        sessionIssuedVia={account.sessionIssuedVia}
+        onClose={() => setTwoFactorDialog(null)}
+        onAccountStale={onAccountStale}
+        onUnauthorized={onUnauthorized}
+      />
+      <RecoveryCodesReissueDialog
+        open={twoFactorDialog === 'reissue'}
+        onClose={() => setTwoFactorDialog(null)}
         onAccountStale={onAccountStale}
         onUnauthorized={onUnauthorized}
       />
