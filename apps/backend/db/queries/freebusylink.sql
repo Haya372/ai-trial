@@ -61,3 +61,12 @@ WHERE es.user_id = sqlc.arg('user_id')
   AND e.start_at < sqlc.arg('to_at')
 
 ORDER BY start_at, end_at;
+
+-- name: FindFreeBusyLinkViewByTokenHash :one
+-- users is joined only for the publisher's display name. A deleted
+-- publisher's links are already gone by ON DELETE CASCADE, so the join never
+-- hides a link.
+SELECT sqlc.embed(fbl), u.display_name AS publisher_display_name
+FROM free_busy_links fbl
+JOIN users u ON u.id = fbl.user_id
+WHERE fbl.token_hash = $1;

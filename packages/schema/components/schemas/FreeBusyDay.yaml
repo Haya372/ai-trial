@@ -1,0 +1,16 @@
+type: object
+required:
+  - date
+  - slots
+properties:
+  date:
+    type: string
+    format: date
+    x-go-type: string
+    description: Local date in the link's timezone.
+  slots:
+    type: array
+    minItems: 1
+    items:
+      $ref: "./FreeBusySlot.yaml"
+    description: Slots of the day's time window, ascending by startAt.

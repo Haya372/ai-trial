@@ -1,0 +1,65 @@
+post:
+  operationId: completeTwoFactorLogin
+  summary: Complete the second step of a login with two-factor authentication
+  tags:
+    - auth
+  parameters:
+    - name: two_factor
+      in: cookie
+      required: false
+      description: Plaintext token of the pending second step. A missing cookie is answered with 410.
+      schema:
+        type: string
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../components/schemas/TwoFactorLoginRequest.yaml"
+  responses:
+    "200":
+      description: The second factor matched; a session is issued
+      headers:
+        Set-Cookie:
+          description: "session_id=<token>; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000 and two_factor=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0"
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/TwoFactorLoginResponse.yaml"
+    "400":
+      description: The body is not valid JSON, or both or neither of code and recoveryCode is given (an empty or whitespace-only value counts as not given)
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
+    "401":
+      description: Wrong, malformed or reused code, used recovery code, or account locked (indistinguishable by design)
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/UnauthorizedErrorResponse.yaml"
+    "410":
+      description: The cookie is missing, or the pending second step is unknown, expired or deleted
+      headers:
+        Set-Cookie:
+          description: "two_factor=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0"
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/GoneErrorResponse.yaml"
+    "413":
+      description: Request body larger than 1 MiB
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/PayloadTooLargeErrorResponse.yaml"
+    "500":
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "../../components/schemas/InternalErrorResponse.yaml"

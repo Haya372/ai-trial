@@ -1,0 +1,9 @@
+allOf:
+  - $ref: "./UserResponse.yaml"
+  - type: object
+    properties:
+      recoveryCodeRemaining:
+        type: integer
+        minimum: 0
+        description: The number of unused recovery codes left. Returned only when the login used a recovery code
+        example: 9

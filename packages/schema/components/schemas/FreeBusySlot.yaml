@@ -1,0 +1,24 @@
+type: object
+required:
+  - startAt
+  - endAt
+  - status
+properties:
+  startAt:
+    type: string
+    format: date-time
+    description: >-
+      Start of the slot in UTC, in whole minutes. A slot that has already
+      begun starts at the server's current time rounded up to a minute.
+  endAt:
+    type: string
+    format: date-time
+    description: End of the slot in UTC, in whole minutes. Always after startAt.
+  status:
+    type: string
+    enum:
+      - free
+      - busy
+    description: >-
+      busy where any event on the publisher's calendar overlaps the slot.
+      Overlapping and touching busy times are merged into one slot.
