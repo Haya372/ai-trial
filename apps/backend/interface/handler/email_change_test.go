@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -196,8 +197,8 @@ func TestEmailChangeHandler_RequestEmailChange_undecodableBody_returns400Without
 			}
 			var got map[string]any
 			if err := json.Unmarshal(et.rec.Body.Bytes(), &got); err != nil || got["code"] != codeValidationError ||
-				got["details"] != nil {
-				t.Errorf("body = %s, want VALIDATION_ERROR without details", et.rec.Body.String())
+				!reflect.DeepEqual(got["details"], []any{}) {
+				t.Errorf("body = %s, want VALIDATION_ERROR with empty details", et.rec.Body.String())
 			}
 			if et.exec.calls != 0 {
 				t.Errorf("Execute() called %d times, want 0", et.exec.calls)

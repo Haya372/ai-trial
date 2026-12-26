@@ -23,15 +23,13 @@ post:
             $ref: "../../components/schemas/RecoveryCodesResponse.yaml"
     "400":
       description: >-
-        The body is malformed or either field is empty (no details), or
+        The body is malformed or either field is empty (empty details), or
         (details code PASSWORD_OR_CODE_MISMATCH) the password or code is wrong
         or the account is locked, which are indistinguishable by design.
       content:
         application/json:
           schema:
-            anyOf:
-              - $ref: "../../components/schemas/ValidationErrorResponse.yaml"
-              - $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
     "401":
       description: Not authenticated
       content:

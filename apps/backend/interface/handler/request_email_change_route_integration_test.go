@@ -199,7 +199,7 @@ func TestRoute_RequestEmailChange_invalidAddress_returns400(t *testing.T) {
 		newEmail string
 		wantBody string
 	}{
-		{"unparsable", "not an address", `{"code":"VALIDATION_ERROR","message":"Invalid request body"}`},
+		{"unparsable", "not an address", `{"code":"VALIDATION_ERROR","message":"Invalid request body","details":[]}`},
 		{"invalid format", "user@localhost", `{"code":"VALIDATION_ERROR","message":"Validation failed","details":[` +
 			`{"field":"newEmail","code":"INVALID_FORMAT","message":"Invalid email format"}]}`},
 		{"same as current ignoring case", "change-same@EX.com", `{"code":"VALIDATION_ERROR",` +

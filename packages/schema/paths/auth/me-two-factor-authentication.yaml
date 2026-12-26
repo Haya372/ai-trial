@@ -27,15 +27,13 @@ post:
             $ref: "../../components/schemas/RecoveryCodesResponse.yaml"
     "400":
       description: >-
-        The body is malformed or the code is empty (no details), the code is
+        The body is malformed or the code is empty (empty details), the code is
         not six digits (details code INVALID_FORMAT), or the code does not
         match the pending secret (details code CODE_MISMATCH).
       content:
         application/json:
           schema:
-            anyOf:
-              - $ref: "../../components/schemas/ValidationErrorResponse.yaml"
-              - $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
     "401":
       description: Not authenticated
       content:
@@ -94,16 +92,14 @@ delete:
       description: Two-factor authentication is disabled
     "400":
       description: >-
-        The body is malformed or the password is empty (no details), or
+        The body is malformed or the password is empty (empty details), or
         (details code PASSWORD_OR_CODE_MISMATCH) the password or the code is
         wrong or the account is locked, which are indistinguishable by
         design.
       content:
         application/json:
           schema:
-            anyOf:
-              - $ref: "../../components/schemas/ValidationErrorResponse.yaml"
-              - $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
     "401":
       description: Not authenticated
       content:

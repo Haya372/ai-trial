@@ -223,8 +223,8 @@ func TestFreeBusyLinkHandler_IssueFreeBusyLink_Unauthorized_Returns401(t *testin
 	}
 }
 
-// SPEC-015 rejects these before any range check, with no details.
-func TestFreeBusyLinkHandler_IssueFreeBusyLink_MalformedBody_Returns400WithoutDetails(t *testing.T) {
+// SPEC-015 rejects these before any range check, with empty details.
+func TestFreeBusyLinkHandler_IssueFreeBusyLink_MalformedBody_Returns400WithEmptyDetails(t *testing.T) {
 	tests := []struct {
 		name string
 		body func(t *testing.T) string
@@ -308,8 +308,8 @@ func TestFreeBusyLinkHandler_IssueFreeBusyLink_MalformedBody_Returns400WithoutDe
 			if body.Code != codeValidationError {
 				t.Errorf("code: got %q, want %q", body.Code, codeValidationError)
 			}
-			if body.Details != nil {
-				t.Errorf("details: got %+v, want none", body.Details)
+			if body.Details == nil || len(body.Details) != 0 {
+				t.Errorf("details: got %+v, want []", body.Details)
 			}
 			if stub.called {
 				t.Error("use case was called")

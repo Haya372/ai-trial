@@ -46,7 +46,7 @@ post:
     "400":
       description: >-
         A body that cannot be decoded, lacks a required field, or has a field
-        of the wrong format is rejected without details. Out-of-range values
+        of the wrong format is rejected with empty details. Out-of-range values
         are all listed in details at once.
       content:
         application/json:

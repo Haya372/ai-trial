@@ -18,9 +18,27 @@ type errorBody struct {
 	Details []ErrorDetail `json:"details,omitempty"`
 }
 
+// validationErrorBody keeps details even when empty, because the OpenAPI
+// ValidationErrorResponse requires it and generated clients read it as an array.
+type validationErrorBody struct {
+	Code    string        `json:"code"`
+	Message string        `json:"message"`
+	Details []ErrorDetail `json:"details"`
+}
+
+const codeValidation = "VALIDATION_ERROR"
+
 func writeJSON(w http.ResponseWriter, status int, body errorBody) {
+	var v any = body
+	if body.Code == codeValidation {
+		details := body.Details
+		if details == nil {
+			details = []ErrorDetail{}
+		}
+		v = validationErrorBody{Code: body.Code, Message: body.Message, Details: details}
+	}
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(body); err != nil {
+	if err := json.NewEncoder(&buf).Encode(v); err != nil {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
@@ -35,7 +53,7 @@ func WriteError(w http.ResponseWriter, status int, code, message string) {
 
 func WriteValidationError(w http.ResponseWriter, details []ErrorDetail) {
 	writeJSON(w, http.StatusBadRequest, errorBody{
-		Code:    "VALIDATION_ERROR",
+		Code:    codeValidation,
 		Message: "Validation failed",
 		Details: details,
 	})

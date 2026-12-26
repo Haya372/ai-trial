@@ -43,7 +43,7 @@ post:
       content:
         application/json:
           schema:
-            $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
     "401":
       description: purpose=reauth で session_id が未送信・無効
       content:

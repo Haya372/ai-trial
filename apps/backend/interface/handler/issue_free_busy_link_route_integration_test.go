@@ -201,7 +201,7 @@ func TestRoute_IssueFreeBusyLink_outOfRangeValues_returns400WithEveryDetailAndSt
 	}
 }
 
-func TestRoute_IssueFreeBusyLink_missingField_returns400WithoutDetails(t *testing.T) {
+func TestRoute_IssueFreeBusyLink_missingField_returns400WithEmptyDetails(t *testing.T) {
 	setupRouteTest(t)
 	router := buildFreeBusyLinksTestRouter()
 	cookie := signupAndGetCookie(t, router, "fbl-issue-missing@ex.com")
@@ -219,8 +219,8 @@ func TestRoute_IssueFreeBusyLink_missingField_returns400WithoutDetails(t *testin
 	if resp["code"] != codeValidationError {
 		t.Errorf("code: got %v, want %s", resp["code"], codeValidationError)
 	}
-	if _, ok := resp["details"]; ok {
-		t.Errorf("details: got %v, want none", resp["details"])
+	if !reflect.DeepEqual(resp["details"], []any{}) {
+		t.Errorf("details: got %v, want []", resp["details"])
 	}
 	if n := countFreeBusyLinks(t); n != 0 {
 		t.Errorf("free_busy_links rows: got %d, want 0", n)
