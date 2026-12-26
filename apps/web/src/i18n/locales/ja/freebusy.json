@@ -39,5 +39,22 @@
     "cancel": "キャンセル",
     "success": "リンクを無効にしました",
     "error": "リンクを無効にできませんでした。時間をおいて再度お試しください。"
+  },
+  "view": {
+    "loading": "読み込み中...",
+    "title": "{{name}}さんの空き時間",
+    "timeZone": "時刻は{{timeZone}}で表示しています。",
+    "timeZoneUnsupported": "このリンクは {{timeZone}} で発行されていますが、お使いの環境で解釈できないため端末のタイムゾーンで表示しています。",
+    "dayHeading": "{{month}}月{{day}}日（{{weekday}}）",
+    "timeRange": "{{start}}〜{{end}}",
+    "status": {
+      "free": "空き",
+      "busy": "埋まり"
+    },
+    "empty": "表示できる空き時間はありません。",
+    "invalidTitle": "このリンクは無効です",
+    "invalidDescription": "リンクが無効にされたか、有効期限が過ぎています。発行した人に新しいリンクを依頼してください。",
+    "fetchError": "空き時間を取得できませんでした。",
+    "reload": "再読み込み"
   }
 }
