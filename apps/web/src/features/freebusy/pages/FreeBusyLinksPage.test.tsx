@@ -14,8 +14,15 @@ import {
 } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FreeBusyLinkSummary } from '../../../api/generated'
-import { deleteFreeBusyLink, listFreeBusyLinks } from '../../../api/generated'
+import type {
+  FreeBusyLinkSummary,
+  FreeBusyLinkWithToken,
+} from '../../../api/generated'
+import {
+  deleteFreeBusyLink,
+  issueFreeBusyLink,
+  listFreeBusyLinks,
+} from '../../../api/generated'
 import { freeBusyLinksKeys } from '../../../lib/queryKeys'
 import { useAuthStore } from '../../../stores/auth'
 import FreeBusyLinksPage from './FreeBusyLinksPage'
@@ -26,6 +33,7 @@ vi.mock('../../../api/generated', async (importOriginal) => {
     ...actual,
     listFreeBusyLinks: vi.fn(),
     deleteFreeBusyLink: vi.fn(),
+    issueFreeBusyLink: vi.fn(),
   }
 })
 
@@ -118,9 +126,29 @@ beforeEach(() => {
 afterEach(() => {
   useAuthStore.setState({ user: null })
   vi.clearAllMocks()
+  vi.unstubAllGlobals()
   focusManager.setFocused(undefined)
   onlineManager.setOnline(true)
 })
+
+function linkWithToken(
+  overrides?: Partial<FreeBusyLinkWithToken>,
+): FreeBusyLinkWithToken {
+  return {
+    id: '00000000-0000-4000-8000-000000000099',
+    url: '/free-busy/tok',
+    recipientNote: '山田さん',
+    startDate: '2027-01-04',
+    endDate: '2027-01-10',
+    weekdays: [1, 2, 3, 4, 5],
+    startMinute: 540,
+    endMinute: 1080,
+    timezone: 'UTC',
+    expiresAt: '2027-01-11T00:00:00Z',
+    createdAt: '2027-01-01T00:00:00Z',
+    ...overrides,
+  }
+}
 
 describe('FreeBusyLinksPage', () => {
   it('「カレンダーへ戻る」リンク・見出し・「リンクを発行」ボタン・一覧を表示する', async () => {
@@ -408,5 +436,47 @@ describe('FreeBusyLinksPage', () => {
 
     await waitFor(() => expect(onUnauthorized).toHaveBeenCalled())
     expect(useAuthStore.getState().user).toBeNull()
+  })
+
+  it('「リンクを発行」ボタンを押すと発行ダイアログが開く', async () => {
+    await renderLoadedPage([tanaka])
+
+    fireEvent.click(screen.getByRole('button', { name: 'リンクを発行' }))
+
+    await screen.findByRole('heading', { name: '空き時間のリンクを発行' })
+  })
+
+  it('発行完了でリストの先頭に新しいリンクを追加してダイアログを閉じる', async () => {
+    const issued = linkWithToken()
+    vi.mocked(issueFreeBusyLink).mockResolvedValueOnce(response(201, issued))
+    vi.stubGlobal('location', { origin: 'https://example.com' })
+
+    await renderLoadedPage([tanaka])
+
+    fireEvent.click(screen.getByRole('button', { name: 'リンクを発行' }))
+    await screen.findByRole('heading', { name: '空き時間のリンクを発行' })
+
+    // Submit the form with default values
+    fireEvent.click(screen.getByRole('button', { name: '発行' }))
+
+    // Issued result screen appears
+    await screen.findByRole('heading', {
+      name: '空き時間のリンクを発行しました',
+    })
+
+    // Close → dialog closes and new link appears at top of the list
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }))
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('heading', {
+          name: '空き時間のリンクを発行しました',
+        }),
+      ).not.toBeInTheDocument()
+    })
+
+    const items = screen.getAllByRole('listitem')
+    expect(within(items[0]).getByText('山田さん')).toBeInTheDocument()
+    expect(within(items[1]).getByText('田中さん')).toBeInTheDocument()
   })
 })
