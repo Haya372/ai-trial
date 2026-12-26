@@ -15,7 +15,7 @@ export type IssueFormValues = {
 }
 
 /** Where to show an error. 'form' means the dialog-level common message. */
-export type IssueErrorField =
+type IssueErrorField =
   | 'recipientNote'
   | 'startDate'
   | 'endDate'
@@ -24,7 +24,7 @@ export type IssueErrorField =
   | 'timeWindow'
   | 'expiresAt'
 
-export type IssueErrorKey =
+type IssueErrorKey =
   | 'noteTooLong'
   | 'periodRequired'
   | 'startDatePast'

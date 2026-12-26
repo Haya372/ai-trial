@@ -45,7 +45,7 @@ export default function IssueFreeBusyLinkForm({
   onExpiresAtEdited,
 }: IssueFreeBusyLinkFormProps) {
   const { t } = useTranslation('freebusy')
-  const { register, control, getValues } = form
+  const { register, control } = form
 
   const formErrorMessage =
     formError === 'timezoneUnavailable'
