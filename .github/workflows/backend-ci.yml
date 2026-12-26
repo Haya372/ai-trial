@@ -47,7 +47,7 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: apps/backend/go.mod
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
         with:
           install: true
           install_args: sqlc
@@ -132,7 +132,7 @@ jobs:
         run: go mod tidy -diff
         working-directory: apps/backend
       - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@v9.3.0
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           working-directory: apps/backend
           version: v2.15.0
@@ -152,7 +152,7 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: apps/backend/go.mod
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
         with:
           install: true
       - name: Restore sqlc generated files
