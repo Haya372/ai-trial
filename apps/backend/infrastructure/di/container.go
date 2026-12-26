@@ -143,6 +143,8 @@ func providers(ctx context.Context) []any {
 		repository.NewTwoFactorChallengeRepository,
 		repository.NewFreeBusyLinkQueryRepository,
 		repository.NewFreeBusyLinkRepository,
+		repository.NewFreeBusyLinkViewQueryRepository,
+		repository.NewFreeBusyQueryRepository,
 		newTwoFactorMasterKeys,
 		twofactorcrypto.NewSecretCipher,
 		twofactorcrypto.NewRecoveryCodeHasher,
@@ -181,6 +183,7 @@ func providers(ctx context.Context) []any {
 		newListFreeBusyLinksExecutor,
 		newDeleteFreeBusyLinkExecutor,
 		newIssueFreeBusyLinkExecutor,
+		newViewFreeBusyExecutor,
 		newGetCurrentLinkExecutor,
 		newCancelLinkExecutor,
 		newCreateAuthorizationExecutor,
@@ -201,6 +204,7 @@ func providers(ctx context.Context) []any {
 		handler.NewEventSubscriptionHandler,
 		handler.NewTagHandler,
 		handler.NewFreeBusyLinkHandler,
+		handler.NewFreeBusyHandler,
 		handler.NewSSOLinkHandler,
 		handler.NewSSOAuthorizationHandler,
 		handler.NewSSOCallbackHandler,
@@ -591,6 +595,12 @@ func newIssueFreeBusyLinkExecutor(
 	return freebusylinkuc.NewIssueLinkCommand(r, tx, clock)
 }
 
+func newViewFreeBusyExecutor(
+	l freebusylinkuc.ViewLinkQueryService, b freebusylinkuc.BusyQueryService, clock usecase.Clock,
+) handler.ViewFreeBusyExecutor {
+	return freebusylinkuc.NewViewFreeBusyQuery(l, b, clock)
+}
+
 func newCreateShareExecutor(
 	owned *ownedevent.Finder, sr eventshare.Repository, tx usecase.TransactionManager,
 ) handler.CreateShareExecutor {
@@ -727,6 +737,7 @@ func newRouter(
 	sub *handler.EventSubscriptionHandler,
 	tg *handler.TagHandler,
 	fbl *handler.FreeBusyLinkHandler,
+	fb *handler.FreeBusyHandler,
 	ssoLink *handler.SSOLinkHandler,
 	ssoAuthz *handler.SSOAuthorizationHandler,
 	ssoCallback *handler.SSOCallbackHandler,
@@ -803,5 +814,6 @@ func newRouter(
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy-links", fbl.ListFreeBusyLinks)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/free-busy-links", fbl.IssueFreeBusyLink)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Delete("/free-busy-links/{id}", fbl.DeleteFreeBusyLink)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Get("/free-busy/{token}", fb.GetFreeBusy)
 	return r
 }
