@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
 import { useForm } from 'react-hook-form'
 import type { FreeBusyLinkWithToken } from '../../../api/generated'
@@ -48,19 +48,21 @@ export function useIssueFreeBusyLink(params: {
   // Track whether the user has manually edited the expiresAt field.
   const expiresAtEditedRef = useRef(false)
 
+  // Keep a ref to `now` so the reset effect always uses the latest value
+  // without adding `now` to the dependency array (it may be an inline arrow).
+  const nowRef = useRef(now)
+  nowRef.current = now
+
   // Reset state whenever the dialog opens.
-  const resetState = useEffectEvent(() => {
-    form.reset(defaultIssueFormValues(now()))
+  useEffect(() => {
+    if (!open) return
+    form.reset(defaultIssueFormValues(nowRef.current()))
     setFieldErrors({})
     setFormError(null)
     setIsSubmitting(false)
     setIssued(null)
     expiresAtEditedRef.current = false
-  })
-
-  useEffect(() => {
-    if (open) resetState()
-  }, [open])
+  }, [open, form])
 
   // Auto-update expiresAt when endDate changes (unless the user has edited it).
   const endDate = form.watch('endDate')
