@@ -166,6 +166,7 @@ func providers(ctx context.Context) []any {
 		newChangePasswordExecutor,
 		newSetupPasswordExecutor,
 		newDisableTwoFactorExecutor,
+		newCompleteTwoFactorLoginExecutor,
 		newWithdrawAccountExecutor,
 		newRequestEmailChangeExecutor,
 		newConfirmEmailChangeExecutor,
@@ -213,6 +214,7 @@ func providers(ctx context.Context) []any {
 		handler.NewWithdrawalHandler,
 		handler.NewIdentityHandler,
 		handler.NewTwoFactorHandler,
+		handler.NewTwoFactorLoginHandler,
 		newRouter,
 	}
 }
@@ -428,6 +430,25 @@ func newDisableTwoFactorExecutor(
 ) handler.DisableTwoFactorExecutor {
 	return authuc.NewDisableTwoFactorCommand(authuc.DisableTwoFactorDeps{
 		Users: ur, Credentials: cr, Registrations: rr, Challenges: chr, Notifications: nr,
+		Tx: tx, Clock: clock, Templates: templates, Origin: origin, Cipher: cipher, Hasher: hasher,
+	})
+}
+
+func newCompleteTwoFactorLoginExecutor(
+	ur user.Repository,
+	sr session.Repository,
+	nr emailnotification.Repository,
+	cr tfc.Repository,
+	chr twofactorchallenge.Repository,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+	cipher totp.SecretCipher,
+	hasher tfc.RecoveryCodeHasher,
+) handler.CompleteTwoFactorLoginExecutor {
+	return authuc.NewCompleteTwoFactorLoginCommand(authuc.CompleteTwoFactorLoginDeps{
+		Users: ur, Sessions: sr, Notifications: nr, Credentials: cr, Challenges: chr,
 		Tx: tx, Clock: clock, Templates: templates, Origin: origin, Cipher: cipher, Hasher: hasher,
 	})
 }
@@ -726,6 +747,7 @@ func newRouter(
 	withdrawal *handler.WithdrawalHandler,
 	identity *handler.IdentityHandler,
 	twoFactor *handler.TwoFactorHandler,
+	twoFactorLogin *handler.TwoFactorLoginHandler,
 	sessRepo session.Repository,
 	userRepo user.Repository,
 	logger *slog.Logger,
@@ -745,6 +767,7 @@ func newRouter(
 		Handle("/metrics", telemetry.NewMetricsHandler(metricsReader))
 	r.Post("/auth/signup", auth.Signup)
 	r.Post("/auth/login", auth.Login)
+	r.Post("/auth/login/two-factor", twoFactorLogin.CompleteLogin)
 	r.Post("/auth/email-change", emailChange.ConfirmEmailChange)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)

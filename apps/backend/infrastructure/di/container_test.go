@@ -49,7 +49,7 @@ func newNilHandlerTestRouterWithReader(t *testing.T, token string) (http.Handler
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	return newRouter(
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		slog.New(slog.DiscardHandler),
 		tracenoop.NewTracerProvider(),
 		mp,
@@ -106,7 +106,7 @@ func TestNewRouter_ssoLinkRoutesArePublic(t *testing.T) {
 			r := newRouter(
 				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 				handler.NewSSOLinkHandler(nil, nil, nil, mp, slog.New(slog.DiscardHandler)),
-				nil, nil, nil, nil, nil, nil, nil, nil,
+				nil, nil, nil, nil, nil, nil, nil, nil, nil,
 				nil, nil,
 				slog.New(slog.DiscardHandler),
 				tracenoop.NewTracerProvider(),
@@ -139,7 +139,7 @@ func TestNewRouter_ssoAuthorizationRouteIsPublic(t *testing.T) {
 	r := newRouter(
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		handler.NewSSOAuthorizationHandler(create, logger),
-		nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil,
 		logger,
 		tracenoop.NewTracerProvider(),
@@ -211,7 +211,7 @@ func TestNewRouter_ssoAuthorizationRouteResolvesSessionForReauth(t *testing.T) {
 	r := newRouter(
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		handler.NewSSOAuthorizationHandler(exec, logger),
-		nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil,
 		sessRepo, userRepo,
 		logger,
 		tracenoop.NewTracerProvider(),
