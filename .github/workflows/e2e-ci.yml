@@ -57,7 +57,7 @@ jobs:
         with:
           go-version-file: apps/backend/go.mod
           cache-dependency-path: apps/backend/go.sum
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
         with:
           install: true
           install_args: sqlc gomigrate
