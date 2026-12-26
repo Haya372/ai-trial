@@ -43,3 +43,7 @@ export const accountKeys = {
 export const freeBusyLinksKeys = {
   list: ['freeBusyLinks', 'list'] as const,
 }
+
+export const freeBusyViewKeys = {
+  detail: (token: string) => ['freeBusyView', token] as const,
+}
