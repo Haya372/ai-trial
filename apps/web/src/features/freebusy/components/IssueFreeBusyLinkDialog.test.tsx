@@ -107,6 +107,17 @@ describe('IssueFreeBusyLinkDialog', () => {
     expect(screen.getByDisplayValue('2027-01-17')).toBeInTheDocument()
   })
 
+  it('時間帯の選択欄に初期値を H:mm で表示する', () => {
+    renderDialog()
+
+    expect(
+      screen.getByRole('combobox', { name: '開始時刻' }),
+    ).toHaveTextContent('9:00')
+    expect(
+      screen.getByRole('combobox', { name: '終了時刻' }),
+    ).toHaveTextContent('18:00')
+  })
+
   it('open=false のときはダイアログが表示されない', () => {
     renderDialog({ open: false })
     expect(screen.queryByRole('dialog')).toBeNull()

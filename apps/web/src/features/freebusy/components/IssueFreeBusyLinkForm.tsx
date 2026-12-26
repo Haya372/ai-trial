@@ -35,6 +35,12 @@ const WEEKDAY_KEYS = [1, 2, 3, 4, 5, 6, 7] as const
 // 0, 30, 60, ... 1440 (49 items)
 const TIME_OPTIONS = Array.from({ length: 49 }, (_, i) => i * 30)
 
+// Without items, Select shows the raw minute value instead of the label.
+const TIME_ITEMS = TIME_OPTIONS.map((m) => ({
+  value: String(m),
+  label: formatMinute(m),
+}))
+
 export default function IssueFreeBusyLinkForm({
   form,
   fieldErrors,
@@ -215,6 +221,7 @@ export default function IssueFreeBusyLinkForm({
             name="startMinute"
             render={({ field }) => (
               <Select
+                items={TIME_ITEMS}
                 value={String(field.value)}
                 onValueChange={(v) => field.onChange(Number(v))}
               >
@@ -237,6 +244,7 @@ export default function IssueFreeBusyLinkForm({
             name="endMinute"
             render={({ field }) => (
               <Select
+                items={TIME_ITEMS}
                 value={String(field.value)}
                 onValueChange={(v) => field.onChange(Number(v))}
               >
