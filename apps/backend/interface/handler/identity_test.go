@@ -153,7 +153,7 @@ func TestIdentityHandler_UnlinkIdentity_unknownProvider_returns400LabelledUnknow
 	if ut.rec.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", ut.rec.Code)
 	}
-	want := `{"code":"VALIDATION_ERROR","message":"Unknown identity provider"}`
+	want := `{"code":"VALIDATION_ERROR","message":"Unknown identity provider","details":[]}`
 	if got := strings.TrimSpace(ut.rec.Body.String()); got != want {
 		t.Errorf("body = %s, want %s", got, want)
 	}
