@@ -214,7 +214,8 @@ func TestRoute_CompleteTwoFactorLogin_fifthFailure_locksAndRejectsTheRightCode(t
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if userLockState(t, twoFactorLoginEmail).lockedUntil == nil {
+	lockedState := userLockState(t, twoFactorLoginEmail)
+	if lockedState.lockedUntil == nil {
 		t.Fatal("locked_until = NULL, want the account locked")
 	}
 	if n := len(lockEmails(t, twoFactorLoginEmail)); n != 1 {
@@ -226,8 +227,11 @@ func TestRoute_CompleteTwoFactorLogin_fifthFailure_locksAndRejectsTheRightCode(t
 	if locked.Code != http.StatusUnauthorized || locked.Body.String() != rec.Body.String() {
 		t.Errorf("right code while locked = %d %s, want the same 401 as a wrong code", locked.Code, locked.Body.String())
 	}
-	if got := userLockState(t, twoFactorLoginEmail).failedCount; got != 5 {
-		t.Errorf("failed_login_count = %d, want 5 left as it was", got)
+	// The lock resets the count to 0, so the attempt while locked must leave
+	// both the count and the lock as the locking failure set them.
+	if got := userLockState(t, twoFactorLoginEmail); got.failedCount != lockedState.failedCount ||
+		!got.lockedUntil.Equal(*lockedState.lockedUntil) {
+		t.Errorf("lock state = %+v, want %+v left as the lock set it", got, lockedState)
 	}
 	if n := sessionCountFor(t, twoFactorLoginEmail); n != 1 {
 		t.Errorf("sessions = %d, want 1", n)
@@ -238,22 +242,29 @@ func TestRoute_CompleteTwoFactorLogin_challengeGone_returns410(t *testing.T) {
 	tests := []struct {
 		name    string
 		prepare func(*testing.T, twoFactorLoginSetup, *http.Cookie) *http.Cookie
+		// sessionsLeft is the signup's session, which a withdrawal deletes.
+		sessionsLeft int
 	}{
-		{caseNoCookie, func(*testing.T, twoFactorLoginSetup, *http.Cookie) *http.Cookie { return nil }},
+		{caseNoCookie, func(*testing.T, twoFactorLoginSetup, *http.Cookie) *http.Cookie { return nil }, 1},
 		{"unknown token", func(*testing.T, twoFactorLoginSetup, *http.Cookie) *http.Cookie {
 			return &http.Cookie{Name: twoFactorCookieName, Value: "unknown-token"}
-		}},
+		}, 1},
 		{"expired", func(t *testing.T, _ twoFactorLoginSetup, c *http.Cookie) *http.Cookie {
 			t.Helper()
 			execRouteTestSQL(t, "UPDATE two_factor_challenges SET created_at = NOW() - interval '5 minutes',"+
 				" expires_at = NOW() WHERE token_hash = $1", securetoken.Hash(c.Value))
 			return c
-		}},
+		}, 1},
 		{"two-factor authentication disabled", func(t *testing.T, s twoFactorLoginSetup, c *http.Cookie) *http.Cookie {
 			t.Helper()
 			execRouteTestSQL(t, "DELETE FROM user_totp_credentials WHERE user_id = $1", s.userID)
 			return c
-		}},
+		}, 1},
+		{caseUserDeleted, func(t *testing.T, s twoFactorLoginSetup, c *http.Cookie) *http.Cookie {
+			t.Helper()
+			execRouteTestSQL(t, "DELETE FROM users WHERE id = $1", s.userID)
+			return c
+		}, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -266,8 +277,8 @@ func TestRoute_CompleteTwoFactorLogin_challengeGone_returns410(t *testing.T) {
 				t.Fatalf("expected 410, got %d: %s", rec.Code, rec.Body.String())
 			}
 			assertChallengeCookieExpired(t, rec)
-			if n := sessionCountFor(t, twoFactorLoginEmail); n != 1 {
-				t.Errorf("sessions = %d, want 1", n)
+			if n := countRouteTestRows(t, "SELECT count(*) FROM sessions WHERE user_id = $1", s.userID); n != tt.sessionsLeft {
+				t.Errorf("sessions = %d, want %d", n, tt.sessionsLeft)
 			}
 		})
 	}
