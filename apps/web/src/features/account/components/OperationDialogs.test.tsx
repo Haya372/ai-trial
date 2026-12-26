@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   requestEmailChange,
   setupPassword,
+  startTwoFactorRegistration,
   unlinkIdentity,
   withdrawAccount,
 } from '../../../api/generated'
@@ -20,6 +21,7 @@ vi.mock('../../../api/generated', async (importOriginal) => {
     requestEmailChange: vi.fn(),
     unlinkIdentity: vi.fn(),
     withdrawAccount: vi.fn(),
+    startTwoFactorRegistration: vi.fn(),
   }
 })
 
@@ -196,5 +198,35 @@ describe('OperationDialogs', () => {
     const { onClose } = renderDialogs('withdrawal')
     fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('操作がtwoFactorEnableなら「2要素認証を有効にする」ダイアログを開く', () => {
+    vi.mocked(startTwoFactorRegistration).mockReturnValueOnce(
+      new Promise(() => {}),
+    )
+    renderDialogs('twoFactorEnable')
+    expect(
+      screen.getByRole('heading', { name: '2要素認証を有効にする' }),
+    ).toBeInTheDocument()
+  })
+
+  it('操作がtwoFactorEnable以外なら「2要素認証を有効にする」ダイアログを開かない', () => {
+    renderDialogs('withdrawal')
+    expect(
+      screen.queryByRole('heading', { name: '2要素認証を有効にする' }),
+    ).not.toBeInTheDocument()
+    expect(startTwoFactorRegistration).not.toHaveBeenCalled()
+  })
+
+  it('2要素認証の有効化ダイアログでREAUTH_REQUIREDを受けたら、操作twoFactorEnableを渡す', async () => {
+    vi.mocked(startTwoFactorRegistration).mockResolvedValueOnce({
+      status: 403,
+      data: { code: 'REAUTH_REQUIRED', message: '' },
+      headers: new Headers(),
+    } as never)
+    const { onReauthRequired } = renderDialogs('twoFactorEnable')
+    await waitFor(() =>
+      expect(onReauthRequired).toHaveBeenCalledWith('twoFactorEnable'),
+    )
   })
 })

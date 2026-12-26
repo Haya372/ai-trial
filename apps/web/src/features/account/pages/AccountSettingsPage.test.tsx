@@ -52,7 +52,13 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 
 const FETCH_ERROR = 'アカウント情報を取得できませんでした。'
-const SECTION_TITLES = ['メールアドレス', 'パスワード', 'IdP連携', '退会']
+const SECTION_TITLES = [
+  'メールアドレス',
+  'パスワード',
+  '2要素認証',
+  'IdP連携',
+  '退会',
+]
 
 const account: AccountResponse = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -109,7 +115,7 @@ afterEach(() => {
 })
 
 describe('AccountSettingsPage', () => {
-  it('見出しと「カレンダーへ戻る」リンクと4つのセクションを上から順に表示する', async () => {
+  it('見出しと「カレンダーへ戻る」リンクと5つのセクションを上から順に表示する', async () => {
     await renderLoadedPage(account)
 
     expect(
@@ -202,6 +208,21 @@ describe('AccountSettingsPage', () => {
     expect(
       identity.queryByRole('button', { name: '連携を解除' }),
     ).not.toBeInTheDocument()
+  })
+
+  it('「2要素認証」セクションにアカウントの2要素認証の状態を表示する', async () => {
+    await renderLoadedPage({
+      ...account,
+      twoFactor: {
+        enabled: true,
+        enabledAt: '2026-11-30T03:00:00Z',
+        recoveryCodeRemaining: 9,
+      },
+    })
+
+    expect(
+      section('2要素認証').getByText('未使用のリカバリーコード: 9個'),
+    ).toBeInTheDocument()
   })
 
   it('「退会」セクションに説明と「退会する」ボタンを表示する', async () => {
@@ -346,6 +367,7 @@ describe('AccountSettingsPage（本人確認）', () => {
     ['メールアドレス', '変更', 'emailChange'],
     ['IdP連携', '連携を解除', 'unlinkIdentity'],
     ['退会', '退会する', 'withdrawal'],
+    ['2要素認証', '2要素認証を有効にする', 'twoFactorEnable'],
   ])(
     '「%s」の「%s」を押すと、本人確認をしていなければ本人確認ダイアログを開く',
     async (sectionName, buttonName) => {
@@ -383,6 +405,19 @@ describe('AccountSettingsPage（本人確認）', () => {
     fireEvent.click(section('退会').getByRole('button', { name: '退会する' }))
     await waitFor(() =>
       expect(operationDialogs.props?.operation).toBe('withdrawal'),
+    )
+    expect(reauthDialog()).not.toBeInTheDocument()
+  })
+
+  it('本人確認が有効期限内なら、「2要素認証を有効にする」で本人確認ダイアログを開かずに有効化ダイアログへ進む', async () => {
+    await renderWith({ ...account, reauthenticatedUntil: future() })
+    fireEvent.click(
+      section('2要素認証').getByRole('button', {
+        name: '2要素認証を有効にする',
+      }),
+    )
+    await waitFor(() =>
+      expect(operationDialogs.props?.operation).toBe('twoFactorEnable'),
     )
     expect(reauthDialog()).not.toBeInTheDocument()
   })
