@@ -60,6 +60,45 @@
       "network": "Communication failed. Please try again."
     }
   },
+  "twoFactor": {
+    "title": "Two-factor authentication",
+    "passwordRequired": "To use two-factor authentication, set a password first.",
+    "description": "When you log in, you enter a code shown in your authenticator app in addition to your password.",
+    "enableButton": "Enable two-factor authentication",
+    "enabledStatus": "Enabled (on {{month}}/{{day}}/{{year}})",
+    "recoveryCodeRemaining": "Unused recovery codes: {{count}}",
+    "enable": {
+      "title": "Enable two-factor authentication",
+      "preparing": "Preparing…",
+      "startFailed": "Could not start the registration.",
+      "retry": "Retry",
+      "scanQr": "1. Scan the following QR code with your authenticator app.",
+      "qrTitle": "QR code for registering an authenticator app",
+      "manualKey": "If you cannot scan the QR code, enter the following key in your authenticator app.",
+      "enterCode": "2. Enter the 6-digit code shown in your authenticator app.",
+      "code": {
+        "label": "Authentication code",
+        "invalid": "Enter a 6-digit number"
+      },
+      "errors": {
+        "codeMismatch": "The code is incorrect. Check that the time on your authenticator app is correct, and enter the code again.",
+        "expired": "The registration has expired. Please try again.",
+        "network": "Communication failed. Please try again."
+      },
+      "regenerate": "Recreate the QR code",
+      "submit": "Enable",
+      "cancel": "Cancel",
+      "alreadyEnabled": "Two-factor authentication is already enabled."
+    },
+    "recoveryCodes": {
+      "title": "Save your recovery codes",
+      "description": "If you can no longer use your authenticator app, enter one of these codes instead when you log in. Each code can be used only once. These codes will never be shown again after you close this screen.",
+      "copy": "Copy",
+      "copySuccess": "Copied",
+      "copyFailure": "Could not copy. Select the codes and copy them.",
+      "close": "Close"
+    }
+  },
   "identity": {
     "title": "Linked IdP accounts",
     "providers": {

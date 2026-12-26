@@ -1,11 +1,11 @@
 import type { TFunction } from 'i18next'
 
-export function linkedDateParts(linkedAt: string): {
+export function localDateParts(dateTime: string): {
   year: number
   month: number
   day: number
 } {
-  const date = new Date(linkedAt)
+  const date = new Date(dateTime)
   return {
     year: date.getFullYear(),
     month: date.getMonth() + 1,
@@ -21,4 +21,8 @@ export function providerLabel(
     return t('identity.providers.mock')
   }
   return provider
+}
+
+export function formatTotpSecret(secret: string): string {
+  return secret.match(/.{1,4}/g)?.join(' ') ?? ''
 }

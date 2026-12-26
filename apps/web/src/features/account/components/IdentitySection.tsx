@@ -1,7 +1,7 @@
 import { Button, Text } from '@repo/ui'
 import { useTranslation } from 'react-i18next'
 import type { AccountIdentityResponse } from '../../../api/generated'
-import { linkedDateParts, providerLabel } from '../utils'
+import { localDateParts, providerLabel } from '../utils'
 import AccountSection from './AccountSection'
 
 interface IdentitySectionProps {
@@ -27,7 +27,7 @@ export default function IdentitySection({
             >
               <Text>{providerLabel(identity.provider, t)}</Text>
               <Text variant="caption">
-                {t('identity.linkedAt', linkedDateParts(identity.linkedAt))}
+                {t('identity.linkedAt', localDateParts(identity.linkedAt))}
               </Text>
               <Button
                 variant="outline"

@@ -1,6 +1,7 @@
 import type { ReauthOperation } from '../reauth'
 import EmailChangeDialog from './EmailChangeDialog'
 import PasswordSetupDialog from './PasswordSetupDialog'
+import TwoFactorEnableDialog from './TwoFactorEnableDialog'
 import UnlinkIdentityDialog from './UnlinkIdentityDialog'
 import WithdrawalDialog from './WithdrawalDialog'
 
@@ -56,6 +57,13 @@ export default function OperationDialogs({
         onAccountStale={onAccountStale}
         onUnauthorized={onUnauthorized}
         onWithdrawn={onWithdrawn}
+      />
+      <TwoFactorEnableDialog
+        open={operation === 'twoFactorEnable'}
+        onClose={onClose}
+        onReauthRequired={() => onReauthRequired('twoFactorEnable')}
+        onAccountStale={onAccountStale}
+        onUnauthorized={onUnauthorized}
       />
     </>
   )
