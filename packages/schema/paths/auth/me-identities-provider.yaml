@@ -23,7 +23,7 @@ delete:
       content:
         application/json:
           schema:
-            $ref: "../../components/schemas/BadRequestErrorResponse.yaml"
+            $ref: "../../components/schemas/ValidationErrorResponse.yaml"
     "401":
       description: Not authenticated
       content:
