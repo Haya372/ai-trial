@@ -1,11 +1,11 @@
 import type { TFunction } from 'i18next'
 
-export function linkedDateParts(linkedAt: string): {
+export function localDateParts(dateTime: string): {
   year: number
   month: number
   day: number
 } {
-  const date = new Date(linkedAt)
+  const date = new Date(dateTime)
   return {
     year: date.getFullYear(),
     month: date.getMonth() + 1,

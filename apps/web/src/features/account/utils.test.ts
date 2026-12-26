@@ -1,10 +1,10 @@
 import i18next from 'i18next'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { linkedDateParts, providerLabel } from './utils'
+import { localDateParts, providerLabel } from './utils'
 
 const t = i18next.getFixedT('ja', 'account')
 
-describe('linkedDateParts', () => {
+describe('localDateParts', () => {
   beforeEach(() => {
     // UTCとは日付がずれるTZにしないと、UTCで判定する誤った実装でも通ってしまう
     vi.stubEnv('TZ', 'Asia/Tokyo')
@@ -15,7 +15,7 @@ describe('linkedDateParts', () => {
   })
 
   it('UTCの日時をブラウザのタイムゾーンの年月日にする', () => {
-    expect(linkedDateParts('2026-11-30T15:30:00Z')).toEqual({
+    expect(localDateParts('2026-11-30T15:30:00Z')).toEqual({
       year: 2026,
       month: 12,
       day: 1,
