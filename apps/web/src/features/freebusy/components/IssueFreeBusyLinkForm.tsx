@@ -36,6 +36,10 @@ const WEEKDAY_KEYS = [1, 2, 3, 4, 5, 6, 7] as const
 const TIME_OPTIONS = Array.from({ length: 49 }, (_, i) => i * 30)
 
 // Without items, Select shows the raw minute value instead of the label.
+function describedBy(...ids: Array<string | false | undefined>) {
+  return ids.filter(Boolean).join(' ') || undefined
+}
+
 const TIME_ITEMS = TIME_OPTIONS.map((m) => ({
   value: String(m),
   label: formatMinute(m),
@@ -106,9 +110,10 @@ export default function IssueFreeBusyLinkForm({
               type="date"
               aria-label={t('issue.startDate')}
               aria-invalid={!!fieldErrors.startDate}
-              aria-describedby={
-                fieldErrors.startDate ? 'error-startDate' : undefined
-              }
+              aria-describedby={describedBy(
+                fieldErrors.startDate && 'error-startDate',
+                fieldErrors.period && 'error-period',
+              )}
               {...register('startDate')}
             />
           </div>
@@ -119,9 +124,10 @@ export default function IssueFreeBusyLinkForm({
               type="date"
               aria-label={t('issue.endDate')}
               aria-invalid={!!fieldErrors.endDate}
-              aria-describedby={
-                fieldErrors.endDate ? 'error-endDate' : undefined
-              }
+              aria-describedby={describedBy(
+                fieldErrors.endDate && 'error-endDate',
+                fieldErrors.period && 'error-period',
+              )}
               {...register('endDate')}
             />
           </div>
@@ -154,7 +160,6 @@ export default function IssueFreeBusyLinkForm({
               className="flex gap-2"
               role="group"
               aria-label={t('issue.weekdays')}
-              aria-invalid={!!fieldErrors.weekdays}
               aria-describedby={
                 fieldErrors.weekdays ? 'error-weekdays' : undefined
               }
@@ -199,7 +204,13 @@ export default function IssueFreeBusyLinkForm({
                 value={String(field.value)}
                 onValueChange={(v) => field.onChange(Number(v))}
               >
-                <SelectTrigger aria-label={t('issue.startTime')}>
+                <SelectTrigger
+                  aria-label={t('issue.startTime')}
+                  aria-invalid={!!fieldErrors.timeWindow}
+                  aria-describedby={
+                    fieldErrors.timeWindow ? 'error-timeWindow' : undefined
+                  }
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -222,7 +233,13 @@ export default function IssueFreeBusyLinkForm({
                 value={String(field.value)}
                 onValueChange={(v) => field.onChange(Number(v))}
               >
-                <SelectTrigger aria-label={t('issue.endTime')}>
+                <SelectTrigger
+                  aria-label={t('issue.endTime')}
+                  aria-invalid={!!fieldErrors.timeWindow}
+                  aria-describedby={
+                    fieldErrors.timeWindow ? 'error-timeWindow' : undefined
+                  }
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

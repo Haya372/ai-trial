@@ -150,6 +150,43 @@ describe('IssueFreeBusyLinkDialog', () => {
     expect(issueFreeBusyLink).not.toHaveBeenCalled()
   })
 
+  it('期間・曜日・時間帯のエラーを、その入力欄の説明として読み上げる', async () => {
+    vi.mocked(issueFreeBusyLink).mockResolvedValueOnce(
+      response(400, {
+        code: 'VALIDATION_ERROR',
+        message: '',
+        details: [
+          { code: 'PERIOD_TOO_LONG', field: 'endDate', message: '' },
+          { code: 'NO_WEEKDAY_SELECTED', field: 'weekdays', message: '' },
+          { code: 'INVALID_TIME_WINDOW', field: 'startMinute', message: '' },
+        ],
+      }),
+    )
+
+    renderDialog()
+    fireEvent.click(screen.getByRole('button', { name: '発行' }))
+
+    const period = '期間は60日以内で指定してください。'
+    await waitFor(() =>
+      expect(screen.getByLabelText('開始日')).toHaveAccessibleDescription(
+        period,
+      ),
+    )
+    expect(screen.getByLabelText('終了日')).toHaveAccessibleDescription(period)
+    const timeWindow = '終了時刻は開始時刻より後を指定してください。'
+    expect(
+      screen.getByRole('combobox', { name: '開始時刻' }),
+    ).toHaveAccessibleDescription(timeWindow)
+    expect(
+      screen.getByRole('combobox', { name: '終了時刻' }),
+    ).toHaveAccessibleDescription(timeWindow)
+    const weekdays = screen.getByRole('group', { name: '曜日' })
+    expect(weekdays).toHaveAccessibleDescription(
+      '曜日を1つ以上選んでください。',
+    )
+    expect(weekdays).not.toHaveAttribute('aria-invalid')
+  })
+
   it('400 with details → 入力欄にエラーを表示する', async () => {
     vi.mocked(issueFreeBusyLink).mockResolvedValueOnce(
       response(400, {
