@@ -438,7 +438,6 @@ describe('IssueFreeBusyLinkDialog', () => {
         target: { value: '2027-01-31' },
       })
     })
-    await new Promise((r) => setTimeout(r, 50))
     expect(screen.getByDisplayValue('2027-01-20T12:00')).toBeInTheDocument()
 
     // Reopen → should follow again

@@ -131,13 +131,12 @@ describe('useIssueFreeBusyLink', () => {
   it('有効期限を編集した後は終了日の変更に追従しない', async () => {
     const { result } = renderIssueHook()
 
-    act(() => {
+    // act flushes the effect that would update expiresAt.
+    await act(async () => {
       result.current.onExpiresAtEdited()
       result.current.form.setValue('endDate', '2027-01-24')
     })
 
-    await new Promise((r) => setTimeout(r, 50))
-    // expiresAt should stay at the original value
     expect(result.current.form.getValues('expiresAt')).toBe('2027-01-18T00:00')
   })
 
