@@ -479,4 +479,62 @@ describe('FreeBusyLinksPage', () => {
     expect(within(items[0]).getByText('山田さん')).toBeInTheDocument()
     expect(within(items[1]).getByText('田中さん')).toBeInTheDocument()
   })
+
+  async function issueAndClose() {
+    fireEvent.click(screen.getByRole('button', { name: 'リンクを発行' }))
+    await screen.findByRole('heading', { name: '空き時間のリンクを発行' })
+    fireEvent.click(screen.getByRole('button', { name: '発行' }))
+    await screen.findByRole('heading', {
+      name: '空き時間のリンクを発行しました',
+    })
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('heading', {
+          name: '空き時間のリンクを発行しました',
+        }),
+      ).toBeNull(),
+    )
+  }
+
+  it('一覧の取得に失敗していたら、発行して閉じてもエラーと「再読み込み」を残す', async () => {
+    vi.mocked(listFreeBusyLinks).mockResolvedValueOnce(response(500))
+    vi.mocked(issueFreeBusyLink).mockResolvedValueOnce(
+      response(201, linkWithToken()),
+    )
+    vi.stubGlobal('location', { origin: 'https://example.com' })
+    renderPage()
+    await screen.findByText(FETCH_ERROR)
+
+    await issueAndClose()
+
+    expect(screen.getByText(FETCH_ERROR)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: '再読み込み' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('山田さん')).toBeNull()
+  })
+
+  it('閉じる前に始まった一覧の取得が後から返っても、発行したリンクを消さない', async () => {
+    vi.mocked(issueFreeBusyLink).mockResolvedValueOnce(
+      response(201, linkWithToken()),
+    )
+    vi.stubGlobal('location', { origin: 'https://example.com' })
+    const { queryClient } = await renderLoadedPage([tanaka])
+    let resolveStaleList: (value: unknown) => void = () => {}
+    vi.mocked(listFreeBusyLinks).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveStaleList = resolve
+      }) as never,
+    )
+    void queryClient.refetchQueries({ queryKey: freeBusyLinksKeys.list })
+
+    await issueAndClose()
+    await act(async () => {
+      resolveStaleList(response(200, { links: [tanaka] }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+    expect(screen.getByText('山田さん')).toBeInTheDocument()
+  })
 })

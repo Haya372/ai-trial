@@ -38,7 +38,7 @@ export default function FreeBusyLinksPage({
     }
   }, [isUnauthorized, onUnauthorized])
 
-  function handleIssuedClose(link: FreeBusyLinkWithToken) {
+  async function handleIssuedClose(link: FreeBusyLinkWithToken) {
     const summary: FreeBusyLinkSummary = {
       id: link.id,
       recipientNote: link.recipientNote,
@@ -51,10 +51,13 @@ export default function FreeBusyLinksPage({
       expiresAt: link.expiresAt,
       createdAt: link.createdAt,
     }
-    void queryClient.cancelQueries({ queryKey: freeBusyLinksKeys.list })
+    // A fetch that started before the close would drop the new row.
+    await queryClient.cancelQueries({ queryKey: freeBusyLinksKeys.list })
+    // Without a list (still loading or failed), the fetch or a reload shows the
+    // link; creating a one-row list would hide the failure and the reload button.
     queryClient.setQueryData<FreeBusyLinkSummary[]>(
       freeBusyLinksKeys.list,
-      (old) => [summary, ...(old ?? [])],
+      (old) => (old ? [summary, ...old] : old),
     )
     setIssueOpen(false)
   }
