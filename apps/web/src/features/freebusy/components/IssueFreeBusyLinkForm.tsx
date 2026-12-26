@@ -90,13 +90,9 @@ export default function IssueFreeBusyLinkForm({
           {...register('recipientNote')}
         />
         {fieldErrors.recipientNote && (
-          <Text
-            id="error-recipientNote"
-            variant="caption"
-            className="text-destructive"
-          >
+          <p id="error-recipientNote" className="text-sm text-destructive">
             {t(`issue.errors.${fieldErrors.recipientNote}`)}
-          </Text>
+          </p>
         )}
       </div>
 
@@ -105,9 +101,6 @@ export default function IssueFreeBusyLinkForm({
         <Label>{t('issue.period')}</Label>
         <div className="flex items-center gap-2">
           <div className="flex flex-col gap-1">
-            <Label htmlFor="startDate" className="sr-only">
-              {t('issue.startDate')}
-            </Label>
             <Input
               id="startDate"
               type="date"
@@ -121,9 +114,6 @@ export default function IssueFreeBusyLinkForm({
           </div>
           <span>〜</span>
           <div className="flex flex-col gap-1">
-            <Label htmlFor="endDate" className="sr-only">
-              {t('issue.endDate')}
-            </Label>
             <Input
               id="endDate"
               type="date"
@@ -137,31 +127,19 @@ export default function IssueFreeBusyLinkForm({
           </div>
         </div>
         {fieldErrors.startDate && (
-          <Text
-            id="error-startDate"
-            variant="caption"
-            className="text-destructive"
-          >
+          <p id="error-startDate" className="text-sm text-destructive">
             {t(`issue.errors.${fieldErrors.startDate}`)}
-          </Text>
+          </p>
         )}
         {fieldErrors.endDate && (
-          <Text
-            id="error-endDate"
-            variant="caption"
-            className="text-destructive"
-          >
+          <p id="error-endDate" className="text-sm text-destructive">
             {t(`issue.errors.${fieldErrors.endDate}`)}
-          </Text>
+          </p>
         )}
         {fieldErrors.period && (
-          <Text
-            id="error-period"
-            variant="caption"
-            className="text-destructive"
-          >
+          <p id="error-period" className="text-sm text-destructive">
             {t(`issue.errors.${fieldErrors.period}`)}
-          </Text>
+          </p>
         )}
       </div>
 
@@ -202,13 +180,9 @@ export default function IssueFreeBusyLinkForm({
           )}
         />
         {fieldErrors.weekdays && (
-          <Text
-            id="error-weekdays"
-            variant="caption"
-            className="text-destructive"
-          >
+          <p id="error-weekdays" className="text-sm text-destructive">
             {t(`issue.errors.${fieldErrors.weekdays}`)}
-          </Text>
+          </p>
         )}
       </div>
 
@@ -263,13 +237,9 @@ export default function IssueFreeBusyLinkForm({
           />
         </div>
         {fieldErrors.timeWindow && (
-          <Text
-            id="error-timeWindow"
-            variant="caption"
-            className="text-destructive"
-          >
+          <p id="error-timeWindow" className="text-sm text-destructive">
             {t(`issue.errors.${fieldErrors.timeWindow}`)}
-          </Text>
+          </p>
         )}
       </div>
 
@@ -289,13 +259,9 @@ export default function IssueFreeBusyLinkForm({
           })}
         />
         {fieldErrors.expiresAt && (
-          <Text
-            id="error-expiresAt"
-            variant="caption"
-            className="text-destructive"
-          >
+          <p id="error-expiresAt" className="text-sm text-destructive">
             {t(`issue.errors.${fieldErrors.expiresAt}`)}
-          </Text>
+          </p>
         )}
       </div>
 
