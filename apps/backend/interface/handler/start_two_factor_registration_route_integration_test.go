@@ -3,48 +3,16 @@
 package handler_test
 
 import (
-	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"github.com/Haya372/ai-trial/backend/domain/session"
 	"github.com/Haya372/ai-trial/backend/domain/totp"
 )
-
-type startRegistrationRouteResult struct {
-	code       int
-	body       string
-	secret     string
-	otpauthURI string
-}
-
-func postStartRegistrationRoute(t *testing.T, router *chi.Mux, cookie *http.Cookie) startRegistrationRouteResult {
-	t.Helper()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, startRegistrationPath, nil)
-	if cookie != nil {
-		req.AddCookie(cookie)
-	}
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	res := startRegistrationRouteResult{code: rec.Code, body: strings.TrimSpace(rec.Body.String())}
-	if rec.Code == http.StatusOK {
-		var body struct {
-			Secret     string `json:"secret"`
-			OtpauthURI string `json:"otpauthUri"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatalf("decode body %q: %v", res.body, err)
-		}
-		res.secret, res.otpauthURI = body.Secret, body.OtpauthURI
-	}
-	return res
-}
 
 type storedRegistration struct {
 	sessionID uuid.UUID

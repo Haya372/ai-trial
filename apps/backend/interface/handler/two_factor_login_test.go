@@ -28,6 +28,7 @@ const (
 	// secretChallengeToken is a two_factor value that must never appear in logs.
 	secretChallengeToken = "s3cr3t-challenge-token"
 	resultExpired        = "expired"
+	resultCodeMismatch   = "code_mismatch"
 	caseEmptyCookie      = "empty cookie"
 	codeIncorrectBody    = `{"code":"UNAUTHORIZED","message":"Code is incorrect"}`
 )
@@ -235,13 +236,13 @@ func TestTwoFactorLoginHandler_CompleteLogin_useCaseErrors(t *testing.T) {
 			"wrong authenticator code", authuc.SecondFactorAuthenticator,
 			fmt.Errorf("verify: %w", tfc.ErrTotpCodeMismatch),
 			http.StatusUnauthorized, codeIncorrectBody,
-			"code_mismatch", authuc.SecondFactorAuthenticator,
+			resultCodeMismatch, authuc.SecondFactorAuthenticator,
 		},
 		{
 			"wrong recovery code", authuc.SecondFactorRecoveryCode,
 			fmt.Errorf("verify: %w", tfc.ErrRecoveryCodeMismatch),
 			http.StatusUnauthorized, codeIncorrectBody,
-			"code_mismatch", authuc.SecondFactorRecoveryCode,
+			resultCodeMismatch, authuc.SecondFactorRecoveryCode,
 		},
 		{
 			caseAccountLocked, authuc.SecondFactorAuthenticator, authuc.ErrAccountLocked,

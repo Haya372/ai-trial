@@ -23,9 +23,6 @@ import (
 const (
 	metricTwoFactorChallenges = "two_factor_challenges_total"
 	msgTwoFactorLoginGone     = "Login has expired"
-	// msgCodeIncorrect is shared by a wrong code and the lock, so the
-	// response does not tell them apart (SPEC-016).
-	msgCodeIncorrect = "Code is incorrect"
 )
 
 // CompleteTwoFactorLoginExecutor is satisfied by
@@ -118,6 +115,8 @@ func (h *TwoFactorLoginHandler) writeError(
 	case errors.Is(err, authuc.ErrAccountLocked):
 		h.count(ctx, "locked", factor)
 		h.logger.Warn("two-factor login failed", "reason", "locked", "path", route.Pattern(r))
+		// The same answer as a wrong code, so the response does not reveal
+		// the lock (SPEC-016).
 		response.WriteError(w, http.StatusUnauthorized, errCodeUnauthorized, msgCodeIncorrect)
 
 	case errors.Is(err, twofactorchallenge.ErrTwoFactorChallengeNotFound),

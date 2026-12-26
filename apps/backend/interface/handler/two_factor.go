@@ -39,15 +39,20 @@ type StartRegistrationExecutor interface {
 	Execute(ctx context.Context, in twofactor.StartRegistrationInput) (twofactor.StartRegistrationOutput, error)
 }
 
+// EnableTwoFactorExecutor is satisfied by twofactor.EnableCommand.
+type EnableTwoFactorExecutor interface {
+	Execute(ctx context.Context, in twofactor.EnableInput) (twofactor.EnableOutput, error)
+}
+
 // ReissueRecoveryCodesExecutor is satisfied by authuc.ReissueRecoveryCodesCommand.
 type ReissueRecoveryCodesExecutor interface {
 	Execute(ctx context.Context, in authuc.ReissueRecoveryCodesInput) (authuc.ReissueRecoveryCodesOutput, error)
 }
 
-// TwoFactorHandler handles two-factor authentication operations. Methods for
-// enabling two-factor (issue #689 et al.) will be added here.
+// TwoFactorHandler handles two-factor authentication operations.
 type TwoFactorHandler struct {
 	start               StartRegistrationExecutor
+	enable              EnableTwoFactorExecutor
 	reissue             ReissueRecoveryCodesExecutor
 	disable             DisableTwoFactorExecutor
 	enablementsCounter  metric.Int64Counter
@@ -58,6 +63,7 @@ type TwoFactorHandler struct {
 
 func NewTwoFactorHandler(
 	start StartRegistrationExecutor,
+	enable EnableTwoFactorExecutor,
 	reissue ReissueRecoveryCodesExecutor,
 	disable DisableTwoFactorExecutor,
 	mp metric.MeterProvider,
@@ -80,7 +86,7 @@ func NewTwoFactorHandler(
 		otel.Handle(err)
 	}
 	return &TwoFactorHandler{
-		start: start, reissue: reissue, disable: disable,
+		start: start, enable: enable, reissue: reissue, disable: disable,
 		enablementsCounter: enablements, reissueCounter: reissuances, disablementsCounter: disablements,
 		logger: logger,
 	}

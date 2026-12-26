@@ -188,6 +188,7 @@ func providers(ctx context.Context) []any {
 		newCompleteAuthorizationExecutor,
 		newUnlinkIdentityExecutor,
 		newStartRegistrationExecutor,
+		newEnableTwoFactorExecutor,
 		newReissueRecoveryCodesExecutor,
 		handler.NewHealthHandler,
 		handler.NewAuthHandler,
@@ -506,6 +507,21 @@ func newStartRegistrationExecutor(
 	return twofactor.NewStartRegistrationCommand(ur, sr, cr, rr, cipher, tx, clock)
 }
 
+func newEnableTwoFactorExecutor(
+	ur user.Repository,
+	cr tfc.Repository,
+	rr totpregistration.Repository,
+	nr emailnotification.Repository,
+	cipher totp.SecretCipher,
+	hasher tfc.RecoveryCodeHasher,
+	templates emailnotification.TemplateRegistry,
+	origin authuc.WebAppOrigin,
+	tx usecase.TransactionManager,
+	clock usecase.Clock,
+) handler.EnableTwoFactorExecutor {
+	return twofactor.NewEnableCommand(ur, cr, rr, nr, cipher, hasher, templates, origin, tx, clock)
+}
+
 func newListEventsExecutor(s eventuc.QueryService) handler.ListEventsExecutor {
 	return eventuc.NewListEventsQuery(s)
 }
@@ -758,6 +774,8 @@ func newRouter(
 		Post("/auth/me/reauthentications", reauth.ReauthenticateWithPassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password", password.ChangePassword)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).Post("/auth/me/password-setup", password.SetupPassword)
+	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
+		Post("/auth/me/two-factor-authentication", twoFactor.EnableTwoFactor)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
 		Delete("/auth/me/two-factor-authentication", twoFactor.DisableTwoFactor)
 	r.With(mw.RequireAuth(sessRepo, userRepo, logger)).
