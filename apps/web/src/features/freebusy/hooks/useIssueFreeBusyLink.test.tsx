@@ -236,12 +236,9 @@ describe('useIssueFreeBusyLink', () => {
     expect(result.current.fieldErrors).toEqual({})
   })
 
-  it.each([
-    ['空', { details: [] }],
-    ['フィールドなし', {}],
-  ])('400 で details が%s → formError = validation', async (_, body) => {
+  it('400 で details が空 → formError = validation', async () => {
     vi.mocked(issueFreeBusyLink).mockResolvedValueOnce(
-      response(400, { code: 'VALIDATION_ERROR', message: '', ...body }),
+      response(400, { code: 'VALIDATION_ERROR', message: '', details: [] }),
     )
 
     const { result } = renderIssueHook()

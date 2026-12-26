@@ -1,10 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
 import { useForm, useWatch } from 'react-hook-form'
-import type {
-  FreeBusyLinkWithToken,
-  ValidationErrorDetail,
-} from '../../../api/generated'
+import type { FreeBusyLinkWithToken } from '../../../api/generated'
 import { issueFreeBusyLink } from '../../../api/generated'
 import { useAuthStore } from '../../../stores/auth'
 import { getDeviceTimeZone } from '../format'
@@ -128,12 +125,10 @@ export function useIssueFreeBusyLink(params: {
       }
 
       if (res.status === 400) {
-        // The schema marks details as required, but a 400 for a body that
-        // cannot be decoded comes without it (SPEC-015).
-        const details: ValidationErrorDetail[] | undefined = res.data?.details
+        const { details } = res.data
         const { fieldErrors: fe, hasUnmapped } = mapIssueDetails(details)
         setFieldErrors(fe)
-        if (hasUnmapped || !details || details.length === 0) {
+        if (hasUnmapped || details.length === 0) {
           setFormError('validation')
         }
         return
