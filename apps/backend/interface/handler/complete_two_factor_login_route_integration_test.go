@@ -230,7 +230,7 @@ func TestRoute_CompleteTwoFactorLogin_fifthFailure_locksAndRejectsTheRightCode(t
 	// The lock resets the count to 0, so the attempt while locked must leave
 	// both the count and the lock as the locking failure set them.
 	if got := userLockState(t, twoFactorLoginEmail); got.failedCount != lockedState.failedCount ||
-		!got.lockedUntil.Equal(*lockedState.lockedUntil) {
+		got.lockedUntil == nil || !got.lockedUntil.Equal(*lockedState.lockedUntil) {
 		t.Errorf("lock state = %+v, want %+v left as the lock set it", got, lockedState)
 	}
 	if n := sessionCountFor(t, twoFactorLoginEmail); n != 1 {
