@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountResponse } from '../../../api/generated'
 import {
   createSSOAuthorization,
+  disableTwoFactorAuthentication,
   getAccount,
   reauthenticateWithPassword,
 } from '../../../api/generated'
@@ -26,6 +27,7 @@ vi.mock('../../../api/generated', async (importOriginal) => {
     getAccount: vi.fn(),
     reauthenticateWithPassword: vi.fn(),
     createSSOAuthorization: vi.fn(),
+    disableTwoFactorAuthentication: vi.fn(),
   }
 })
 
@@ -548,6 +550,103 @@ describe('AccountSettingsPage（本人確認）', () => {
         screen.queryByRole('heading', { name: 'パスワードを変更' }),
       ).not.toBeInTheDocument(),
     )
+  })
+
+  describe('2要素認証が有効なとき', () => {
+    const DISABLE_TITLE = '2要素認証を無効にしますか？'
+    const REISSUE_TITLE = 'リカバリーコードを再発行'
+    const CODE_LABEL = '認証アプリのコード、またはリカバリーコード'
+    const enabledAccount: AccountResponse = {
+      ...account,
+      twoFactor: {
+        enabled: true,
+        enabledAt: '2026-11-30T03:00:00Z',
+        recoveryCodeRemaining: 9,
+      },
+    }
+
+    function clickInTwoFactor(name: string) {
+      fireEvent.click(section('2要素認証').getByRole('button', { name }))
+    }
+
+    it('「2要素認証を無効にする」を押すと、本人確認をしていなくても本人確認ダイアログを開かずに無効化ダイアログを開く', async () => {
+      await renderWith(enabledAccount)
+      clickInTwoFactor('2要素認証を無効にする')
+
+      expect(
+        await screen.findByRole('heading', { name: DISABLE_TITLE }),
+      ).toBeInTheDocument()
+      expect(screen.getByLabelText(CODE_LABEL)).toBeInTheDocument()
+      expect(
+        screen.queryByRole('heading', { name: REAUTH_TITLE }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('SSOで発行したセッションなら、無効化ダイアログにコードの入力欄を表示しない', async () => {
+      await renderWith({ ...enabledAccount, sessionIssuedVia: 'sso' })
+      clickInTwoFactor('2要素認証を無効にする')
+
+      await screen.findByRole('heading', { name: DISABLE_TITLE })
+      expect(screen.queryByLabelText(CODE_LABEL)).not.toBeInTheDocument()
+    })
+
+    it('「リカバリーコードを再発行」を押すと、本人確認をしていなくても本人確認ダイアログを開かずに再発行ダイアログを開く', async () => {
+      await renderWith(enabledAccount)
+      clickInTwoFactor('リカバリーコードを再発行')
+
+      expect(
+        await screen.findByRole('heading', { name: REISSUE_TITLE }),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('heading', { name: REAUTH_TITLE }),
+      ).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['2要素認証を無効にする', DISABLE_TITLE],
+      ['リカバリーコードを再発行', REISSUE_TITLE],
+    ])('「%s」のダイアログの「キャンセル」で閉じる', async (button, title) => {
+      await renderWith(enabledAccount)
+      clickInTwoFactor(button)
+      fireEvent.click(await screen.findByRole('button', { name: 'キャンセル' }))
+
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('heading', { name: title }),
+        ).not.toBeInTheDocument(),
+      )
+    })
+
+    it('無効にしたら、ダイアログを閉じ、取得し直したアカウント情報でセクションを無効の表示に切り替える', async () => {
+      await renderWith(enabledAccount)
+      vi.mocked(disableTwoFactorAuthentication).mockResolvedValueOnce(
+        response(204),
+      )
+      vi.mocked(getAccount).mockResolvedValue(response(200, account))
+      clickInTwoFactor('2要素認証を無効にする')
+      // The page also has a region labelled パスワード, so look inside the dialog.
+      const dialog = within(await screen.findByRole('dialog'))
+      fireEvent.change(dialog.getByLabelText('パスワード'), {
+        target: { value: 'Passw0rd!' },
+      })
+      fireEvent.change(dialog.getByLabelText(CODE_LABEL), {
+        target: { value: '123456' },
+      })
+      fireEvent.click(dialog.getByRole('button', { name: '無効にする' }))
+
+      // The open dialog hides the rest of the page from the accessibility
+      // tree, so wait for it to close before looking at the section.
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('heading', { name: DISABLE_TITLE }),
+        ).not.toBeInTheDocument(),
+      )
+      expect(
+        await section('2要素認証').findByRole('button', {
+          name: '2要素認証を有効にする',
+        }),
+      ).toBeInTheDocument()
+    })
   })
 
   it('操作のダイアログがアカウント情報が古いと伝えたら、取得し直して表示を切り替える', async () => {

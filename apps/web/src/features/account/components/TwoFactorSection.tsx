@@ -8,12 +8,16 @@ interface TwoFactorSectionProps {
   hasPassword: boolean
   twoFactor: AccountTwoFactorResponse
   onEnable: () => void
+  onReissue: () => void
+  onDisable: () => void
 }
 
 export default function TwoFactorSection({
   hasPassword,
   twoFactor,
   onEnable,
+  onReissue,
+  onDisable,
 }: TwoFactorSectionProps) {
   const { t } = useTranslation('account')
   return (
@@ -33,6 +37,14 @@ export default function TwoFactorSection({
               count: twoFactor.recoveryCodeRemaining ?? 0,
             })}
           </Text>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={onReissue}>
+              {t('twoFactor.reissueButton')}
+            </Button>
+            <Button variant="outline" onClick={onDisable}>
+              {t('twoFactor.disableButton')}
+            </Button>
+          </div>
         </>
       ) : hasPassword ? (
         <>
