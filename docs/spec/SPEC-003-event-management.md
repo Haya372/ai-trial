@@ -134,7 +134,7 @@
 
 | HTTPステータス | code | details[].code | 発生条件 |
 |---|---|---|---|
-| 400 | `VALIDATION_ERROR` | - | リクエストボディのJSONパースに失敗した場合、または `startAt` / `endAt` の末尾が `Z` でない場合（`details` は返さない） |
+| 400 | `VALIDATION_ERROR` | - | リクエストボディのJSONパースに失敗した場合、または `startAt` / `endAt` の末尾が `Z` でない場合（`details` は空の配列） |
 | 400 | `VALIDATION_ERROR` | `REQUIRED` | `title` が空文字（`details[].field = "title"`） |
 | 400 | `VALIDATION_ERROR` | `INVALID_DATE_RANGE` | `endAt` が `startAt` 以前または同時刻（`details[].field = "endAt"`） |
 | 401 | `UNAUTHORIZED` | - | 認証未通過（セッションCookieが無効または欠落） |
