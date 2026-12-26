@@ -20,6 +20,7 @@ interface TwoFactorRegistrationFormProps {
   otpauthUri: string
   onEnabled: (recoveryCodes: string[]) => void
   onAlreadyEnabled: () => void
+  onAccountStale: () => void
   onRestart: () => void
   onCancel: () => void
   onUnauthorized: () => void
@@ -31,6 +32,7 @@ export default function TwoFactorRegistrationForm({
   otpauthUri,
   onEnabled,
   onAlreadyEnabled,
+  onAccountStale,
   onRestart,
   onCancel,
   onUnauthorized,
@@ -38,7 +40,12 @@ export default function TwoFactorRegistrationForm({
 }: TwoFactorRegistrationFormProps) {
   const { t } = useTranslation('account')
   const { form, onSubmit, serverError, clearServerError } =
-    useEnableTwoFactorForm({ onEnabled, onAlreadyEnabled, onUnauthorized })
+    useEnableTwoFactorForm({
+      onEnabled,
+      onAlreadyEnabled,
+      onAccountStale,
+      onUnauthorized,
+    })
   const isSubmitting = form.formState.isSubmitting
 
   useBusyReport(isSubmitting, onBusyChange)

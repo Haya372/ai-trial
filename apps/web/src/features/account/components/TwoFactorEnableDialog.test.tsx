@@ -269,6 +269,52 @@ describe('TwoFactorEnableDialog（登録の開始）', () => {
     expect(onReauthRequired).not.toHaveBeenCalled()
   })
 
+  it.each([
+    {
+      label: '200',
+      result: () =>
+        Promise.resolve(
+          response(200, { secret: SECRET, otpauthUri: OTPAUTH_URI }),
+        ),
+      times: 1,
+    },
+    {
+      label: '500',
+      result: () => Promise.resolve(response(500)),
+      times: 1,
+    },
+    {
+      label: '通信の失敗',
+      result: () => Promise.reject(new TypeError('Failed to fetch')),
+      times: 0,
+    },
+    {
+      label: '401',
+      result: () => Promise.resolve(response(401)),
+      times: 0,
+    },
+    {
+      label: '403 REAUTH_REQUIRED',
+      result: () =>
+        Promise.resolve(
+          response(403, { code: 'REAUTH_REQUIRED', message: '' }),
+        ),
+      times: 0,
+    },
+  ])(
+    '開始の応答が $label なら、アカウント情報を $times 回取得し直す（SPEC-014。403は本人確認ダイアログを開く側で取り直す）',
+    async ({ result, times }) => {
+      vi.mocked(startTwoFactorRegistration).mockImplementationOnce(
+        result as never,
+      )
+      const { onAccountStale } = renderDialog()
+
+      await waitFor(() => expect(startTwoFactorRegistration).toHaveBeenCalled())
+      await new Promise((r) => setTimeout(r, 0))
+      expect(onAccountStale).toHaveBeenCalledTimes(times)
+    },
+  )
+
   it('「キャンセル」で onClose を呼ぶ', async () => {
     const { onClose } = await renderReady()
     fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
@@ -324,7 +370,7 @@ describe('TwoFactorEnableDialog（有効化の確定）', () => {
       RECOVERY_CODES,
     )
     expect(screen.queryByLabelText('認証コード')).not.toBeInTheDocument()
-    expect(onAccountStale).toHaveBeenCalledTimes(1)
+    expect(onAccountStale).toHaveBeenCalledTimes(2)
     expect(onClose).not.toHaveBeenCalled()
   })
 
@@ -422,7 +468,7 @@ describe('TwoFactorEnableDialog（有効化の確定）', () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(mockToastError).toHaveBeenCalledWith(ALREADY_ENABLED)
-    expect(onAccountStale).toHaveBeenCalledTimes(1)
+    expect(onAccountStale).toHaveBeenCalledTimes(2)
   })
 
   it('確定が401なら、ストアのユーザーを破棄して onUnauthorized を呼ぶ', async () => {
@@ -457,6 +503,57 @@ describe('TwoFactorEnableDialog（有効化の確定）', () => {
 
       expect(await screen.findByText(NETWORK)).toBeInTheDocument()
       expect(codeInput()).toHaveValue('123456')
+    },
+  )
+
+  it.each([
+    {
+      label: '400 CODE_MISMATCH',
+      result: () =>
+        Promise.resolve(
+          response(400, {
+            code: 'VALIDATION_ERROR',
+            message: '',
+            details: [{ field: 'code', code: 'CODE_MISMATCH', message: '' }],
+          }),
+        ),
+      times: 2,
+    },
+    {
+      label: '410',
+      result: () =>
+        Promise.resolve(response(410, { code: 'GONE', message: '' })),
+      times: 2,
+    },
+    {
+      label: '500',
+      result: () => Promise.resolve(response(500)),
+      times: 2,
+    },
+    {
+      label: '通信の失敗',
+      result: () => Promise.reject(new TypeError('Failed to fetch')),
+      times: 1,
+    },
+    {
+      label: '401',
+      result: () => Promise.resolve(response(401)),
+      times: 1,
+    },
+  ])(
+    '確定の応答が $label なら、開始の200の1回と合わせてアカウント情報を $times 回取得し直す（SPEC-014）',
+    async ({ result, times }) => {
+      vi.mocked(enableTwoFactorAuthentication).mockImplementationOnce(
+        result as never,
+      )
+      const { onAccountStale } = await renderReady()
+      submit('123456')
+
+      await waitFor(() =>
+        expect(enableTwoFactorAuthentication).toHaveBeenCalled(),
+      )
+      await new Promise((r) => setTimeout(r, 0))
+      expect(onAccountStale).toHaveBeenCalledTimes(times)
     },
   )
 

@@ -16,6 +16,7 @@ interface UseTwoFactorRegistrationCallbacks {
   onReauthRequired: () => void
   onAlreadyEnabled: () => void
   onPasswordRequired: () => void
+  onAccountStale: () => void
   onUnauthorized: () => void
 }
 
@@ -23,6 +24,7 @@ export function useTwoFactorRegistration({
   onReauthRequired,
   onAlreadyEnabled,
   onPasswordRequired,
+  onAccountStale,
   onUnauthorized,
 }: UseTwoFactorRegistrationCallbacks) {
   const clearUser = useAuthStore((s) => s.clearUser)
@@ -43,17 +45,22 @@ export function useTwoFactorRegistration({
       return
     }
     if (!mountedRef.current) return
-    if (res.status === 200) {
-      setState({ status: 'ready', ...res.data })
-      return
-    }
     if (res.status === 401) {
       clearUser()
       onUnauthorized()
       return
     }
     if (isReauthRequired(res)) {
+      // The caller refetches the account as part of reopening the reauth
+      // dialog.
       onReauthRequired()
+      return
+    }
+    // SPEC-014: refetch after every response, since another tab may have
+    // changed the account.
+    onAccountStale()
+    if (res.status === 200) {
+      setState({ status: 'ready', ...res.data })
       return
     }
     if (res.status === 409) {

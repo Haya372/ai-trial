@@ -78,17 +78,14 @@ function TwoFactorEnableContent({
 
   const handleAlreadyEnabled = () => {
     toast.error(t('twoFactor.enable.alreadyEnabled'))
-    onAccountStale()
     onClose()
   }
 
   const { state, start } = useTwoFactorRegistration({
     onReauthRequired,
     onAlreadyEnabled: handleAlreadyEnabled,
-    onPasswordRequired: () => {
-      onAccountStale()
-      onClose()
-    },
+    onPasswordRequired: onClose,
+    onAccountStale,
     onUnauthorized,
   })
 
@@ -112,11 +109,9 @@ function TwoFactorEnableContent({
         <TwoFactorRegistrationForm
           secret={state.secret}
           otpauthUri={state.otpauthUri}
-          onEnabled={(codes) => {
-            setRecoveryCodes(codes)
-            onAccountStale()
-          }}
+          onEnabled={setRecoveryCodes}
           onAlreadyEnabled={handleAlreadyEnabled}
+          onAccountStale={onAccountStale}
           onRestart={() => void start()}
           onCancel={onClose}
           onUnauthorized={onUnauthorized}

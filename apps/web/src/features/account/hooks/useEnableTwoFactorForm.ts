@@ -18,6 +18,7 @@ export type EnableTwoFactorServerError = 'codeMismatch' | 'expired' | 'network'
 interface UseEnableTwoFactorFormCallbacks {
   onEnabled: (recoveryCodes: string[]) => void
   onAlreadyEnabled: () => void
+  onAccountStale: () => void
   onUnauthorized: () => void
 }
 
@@ -37,6 +38,7 @@ type EnableTwoFactorFormValues = z.infer<
 export function useEnableTwoFactorForm({
   onEnabled,
   onAlreadyEnabled,
+  onAccountStale,
   onUnauthorized,
 }: UseEnableTwoFactorFormCallbacks) {
   const { t } = useTranslation('account')
@@ -63,6 +65,14 @@ export function useEnableTwoFactorForm({
       setServerError('network')
       return
     }
+    if (res.status === 401) {
+      clearUser()
+      onUnauthorized()
+      return
+    }
+    // SPEC-014: refetch after every response, since another tab may have
+    // changed the account.
+    onAccountStale()
     switch (res.status) {
       case 200:
         onEnabled(res.data.recoveryCodes)
@@ -74,10 +84,6 @@ export function useEnableTwoFactorForm({
           return
         }
         break
-      case 401:
-        clearUser()
-        onUnauthorized()
-        return
       case 409:
         if (
           hasDetailCode(
