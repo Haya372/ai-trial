@@ -5,7 +5,7 @@ import type {
 } from '../../api/generated'
 import { pad } from '../../lib/dateFormat'
 
-export interface FreeBusyViewSlot {
+interface FreeBusyViewSlot {
   key: string
   timeRange: string
   status: FreeBusySlotStatus
