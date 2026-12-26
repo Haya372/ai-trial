@@ -100,4 +100,22 @@ describe('/free-busy/$token', () => {
       '/free-busy/a%26b%3Fc',
     )
   })
+
+  it('URLの / を含むトークンを、1つのパスセグメントのまま閲覧APIに渡す', async () => {
+    vi.mocked(getFreeBusy).mockResolvedValueOnce({
+      status: 404,
+      data: { code: 'NOT_FOUND', message: 'not found' },
+      headers: new Headers(),
+    })
+
+    renderAt('/free-busy/..%2Ffree-busy-links')
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'このリンクは無効です',
+      }),
+    ).toBeInTheDocument()
+    expect(getFreeBusy).toHaveBeenCalledWith('..%2Ffree-busy-links')
+  })
 })

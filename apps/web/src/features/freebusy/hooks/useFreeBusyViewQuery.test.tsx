@@ -64,6 +64,21 @@ describe('useFreeBusyViewQuery', () => {
     expect(getFreeBusy).toHaveBeenCalledWith('tok_123')
   })
 
+  it('トークンをエンコードして渡し、/・?・# を含むトークンで別のAPIのURLを取得しない', async () => {
+    const getFreeBusy = await mockResponse(404, {
+      code: 'NOT_FOUND',
+      message: 'not found',
+    })
+
+    const { result } = renderHook(
+      () => useFreeBusyViewQuery('../free-busy-links?a#b'),
+      { wrapper: createWrapper() },
+    )
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(getFreeBusy).toHaveBeenCalledWith('..%2Ffree-busy-links%3Fa%23b')
+  })
+
   it('401 のとき unauthorized になり、ストアのユーザーを消す', async () => {
     await mockResponse(401, { code: 'UNAUTHORIZED', message: 'unauthorized' })
 

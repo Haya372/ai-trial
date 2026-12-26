@@ -18,7 +18,9 @@ export function useFreeBusyViewQuery(token: string) {
     queryFn: async () => {
       let res: Awaited<ReturnType<typeof getFreeBusy>>
       try {
-        res = await getFreeBusy(token)
+        // The router decodes the path param and the generated client puts it
+        // into the URL as is, so a token with / ? # would fetch another API.
+        res = await getFreeBusy(encodeURIComponent(token))
       } catch {
         throw { kind: 'unknown' } satisfies FreeBusyViewError
       }
