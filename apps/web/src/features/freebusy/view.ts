@@ -18,7 +18,10 @@ export interface FreeBusyViewDay {
 }
 
 export interface FreeBusyView {
-  /** The browser could not interpret the link's time zone name. */
+  /**
+   * The browser could not interpret the link's time zone name, so days and
+   * times are in the device's time zone instead.
+   */
   timeZoneUnsupported: boolean
   days: FreeBusyViewDay[]
 }
@@ -48,7 +51,7 @@ function dayHeading(
   weekday: number,
   t: TFunction<'freebusy'>,
 ): string {
-  // Date#getDay() counts Sunday as 0; the weekday labels run 1 (Mon)–7 (Sun).
+  // getDay() and getUTCDay() count Sunday as 0; the weekday labels run 1 (Mon)–7 (Sun).
   const label = t(`weekday.${weekday === 0 ? 7 : weekday}` as 'weekday.1')
   return t('view.dayHeading', { month, day, weekday: label })
 }
@@ -67,8 +70,9 @@ function buildInLinkTimeZone(
       key: day.date,
       heading: dayHeading(month, date, weekday, t),
       slots: day.slots.map((slot, i) => {
-        // The last slot always ends where the day's window ends. Formatting
-        // its end would show 0:00, or 1:00 when DST skips the next midnight.
+        // The server trims only the start of a day's slots, so the last slot
+        // ends where the window ends. When that is 24:00, formatting the end
+        // would show 0:00, or 1:00 when DST skips the next midnight (SPEC-015).
         const end =
           response.endMinute === 1440 && i === day.slots.length - 1
             ? END_OF_DAY
@@ -94,9 +98,9 @@ function nextLocalMidnight(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
 }
 
-// Regroups the slots by the device's local dates. days[].date and endMinute
-// are local to the link's time zone, so mixing them with times shown in the
-// device's time zone would mislabel days (SPEC-015).
+// days[].date and endMinute are local to the link's time zone; using them with
+// times shown in the device's time zone would mislabel days and the 24:00 end
+// (SPEC-015).
 function buildInDeviceTimeZone(
   response: FreeBusyViewResponse,
   t: TFunction<'freebusy'>,

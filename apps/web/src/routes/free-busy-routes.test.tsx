@@ -81,7 +81,7 @@ describe('/free-busy/$token', () => {
     expect(new URLSearchParams(window.location.search).get('redirect')).toBe(
       '/free-busy/tok_123',
     )
-    // 戻るで閲覧画面に戻ると、また401でログイン画面へ送られる
+    // 履歴に残すと、戻るで閲覧画面に戻ってまた401でログイン画面へ送られるため
     expect(window.history.length).toBe(historyLength)
   })
 
