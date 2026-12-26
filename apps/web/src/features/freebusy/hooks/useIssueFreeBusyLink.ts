@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import type { FreeBusyLinkWithToken } from '../../../api/generated'
 import { issueFreeBusyLink } from '../../../api/generated'
 import { useAuthStore } from '../../../stores/auth'
@@ -48,24 +48,30 @@ export function useIssueFreeBusyLink(params: {
   // Track whether the user has manually edited the expiresAt field.
   const expiresAtEditedRef = useRef(false)
 
-  // Keep a ref to `now` so the reset effect always uses the latest value
-  // without adding `now` to the dependency array (it may be an inline arrow).
-  const nowRef = useRef(now)
-  nowRef.current = now
+  // Discard the previous visit's errors and result on open. Adjusting state
+  // during render avoids the extra render a setState in an effect causes.
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) {
+      setFieldErrors({})
+      setFormError(null)
+      setIsSubmitting(false)
+      setIssued(null)
+    }
+  }
 
-  // Reset state whenever the dialog opens.
-  useEffect(() => {
-    if (!open) return
-    form.reset(defaultIssueFormValues(nowRef.current()))
-    setFieldErrors({})
-    setFormError(null)
-    setIsSubmitting(false)
-    setIssued(null)
+  // `now` is read as an Effect Event so an inline arrow does not rerun the reset.
+  const resetForm = useEffectEvent(() => {
+    form.reset(defaultIssueFormValues(now()))
     expiresAtEditedRef.current = false
-  }, [open, form])
+  })
+  useEffect(() => {
+    if (open) resetForm()
+  }, [open])
 
   // Auto-update expiresAt when endDate changes (unless the user has edited it).
-  const endDate = form.watch('endDate')
+  const endDate = useWatch({ control: form.control, name: 'endDate' })
   useEffect(() => {
     if (expiresAtEditedRef.current) return
     const newExpiresAt = expiresAtForEndDate(endDate)

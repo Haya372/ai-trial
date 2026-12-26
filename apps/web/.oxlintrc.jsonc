@@ -26,14 +26,6 @@
           }
         ]
       }
-    },
-    {
-      // react-hook-form の watch() は React Compiler と互換性がないと判定されるが、
-      // このプロジェクトでは React Compiler を使用していないため抑制する。
-      "files": ["src/features/freebusy/hooks/useIssueFreeBusyLink.ts"],
-      "rules": {
-        "react/incompatible-library": "off"
-      }
     }
   ]
 }
