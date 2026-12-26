@@ -297,6 +297,33 @@ describe('IssueFreeBusyLinkDialog', () => {
     expect(onIssuedClose).toHaveBeenCalledWith(link)
   })
 
+  it('結果表示中に Escape で閉じても onIssuedClose が呼ばれる', async () => {
+    const link = linkWithToken()
+    vi.mocked(issueFreeBusyLink).mockResolvedValueOnce(response(201, link))
+    const { onIssuedClose, onCancel } = renderDialog()
+
+    fireEvent.click(screen.getByRole('button', { name: '発行' }))
+    const heading = await screen.findByRole('heading', {
+      name: '空き時間のリンクを発行しました',
+    })
+
+    fireEvent.keyDown(heading, { key: 'Escape' })
+
+    await waitFor(() => expect(onIssuedClose).toHaveBeenCalledWith(link))
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+
+  it('入力中に Escape で閉じると onCancel だけが呼ばれる', async () => {
+    const { onIssuedClose, onCancel } = renderDialog()
+
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '宛先メモ' }), {
+      key: 'Escape',
+    })
+
+    await waitFor(() => expect(onCancel).toHaveBeenCalled())
+    expect(onIssuedClose).not.toHaveBeenCalled()
+  })
+
   it('発行中は「キャンセル」ボタンが無効になる', async () => {
     vi.mocked(issueFreeBusyLink).mockReturnValueOnce(
       new Promise(() => {}) as never,
