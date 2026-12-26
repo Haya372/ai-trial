@@ -45,3 +45,15 @@ if printf '%s' "$CMD" | perl -0ne '
 '; then
   deny 'bash scripts/dev-env.sh は sandbox.excludedCommands の対象ですが、パイプ・&&・;・改行で他のコマンドと連結するとコマンド全体がsandbox内で実行され、ポートの待ち受け・Dockerへの接続・ps が使えずに失敗します。他のコマンドと連結せず単独で実行してください（docs/guidelines/playwright-mcp-guide.md を参照）。'
 fi
+
+# 4. XDG_CACHE_HOME を指定せずに gh run view のログを取得する
+# gh はログのzipを ~/.cache/gh に書き込むが、sandboxでは書き込めず
+# "failed to get run log: creating cache entry: ... operation not permitted" で失敗する。
+if printf '%s' "$CMD" | perl -0ne '
+  s/'\''[^'\'']*'\''|"(?:\\.|[^"\\])*"//g;
+  my $target = qr/(?:^|[|;&(\n])\s*(?:\w+=\S*\s+)*gh\s+run\s+view\b[^|;&\n]*\s--log(?:-failed)?\b/;
+  exit((/$target/ && !/\bXDG_CACHE_HOME=/) ? 0 : 1);
+'; then
+  # shellcheck disable=SC2016 # 例示のため $TMPDIR を展開せずに表示する
+  deny 'gh run view --log / --log-failed は ~/.cache/gh にログのキャッシュを書き込むため、sandbox内では operation not permitted で失敗します。XDG_CACHE_HOME=$TMPDIR/ghcache gh run view ... --log のように、キャッシュの書き込み先を $TMPDIR に向けて実行してください。'
+fi

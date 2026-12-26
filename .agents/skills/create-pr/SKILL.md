@@ -32,6 +32,27 @@ PRのタイトルのtypeに対応するテンプレートを読み込み、そ�
 
 > **注意**: `git -C <path>` は allowlist にマッチしないため使わない。カレントディレクトリがプロジェクトルートなら `git push` などをそのまま実行する。パス移動が必要な場合は `cd <path> && git <command>` の形にする。
 
+### mainに追従する
+
+PRを作成する前に、mainの更新をrebaseで取り込む。`git fetch` は他のコマンドと連結せず単独で実行する。
+
+```bash
+git fetch origin main
+git merge-base --is-ancestor origin/main HEAD
+```
+
+終了コードが0なら取り込み済みなので、次の「PRを作成する」へ進む。0以外なら、rebaseし、衝突があれば解消する。
+
+```bash
+git rebase origin/main
+```
+
+Claude Codeで、取り込む変更に `.agents/skills`・`.claude/settings.json`・`.claude/hooks` のファイルが含まれる場合は、sandbox 内では書き込めずに失敗するため、ユーザーにプロンプトで `! git rebase origin/main` を実行するよう依頼する。途中で失敗した場合は、先に `git rebase --abort` で戻す。
+
+rebaseした後は、衝突がなかった場合も、`mise exec -- pnpm generate` で生成コードを作り直し、変更したアプリのビルド・テスト・lintが通ることを確かめてからpushする。rebase前にpushしていたブランチは `git push --force-with-lease` でpushする。
+
+### PRを作成する
+
 選択したテンプレートの各セクションを実際の値で埋めてbodyを構築する。
 
 body ファイルは、Write ツールでスクラッチパッドディレクトリ（システムプロンプトに記載の絶対パス）に作成し、その絶対パスを `--body-file` に渡す。
@@ -47,6 +68,7 @@ gh pr create \
 
 ## チェックリスト
 
+- [ ] PR作成前にmainをrebaseで取り込み、生成コードの再生成・ビルド・テスト・lintを通したか
 - [ ] テンプレートの全セクションが埋まっているか
 - [ ] タイトルが英語かつコミットメッセージ規約に沿っているか（`feat:` / `fix:` / `chore:` など）
 - [ ] Issue番号が正しく参照されているか

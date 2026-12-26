@@ -38,6 +38,17 @@ assert_denied 'bash scripts/dev-env.sh up && bash scripts/dev-env.sh status'
 assert_allowed 'bash scripts/dev-env.sh up'
 assert_allowed 'bash scripts/dev-env.sh status 2>&1'
 assert_allowed 'grep -n "dev-env.sh" README.md | head'
+# gh run view のログ取得は ~/.cache/gh にキャッシュを書くため、XDG_CACHE_HOME を書き込める場所に向けさせる
+assert_denied 'gh run view 123 --job 456 --log'
+assert_denied 'gh run view 123 --log-failed | tail -20'
+assert_denied 'cd apps/backend; gh run view 123 --log > out.log'
+# shellcheck disable=SC2016 # hookに渡すコマンド文字列なので $TMPDIR を展開しない
+assert_allowed 'XDG_CACHE_HOME=$TMPDIR/ghcache gh run view 123 --job 456 --log'
+# shellcheck disable=SC2016 # hookに渡すコマンド文字列なので $TMPDIR を展開しない
+assert_allowed 'XDG_CACHE_HOME="$TMPDIR/ghcache" gh run view 123 --log-failed | tail -20'
+assert_allowed 'gh run view 123'
+assert_allowed 'gh run view 123 --json jobs'
+assert_allowed 'grep -n "gh run view 1 --log" notes.md'
 
 if [[ "$failures" -gt 0 ]]; then
   echo "$failures test(s) failed"
