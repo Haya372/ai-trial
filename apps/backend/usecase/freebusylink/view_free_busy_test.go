@@ -185,6 +185,27 @@ func TestViewFreeBusyQuery_Execute_FetchesEventsFromFirstWindowStartAfterItBegan
 	}
 }
 
+// SPEC-015 answers a link whose whole period is past with days: [], not
+// null, while the link has not expired yet.
+func TestViewFreeBusyQuery_Execute_AllWindowsEnded_ReturnsEmptyDays(t *testing.T) {
+	busy := &stubBusyQueryService{
+		fn: func(context.Context, uuid.UUID, time.Time, time.Time) ([]freebusylink.Interval, error) {
+			return nil, nil
+		},
+	}
+
+	got, err := freebusylinkuc.NewViewFreeBusyQuery(
+		viewQueryService(viewLink(t, uuid.New(), viewMondayAndTuesday, utc(30, 0, 0))),
+		busy, testutil.FixedClock{Time: utc(29, 9, 0)},
+	).Execute(context.Background(), freebusylink.NewToken("plain-token"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.Days == nil || len(got.Days) != 0 {
+		t.Errorf("days: got %#v, want an empty non-nil slice", got.Days)
+	}
+}
+
 func TestViewFreeBusyQuery_Execute_ExpiredAtClockNow_ReturnsExpired(t *testing.T) {
 	q := freebusylinkuc.NewViewFreeBusyQuery(
 		viewQueryService(viewLink(t, uuid.New(), maskMonday, testNow)),
