@@ -51,6 +51,9 @@ export function useEnableTwoFactorForm({
   const form = useForm<EnableTwoFactorFormValues>({
     resolver: zodResolver(schema),
     mode: 'onSubmit',
+    // The code is typed one digit at a time, so revalidating on each change
+    // would flag every partial code after a failed submit.
+    reValidateMode: 'onSubmit',
     defaultValues: { code: '' },
   })
 

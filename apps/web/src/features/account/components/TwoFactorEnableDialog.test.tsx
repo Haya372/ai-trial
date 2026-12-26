@@ -407,6 +407,24 @@ describe('TwoFactorEnableDialog（有効化の確定）', () => {
     expect(screen.queryByText(CODE_MISMATCH)).not.toBeInTheDocument()
   })
 
+  it('コードの不一致の後に打ち直している間は、次の送信まで「6桁の数字を入力してください」を表示しない', async () => {
+    vi.mocked(enableTwoFactorAuthentication).mockResolvedValueOnce(
+      response(400, {
+        code: 'VALIDATION_ERROR',
+        message: '',
+        details: [{ field: 'code', code: 'CODE_MISMATCH', message: '' }],
+      }),
+    )
+    await renderReady()
+    submit('123456')
+    await screen.findByText(CODE_MISMATCH)
+
+    fireEvent.change(codeInput(), { target: { value: '65' } })
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(screen.queryByText(INVALID_FORMAT)).not.toBeInTheDocument()
+  })
+
   it('登録の有効期限切れ（410）なら、エラーと「QRコードを作り直す」を表示し、押すと登録を開始し直す', async () => {
     vi.mocked(enableTwoFactorAuthentication).mockResolvedValueOnce(
       response(410, { code: 'GONE', message: '' }),
