@@ -13,7 +13,10 @@ import { useAuthStore } from '../../../stores/auth'
 import { createLoginSchema, type LoginFormValues } from '../types'
 import { getLoginErrorMessage } from '../utils'
 
-export function useLoginForm(onSuccess?: () => void) {
+export function useLoginForm(options?: {
+  onSuccess?: () => void
+  onTwoFactorRequired?: () => void
+}) {
   const { t } = useTranslation(['auth', 'common'])
   const setUser = useAuthStore((s) => s.setUser)
   const queryClient = useQueryClient()
@@ -33,19 +36,19 @@ export function useLoginForm(onSuccess?: () => void) {
         toast.error(getLoginErrorMessage(res.data, t))
         return
       }
-      // 認証コード入力画面（/login/two-factor）を #690 で追加するまでは、ログインできなかったものとして扱う
       if (
         res.data.status ===
         TwoFactorRequiredLoginResponseStatus.two_factor_required
       ) {
-        toast.error(t('login.errors.fallback'))
+        options?.onTwoFactorRequired?.()
         return
       }
-      // 未ログインのときに取得したクエリ（ログイン状態・共有詳細の isSubscribed など）を残さない
+      // Drop queries fetched while logged out (login state, shared detail
+      // isSubscribed, etc.) to prevent stale data showing after login.
       queryClient.clear()
       setUser(res.data)
       toast.success(t('login.toastSuccess'))
-      onSuccess?.()
+      options?.onSuccess?.()
     } catch (error) {
       toast.error(getLoginErrorMessage(error, t))
     }

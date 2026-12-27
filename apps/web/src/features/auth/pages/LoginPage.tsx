@@ -10,6 +10,10 @@ import {
 } from '@repo/ui'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import {
+  LoginNoticeAlert,
+  type LoginNoticeKind,
+} from '../components/LoginNoticeAlert'
 import { SSOErrorAlert } from '../components/SSOErrorAlert'
 import { SSOLoginSection } from '../components/SSOLoginSection'
 import { useLoginForm } from '../hooks/useLoginForm'
@@ -18,20 +22,25 @@ import type { SSOErrorKind } from '../sso'
 
 interface LoginPageProps {
   onSuccess?: () => void
+  onTwoFactorRequired?: () => void
   initialSSOError?: SSOErrorKind
+  initialNotice?: LoginNoticeKind
 }
 
 export default function LoginPage({
   onSuccess,
+  onTwoFactorRequired,
   initialSSOError,
+  initialNotice,
 }: LoginPageProps) {
   const { t } = useTranslation('auth')
-  const { form, onSubmit } = useLoginForm(onSuccess)
+  const { form, onSubmit } = useLoginForm({ onSuccess, onTwoFactorRequired })
   const sso = useSSOLogin(initialSSOError)
 
   return (
     <div className="flex flex-col gap-4 max-w-sm mx-auto mt-16">
       <Text variant="h2">{t('login.title')}</Text>
+      {initialNotice && <LoginNoticeAlert kind={initialNotice} />}
       {sso.error && <SSOErrorAlert kind={sso.error} />}
       <Form {...form}>
         <form
