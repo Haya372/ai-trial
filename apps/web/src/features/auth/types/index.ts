@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import { z } from 'zod'
+import type { TwoFactorLoginMethod } from '../twoFactorLogin'
 
 function emailField(t: TFunction<'auth'>) {
   return z
@@ -57,6 +58,25 @@ export function createPasswordResetSchema(t: TFunction<'auth'>) {
 }
 
 const AUTHENTICATOR_CODE_PATTERN = /^\d{6}$/
+
+export function createTwoFactorLoginSchema(
+  t: TFunction<'auth'>,
+  method: TwoFactorLoginMethod,
+) {
+  return z.object({
+    code:
+      method === 'authenticator'
+        ? z
+            .string()
+            .trim()
+            .regex(AUTHENTICATOR_CODE_PATTERN, t('validation.codeInvalid'))
+        : z.string().min(1, t('validation.recoveryCodeRequired')),
+  })
+}
+
+export type TwoFactorLoginFormValues = z.infer<
+  ReturnType<typeof createTwoFactorLoginSchema>
+>
 
 // The code is checked only when the account has two-factor authentication
 // enabled; otherwise the field is not shown and the server ignores it.
