@@ -7,15 +7,18 @@ import {
   type CreateEventRequest,
   type CreateEventShareRequest,
   type CreateEventShareResponse,
+  type CreateFreeBusyLinkRequest,
   type CreateTagRequest,
   type EventResponse,
   type EventsListResponse,
+  type FreeBusyLinkWithToken,
   type GetEventsParams,
   getCreateEventShareUrl,
   getCreateEventUrl,
   getCreateTagUrl,
   getGetEventsUrl,
   getGetMeUrl,
+  getIssueFreeBusyLinkUrl,
   getListTagsUrl,
   getSubscribeToShareUrl,
   type TagResponse,
@@ -53,6 +56,16 @@ export class UserApi {
     const token = sharePath.replace(/^\/share\//, '')
     const res = await this.request.post(getSubscribeToShareUrl(token))
     await expectStatus(res, 201)
+  }
+
+  /** 空き時間のリンクを発行し、`/free-busy/{token}` 形式のパスを返す */
+  async issueFreeBusyLink(input: CreateFreeBusyLinkRequest): Promise<string> {
+    const res = await this.request.post(getIssueFreeBusyLinkUrl(), {
+      data: input,
+    })
+    await expectStatus(res, 201)
+    const body: FreeBusyLinkWithToken = await res.json()
+    return body.url
   }
 
   async createTag(input: CreateTagRequest): Promise<TagResponse> {
