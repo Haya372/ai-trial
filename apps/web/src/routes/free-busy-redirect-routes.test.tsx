@@ -8,6 +8,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   completeSSOAuthorization,
+  completeTwoFactorLogin,
   createSSOAuthorization,
   getAccount,
   getFreeBusy,
@@ -30,6 +31,7 @@ vi.mock('../api/generated', async (importOriginal) => {
     getAccount: vi.fn(),
     createSSOAuthorization: vi.fn(),
     completeSSOAuthorization: vi.fn(),
+    completeTwoFactorLogin: vi.fn(),
   }
 })
 
@@ -63,6 +65,13 @@ async function submitLogin() {
   })
   fireEvent.change(screen.getByLabelText(/パスワード/), {
     target: { value: 'password123' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'ログイン' }))
+}
+
+async function submitTwoFactorCode() {
+  fireEvent.change(await screen.findByLabelText('認証コード'), {
+    target: { value: '123456' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'ログイン' }))
 }
@@ -188,6 +197,91 @@ describe('ログイン画面の redirect', () => {
       expect(redirectTo).toHaveBeenCalled()
     })
     expect(window.sessionStorage.getItem(SSO_REDIRECT_KEY)).toBeNull()
+  })
+})
+
+describe('認証コード入力画面の redirect', () => {
+  it('2段階目に進むとき、redirect 付きで認証コード入力画面へ遷移する', async () => {
+    vi.mocked(login).mockResolvedValueOnce({
+      status: 200,
+      data: { status: 'two_factor_required' },
+      headers: new Headers(),
+    } as never)
+    renderAt('/login?redirect=%2Ffree-busy%2Ftok_123')
+    await submitLogin()
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/login/two-factor')
+    })
+    expect(redirectParam()).toBe('/free-busy/tok_123')
+  })
+
+  it('redirect が従わない値なら、認証コード入力画面に引き継がない', async () => {
+    vi.mocked(login).mockResolvedValueOnce({
+      status: 200,
+      data: { status: 'two_factor_required' },
+      headers: new Headers(),
+    } as never)
+    renderAt('/login?redirect=%2Fsettings%2Faccount')
+    await submitLogin()
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/login/two-factor')
+    })
+    expect(window.location.search).toBe('')
+  })
+
+  it('2段階目でログインに成功したら redirect のパスへ遷移する', async () => {
+    vi.mocked(completeTwoFactorLogin).mockResolvedValueOnce({
+      status: 200,
+      data: user,
+      headers: new Headers(),
+    } as never)
+    renderAt('/login/two-factor?redirect=%2Ffree-busy%2Ftok_123')
+    await submitTwoFactorCode()
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/free-busy/tok_123')
+    })
+  })
+
+  it('redirect が従わない値なら、2段階目の成功後にカレンダー画面へ遷移する', async () => {
+    vi.mocked(completeTwoFactorLogin).mockResolvedValueOnce({
+      status: 200,
+      data: user,
+      headers: new Headers(),
+    } as never)
+    renderAt('/login/two-factor?redirect=https%3A%2F%2Fexample.com')
+    await submitTwoFactorCode()
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/')
+    })
+  })
+
+  it('2段階目の待ちが期限切れなら、redirect 付きのログイン画面でお知らせを表示する', async () => {
+    vi.mocked(completeTwoFactorLogin).mockResolvedValueOnce({
+      status: 410,
+      data: { code: 'GONE', message: 'gone' },
+      headers: new Headers(),
+    } as never)
+    renderAt('/login/two-factor?redirect=%2Ffree-busy%2Ftok_123')
+    await submitTwoFactorCode()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'ログインの有効期限が切れました。',
+    )
+    expect(window.location.pathname).toBe('/login')
+    expect(redirectParam()).toBe('/free-busy/tok_123')
+  })
+
+  it('「ログイン画面へ戻る」リンクに redirect を引き継ぐ', async () => {
+    renderAt('/login/two-factor?redirect=%2Ffree-busy%2Ftok_123')
+    expect(
+      await screen.findByRole('link', { name: 'ログイン画面へ戻る' }),
+    ).toHaveAttribute('href', '/login?redirect=%2Ffree-busy%2Ftok_123')
+  })
+
+  it('redirect が従わない値なら、「ログイン画面へ戻る」リンクに引き継がない', async () => {
+    renderAt('/login/two-factor?redirect=%2F%2Fexample.com')
+    expect(
+      await screen.findByRole('link', { name: 'ログイン画面へ戻る' }),
+    ).toHaveAttribute('href', '/login')
   })
 })
 

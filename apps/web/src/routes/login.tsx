@@ -66,7 +66,10 @@ function LoginRoute() {
       onTwoFactorRequired={() =>
         // Push so the user can go back to the login screen with the browser
         // back button.
-        void navigate({ to: '/login/two-factor' })
+        void navigate({
+          to: '/login/two-factor',
+          search: redirect ? { redirect } : {},
+        })
       }
     />
   )

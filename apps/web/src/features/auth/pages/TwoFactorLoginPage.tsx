@@ -16,11 +16,14 @@ import { useTwoFactorLoginForm } from '../hooks/useTwoFactorLoginForm'
 interface TwoFactorLoginPageProps {
   onSuccess: () => void
   onExpired: () => void
+  // Only a value to follow (SPEC-015); the route drops any other.
+  redirect?: string
 }
 
 export default function TwoFactorLoginPage({
   onSuccess,
   onExpired,
+  redirect,
 }: TwoFactorLoginPageProps) {
   const { t } = useTranslation('auth')
   const {
@@ -106,6 +109,7 @@ export default function TwoFactorLoginPage({
           </Button>
           <Link
             to="/login"
+            search={redirect ? { redirect } : {}}
             className="text-sm text-primary underline-offset-4 hover:underline"
           >
             {t('login.twoFactor.backToLogin')}
