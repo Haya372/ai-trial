@@ -153,15 +153,17 @@ export function toSSOReauthCallbackOutcome(
   }
 }
 
+// redirect is a free/busy view path saved when the SSO login started
+// (SPEC-015).
 export type SSOCallbackDestination =
-  | { to: 'calendar' }
+  | { to: 'calendar'; redirect?: string }
   | { to: 'link' }
   | {
       to: 'account'
       reauthError?: SSOReauthErrorKind
       reauthOperation?: ReauthOperation
     }
-  | { to: 'login'; ssoError?: SSOErrorKind }
+  | { to: 'login'; ssoError?: SSOErrorKind; redirect?: string }
 
 export type SSOLinkSubmitOutcome =
   | { kind: 'linked'; user: UserResponse }

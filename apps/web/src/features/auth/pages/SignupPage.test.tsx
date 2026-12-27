@@ -12,6 +12,16 @@ vi.mock('../../../api/generated', async (importOriginal) => {
 
 vi.mock('../../../lib/redirect', () => ({ redirectTo: vi.fn() }))
 
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>()
+  return {
+    ...actual,
+    Link: ({ to, children }: { to: string; children: ReactNode }) => (
+      <a href={to}>{children}</a>
+    ),
+  }
+})
+
 const { mockToastError, mockToastSuccess } = vi.hoisted(() => ({
   mockToastError: vi.fn(),
   mockToastSuccess: vi.fn(),

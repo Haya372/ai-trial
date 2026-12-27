@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import type { LoginNoticeKind } from '../features/auth/components/LoginNoticeAlert'
 import LoginPage from '../features/auth/pages/LoginPage'
 import type { SSOErrorKind } from '../features/auth/sso'
+import { toFreeBusyRedirect } from '../lib/freeBusyRedirect'
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -15,12 +16,19 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface LoginSearch {
+  redirect?: string
+}
+
 export const Route = createFileRoute('/login')({
+  validateSearch: (search: Record<string, unknown>): LoginSearch =>
+    typeof search.redirect === 'string' ? { redirect: search.redirect } : {},
   component: LoginRoute,
 })
 
 function LoginRoute() {
   const navigate = useNavigate()
+  const redirect = toFreeBusyRedirect(Route.useSearch().redirect)
   const ssoErrorInState = useRouterState({
     select: (s) => s.location.state.ssoError,
   })
@@ -36,6 +44,7 @@ function LoginRoute() {
     if (ssoErrorInState || loginNoticeInState) {
       void navigate({
         to: '/login',
+        search: (prev) => prev,
         replace: true,
         state: (prev) => ({
           ...prev,
@@ -50,11 +59,17 @@ function LoginRoute() {
     <LoginPage
       initialSSOError={initialSSOError}
       initialNotice={initialNotice}
-      onSuccess={() => void navigate({ to: '/' })}
+      redirect={redirect}
+      onSuccess={() =>
+        void (redirect ? navigate({ href: redirect }) : navigate({ to: '/' }))
+      }
       onTwoFactorRequired={() =>
         // Push so the user can go back to the login screen with the browser
         // back button.
-        void navigate({ to: '/login/two-factor' })
+        void navigate({
+          to: '/login/two-factor',
+          search: redirect ? { redirect } : {},
+        })
       }
     />
   )

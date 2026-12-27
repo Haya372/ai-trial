@@ -12,12 +12,11 @@ function FreeBusyRoute() {
   const { token } = Route.useParams()
   const navigate = useNavigate()
   const handleUnauthorized = useCallback(() => {
-    const redirect = `/free-busy/${encodeURIComponent(token)}`
-    // /login does not declare a redirect search param yet (#713), so pass the
-    // URL as a string. Replace so that going back does not return here only to
-    // be sent to the login page again.
+    // Replace so that going back does not return here only to be sent to the
+    // login page again.
     void navigate({
-      href: `/login?redirect=${encodeURIComponent(redirect)}`,
+      to: '/login',
+      search: { redirect: `/free-busy/${encodeURIComponent(token)}` },
       replace: true,
     })
   }, [navigate, token])
