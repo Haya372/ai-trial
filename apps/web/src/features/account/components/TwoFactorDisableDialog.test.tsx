@@ -372,3 +372,67 @@ describe('TwoFactorDisableDialog（応答）', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('TwoFactorDisableDialog（閉じるアニメーション中の開き直し）', () => {
+  beforeEach(() => {
+    // jsdom has no getAnimations, so Base UI unmounts the popup at once. Stub
+    // an exit animation that never ends to keep it mounted, as a browser does
+    // while the dialog fades out.
+    Object.defineProperty(Element.prototype, 'getAnimations', {
+      configurable: true,
+      value: () => [
+        {
+          effect: { getTiming: () => ({ duration: 200, iterations: 1 }) },
+          finished: new Promise(() => {}),
+        },
+      ],
+    })
+  })
+
+  afterEach(() => {
+    delete (Element.prototype as { getAnimations?: unknown }).getAnimations
+  })
+
+  function reopen({
+    rerender,
+    onClose,
+    onAccountStale,
+    onUnauthorized,
+  }: ReturnType<typeof renderDialog>) {
+    const props = { onClose, onAccountStale, onUnauthorized }
+    rerender(
+      <TwoFactorDisableDialog
+        open={false}
+        sessionIssuedVia="password"
+        {...props}
+      />,
+    )
+    rerender(
+      <TwoFactorDisableDialog open sessionIssuedVia="password" {...props} />,
+    )
+  }
+
+  it('閉じた直後に開き直すと、入力値を残さない', () => {
+    const rendered = renderDialog('password')
+    fill('Passw0rd!', '123456')
+
+    reopen(rendered)
+
+    expect(passwordInput()).toHaveValue('')
+    expect(codeInput()).toHaveValue('')
+  })
+
+  it('閉じた直後に開き直すと、不一致の表示を残さない', async () => {
+    vi.mocked(disableTwoFactorAuthentication).mockResolvedValueOnce(
+      MISMATCH_RESPONSE,
+    )
+    const rendered = renderDialog('password')
+    fill('Passw0rd!', '123456')
+    submit()
+    await screen.findByText(MISMATCH)
+
+    reopen(rendered)
+
+    expect(screen.queryByText(MISMATCH)).not.toBeInTheDocument()
+  })
+})

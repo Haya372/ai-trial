@@ -28,7 +28,10 @@ export default function TwoFactorDisableDialog({
       busy={busy}
       onClose={formProps.onClose}
     >
-      <TwoFactorDisableForm {...formProps} onBusyChange={setBusy} />
+      {/* Same as RecoveryCodesReissueDialog: Base UI keeps the popup mounted
+          until the exit animation ends, so unmount the form as soon as it
+          closes for a reopen to start from an empty form. */}
+      {open && <TwoFactorDisableForm {...formProps} onBusyChange={setBusy} />}
     </PasswordDialog>
   )
 }
