@@ -14,6 +14,7 @@ import {
 } from '@repo/ui'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { ServerErrorMessage } from '../components/ServerErrorMessage'
 import { useSSOLinkCancel } from '../hooks/useSSOLinkCancel'
 import {
   type SSOLinkRefetchResult,
@@ -50,12 +51,6 @@ interface SSOLinkFormProps extends SSOLinkPageProps {
   email: string
   twoFactorEnabled: boolean
   refetchLink: () => Promise<SSOLinkRefetchResult>
-}
-
-function ServerErrorMessage({ children }: { children: ReactNode }) {
-  return (
-    <span className="text-destructive text-sm block min-h-5">{children}</span>
-  )
 }
 
 function SSOLinkForm({
