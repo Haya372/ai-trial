@@ -8,6 +8,7 @@ import {
   Input,
   Text,
 } from '@repo/ui'
+import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { SSOErrorAlert } from '../components/SSOErrorAlert'
 import { SSOLoginSection } from '../components/SSOLoginSection'
@@ -16,12 +17,14 @@ import { useSignupForm } from '../hooks/useSignupForm'
 
 interface SignupPageProps {
   onSuccess?: () => void
+  // Only a value to follow (SPEC-015); the route drops any other.
+  redirect?: string
 }
 
-export default function SignupPage({ onSuccess }: SignupPageProps) {
+export default function SignupPage({ onSuccess, redirect }: SignupPageProps) {
   const { t } = useTranslation('auth')
   const { form, onSubmit } = useSignupForm(onSuccess)
-  const sso = useSSOLogin()
+  const sso = useSSOLogin(undefined, redirect)
 
   return (
     <div className="flex flex-col gap-4 max-w-sm mx-auto mt-16">
@@ -84,6 +87,13 @@ export default function SignupPage({ onSuccess }: SignupPageProps) {
           >
             {t('signup.submitButton')}
           </Button>
+          <Link
+            to="/login"
+            search={redirect ? { redirect } : {}}
+            className="text-sm text-primary underline-offset-4 hover:underline"
+          >
+            {t('signup.loginLink')}
+          </Link>
         </form>
       </Form>
       <SSOLoginSection isRedirecting={sso.isRedirecting} onStart={sso.start} />

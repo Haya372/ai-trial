@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { completeSSOAuthorization, getMe } from '../../../api/generated'
+import { takeSSORedirect } from '../../../lib/freeBusyRedirect'
 import { takeReauthState } from '../../../lib/reauthStorage'
 import { SSO_PROVIDER } from '../../../lib/ssoProvider'
 import { useAuthStore } from '../../../stores/auth'
@@ -40,6 +41,11 @@ export function useSSOCallback(
     // Taken before any early return so that every outcome, including
     // a cancel or an error, leaves no purpose or operation behind (SPEC-014).
     const reauth = takeReauthState()
+    // Taken and removed for every outcome as well (SPEC-015). A
+    // reauthentication started from the account settings page, so a path
+    // left behind by an earlier login is not its destination.
+    const savedRedirect = takeSSORedirect()
+    const redirect = reauth ? undefined : savedRedirect
     const reauthFailed: SSOCallbackDestination = {
       to: 'account',
       reauthError: 'failed',
@@ -102,6 +108,13 @@ export function useSSOCallback(
       }
     }
 
-    void finish(params).then(onDone)
+    const withRedirect = (
+      destination: SSOCallbackDestination,
+    ): SSOCallbackDestination =>
+      redirect && (destination.to === 'calendar' || destination.to === 'login')
+        ? { ...destination, redirect }
+        : destination
+
+    void finish(params).then(withRedirect).then(onDone)
   }, [onDone, queryClient, setUser])
 }

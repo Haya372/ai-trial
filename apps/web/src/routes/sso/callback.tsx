@@ -14,7 +14,9 @@ function SSOCallbackRoute() {
     (destination: SSOCallbackDestination) => {
       switch (destination.to) {
         case 'calendar':
-          void navigate({ to: '/', replace: true })
+          void (destination.redirect
+            ? navigate({ href: destination.redirect, replace: true })
+            : navigate({ to: '/', replace: true }))
           return
         case 'link':
           void navigate({ to: '/sso/link', replace: true })
@@ -32,6 +34,9 @@ function SSOCallbackRoute() {
         case 'login':
           void navigate({
             to: '/login',
+            search: destination.redirect
+              ? { redirect: destination.redirect }
+              : {},
             replace: true,
             state: { ssoError: destination.ssoError },
           })

@@ -19,15 +19,18 @@ import type { SSOErrorKind } from '../sso'
 interface LoginPageProps {
   onSuccess?: () => void
   initialSSOError?: SSOErrorKind
+  // Only a value to follow (SPEC-015); the route drops any other.
+  redirect?: string
 }
 
 export default function LoginPage({
   onSuccess,
   initialSSOError,
+  redirect,
 }: LoginPageProps) {
   const { t } = useTranslation('auth')
   const { form, onSubmit } = useLoginForm(onSuccess)
-  const sso = useSSOLogin(initialSSOError)
+  const sso = useSSOLogin(initialSSOError, redirect)
 
   return (
     <div className="flex flex-col gap-4 max-w-sm mx-auto mt-16">
@@ -87,6 +90,7 @@ export default function LoginPage({
           </Link>
           <Link
             to="/signup"
+            search={redirect ? { redirect } : {}}
             className="text-sm text-primary underline-offset-4 hover:underline"
           >
             {t('login.signupLink')}
