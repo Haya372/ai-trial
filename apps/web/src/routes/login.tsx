@@ -4,6 +4,7 @@ import {
   useRouterState,
 } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import type { LoginNoticeKind } from '../features/auth/components/LoginNoticeAlert'
 import LoginPage from '../features/auth/pages/LoginPage'
 import type { SSOErrorKind } from '../features/auth/sso'
 import { toFreeBusyRedirect } from '../lib/freeBusyRedirect'
@@ -11,6 +12,7 @@ import { toFreeBusyRedirect } from '../lib/freeBusyRedirect'
 declare module '@tanstack/react-router' {
   interface HistoryState {
     ssoError?: SSOErrorKind
+    loginNotice?: LoginNoticeKind
   }
 }
 
@@ -30,27 +32,41 @@ function LoginRoute() {
   const ssoErrorInState = useRouterState({
     select: (s) => s.location.state.ssoError,
   })
+  const loginNoticeInState = useRouterState({
+    select: (s) => s.location.state.loginNotice,
+  })
   const [initialSSOError] = useState(ssoErrorInState)
+  const [initialNotice] = useState(loginNoticeInState)
 
   useEffect(() => {
-    // history.state survives a reload; clear it so the SSO error is shown
-    // only right after the redirect (SPEC-012).
-    if (ssoErrorInState) {
+    // history.state survives a reload; clear both transient values in one
+    // navigate call so the messages appear only right after the redirect.
+    if (ssoErrorInState || loginNoticeInState) {
       void navigate({
         to: '/login',
         search: (prev) => prev,
         replace: true,
-        state: (prev) => ({ ...prev, ssoError: undefined }),
+        state: (prev) => ({
+          ...prev,
+          ssoError: undefined,
+          loginNotice: undefined,
+        }),
       })
     }
-  }, [navigate, ssoErrorInState])
+  }, [navigate, ssoErrorInState, loginNoticeInState])
 
   return (
     <LoginPage
       initialSSOError={initialSSOError}
+      initialNotice={initialNotice}
       redirect={redirect}
       onSuccess={() =>
-        redirect ? navigate({ href: redirect }) : navigate({ to: '/' })
+        void (redirect ? navigate({ href: redirect }) : navigate({ to: '/' }))
+      }
+      onTwoFactorRequired={() =>
+        // Push so the user can go back to the login screen with the browser
+        // back button.
+        void navigate({ to: '/login/two-factor' })
       }
     />
   )

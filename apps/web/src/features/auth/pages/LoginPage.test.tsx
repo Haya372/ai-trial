@@ -206,7 +206,7 @@ describe('LoginPage', () => {
     expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
   })
 
-  it('2段階目が必要な応答では、ログイン済みにせず失敗として扱う', async () => {
+  it('two_factor_required のとき onTwoFactorRequired を呼び、ストア・トースト・onSuccess を触らない', async () => {
     const { login } = await import('../../../api/generated')
     vi.mocked(login).mockResolvedValueOnce({
       data: { status: 'two_factor_required' },
@@ -215,7 +215,13 @@ describe('LoginPage', () => {
     } as never)
     useAuthStore.getState().clearUser()
     const onSuccess = vi.fn()
-    const { queryClient } = renderPage(<LoginPage onSuccess={onSuccess} />)
+    const onTwoFactorRequired = vi.fn()
+    const { queryClient } = renderPage(
+      <LoginPage
+        onSuccess={onSuccess}
+        onTwoFactorRequired={onTwoFactorRequired}
+      />,
+    )
     queryClient.setQueryData(['auth', 'me'], null)
     mockToastError.mockClear()
     mockToastSuccess.mockClear()
@@ -227,11 +233,19 @@ describe('LoginPage', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'ログイン' }))
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith('ログインに失敗しました')
+      expect(onTwoFactorRequired).toHaveBeenCalledTimes(1)
     })
     expect(onSuccess).not.toHaveBeenCalled()
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(mockToastSuccess).not.toHaveBeenCalled()
     expect(useAuthStore.getState().user).toBeNull()
     expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
+  })
+
+  it('initialNotice="twoFactorExpired" でお知らせを表示する', () => {
+    renderPage(<LoginPage initialNotice="twoFactorExpired" />)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'ログインの有効期限が切れました。もう一度メールアドレスとパスワードを入力してください。',
+    )
   })
 })
