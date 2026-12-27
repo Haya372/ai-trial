@@ -50,12 +50,17 @@ function response(status: number, data?: unknown) {
 function renderPage(queryClient = new QueryClient()) {
   const onSuccess = vi.fn()
   const onExpired = vi.fn()
-  render(<TwoFactorLoginPage onSuccess={onSuccess} onExpired={onExpired} />, {
-    wrapper: ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    ),
-  })
-  return { onSuccess, onExpired }
+  const { unmount } = render(
+    <TwoFactorLoginPage onSuccess={onSuccess} onExpired={onExpired} />,
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      ),
+    },
+  )
+  return { onSuccess, onExpired, unmount }
 }
 
 function codeInput() {
@@ -356,6 +361,43 @@ describe('TwoFactorLoginPage', () => {
   })
 
   describe('送信中', () => {
+    // 「ログイン画面へ戻る」・ブラウザの戻るで、応答を待たずに画面を離れた場合
+    it('画面を離れた後に 200 が返っても、ストア・トースト・onSuccess を触らない', async () => {
+      const { onSuccess, unmount } = renderPage()
+      let resolve: (value: unknown) => void = () => {}
+      vi.mocked(completeTwoFactorLogin).mockReturnValueOnce(
+        new Promise((r) => {
+          resolve = r
+        }) as never,
+      )
+      submitWithCode('123456')
+      await waitFor(() => expect(completeTwoFactorLogin).toHaveBeenCalled())
+      unmount()
+      await act(async () => {
+        resolve(response(200, { ...user, recoveryCodeRemaining: 3 }))
+      })
+      expect(onSuccess).not.toHaveBeenCalled()
+      expect(useAuthStore.getState().user).toBeNull()
+      expect(mockToastSuccess).not.toHaveBeenCalled()
+    })
+
+    it('画面を離れた後に 410 が返っても、onExpired を呼ばない', async () => {
+      const { onExpired, unmount } = renderPage()
+      let resolve: (value: unknown) => void = () => {}
+      vi.mocked(completeTwoFactorLogin).mockReturnValueOnce(
+        new Promise((r) => {
+          resolve = r
+        }) as never,
+      )
+      submitWithCode('123456')
+      await waitFor(() => expect(completeTwoFactorLogin).toHaveBeenCalled())
+      unmount()
+      await act(async () => {
+        resolve(response(410, { code: 'GONE', message: 'x' }))
+      })
+      expect(onExpired).not.toHaveBeenCalled()
+    })
+
     it('送信中は切り替えボタンが disabled になる', async () => {
       renderPage()
       vi.mocked(completeTwoFactorLogin).mockReturnValueOnce(

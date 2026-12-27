@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from '@repo/ui'
@@ -48,6 +48,17 @@ export function useTwoFactorLoginForm({
 
   useRevalidateOnLanguageChange(form)
 
+  // The request keeps running after the user leaves (the back link or the
+  // browser's back button); its result must not log in or navigate from a
+  // screen the user has already left.
+  const isMountedRef = useRef(false)
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
+
   const toggleMethod = () => {
     setMethod((prev) =>
       prev === 'authenticator' ? 'recovery' : 'authenticator',
@@ -68,7 +79,9 @@ export function useTwoFactorLoginForm({
           : { recoveryCode: data.code.trim() }
       outcome = toTwoFactorLoginOutcome(await completeTwoFactorLogin(request))
     } catch {
-      setServerError('network')
+      outcome = { kind: 'failed' }
+    }
+    if (!isMountedRef.current) {
       return
     }
     switch (outcome.kind) {
