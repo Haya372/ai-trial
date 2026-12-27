@@ -114,7 +114,21 @@ describe('RecoveryCodesReissueDialog（入力）', () => {
     expect(reissueRecoveryCodes).not.toHaveBeenCalled()
   })
 
-  it.each(['', '12345', '1234567', '12a456', '１２３４５６', 'abcde-fghjk'])(
+  it.each(['', '   '])(
+    'コードが「%s」なら送信せず、「コードを入力してください」を表示する',
+    async (code) => {
+      renderDialog()
+      submit('Passw0rd!', code)
+
+      expect(
+        await screen.findByText('コードを入力してください'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(INVALID_FORMAT)).not.toBeInTheDocument()
+      expect(reissueRecoveryCodes).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(['12345', '1234567', '12a456', '１２３４５６', 'abcde-fghjk'])(
     'コードが「%s」なら6桁の数字でないため送信せず、「6桁の数字を入力してください」を表示する',
     async (code) => {
       renderDialog()

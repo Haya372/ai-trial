@@ -29,6 +29,7 @@ function createReissueRecoveryCodesSchema(t: TFunction<'auth'>) {
     code: z
       .string()
       .trim()
+      .min(1, t('validation.codeRequired'))
       .regex(/^[0-9]{6}$/, t('validation.codeInvalid')),
   })
 }
