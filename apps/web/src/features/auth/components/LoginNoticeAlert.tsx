@@ -7,7 +7,7 @@ interface LoginNoticeAlertProps {
   kind: LoginNoticeKind
 }
 
-export function LoginNoticeAlert({ kind }: LoginNoticeAlertProps): JSX.Element {
+export function LoginNoticeAlert({ kind }: LoginNoticeAlertProps) {
   const { t } = useTranslation('auth')
   return (
     <Alert variant="destructive">
