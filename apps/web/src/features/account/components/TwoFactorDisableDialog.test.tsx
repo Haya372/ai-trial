@@ -242,6 +242,31 @@ describe('TwoFactorDisableDialog（応答）', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('不一致のとき、パスワード欄とコード欄のどちらからも不一致の理由を読める', async () => {
+    vi.mocked(disableTwoFactorAuthentication).mockResolvedValueOnce(
+      MISMATCH_RESPONSE,
+    )
+    renderDialog('password')
+    fill('Passw0rd!', '123456')
+    submit()
+    await screen.findByRole('alert')
+
+    expect(passwordInput()).toHaveAccessibleDescription(MISMATCH)
+    expect(codeInput()).toHaveAccessibleDescription(MISMATCH)
+  })
+
+  it('SSOで発行したセッションで不一致のとき、パスワード欄から不一致の理由を読める', async () => {
+    vi.mocked(disableTwoFactorAuthentication).mockResolvedValueOnce(
+      MISMATCH_RESPONSE,
+    )
+    renderDialog('sso')
+    fill('Passw0rd!')
+    submit()
+    await screen.findByRole('alert')
+
+    expect(passwordInput()).toHaveAccessibleDescription(SSO_MISMATCH)
+  })
+
   it('SSOで発行したセッションで一致しなければ「パスワードが正しくありません」を表示し、パスワードの入力値を消す', async () => {
     vi.mocked(disableTwoFactorAuthentication).mockResolvedValueOnce(
       MISMATCH_RESPONSE,

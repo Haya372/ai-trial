@@ -1,5 +1,5 @@
 import { Button, DialogFooter, Form, Text } from '@repo/ui'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AccountResponseSessionIssuedVia } from '../../../api/generated'
 import { useBusyReport } from '../hooks/useBusyReport'
@@ -61,6 +61,7 @@ function TwoFactorDisableForm({
     onUnauthorized,
   })
   const isSubmitting = form.formState.isSubmitting
+  const mismatchId = useId()
 
   useBusyReport(isSubmitting, onBusyChange)
 
@@ -79,6 +80,7 @@ function TwoFactorDisableForm({
           type="password"
           autoComplete="current-password"
           mismatch={mismatch}
+          mismatchId={mismatchId}
           mismatchMessage={
             requiresCode ? undefined : t('twoFactor.disable.errors.ssoMismatch')
           }
@@ -92,6 +94,7 @@ function TwoFactorDisableForm({
             type="text"
             autoComplete="one-time-code"
             mismatch={mismatch}
+            mismatchId={mismatchId}
             mismatchMessage={t('twoFactor.disable.errors.mismatch')}
             onEdit={clearMismatch}
           />

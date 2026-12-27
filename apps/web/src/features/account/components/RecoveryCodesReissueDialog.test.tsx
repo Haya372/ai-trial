@@ -181,6 +181,24 @@ describe('RecoveryCodesReissueDialog（応答）', () => {
     expect(onAccountStale).toHaveBeenCalledTimes(1)
   })
 
+  it('不一致のとき、パスワード欄とコード欄のどちらからも不一致の理由を読める', async () => {
+    vi.mocked(reissueRecoveryCodes).mockResolvedValueOnce(
+      response(400, {
+        code: 'VALIDATION_ERROR',
+        message: '',
+        details: [
+          { field: '', code: 'PASSWORD_OR_CODE_MISMATCH', message: '' },
+        ],
+      }),
+    )
+    renderDialog()
+    submit('Passw0rd!', '123456')
+    await screen.findByRole('alert')
+
+    expect(passwordInput()).toHaveAccessibleDescription(MISMATCH)
+    expect(codeInput()).toHaveAccessibleDescription(MISMATCH)
+  })
+
   it('不一致の表示は、入力を変えると消え、次の送信まで「6桁の数字を入力してください」を表示しない', async () => {
     vi.mocked(reissueRecoveryCodes).mockResolvedValueOnce(
       response(400, {

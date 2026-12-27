@@ -13,6 +13,11 @@ interface TwoFactorCredentialFieldProps<T extends FieldValues> {
   mismatch: boolean
   /** Shown below this field; the other fields only turn red. */
   mismatchMessage?: string
+  /**
+   * Id of the mismatch message, shared by every field of the form so that
+   * each one is described by the single message.
+   */
+  mismatchId: string
   onEdit: () => void
 }
 
@@ -25,6 +30,7 @@ export default function TwoFactorCredentialField<T extends FieldValues>({
   inputMode,
   mismatch,
   mismatchMessage,
+  mismatchId,
   onEdit,
 }: TwoFactorCredentialFieldProps<T>) {
   return (
@@ -35,7 +41,6 @@ export default function TwoFactorCredentialField<T extends FieldValues>({
         const showMismatch =
           mismatch && mismatchMessage !== undefined && !fieldState.error
         const hasError = !!fieldState.error || mismatch
-        const mismatchId = `${field.name}-mismatch`
         return (
           <FormItem>
             <FormLabel>{label}</FormLabel>
@@ -46,7 +51,9 @@ export default function TwoFactorCredentialField<T extends FieldValues>({
               inputMode={inputMode}
               state={hasError ? 'error' : 'default'}
               aria-invalid={hasError}
-              aria-describedby={showMismatch ? mismatchId : undefined}
+              aria-describedby={
+                mismatch && !fieldState.error ? mismatchId : undefined
+              }
               {...field}
               onChange={(e) => {
                 onEdit()

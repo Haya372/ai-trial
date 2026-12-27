@@ -8,7 +8,7 @@ import {
   Form,
   Text,
 } from '@repo/ui'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBusyReport } from '../hooks/useBusyReport'
 import { useReissueRecoveryCodesForm } from '../hooks/useReissueRecoveryCodesForm'
@@ -119,6 +119,7 @@ function RecoveryCodesReissueForm({
       onUnauthorized,
     })
   const isSubmitting = form.formState.isSubmitting
+  const mismatchId = useId()
 
   useBusyReport(isSubmitting, onBusyChange)
 
@@ -136,6 +137,7 @@ function RecoveryCodesReissueForm({
           type="password"
           autoComplete="current-password"
           mismatch={mismatch}
+          mismatchId={mismatchId}
           onEdit={clearMismatch}
         />
         <TwoFactorCredentialField
@@ -146,6 +148,7 @@ function RecoveryCodesReissueForm({
           autoComplete="one-time-code"
           inputMode="numeric"
           mismatch={mismatch}
+          mismatchId={mismatchId}
           mismatchMessage={t('twoFactor.reissue.errors.mismatch')}
           onEdit={clearMismatch}
         />
