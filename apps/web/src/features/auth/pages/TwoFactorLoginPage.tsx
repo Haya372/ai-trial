@@ -60,36 +60,24 @@ export default function TwoFactorLoginPage({
               return (
                 <FormItem>
                   <FormLabel>{label}</FormLabel>
-                  {isAuthenticator ? (
-                    <Input
-                      id="code"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      state={hasError ? 'error' : 'default'}
-                      aria-invalid={hasError}
-                      {...field}
-                      onChange={(e) => {
-                        clearServerError()
-                        field.onChange(e)
-                      }}
-                    />
-                  ) : (
-                    <Input
-                      id="code"
-                      type="text"
-                      autoComplete="off"
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      state={hasError ? 'error' : 'default'}
-                      aria-invalid={hasError}
-                      {...field}
-                      onChange={(e) => {
-                        clearServerError()
-                        field.onChange(e)
-                      }}
-                    />
-                  )}
+                  <Input
+                    id="code"
+                    type="text"
+                    {...(isAuthenticator
+                      ? { inputMode: 'numeric', autoComplete: 'one-time-code' }
+                      : {
+                          autoComplete: 'off',
+                          autoCapitalize: 'none',
+                          spellCheck: false,
+                        })}
+                    state={hasError ? 'error' : 'default'}
+                    aria-invalid={hasError}
+                    {...field}
+                    onChange={(e) => {
+                      clearServerError()
+                      field.onChange(e)
+                    }}
+                  />
                   {serverError && !fieldState.error ? (
                     <ServerErrorMessage>
                       {t(`login.twoFactor.errors.${serverError}`)}

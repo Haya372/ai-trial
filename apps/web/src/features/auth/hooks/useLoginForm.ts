@@ -43,8 +43,7 @@ export function useLoginForm(options?: {
         options?.onTwoFactorRequired?.()
         return
       }
-      // Drop queries fetched while logged out (login state, shared detail
-      // isSubscribed, etc.) to prevent stale data showing after login.
+      // 未ログインのときに取得したクエリ（ログイン状態・共有詳細の isSubscribed など）を残さない
       queryClient.clear()
       setUser(res.data)
       toast.success(t('login.toastSuccess'))
