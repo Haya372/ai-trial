@@ -42,7 +42,7 @@ export function useSSOCallback(
     // a cancel or an error, leaves no purpose or operation behind (SPEC-014).
     const reauth = takeReauthState()
     // Taken and removed for every outcome as well (SPEC-015). A
-    // reauthentication started from the account settings page, so a path
+    // reauthentication starts from the account settings page, so a path
     // left behind by an earlier login is not its destination.
     const savedRedirect = takeSSORedirect()
     const redirect = reauth ? undefined : savedRedirect
