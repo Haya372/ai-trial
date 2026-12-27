@@ -65,6 +65,8 @@
     "passwordRequired": "To use two-factor authentication, set a password first.",
     "description": "When you log in, you enter a code shown in your authenticator app in addition to your password.",
     "enableButton": "Enable two-factor authentication",
+    "reissueButton": "Reissue recovery codes",
+    "disableButton": "Disable two-factor authentication",
     "enabledStatus": "Enabled (on {{month}}/{{day}}/{{year}})",
     "recoveryCodeRemaining": "Unused recovery codes: {{count}}",
     "enable": {
@@ -97,7 +99,33 @@
       "copySuccess": "Copied",
       "copyFailure": "Could not copy. Select the codes and copy them.",
       "close": "Close"
-    }
+    },
+    "disable": {
+      "title": "Disable two-factor authentication?",
+      "description": "Once disabled, you will sign in with only your password.",
+      "ssoNote": "You signed in with SSO, so you can disable it with only your password.",
+      "password": "Password",
+      "code": "Authenticator app code or recovery code",
+      "submit": "Disable",
+      "cancel": "Cancel",
+      "success": "Two-factor authentication has been disabled",
+      "errors": {
+        "mismatch": "The password or code is incorrect",
+        "ssoMismatch": "The password is incorrect"
+      }
+    },
+    "reissue": {
+      "title": "Reissue recovery codes",
+      "description": "Once reissued, all of your current recovery codes will stop working.",
+      "password": "Password",
+      "code": "Authenticator app code",
+      "submit": "Reissue",
+      "cancel": "Cancel",
+      "errors": {
+        "mismatch": "The password or code is incorrect"
+      }
+    },
+    "notEnabled": "Two-factor authentication is already disabled."
   },
   "identity": {
     "title": "Linked IdP accounts",

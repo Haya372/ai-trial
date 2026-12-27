@@ -8,21 +8,34 @@ const DESCRIPTION =
 const PASSWORD_REQUIRED =
   '2要素認証を使うには、先にパスワードを設定してください。'
 const ENABLE_BUTTON = '2要素認証を有効にする'
+const REISSUE_BUTTON = 'リカバリーコードを再発行'
+const DISABLE_BUTTON = '2要素認証を無効にする'
+const ENABLED: AccountTwoFactorResponse = {
+  enabled: true,
+  enabledAt: '2026-11-30T15:30:00Z',
+  recoveryCodeRemaining: 10,
+}
 
 function renderSection(
   hasPassword: boolean,
   twoFactor: AccountTwoFactorResponse,
 ) {
   const onEnable = vi.fn()
+  const onReissue = vi.fn()
+  const onDisable = vi.fn()
   render(
     <TwoFactorSection
       hasPassword={hasPassword}
       twoFactor={twoFactor}
       onEnable={onEnable}
+      onReissue={onReissue}
+      onDisable={onDisable}
     />,
   )
   return {
     onEnable,
+    onReissue,
+    onDisable,
     section: within(screen.getByRole('region', { name: '2要素認証' })),
   }
 }
@@ -94,5 +107,41 @@ describe('TwoFactorSection', () => {
       section.getByText('未使用のリカバリーコード: 10個'),
     ).toBeInTheDocument()
     expect(section.queryByText(PASSWORD_REQUIRED)).not.toBeInTheDocument()
+  })
+
+  it('有効なら、「リカバリーコードを再発行」と「2要素認証を無効にする」ボタンを表示する', () => {
+    const { section } = renderSection(true, ENABLED)
+
+    expect(
+      section.getByRole('button', { name: REISSUE_BUTTON }),
+    ).toBeInTheDocument()
+    expect(
+      section.getByRole('button', { name: DISABLE_BUTTON }),
+    ).toBeInTheDocument()
+  })
+
+  it('無効なら、「リカバリーコードを再発行」と「2要素認証を無効にする」ボタンを表示しない', () => {
+    const { section } = renderSection(true, { enabled: false })
+
+    expect(
+      section.queryByRole('button', { name: REISSUE_BUTTON }),
+    ).not.toBeInTheDocument()
+    expect(
+      section.queryByRole('button', { name: DISABLE_BUTTON }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('「リカバリーコードを再発行」を押すと onReissue だけを呼ぶ', () => {
+    const { section, onReissue, onDisable } = renderSection(true, ENABLED)
+    fireEvent.click(section.getByRole('button', { name: REISSUE_BUTTON }))
+    expect(onReissue).toHaveBeenCalledTimes(1)
+    expect(onDisable).not.toHaveBeenCalled()
+  })
+
+  it('「2要素認証を無効にする」を押すと onDisable だけを呼ぶ', () => {
+    const { section, onReissue, onDisable } = renderSection(true, ENABLED)
+    fireEvent.click(section.getByRole('button', { name: DISABLE_BUTTON }))
+    expect(onDisable).toHaveBeenCalledTimes(1)
+    expect(onReissue).not.toHaveBeenCalled()
   })
 })

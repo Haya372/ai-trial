@@ -65,6 +65,8 @@
     "passwordRequired": "2要素認証を使うには、先にパスワードを設定してください。",
     "description": "ログイン時に、パスワードに加えて認証アプリに表示されるコードを入力します。",
     "enableButton": "2要素認証を有効にする",
+    "reissueButton": "リカバリーコードを再発行",
+    "disableButton": "2要素認証を無効にする",
     "enabledStatus": "有効（{{year}}年{{month}}月{{day}}日に有効化）",
     "recoveryCodeRemaining": "未使用のリカバリーコード: {{count}}個",
     "enable": {
@@ -97,7 +99,33 @@
       "copySuccess": "コピーしました",
       "copyFailure": "コピーできませんでした。コードを選択してコピーしてください。",
       "close": "閉じる"
-    }
+    },
+    "disable": {
+      "title": "2要素認証を無効にしますか？",
+      "description": "無効にすると、ログイン時にパスワードだけで本人確認します。",
+      "ssoNote": "SSOでログインしているため、パスワードだけで無効にできます。",
+      "password": "パスワード",
+      "code": "認証アプリのコード、またはリカバリーコード",
+      "submit": "無効にする",
+      "cancel": "キャンセル",
+      "success": "2要素認証を無効にしました",
+      "errors": {
+        "mismatch": "パスワードまたはコードが正しくありません",
+        "ssoMismatch": "パスワードが正しくありません"
+      }
+    },
+    "reissue": {
+      "title": "リカバリーコードを再発行",
+      "description": "再発行すると、今までのリカバリーコードはすべて使えなくなります。",
+      "password": "パスワード",
+      "code": "認証アプリのコード",
+      "submit": "再発行する",
+      "cancel": "キャンセル",
+      "errors": {
+        "mismatch": "パスワードまたはコードが正しくありません"
+      }
+    },
+    "notEnabled": "2要素認証はすでに無効です。"
   },
   "identity": {
     "title": "IdP連携",
