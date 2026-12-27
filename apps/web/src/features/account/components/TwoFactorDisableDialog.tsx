@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { AccountResponseSessionIssuedVia } from '../../../api/generated'
 import { useBusyReport } from '../hooks/useBusyReport'
 import { useDisableTwoFactorForm } from '../hooks/useDisableTwoFactorForm'
+import { useOpenGeneration } from '../hooks/useOpenGeneration'
 import { NetworkErrorAlert, PasswordDialog } from './PasswordFormParts'
 import TwoFactorCredentialField from './TwoFactorCredentialField'
 
@@ -21,6 +22,7 @@ export default function TwoFactorDisableDialog({
 }: TwoFactorDisableDialogProps) {
   const { t } = useTranslation('account')
   const [busy, setBusy] = useState(false)
+  const generation = useOpenGeneration(open)
   return (
     <PasswordDialog
       open={open}
@@ -28,10 +30,11 @@ export default function TwoFactorDisableDialog({
       busy={busy}
       onClose={formProps.onClose}
     >
-      {/* Same as RecoveryCodesReissueDialog: Base UI keeps the popup mounted
-          until the exit animation ends, so unmount the form as soon as it
-          closes for a reopen to start from an empty form. */}
-      {open && <TwoFactorDisableForm {...formProps} onBusyChange={setBusy} />}
+      <TwoFactorDisableForm
+        key={generation}
+        {...formProps}
+        onBusyChange={setBusy}
+      />
     </PasswordDialog>
   )
 }

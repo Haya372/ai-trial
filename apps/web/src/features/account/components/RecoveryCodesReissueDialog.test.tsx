@@ -348,7 +348,7 @@ describe('RecoveryCodesReissueDialog（リカバリーコードの表示）', ()
   })
 })
 
-describe('RecoveryCodesReissueDialog（閉じるアニメーション中の開き直し）', () => {
+describe('RecoveryCodesReissueDialog（閉じるアニメーション中）', () => {
   beforeEach(() => {
     // Same stub as TwoFactorDisableDialog.test.tsx: keep the popup mounted as
     // a browser does while the dialog fades out.
@@ -365,6 +365,34 @@ describe('RecoveryCodesReissueDialog（閉じるアニメーション中の開�
 
   afterEach(() => {
     delete (Element.prototype as { getAnimations?: unknown }).getAnimations
+  })
+
+  it('入力中に閉じると、閉じるアニメーションの間は見出しと入力欄を表示したまま消える', () => {
+    const { rerender, onClose, onAccountStale, onUnauthorized } = renderDialog()
+    const props = { onClose, onAccountStale, onUnauthorized }
+    expect(screen.getByRole('heading', { name: TITLE })).toBeInTheDocument()
+
+    rerender(<RecoveryCodesReissueDialog open={false} {...props} />)
+
+    expect(screen.getByRole('heading', { name: TITLE })).toBeInTheDocument()
+    expect(passwordInput()).toBeInTheDocument()
+  })
+
+  it('リカバリーコードの表示を閉じると、閉じるアニメーションの間は見出しとコードを表示したまま消える', async () => {
+    vi.mocked(reissueRecoveryCodes).mockResolvedValueOnce(
+      response(200, { recoveryCodes: RECOVERY_CODES }),
+    )
+    const { rerender, onClose, onAccountStale, onUnauthorized } = renderDialog()
+    const props = { onClose, onAccountStale, onUnauthorized }
+    submit('Passw0rd!', '123456')
+    await screen.findByText(RECOVERY_CODES[0])
+
+    rerender(<RecoveryCodesReissueDialog open={false} {...props} />)
+
+    expect(
+      screen.getByRole('heading', { name: 'リカバリーコードを控えてください' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(RECOVERY_CODES[0])).toBeInTheDocument()
   })
 
   it('リカバリーコードを閉じた直後に開き直すと、コードではなく入力欄を表示する', async () => {

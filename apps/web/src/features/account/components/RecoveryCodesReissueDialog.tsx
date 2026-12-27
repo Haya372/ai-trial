@@ -11,6 +11,7 @@ import {
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBusyReport } from '../hooks/useBusyReport'
+import { useOpenGeneration } from '../hooks/useOpenGeneration'
 import { useReissueRecoveryCodesForm } from '../hooks/useReissueRecoveryCodesForm'
 import { NetworkErrorAlert } from './PasswordFormParts'
 import RecoveryCodesContent from './RecoveryCodesContent'
@@ -29,6 +30,7 @@ export default function RecoveryCodesReissueDialog({
 }: RecoveryCodesReissueDialogProps) {
   const [busy, setBusy] = useState(false)
   const [showingRecoveryCodes, setShowingRecoveryCodes] = useState(false)
+  const generation = useOpenGeneration(open)
 
   return (
     <Dialog
@@ -42,17 +44,12 @@ export default function RecoveryCodesReissueDialog({
       }}
     >
       <DialogContent>
-        {/* Base UI keeps the popup mounted until the exit animation ends.
-            Unmount the content as soon as it closes, so that the recovery
-            codes do not stay visible while it fades out and a reopen starts
-            from an empty form. */}
-        {open && (
-          <RecoveryCodesReissueContent
-            {...contentProps}
-            onBusyChange={setBusy}
-            onShowingRecoveryCodesChange={setShowingRecoveryCodes}
-          />
-        )}
+        <RecoveryCodesReissueContent
+          key={generation}
+          {...contentProps}
+          onBusyChange={setBusy}
+          onShowingRecoveryCodesChange={setShowingRecoveryCodes}
+        />
       </DialogContent>
     </Dialog>
   )

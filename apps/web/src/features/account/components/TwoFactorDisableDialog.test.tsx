@@ -398,7 +398,7 @@ describe('TwoFactorDisableDialog（応答）', () => {
   })
 })
 
-describe('TwoFactorDisableDialog（閉じるアニメーション中の開き直し）', () => {
+describe('TwoFactorDisableDialog（閉じるアニメーション中）', () => {
   beforeEach(() => {
     // jsdom has no getAnimations, so Base UI unmounts the popup at once. Stub
     // an exit animation that never ends to keep it mounted, as a browser does
@@ -436,6 +436,25 @@ describe('TwoFactorDisableDialog（閉じるアニメーション中の開き直
       <TwoFactorDisableDialog open sessionIssuedVia="password" {...props} />,
     )
   }
+
+  it('閉じるアニメーションの間は、閉じる直前の中身を表示したまま消える', () => {
+    const { rerender, onClose, onAccountStale, onUnauthorized } =
+      renderDialog('password')
+    const props = { onClose, onAccountStale, onUnauthorized }
+    expect(screen.getByText(DESCRIPTION)).toBeInTheDocument()
+
+    rerender(
+      <TwoFactorDisableDialog
+        open={false}
+        sessionIssuedVia="password"
+        {...props}
+      />,
+    )
+
+    expect(screen.getByText(DESCRIPTION)).toBeInTheDocument()
+    expect(passwordInput()).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: SUBMIT })).toBeInTheDocument()
+  })
 
   it('閉じた直後に開き直すと、入力値を残さない', () => {
     const rendered = renderDialog('password')
