@@ -70,7 +70,7 @@ export function createTwoFactorLoginSchema(
             .string()
             .trim()
             .regex(AUTHENTICATOR_CODE_PATTERN, t('validation.codeInvalid'))
-        : z.string().min(1, t('validation.recoveryCodeRequired')),
+        : z.string().trim().min(1, t('validation.recoveryCodeRequired')),
   })
 }
 
