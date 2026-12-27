@@ -424,4 +424,20 @@ describe('RecoveryCodesReissueDialog（閉じるアニメーション中）', ()
     expect(screen.queryByText(RECOVERY_CODES[0])).not.toBeInTheDocument()
     expect(passwordInput()).toHaveValue('')
   })
+
+  it('リカバリーコードを閉じた直後に開き直すと、入力中なのでEscapeで閉じられる', async () => {
+    vi.mocked(reissueRecoveryCodes).mockResolvedValueOnce(
+      response(200, { recoveryCodes: RECOVERY_CODES }),
+    )
+    const { rerender, onClose, onAccountStale, onUnauthorized } = renderDialog()
+    const props = { onClose, onAccountStale, onUnauthorized }
+    submit('Passw0rd!', '123456')
+    await screen.findByText(RECOVERY_CODES[0])
+
+    rerender(<RecoveryCodesReissueDialog open={false} {...props} />)
+    rerender(<RecoveryCodesReissueDialog open {...props} />)
+    fireEvent.keyDown(passwordInput(), { key: 'Escape' })
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
 })
