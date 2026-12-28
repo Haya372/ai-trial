@@ -109,7 +109,10 @@ test.describe('2要素認証', () => {
     await expect(
       page.getByRole('button', { name: '2要素認証を無効にする' }),
     ).toBeVisible()
-    expect(await readTwoFactorEnabledAt(user.email)).toContain('JST')
+    // バックエンドが日本時間の `2006-01-02 15:04 MST` 形式で差し込む（usecase/twofactor/enable.go）
+    expect(await readTwoFactorEnabledAt(user.email)).toMatch(
+      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} JST$/,
+    )
   })
 
   test('2要素認証が有効なユーザーは、パスワードの後に認証アプリのコードを入力してログインし、コードを入力するまでカレンダーを使えない', async ({
