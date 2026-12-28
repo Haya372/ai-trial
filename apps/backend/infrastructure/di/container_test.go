@@ -187,7 +187,7 @@ func (c *captureAuthorizationExecutor) Execute(
 	}, nil
 }
 
-// A reauth authorization needs the signed-in user (SPEC-014), so the route
+// A reauth authorization needs the signed-in user, so the route
 // must resolve the session cookie even though it stays public for login.
 func TestNewRouter_ssoAuthorizationRouteResolvesSessionForReauth(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -296,7 +296,7 @@ func TestNewRouter_withdrawalRouteRequiresAuth(t *testing.T) {
 }
 
 // The body limit runs before RequireAuth, so an oversized body is rejected
-// without a session and never reaches the nil handler (ADR-054).
+// without a session and never reaches the nil handler.
 func TestNewRouter_oversizedBodyReturns413(t *testing.T) {
 	r := newNilHandlerTestRouter(t, routerTestToken)
 
@@ -324,8 +324,8 @@ func TestNewRouter_freeBusyRouteRequiresAuth(t *testing.T) {
 	}
 }
 
-// SPEC-015 measures the viewing API's latency and its 404 and 410 responses
-// by filtering http_request_duration_seconds and http_requests_total on path
+// The viewing API's latency and its 404 and 410 responses are measured by
+// filtering http_request_duration_seconds and http_requests_total on path
 // and status, so the path must be the route pattern, not the token.
 func TestNewRouter_freeBusyRouteRecordsMetricsByRoutePattern(t *testing.T) {
 	r, reader := newNilHandlerTestRouterWithReader(t, routerTestToken)

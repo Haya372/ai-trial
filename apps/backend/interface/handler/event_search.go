@@ -18,10 +18,9 @@ import (
 )
 
 // searchKeywordMaxLength is counted in code points, so the web form's
-// maxLength=100 (UTF-16 code units) can never produce a TOO_LONG (SPEC-013).
+// maxLength=100 (UTF-16 code units) can never produce a TOO_LONG.
 const searchKeywordMaxLength = 100
 
-// eventsSearchResponseBody is the JSON shape for GET /events/search.
 type eventsSearchResponseBody struct {
 	Events  []eventResponseBody `json:"events"`
 	HasMore bool                `json:"hasMore"`

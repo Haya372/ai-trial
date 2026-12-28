@@ -44,7 +44,7 @@ func TestNewWeekdays(t *testing.T) {
 	if got := w.Values(); !slices.Equal(got, []time.Weekday{time.Monday, time.Wednesday, time.Sunday}) {
 		t.Errorf("Values() = %v", got)
 	}
-	// bit 0 = Monday ... bit 6 = Sunday (SPEC-015 weekday_mask).
+	// bit 0 = Monday ... bit 6 = Sunday
 	if got := w.Mask(); got != 0b1000101 {
 		t.Errorf("Mask() = %b, want 1000101", got)
 	}

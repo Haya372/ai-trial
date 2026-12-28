@@ -42,10 +42,10 @@ func TestUser_ComparePasswordOnce(t *testing.T) {
 	}{
 		{"correct password", withPassword, attemptPassword, false},
 		{"wrong password", withPassword, "WrongPass1!", true},
-		// A malformed password still pays the bcrypt cost so it cannot
-		// answer faster than a wrong one (#240).
+		// A malformed password still pays the bcrypt cost so it cannot answer faster
+		// than a wrong one.
 		{"malformed password", withPassword, "short", true},
-		// An account without a password costs the same as one with (SPEC-012).
+		// An account without a password costs the same as one with.
 		{"account without a password", passwordless, attemptPassword, true},
 	}
 	for _, tt := range tests {

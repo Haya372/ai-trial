@@ -43,7 +43,7 @@ func inTx(ctx context.Context) bool {
 }
 
 // assertInTx fails when a repository call escapes the transaction that
-// serializes the MaxTagsPerUser check (ADR-024).
+// serializes the MaxTagsPerUser check.
 func assertInTx(t *testing.T, ctx context.Context, method string) {
 	t.Helper()
 	if !inTx(ctx) {

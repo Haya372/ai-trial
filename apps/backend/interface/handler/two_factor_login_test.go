@@ -282,7 +282,7 @@ func TestTwoFactorLoginHandler_CompleteLogin_useCaseErrors(t *testing.T) {
 			if tt.wantStatus == http.StatusGone {
 				assertExpiredChallengeCookie(t, cookies[twoFactorCookieName])
 			} else if _, ok := cookies[twoFactorCookieName]; ok {
-				// The challenge stays usable until it expires (SPEC-016).
+				// The challenge stays usable until it expires.
 				t.Errorf("%s cookie changed on status %d, want it kept", twoFactorCookieName, rec.Code)
 			}
 			assertChallengeCounted(t, reader, tt.wantResult, tt.wantFactor)

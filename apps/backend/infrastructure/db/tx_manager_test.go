@@ -39,7 +39,7 @@ func TestRunInTx_rollbackFailure_joinsErrors(t *testing.T) {
 	}
 }
 
-// ADR-047: a nested RunInTx would begin a second transaction on another
+// A nested RunInTx would begin a second transaction on another
 // connection, whose writes survive a rollback of the outer one.
 func TestRunInTx_nested_returnsErrorWithoutBeginning(t *testing.T) {
 	ctrl := gomock.NewController(t)

@@ -17,8 +17,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/totp"
 )
 
-// completeSSOLinkRouteRequest builds a POST to /auth/sso/links/current with
-// an optional sso_link cookie and a JSON body containing the password.
 func completeSSOLinkRouteRequest(
 	t *testing.T, token string, withCookie bool, password string,
 ) *http.Request {
@@ -54,7 +52,6 @@ func TestRoute_CompleteSSOLink_success_returns200WithSessionAndDeletesLinkReques
 	if body["email"] != "complete-ok@ex.com" {
 		t.Errorf("email = %q, want complete-ok@ex.com", body["email"])
 	}
-	// session cookie must be set and stored as hash only (ADR-033)
 	var sessionCookie *http.Cookie
 	for _, c := range rec.Result().Cookies() {
 		if c.Name == testSessionCookieName {
@@ -65,9 +62,7 @@ func TestRoute_CompleteSSOLink_success_returns200WithSessionAndDeletesLinkReques
 		t.Fatal("expected session_id cookie")
 	}
 	assertSessionExistsInDB(t, sessionCookie.Value)
-	// sso_link cookie must be expired
 	assertSSOLinkCookieCleared(t, rec)
-	// link request must be deleted
 	if n := linkRequestCount(t, token); n != 0 {
 		t.Errorf("link requests remaining = %d, want 0", n)
 	}
@@ -138,11 +133,9 @@ func TestRoute_CompleteSSOLink_userIsolation_otherUserLinkNotAffected(t *testing
 	if rec.Code != http.StatusOK {
 		t.Fatalf("alice complete: expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	// Alice's link request must be deleted
 	if n := linkRequestCount(t, aliceToken); n != 0 {
 		t.Errorf("alice link requests = %d, want 0", n)
 	}
-	// Bob's link request must be untouched
 	if n := linkRequestCount(t, bobToken); n != 1 {
 		t.Errorf("bob link requests = %d, want 1", n)
 	}
@@ -168,14 +161,12 @@ func TestRoute_CompleteSSOLink_identityConflict_returns409WithDetails(t *testing
 	router := buildRouteTestRouter()
 
 	userID := getUserIDFromCookie(t, router, signupAndGetCookie(t, router, "conflict-complete@ex.com"))
-	// First link succeeds
 	token1 := insertRouteTestLinkRequest(t, userID, "conflict-complete@ex.com", time.Now())
 	rec1 := httptest.NewRecorder()
 	router.ServeHTTP(rec1, completeSSOLinkRouteRequest(t, token1.String(), true, testPassword))
 	if rec1.Code != http.StatusOK {
 		t.Fatalf("first link: expected 200, got %d: %s", rec1.Code, rec1.Body.String())
 	}
-	// Insert a second link request with the same provider+subject — same SSO identity
 	token2 := insertRouteTestLinkRequest(t, userID, "conflict-complete@ex.com", time.Now())
 
 	rec2 := httptest.NewRecorder()

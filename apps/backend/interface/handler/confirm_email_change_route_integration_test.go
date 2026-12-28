@@ -166,7 +166,7 @@ func TestRoute_ConfirmEmailChange_invalidLink_returns410WithSameMessage(t *testi
 	}
 	gone("used", used)
 
-	// Exactly 24 hours after issue counts as expired (SPEC-014).
+	// Exactly 24 hours after issue counts as expired.
 	expired := issueRouteTestEmailChange(t, "used@ex.com", "expired@ex.com",
 		time.Now().Add(-emailchangerequest.ExpiryDuration))
 	gone("expired", expired)

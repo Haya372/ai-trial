@@ -598,7 +598,6 @@ func TestUpdateEventCommand_Execute_ForeignReplacementTag_ReturnsValidationError
 	}
 
 	expectLockTarget(repo, existing)
-	// FindByIDsForShare returns tag owned by another user.
 	tagRepo.EXPECT().FindByIDsForShare(gomock.Any(), []uuid.UUID{foreignTag}).Return(
 		[]tag.Tag{newStoredTag(t, foreignTag, otherUserID)},
 		nil,

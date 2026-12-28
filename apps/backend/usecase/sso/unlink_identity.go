@@ -42,7 +42,7 @@ func NewUnlinkIdentityCommand(
 }
 
 // Execute checks the reauthentication before the provider, in the order
-// SPEC-014 fixes for this endpoint.
+// fixed for this endpoint.
 func (c *UnlinkIdentityCommand) Execute(ctx context.Context, in UnlinkIdentityInput) error {
 	if !in.Session.IsReauthenticated(c.clock.Now()) {
 		return fmt.Errorf("check session %s: %w", in.Session.ID(), authuc.ErrReauthRequired)
@@ -57,7 +57,7 @@ func (c *UnlinkIdentityCommand) Execute(ctx context.Context, in UnlinkIdentityIn
 		}
 		// A password change or setup that committed first deleted the other
 		// sessions under this lock, so the request is answered as signed out
-		// rather than unlinking (SPEC-014).
+		// rather than unlinking.
 		exists, err := c.sessionRepo.ExistsByID(ctx, in.Session.ID())
 		if err != nil {
 			return fmt.Errorf("check session: %w", err)

@@ -11,20 +11,20 @@ const (
 
 var (
 	ErrEventSubscriptionNotFound = domain.NewDomainError(CodeEventSubscriptionNotFound, "event subscription not found")
-	// ErrAlreadySubscribed is returned when a (event_id, user_id) pair already
-	// has a subscription (SPEC-004: duplicate registration is rejected).
+	// ErrAlreadySubscribed is returned when a (event_id, user_id) pair already has
+	// a subscription (duplicate registration is rejected).
 	ErrAlreadySubscribed = domain.NewDomainError(
 		CodeEventSubscriptionAlreadyExists, "event subscription already exists",
 	)
-	// ErrCannotSubscribeToOwnEvent is returned when a user tries to add their
-	// own event to their calendar via a share link (SPEC-004: the "add to my
-	// calendar" button isn't shown to the event's owner).
+	// ErrCannotSubscribeToOwnEvent is returned when a user tries to add their own
+	// event to their calendar via a share link (the "add to my calendar" button
+	// isn't shown to the event's owner).
 	ErrCannotSubscribeToOwnEvent = domain.NewDomainError(
 		CodeCannotSubscribeToOwnEvent, "cannot subscribe to your own event",
 	)
 	// ErrNotSubscriptionOwner is returned when a user tries to delete another
-	// user's EventSubscription (Issue #212: 403, distinct from the 404 used
-	// when the subscription doesn't exist at all).
+	// user's EventSubscription (403, distinct from the 404 used when the
+	// subscription doesn't exist at all).
 	ErrNotSubscriptionOwner = domain.NewDomainError(
 		CodeNotSubscriptionOwner, "subscription does not belong to the requesting user",
 	)

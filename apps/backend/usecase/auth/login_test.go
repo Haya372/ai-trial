@@ -427,7 +427,7 @@ func TestLoginCommand_Execute_UnknownEmail_MalformedPassword_ReturnsUserNotFound
 	}
 }
 
-// SPEC-011 treats a malformed password as a wrong one, so it counts toward
+// A malformed password is treated as a wrong one, so it counts toward
 // the lock like any other failure.
 func TestLoginCommand_Execute_KnownEmail_MalformedPassword_CountsFailure(t *testing.T) {
 	f := newLoginFixture(t)
@@ -472,7 +472,7 @@ func TestLoginCommand_Execute_LockedAccount_MalformedPassword_RejectsWithoutChan
 // (tens of milliseconds) and far above a login that skips it (microseconds).
 const minBcryptDuration = 5 * time.Millisecond
 
-// An account created by SSO has no password (SPEC-012). Its login must pay
+// An account created by SSO has no password. Its login must pay
 // the same bcrypt cost as any other rejection, return the same error as a
 // wrong password, and neither lock nor update the users row; the strict mocks
 // fail on FindByIDForUpdate or Update.
@@ -581,7 +581,7 @@ func TestLoginCommand_Execute_StorageFailsInTransaction_ReturnsError(t *testing.
 
 // With two-factor authentication enabled, a matching password only starts
 // the second step: no session, and the counted failures stay until the
-// second step succeeds (SPEC-016).
+// second step succeeds.
 func TestLoginCommand_Execute_TwoFactorEnabled_IssuesChallengeWithoutSession(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -633,8 +633,7 @@ func TestLoginCommand_Execute_TwoFactorEnabled_IssuesChallengeWithoutSession(t *
 }
 
 // A wrong password or a locked account answers the same error whether or not
-// two-factor authentication is enabled, so the credential is never looked up
-// (SPEC-016).
+// two-factor authentication is enabled, so the credential is never looked up.
 func TestLoginCommand_Execute_RejectedLogin_DoesNotLookUpTwoFactor(t *testing.T) {
 	tests := []struct {
 		name     string

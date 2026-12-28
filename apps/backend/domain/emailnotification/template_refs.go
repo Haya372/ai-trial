@@ -10,7 +10,7 @@ import (
 	"text/template/parse"
 )
 
-// errUnsupportedTemplateSyntax is returned for syntax outside ADR-041's
+// errUnsupportedTemplateSyntax is returned for syntax outside the
 // allowed set. The set is limited to what cannot fail at execution once
 // params have exactly the declared keys, so every template mistake fails
 // at startup instead of in an untaken branch at send time.
@@ -160,9 +160,9 @@ func collectField(arg parse.Node, keys map[string]struct{}) error {
 	return nil
 }
 
-// checkSubjectText rejects a line break written in the subject template,
-// in every branch, because the subject becomes a mail header (ADR-041).
-// Line breaks from params are caught when rendering.
+// checkSubjectText rejects a line break written in the subject template, in
+// every branch, because the subject becomes a mail header. Line breaks from
+// params are caught when rendering.
 func checkSubjectText(list *parse.ListNode) error {
 	if list == nil {
 		return nil

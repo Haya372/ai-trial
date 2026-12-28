@@ -67,7 +67,7 @@ func TestNew_InvalidDateRange(t *testing.T) {
 	userID := uuid.New()
 	now := time.Now()
 	start := now.Add(time.Hour)
-	end := now // end < start
+	end := now
 
 	_, err := event.New(id, userID, "Meeting", "", start, end, "", "")
 	if err == nil {
@@ -80,7 +80,6 @@ func TestNew_EqualStartAndEnd_Invalid(t *testing.T) {
 	userID := uuid.New()
 	now := time.Now()
 
-	// SPEC-003: end must be strictly after start; equal is not allowed
 	_, err := event.New(id, userID, "Meeting", "", now, now, "", "")
 	if err == nil {
 		t.Fatal("expected error for equal start/end, got nil")

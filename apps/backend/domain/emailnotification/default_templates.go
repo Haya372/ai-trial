@@ -5,32 +5,30 @@ import (
 	"fmt"
 )
 
-// Parameter key constants for the default templates (SPEC-011).
-// The names follow the spec's TemplateParams key table, not ADR-041's example.
+// Parameter key constants for the default templates.
 const (
 	ParamResetRequestURL = "resetRequestUrl"
 	ParamResetURL        = "resetUrl"
 )
 
-// Parameter key constants for the default templates (SPEC-014).
+// Parameter key constants for the default templates.
 const (
 	ParamConfirmationURL = "confirmationUrl"
 	ParamChangedAt       = "changedAt"
 )
 
-// Parameter key constants for the default templates (SPEC-016). The
-// templates also take ParamResetRequestURL.
+// Parameter key constants for the default templates. The templates also take
+// ParamResetRequestURL.
 const (
 	ParamActivatedAt = "activatedAt"
 	ParamDisabledAt  = "disabledAt"
 	ParamReissuedAt  = "reissuedAt"
 )
 
-// The template texts live in separate files so that the Japanese copy stays
-// out of Go source (gosmopolitan). Subject files must not end with a newline:
-// NewEmailTemplate rejects subjects containing line breaks (ADR-041). Body
-// files end with exactly one newline, which terminates the last line of the
-// plain-text body.
+// The template texts live in separate files so that the Japanese copy stays out
+// of Go source (gosmopolitan). Subject files must not end with a newline:
+// NewEmailTemplate rejects subjects containing line breaks. Body files end with
+// exactly one newline, which terminates the last line of the plain-text body.
 var (
 	//go:embed templates/account_locked_subject.txt
 	accountLockedSubject string
@@ -64,7 +62,7 @@ var (
 
 // NewDefaultTemplateRegistry builds the TemplateRegistry that ships with the
 // application. Each template is validated at construction time so that a
-// mistake in the template text fails at startup, not at send time (ADR-041).
+// mistake in the template text fails at startup, not at send time.
 func NewDefaultTemplateRegistry() (TemplateRegistry, error) {
 	accountLockedTmpl, err := NewEmailTemplate(
 		accountLockedSubject,

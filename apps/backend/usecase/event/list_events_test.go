@@ -87,8 +87,8 @@ func TestListEventsQuery_Execute_ReturnsEvents(t *testing.T) {
 	}
 }
 
-// IsSubscribed is computed entirely by the query side's SQL (ADR-022 logical
-// CQRS); this usecase must pass whatever QueryService.List returns straight
+// IsSubscribed is computed entirely by the query side's SQL (logical CQRS);
+// this usecase must pass whatever QueryService.List returns straight
 // through without altering it.
 func TestListEventsQuery_Execute_PassesThroughIsSubscribed(t *testing.T) {
 	userID := uuid.New()
@@ -305,7 +305,7 @@ func TestListEventsQuery_Execute_SubscribedEventTagsPassedThrough(t *testing.T) 
 					ID:           uuid.New(),
 					Title:        "Subscribed event",
 					IsSubscribed: true,
-					Tags:         []eventuc.EventTagReadModel{}, // empty per spec
+					Tags:         []eventuc.EventTagReadModel{},
 				},
 			}, nil
 		},

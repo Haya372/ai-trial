@@ -25,12 +25,12 @@ func (c FixedClock) Now() time.Time { return c.Time }
 type inTxKey struct{}
 
 // ErrNestedTx mirrors the real transaction manager's refusal to nest
-// RunInTx (ADR-047).
+// RunInTx.
 var ErrNestedTx = errors.New("RunInTx must not be nested")
 
 // MarkingTxManager runs fn directly, like StubTxManager, but marks the
 // context it hands to fn so InTx can tell whether a repository call ran
-// inside the transaction, and rejects a nested RunInTx (ADR-047).
+// inside the transaction, and rejects a nested RunInTx.
 type MarkingTxManager struct{}
 
 func (m *MarkingTxManager) RunInTx(ctx context.Context, fn func(context.Context) error) error {

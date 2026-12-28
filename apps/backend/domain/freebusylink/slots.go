@@ -34,7 +34,7 @@ type DaySlots struct {
 // CeilMinute is the viewing and issuing time that windows are compared with.
 // Rounding up keeps a slot from starting mid-minute, and makes issuance reject
 // a link that would show nothing, such as one issued at 17:59:30 for a window
-// ending at 18:00 (SPEC-015).
+// ending at 18:00.
 func CeilMinute(t time.Time) time.Time {
 	floor := t.Truncate(time.Minute)
 	if floor.Equal(t) {
@@ -44,10 +44,10 @@ func CeilMinute(t time.Time) time.Time {
 }
 
 // BuildDaySlots splits each window into free and busy slots by the events,
-// keeping only the part from now, rounded up to a minute, onward (SPEC-015).
-// A day left with no slot is omitted. The days keep the windows' order,
-// which SPEC-015 requires to be ascending by date. The slots never carry
-// which events made them busy, so nothing about an event leaves the domain.
+// keeping only the part from now, rounded up to a minute, onward. A day left
+// with no slot is omitted. The days keep the windows' order, which must be
+// ascending by date. The slots never carry which events made
+// them busy, so nothing about an event leaves the domain.
 func BuildDaySlots(windows []DayWindow, events []Interval, now time.Time) []DaySlots {
 	busy := mergeBusy(events)
 	from := CeilMinute(now)
@@ -67,9 +67,9 @@ func BuildDaySlots(windows []DayWindow, events []Interval, now time.Time) []DayS
 
 // mergeBusy widens events to whole minutes and merges the ones that overlap
 // or touch, in start order. Widening first lets events less than a minute
-// apart merge, since slots are shown in minutes (SPEC-015). Events with no
-// length are dropped before widening: they overlap no time, and widening
-// would turn them into a busy minute.
+// apart merge, since slots are shown in minutes. Events with no length are
+// dropped before widening: they overlap no time, and widening would turn them
+// into a busy minute.
 func mergeBusy(events []Interval) []Interval {
 	widened := make([]Interval, 0, len(events))
 	for _, e := range events {

@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Repository stores notifications for the outbox (ADR-038).
+// Repository stores notifications for the outbox.
 type Repository interface {
 	// Create saves a new pending notification. Call it inside the
 	// requesting use case's transaction so the business data and the
@@ -31,7 +31,7 @@ type Repository interface {
 	RecordResult(ctx context.Context, n EmailNotification) (bool, error)
 	// MarkInvalidRecord sets a pending row to failed with failure code
 	// invalid_record and clears template_params in the same transaction as
-	// FindDueForUpdate (SPEC-010). That transaction holds the row lock, so
-	// a row that is missing or no longer pending is an error.
+	// FindDueForUpdate. That transaction holds the row lock, so a row that is
+	// missing or no longer pending is an error.
 	MarkInvalidRecord(ctx context.Context, id uuid.UUID) error
 }

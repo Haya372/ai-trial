@@ -52,7 +52,7 @@ func (c *UpdateTagCommand) Execute(
 			return err
 		}
 		// Another user's tag is reported as not found so that its existence
-		// does not leak (SPEC-008).
+		// does not leak.
 		if existing.UserID() != userID {
 			return domaintag.ErrTagNotFound
 		}

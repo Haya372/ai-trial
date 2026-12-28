@@ -439,7 +439,6 @@ func TestRecurringSeriesRepository_CreateOccurrences_Empty_DoesNothing(t *testin
 	}
 }
 
-// seededOccurrences is what seedOccurrences created.
 type seededOccurrences struct {
 	seriesID      uuid.UUID
 	otherSeriesID uuid.UUID

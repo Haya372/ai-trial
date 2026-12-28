@@ -45,7 +45,7 @@ func NewWithdrawalHandler(w WithdrawAccountExecutor, mp metric.MeterProvider, lo
 
 // WithdrawAccount does not count its own 401, so that the metric matches the
 // 401s RequireAuth answers before the handler runs, which it never sees
-// (SPEC-014 defines no 401 result for account_withdrawals_total).
+// (account_withdrawals_total defines no 401 result).
 func (h *WithdrawalHandler) WithdrawAccount(w http.ResponseWriter, r *http.Request) {
 	u, okUser := r.Context().Value(ctxkey.User).(user.User)
 	sess, okSession := r.Context().Value(ctxkey.Session).(session.Session)
@@ -71,7 +71,7 @@ func (h *WithdrawalHandler) WithdrawAccount(w http.ResponseWriter, r *http.Reque
 
 	default:
 		// No Set-Cookie: nothing was committed, so the account and the session
-		// are kept (SPEC-014).
+		// are kept.
 		h.count(r.Context(), "error_internal")
 		h.logger.Error("failed to withdraw account", "error", err, "user_id", u.ID(), "path", route.Pattern(r))
 		response.WriteError(w, http.StatusInternalServerError, errCodeInternal, "Internal server error")

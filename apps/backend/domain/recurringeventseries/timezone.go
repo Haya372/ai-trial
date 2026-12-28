@@ -5,9 +5,8 @@ import (
 	"time"
 )
 
-// SeriesTimezone is the IANA time zone of the device that created the
-// series. Occurrence wall-clock times and excluded dates are interpreted in
-// it (ADR-037).
+// SeriesTimezone is the IANA time zone of the device that created the series.
+// Occurrence wall-clock times and excluded dates are interpreted in it.
 type SeriesTimezone struct {
 	name string
 	loc  *time.Location

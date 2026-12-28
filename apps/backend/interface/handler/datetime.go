@@ -15,7 +15,7 @@ const detailCodeInvalidFormat = "INVALID_FORMAT"
 var errNotUTCDateTime = errors.New("datetime must be RFC 3339 in UTC ending with Z")
 
 // parseUTCDateTime accepts only RFC 3339 strings ending with "Z" so that the API
-// carries a single datetime notation (ADR-036), even for offsets equivalent to UTC.
+// carries a single datetime notation, even for offsets equivalent to UTC.
 func parseUTCDateTime(s string) (time.Time, error) {
 	if !strings.HasSuffix(s, "Z") {
 		return time.Time{}, errNotUTCDateTime
@@ -36,7 +36,7 @@ type bodyDateTime struct {
 
 // requireUTCDateTimes applies parseUTCDateTime to datetime fields of a JSON request body.
 // encoding/json decodes any RFC 3339 offset into time.Time, so the body has to be
-// re-read with these fields as strings to enforce ADR-036.
+// re-read with these fields as strings to enforce that notation.
 func requireUTCDateTimes(fields ...bodyDateTime) error {
 	for _, f := range fields {
 		if f.value == nil {
@@ -56,7 +56,7 @@ func requireUTCDateTimes(fields ...bodyDateTime) error {
 }
 
 // writeInvalidBody answers a request body that could not be decoded or
-// broke ADR-036. Only the latter knows its field, so only it gets details.
+// carried a non-UTC datetime. Only the latter knows its field, so only it gets details.
 func writeInvalidBody(w http.ResponseWriter, err error) {
 	if ve, ok := errors.AsType[*domain.ValidationError](err); ok {
 		writeValidationError(w, ve)

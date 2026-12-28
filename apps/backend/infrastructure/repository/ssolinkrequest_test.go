@@ -161,7 +161,7 @@ func TestSSOLinkRequestRepository_ReplaceForUser_UsersRowLocked_DoesNotWaitForIt
 	replacement, _ := issueSSOLinkRequest(t, u, "mock", time.Now())
 
 	// The link confirmation holds the users row FOR UPDATE and then locks the
-	// request row (SPEC-012). Replacing must not wait for the users row while
+	// request row. Replacing must not wait for the users row while
 	// holding the request row, or the two flows deadlock.
 	confirmTx, err := testPool.Begin(context.Background())
 	if err != nil {
@@ -199,7 +199,7 @@ func TestSSOLinkRequestRepository_ReplaceForUser_UsersRowLocked_DoesNotWaitForIt
 func TestSSOLinkRequestRepository_ReplaceForUser_UnregisteredProvider_IsStored(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewSSOLinkRequestRepository(testPool, testTracerProvider)
-	// The provider column has no CHECK constraint (ADR-019), so a provider
+	// The provider column has no CHECK constraint, so a provider
 	// added later needs no migration.
 	r, _ := issueSSOLinkRequest(t, createResetTokenTestUser(t), "provider-added-later", time.Now())
 
@@ -399,8 +399,7 @@ func TestSSOLinkRequestRepository_FindByTokenHash_InvalidStoredEmail_ReturnsPlai
 	if err == nil {
 		t.Fatal("expected an error for an invalid stored email")
 	}
-	// Errors are logged by callers, so the email must not appear in them
-	// (data-handling-guidelines).
+	// Errors are logged by callers, so the email must not appear in them.
 	if strings.Contains(err.Error(), storedEmail) {
 		t.Errorf("error must not contain the stored email: %v", err)
 	}

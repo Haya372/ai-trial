@@ -302,7 +302,7 @@ func TestEnableCommand_Execute_rejectsWrongCodeKeepingRegistration(t *testing.T)
 	f := newEnableFixture(t)
 	f.expectPending(f.registration(t, f.sess.ID(), time.Minute))
 
-	// Two steps back is outside the accepted window (SPEC-016).
+	// Two steps back is outside the accepted window.
 	_, err := f.execute(f.codeAt(t, fixedNow.Add(-2*totp.PeriodSeconds*time.Second)))
 
 	if !errors.Is(err, twofactorcredential.ErrTotpCodeMismatch) {

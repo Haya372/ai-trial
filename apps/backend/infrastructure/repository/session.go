@@ -29,7 +29,7 @@ func (r *sessionRepository) Create(
 	ctx context.Context, userID uuid.UUID, tokenHash session.TokenHash, expiresAt time.Time,
 	issuedVia session.IssuedVia,
 ) (session.Session, error) {
-	// The column has no CHECK constraint (ADR-019), so reject an unknown
+	// The column has no CHECK constraint, so reject an unknown
 	// value before it is stored.
 	if _, err := session.NewIssuedVia(string(issuedVia)); err != nil {
 		return nil, fmt.Errorf("create session: %w", err)

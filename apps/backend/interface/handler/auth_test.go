@@ -24,8 +24,6 @@ import (
 	authuc "github.com/Haya372/ai-trial/backend/usecase/auth"
 )
 
-// --- stubs for executor interfaces ---
-
 type stubSignupExec struct {
 	fn func(context.Context, authuc.SignupInput) (*authuc.AuthOutput, error)
 }
@@ -59,8 +57,6 @@ func (s *stubLogoutExec) Execute(ctx context.Context, token session.Token) error
 	return s.fn(ctx, token)
 }
 
-// --- stub user.User ---
-
 type stubUser struct {
 	user.User // methods the handlers do not call are left unimplemented
 
@@ -77,8 +73,6 @@ func (u *stubUser) ComparePassword(_ user.LoginPassword) error { return nil }
 func newStubUser(id uuid.UUID, email, displayName string) user.User {
 	return &stubUser{id: id, email: user.Email(email), displayName: displayName}
 }
-
-// --- request helpers ---
 
 func signupRequest(t *testing.T, email string) *http.Request {
 	t.Helper()
@@ -108,8 +102,6 @@ func sessionCookieForRequest(value string) *http.Cookie {
 		Value: value,
 	}
 }
-
-// --- Signup tests ---
 
 func TestAuthHandler_Signup_validInput_returns201_and_sets_cookie(t *testing.T) {
 	fixedUserID := uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
@@ -252,8 +244,6 @@ func TestAuthHandler_Signup_responseBody_containsUserFields(t *testing.T) {
 	}
 }
 
-// --- Login tests ---
-
 func TestAuthHandler_Login_validCredentials_returns200_and_sets_cookie(t *testing.T) {
 	fixedUserID := uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 	fixedToken := session.NewToken("login-session-token")
@@ -382,7 +372,7 @@ func TestAuthHandler_Login_loggedIn_returnsStatusWithUserAndCounts(t *testing.T)
 
 // The label follows the state the login saw, not the status, so that a
 // session issued to a two-factor account without the second step shows up
-// as logged_in with enabled (SPEC-016 success metric).
+// as logged_in with enabled.
 func TestAuthHandler_Login_loggedInWithTwoFactorEnabled_countsEnabled(t *testing.T) {
 	rec, reader := serveLogin(t, &stubLoginExec{fn: func(context.Context, authuc.LoginInput) (*authuc.LoginOutput, error) {
 		return &authuc.LoginOutput{
@@ -465,8 +455,6 @@ func TestAuthHandler_Login_invalidJSON_countsValidationError(t *testing.T) {
 	assertLoginCounted(t, reader, "error_validation", "unknown")
 }
 
-// --- Logout tests ---
-
 func TestAuthHandler_Logout_withValidCookie_returns204_and_clears_cookie(t *testing.T) {
 	cookieToken := session.NewToken("logout-session-token")
 	var deletedToken session.Token
@@ -527,8 +515,6 @@ func TestAuthHandler_Logout_executionError_returns500(t *testing.T) {
 		t.Fatalf("expected 500, got %d", rec.Code)
 	}
 }
-
-// --- GetMe tests ---
 
 func TestAuthHandler_GetMe_withUserInContext_returns200_and_user_body(t *testing.T) {
 	fixedUserID := uuid.MustParse("dddddddd-dddd-dddd-dddd-dddddddddddd")

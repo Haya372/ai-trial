@@ -34,7 +34,7 @@ func invokeRegistry(t *testing.T) *sso.IdentityProviderRegistry {
 
 func TestNewContainer_registersMockIdPWhenEnabled(t *testing.T) {
 	// The issuer is not running: registering must not contact the IdP, so
-	// the backend starts while the IdP is down (ADR-043).
+	// the backend starts while the IdP is down.
 	setMockIdPEnv(t)
 
 	if _, err := invokeRegistry(t).Get("mock"); err != nil {

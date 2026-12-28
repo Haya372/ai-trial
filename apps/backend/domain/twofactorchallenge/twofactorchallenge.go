@@ -8,15 +8,14 @@ import (
 	"github.com/google/uuid"
 )
 
-// ExpiryDuration is how long the second step of a login stays usable
-// (SPEC-016).
+// ExpiryDuration is how long the second step of a login stays usable.
 const ExpiryDuration = 5 * time.Minute
 
 var errBrokenInvariant = errors.New("two-factor challenge invariant broken")
 
-// TwoFactorChallenge is the wait for the second step of a login, issued when
-// the password matched for a user with two-factor authentication enabled
-// (SPEC-016). It is a separate aggregate from User and holds only the hash of
+// TwoFactorChallenge is the wait for the second step of a login, issued
+// when the password matched for a user with two-factor authentication
+// enabled. It is a separate aggregate from User and holds only the hash of
 // the plaintext token.
 type TwoFactorChallenge interface {
 	TokenHash() TokenHash

@@ -60,7 +60,7 @@ func TestParseMasterKeys_Invalid(t *testing.T) {
 			if err == nil {
 				t.Fatal("ParseMasterKeys() error = nil, want error")
 			}
-			// ADR-051 decision 6: the error must not echo any key material.
+			// The error must not echo any key material.
 			for _, secret := range []string{valid, short} {
 				if strings.Contains(err.Error(), secret) {
 					t.Errorf("error %q contains key material", err)

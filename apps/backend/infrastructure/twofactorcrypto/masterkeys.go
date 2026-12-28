@@ -1,6 +1,6 @@
 // Package twofactorcrypto implements the two-factor ports with the master
-// keys of TWO_FACTOR_MASTER_KEYS: AES-256-GCM for TOTP secrets (ADR-051) and
-// HMAC-SHA256 for recovery codes (ADR-052).
+// keys of TWO_FACTOR_MASTER_KEYS: AES-256-GCM for TOTP secrets and
+// HMAC-SHA256 for recovery codes.
 package twofactorcrypto
 
 import (
@@ -23,7 +23,7 @@ const (
 )
 
 // Fixed messages so that no part of the configured value reaches the startup
-// log (ADR-051 decision 6).
+// log.
 var (
 	ErrMasterKeysEmpty     = errors.New("invalid TWO_FACTOR_MASTER_KEYS: must not be empty")
 	ErrMasterKeysMalformed = errors.New(
@@ -45,7 +45,7 @@ type MasterKeys struct {
 	current totp.KeyVersion
 }
 
-// ParseMasterKeys parses "<version>:<base64url key>,..." (ADR-051 decision 4).
+// ParseMasterKeys parses "<version>:<base64url key>,...".
 func ParseMasterKeys(s string) (MasterKeys, error) {
 	if strings.TrimSpace(s) == "" {
 		return MasterKeys{}, ErrMasterKeysEmpty
@@ -82,7 +82,7 @@ func ParseMasterKeys(s string) (MasterKeys, error) {
 }
 
 // CurrentKeyVersion is the newest generation, used for new encryption and
-// new recovery codes (ADR-051 decision 5).
+// new recovery codes.
 func (k MasterKeys) CurrentKeyVersion() totp.KeyVersion { return k.current }
 
 func (MasterKeys) String() string { return totp.Redacted }
@@ -97,8 +97,7 @@ func (MasterKeys) Format(f fmt.State, _ rune) {
 }
 
 // derive returns one key per generation for the given purpose. Distinct info
-// strings keep the secret and recovery code keys independent (ADR-051
-// decision 3).
+// strings keep the secret and recovery code keys independent.
 func (k MasterKeys) derive(info string) map[totp.KeyVersion][]byte {
 	out := make(map[totp.KeyVersion][]byte, len(k.keys))
 	for v, master := range k.keys {

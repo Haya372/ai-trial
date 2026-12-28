@@ -163,8 +163,8 @@ func TestViewFreeBusyQuery_Execute_StartsSlotsAtClockNowRoundedUp(t *testing.T) 
 	}
 }
 
-// SPEC-015 fetches events from the first window's start (processing step 6),
-// even after that window has begun.
+// Events are fetched from the first window's start, even after that window
+// has begun.
 func TestViewFreeBusyQuery_Execute_FetchesEventsFromFirstWindowStartAfterItBegan(t *testing.T) {
 	now := time.Date(2026, time.December, 28, 3, 15, 30, 0, time.UTC)
 	busy := &stubBusyQueryService{
@@ -185,8 +185,8 @@ func TestViewFreeBusyQuery_Execute_FetchesEventsFromFirstWindowStartAfterItBegan
 	}
 }
 
-// SPEC-015 answers a link whose whole period is past with days: [], not
-// null, while the link has not expired yet.
+// A link whose whole period is past is answered with days: [], not null,
+// while the link has not expired yet.
 func TestViewFreeBusyQuery_Execute_AllWindowsEnded_ReturnsEmptyDays(t *testing.T) {
 	busy := &stubBusyQueryService{
 		fn: func(context.Context, uuid.UUID, time.Time, time.Time) ([]freebusylink.Interval, error) {

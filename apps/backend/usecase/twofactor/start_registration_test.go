@@ -135,7 +135,7 @@ func TestStartRegistrationCommand_Execute_usesEmailOfLockedUser(t *testing.T) {
 }
 
 func TestStartRegistrationCommand_Execute_rejectsExpiredReauthenticationWithoutTouchingStorage(t *testing.T) {
-	// Exactly the window after reauthentication is expired (SPEC-014).
+	// Exactly the window after reauthentication is expired.
 	f := newStartFixture(t, session.ReauthenticationWindow)
 
 	if _, err := f.execute(); !errors.Is(err, authuc.ErrReauthRequired) {

@@ -13,7 +13,7 @@ const Unmatched = "unmatched"
 
 // Pattern returns chi's matched route pattern (e.g. "/events/{id}"). Using
 // the pattern instead of the raw path keeps metric/span label cardinality
-// bounded (see observability-guidelines.md) and keeps secrets carried in the
+// bounded and keeps secrets carried in the
 // path, such as share tokens in "/shares/{token}", out of logs.
 //
 // A request chi routed without a match (404/405) yields Unmatched rather than

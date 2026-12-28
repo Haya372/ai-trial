@@ -1,5 +1,5 @@
 // Package twofactor holds the use cases that enable, disable and manage
-// two-factor authentication of the signed-in user (SPEC-016).
+// two-factor authentication of the signed-in user.
 package twofactor
 
 import (
@@ -24,7 +24,7 @@ type StartRegistrationInput struct {
 }
 
 // StartRegistrationOutput holds the plaintext secret, which only this
-// response returns (SPEC-016).
+// response returns.
 type StartRegistrationOutput struct {
 	Secret          totp.Secret
 	RegistrationURI totp.RegistrationURI
@@ -55,8 +55,8 @@ func NewStartRegistrationCommand(
 	}
 }
 
-// Execute judges the reauthentication first, as SPEC-014 does, and the rest
-// under the users row lock that enabling also takes (SPEC-016), so a
+// Execute judges the reauthentication first, and the rest
+// under the users row lock that enabling also takes, so a
 // concurrent enable cannot slip in between the check and the save.
 func (c *StartRegistrationCommand) Execute(
 	ctx context.Context, in StartRegistrationInput,
@@ -75,7 +75,7 @@ func (c *StartRegistrationCommand) Execute(
 		// The registration references the session, so the session is locked
 		// against deletion: a logout, which does not take the users row lock,
 		// would otherwise delete it before the save and fail the foreign key.
-		// One already deleted is answered as signed out (SPEC-016).
+		// One already deleted is answered as signed out.
 		exists, err := c.sessionRepo.LockByID(ctx, in.Session.ID())
 		if err != nil {
 			return fmt.Errorf("check session: %w", err)

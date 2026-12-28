@@ -12,15 +12,14 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/twofactorcredential"
 )
 
-// ExpiryDuration is how long a started registration can be confirmed
-// (SPEC-016).
+// ExpiryDuration is how long a started registration can be confirmed.
 const ExpiryDuration = 10 * time.Minute
 
 var errBrokenInvariant = errors.New("TOTP registration invariant broken")
 
 // TotpRegistration is a pending two-factor registration: a new secret,
-// encrypted, waiting for the user to confirm it with a code (SPEC-016). It is
-// a separate aggregate from User, and a user has at most one.
+// encrypted, waiting for the user to confirm it with a code. It is a separate
+// aggregate from User, and a user has at most one.
 type TotpRegistration interface {
 	UserID() uuid.UUID
 	EncryptedSecret() totp.EncryptedSecret
@@ -37,12 +36,11 @@ type TotpRegistration interface {
 	// VerifyCode returns the time step whose code equals plainCode, among
 	// the current one and one on either side, or ErrTotpCodeMismatch.
 	VerifyCode(cipher totp.SecretCipher, plainCode string, now time.Time) (int64, error)
-	// Confirm checks CheckConfirmable and VerifyCode, then creates the
-	// credential with RecoveryCodeCount new recovery codes. Its
-	// LastUsedTimeStep is the matched step, so the confirming code cannot be
-	// used again to sign in. If KeyVersion is older than cipher's newest, the
-	// credential holds the secret re-encrypted with the newest key (SPEC-016,
-	// ADR-051 decisions 5 and 7).
+	// Confirm checks CheckConfirmable and VerifyCode, then creates the credential
+	// with RecoveryCodeCount new recovery codes. Its LastUsedTimeStep is the
+	// matched step, so the confirming code cannot be used again to sign in. If
+	// KeyVersion is older than cipher's newest, the credential holds the secret
+	// re-encrypted with the newest key.
 	Confirm(
 		p ConfirmParams,
 		cipher totp.SecretCipher,

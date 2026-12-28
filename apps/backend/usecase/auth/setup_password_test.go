@@ -108,7 +108,7 @@ func TestSetupPasswordCommand_Execute_Reauthenticated_KeepsReauthTimeAndFailures
 }
 
 // The reauthentication is judged before the password, so an expired session
-// with a malformed password is told to reauthenticate (SPEC-014).
+// with a malformed password is told to reauthenticate.
 func TestSetupPasswordCommand_Execute_NotReauthenticated_ReturnsReauthRequired(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -183,7 +183,7 @@ func TestSetupPasswordCommand_Execute_PasswordAlreadySet_RollsBack(t *testing.T)
 }
 
 // A password already visible when RequireAuth read the user is rejected
-// without spending bcrypt or a transaction (SPEC-014).
+// without spending bcrypt or a transaction.
 func TestSetupPasswordCommand_Execute_PasswordAlreadySetBeforeRequest_ReturnsWithoutTransaction(t *testing.T) {
 	f := newSetupPasswordFixture(t, time.Minute)
 	f.user = f.loginFixture.user(t, f.user.ID(), userState{})
@@ -198,7 +198,7 @@ func TestSetupPasswordCommand_Execute_PasswordAlreadySetBeforeRequest_ReturnsWit
 
 // A concurrent setup or change from another device that committed first
 // deleted this session, so the request is answered as signed out rather than
-// as a password already set (SPEC-014).
+// as a password already set.
 func TestSetupPasswordCommand_Execute_SessionDeletedWhileWaitingForLock_RollsBack(t *testing.T) {
 	f := newSetupPasswordFixture(t, time.Minute)
 	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).

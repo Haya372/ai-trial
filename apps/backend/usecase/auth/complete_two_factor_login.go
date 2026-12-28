@@ -31,8 +31,7 @@ type CompleteTwoFactorLoginOutput struct {
 	SecondFactor SecondFactor
 	User         user.User
 	SessionToken session.Token
-	// RecoveryCodeRemaining is set only for a login with a recovery code
-	// (SPEC-016).
+	// RecoveryCodeRemaining is set only for a login with a recovery code.
 	RecoveryCodeRemaining *int
 }
 
@@ -73,7 +72,7 @@ func (c *CompleteTwoFactorLoginCommand) Execute(
 	out := CompleteTwoFactorLoginOutput{SecondFactor: attempt.factor}
 
 	// The users row must be locked before the challenge row, so the user ID
-	// is read without a lock first (SPEC-016).
+	// is read without a lock first.
 	challenge, err := c.d.Challenges.FindByTokenHash(ctx, in.Token.Hash())
 	if err != nil {
 		return out, fmt.Errorf("find two-factor challenge: %w", err)
@@ -138,7 +137,7 @@ func (c *CompleteTwoFactorLoginCommand) judge(
 		return nil, verifyErr
 	}
 	// The code is still compared while locked, so the response time does
-	// not tell the lock apart (SPEC-016, as SPEC-011).
+	// not tell the lock apart.
 	if current.IsLocked(now) {
 		return ErrAccountLocked, nil
 	}
@@ -151,7 +150,7 @@ func (c *CompleteTwoFactorLoginCommand) judge(
 // lock reports a deleted user, challenge or credential as a missing
 // challenge: deleting the account, disabling two-factor authentication and
 // changing the password all delete the challenges too, so the user has to
-// start over from the password (SPEC-016).
+// start over from the password.
 func (c *CompleteTwoFactorLoginCommand) lock(
 	ctx context.Context, found twofactorchallenge.TwoFactorChallenge,
 ) (user.User, twofactorcredential.TwoFactorCredential, error) {
@@ -233,7 +232,7 @@ func (c *CompleteTwoFactorLoginCommand) succeed(
 	}
 
 	// With two-factor authentication the password step keeps the counted
-	// failures, so they are cleared only here (SPEC-016).
+	// failures, so they are cleared only here.
 	if current.FailedLoginCount() != 0 || current.LockedUntil() != nil {
 		if err := c.d.Users.Update(ctx, current.ClearLoginFailures()); err != nil {
 			return fmt.Errorf("clear login failures: %w", err)
@@ -247,7 +246,7 @@ func (c *CompleteTwoFactorLoginCommand) succeed(
 	if err != nil {
 		return fmt.Errorf("generate session token: %w", err)
 	}
-	// Only the token's hash is stored (ADR-033).
+	// Only the token's hash is stored.
 	if _, err := c.d.Sessions.Create(
 		ctx, current.ID(), token.Hash(), session.ExpiresAt(now), session.IssuedViaPassword,
 	); err != nil {

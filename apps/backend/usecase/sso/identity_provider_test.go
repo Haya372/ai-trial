@@ -37,8 +37,8 @@ func TestIdentityProviderRegistry_Get_rejectsUnknownProvider(t *testing.T) {
 	if !errors.Is(err, sso.ErrUnknownIdentityProvider) {
 		t.Errorf("Get() error = %v, want %v", err, sso.ErrUnknownIdentityProvider)
 	}
-	// Handlers map errors to HTTP statuses by DomainError code, and SPEC-012
-	// needs a 400 for an unregistered provider rather than the 500 fallback.
+	// Handlers map errors to HTTP statuses by DomainError code, and an
+	// unregistered provider needs a 400 rather than the 500 fallback.
 	var de *domain.DomainError
 	if !errors.As(err, &de) {
 		t.Fatalf("Get() error %v is not a *domain.DomainError", err)

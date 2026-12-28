@@ -12,8 +12,7 @@ import (
 )
 
 // requestEmail stores a pending email in the caller's transaction, so the
-// send request commits or rolls back with the change that triggers it
-// (ADR-038).
+// send request commits or rolls back with the change that triggers it.
 func requestEmail(
 	ctx context.Context,
 	repo emailnotification.Repository,

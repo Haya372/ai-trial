@@ -7,7 +7,7 @@ import (
 )
 
 // The codes double as details[].code of the recurrence validation error
-// (SPEC-009 POST /events), so several errors share the same code.
+// of POST /events, so several errors share the same code.
 const (
 	CodeRecurringPatternInvalid            = "INVALID_FORMAT"
 	CodeRecurringPatternMonthlyNthRequired = "REQUIRED"
@@ -21,8 +21,8 @@ const (
 const (
 	CodeRecurringSeriesNotFound         = "RECURRING_SERIES_NOT_FOUND"
 	CodeRecurringExcludedDateDuplicated = "RECURRING_EXCLUDED_DATE_DUPLICATED"
-	// CodeRecurringOccurrenceDateChangeNotAllowed doubles as details[].code
-	// of PUT /events/{id} (SPEC-009).
+	// CodeRecurringOccurrenceDateChangeNotAllowed doubles as details[].code of
+	// PUT /events/{id}.
 	CodeRecurringOccurrenceDateChangeNotAllowed = "DATE_CHANGE_NOT_ALLOWED"
 )
 

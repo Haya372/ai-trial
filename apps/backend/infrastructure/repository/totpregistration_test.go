@@ -247,8 +247,8 @@ func TestTotpRegistrationRepository_DeleteByUserID_OutsideTx_ReturnsError(t *tes
 	}
 }
 
-// A registration lives only while the session that started it does
-// (SPEC-016), so a password change that deletes the sessions also ends it.
+// A registration lives only while the session that started it does,
+// so a password change that deletes the sessions also ends it.
 func TestTotpRegistrationRepository_DeletingSession_CascadesToRegistration(t *testing.T) {
 	setupTest(t)
 	repo := newTotpRegistrationRepo()

@@ -51,7 +51,7 @@ func (c *ReauthenticatePasswordCommand) Execute(ctx context.Context, in Reauthen
 	}
 
 	// bcrypt runs before the row lock so the lock is held only briefly, and
-	// before the passwordless check so that both take as long (SPEC-014).
+	// before the passwordless check so that both take as long.
 	matchErr := in.User.ComparePasswordOnce(in.Password)
 	if !in.User.HasPassword() {
 		return fmt.Errorf("compare password: %w", user.ErrPasswordNotSet)

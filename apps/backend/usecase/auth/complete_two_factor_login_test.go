@@ -293,7 +293,7 @@ func TestCompleteTwoFactorLoginCommand_Execute_CorrectRecoveryCode_ConsumesItAnd
 	saved := f.captureUpdate()
 	f.expectLoggedIn()
 
-	// Upper case without the hyphen, as SPEC-016 accepts.
+	// Upper case without the hyphen, which is accepted.
 	out, err := f.withRecoveryCode(" " + strings.ToUpper(strings.ReplaceAll(f.recovery[0].Display(), "-", "")) + " ")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

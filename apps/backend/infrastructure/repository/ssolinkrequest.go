@@ -54,7 +54,7 @@ func (r *ssoLinkRequestRepository) ReplaceForUser(ctx context.Context, req ssoli
 	// An upsert rather than DELETE + INSERT: replacing an existing row leaves
 	// user_id unchanged, so the foreign key is not rechecked and no lock on the
 	// users row is taken while the request row is held. The link confirmation
-	// locks users first and the request row second (SPEC-012), so the
+	// locks users first and the request row second, so the
 	// DELETE + INSERT order would deadlock against it.
 	spanCtx, span := r.startDBSpan(ctx, "INSERT", ssoLinkRequestsTable)
 	err = q.UpsertSSOLinkRequestForUser(spanCtx, query.UpsertSSOLinkRequestForUserParams{

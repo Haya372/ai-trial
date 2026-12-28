@@ -155,7 +155,7 @@ func TestTagHandler_CreateTag_InvalidJSON_Returns400WithoutDetails(t *testing.T)
 	}
 }
 
-// Only whitespace after the object is still valid JSON (Issue #734).
+// Only whitespace after the object is still valid JSON.
 func TestTagHandler_CreateTag_TrailingWhitespace_Returns201(t *testing.T) {
 	userID := uuid.New()
 	stub := &stubCreateTagExec{

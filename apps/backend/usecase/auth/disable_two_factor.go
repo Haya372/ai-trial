@@ -20,7 +20,7 @@ import (
 )
 
 // SecondFactor is what proved the second factor of a disablement, for the
-// metric (SPEC-016).
+// metric.
 type SecondFactor string
 
 const (
@@ -66,8 +66,7 @@ func (c *DisableTwoFactorCommand) Execute(ctx context.Context, in DisableTwoFact
 	if in.Password == "" {
 		return SecondFactorUnknown, &domain.ValidationError{}
 	}
-	// bcrypt runs before the row lock so the lock is held only briefly
-	// (SPEC-016, as SPEC-011).
+	// bcrypt runs before the row lock so the lock is held only briefly.
 	matchErr := in.User.ComparePasswordOnce(in.Password)
 
 	// A rejection is kept out of RunInTx's result because it must commit the
@@ -98,7 +97,7 @@ func (c *DisableTwoFactorCommand) judge(
 		return "", nil, fmt.Errorf("lock user: %w", err)
 	}
 	// ErrTwoFactorNotEnabled rolls back too: nothing is compared or counted
-	// when another tab disabled it first (SPEC-016).
+	// when another tab disabled it first.
 	cred, err := c.d.Credentials.FindByUserIDForUpdate(ctx, current.ID())
 	if err != nil {
 		return "", nil, fmt.Errorf("lock two-factor credential: %w", err)
@@ -125,7 +124,7 @@ func (c *DisableTwoFactorCommand) judge(
 
 // reject counts only a wrong password or code. A failure of bcrypt, the
 // cipher or the hasher is the server's, so it rolls back uncounted instead of
-// locking a user who typed everything right (SPEC-016).
+// locking a user who typed everything right.
 func (c *DisableTwoFactorCommand) reject(
 	ctx context.Context, current user.User, now time.Time, err error,
 ) (SecondFactor, error, error) {
@@ -139,7 +138,7 @@ func (c *DisableTwoFactorCommand) reject(
 
 // verifySecondFactor treats six digits as an authenticator code and anything
 // else, even a missing code, as a recovery code, so the response never tells
-// a malformed code from a wrong one (SPEC-016).
+// a malformed code from a wrong one.
 func (c *DisableTwoFactorCommand) verifySecondFactor(
 	in DisableTwoFactorInput, cred twofactorcredential.TwoFactorCredential, now time.Time,
 ) (SecondFactor, error) {
@@ -148,7 +147,7 @@ func (c *DisableTwoFactorCommand) verifySecondFactor(
 	}
 	// The verified credential is not saved: it is deleted with the
 	// disablement, so neither the used step nor the used recovery code needs
-	// recording (SPEC-016).
+	// recording.
 	if code := stripCodeSeparators(in.Code); totp.IsSixDigits(code) {
 		if _, err := cred.VerifyCode(c.d.Cipher, code, now); err != nil {
 			return "", fmt.Errorf("verify authenticator code: %w", err)
@@ -162,7 +161,7 @@ func (c *DisableTwoFactorCommand) verifySecondFactor(
 }
 
 // stripCodeSeparators removes whitespace and hyphens anywhere, because
-// authenticator apps show a code as "123 456" and SPEC-016 accepts it so.
+// authenticator apps show a code as "123 456" and it is accepted so.
 func stripCodeSeparators(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r == '-' || unicode.IsSpace(r) {

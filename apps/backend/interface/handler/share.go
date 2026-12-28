@@ -85,7 +85,7 @@ func (h *ShareHandler) GetShareByToken(w http.ResponseWriter, r *http.Request) {
 // domainevent.CodeEventNotFound is also mapped to 404: it surfaces only when
 // the underlying event is deleted in the narrow window between
 // the use case finding the share and loading its event (ON DELETE CASCADE
-// makes this race exceedingly rare), and SPEC-004 treats a deleted event the
+// makes this race exceedingly rare), and a deleted event is treated the
 // same as a missing share, not a server error.
 func (h *ShareHandler) writeShareError(w http.ResponseWriter, r *http.Request, err error) {
 	writeDomainError(w, r, h.logger, err, map[string]domainErrorResponse{

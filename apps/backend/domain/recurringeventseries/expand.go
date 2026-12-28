@@ -47,7 +47,7 @@ func RegeneratedFirstStart(firstStart, target, newStart time.Time, tz SeriesTime
 	return at, nil
 }
 
-// Occurrence is the start and end of one occurrence, in UTC (ADR-036).
+// Occurrence is the start and end of one occurrence, in UTC.
 type Occurrence struct {
 	StartAt time.Time
 	EndAt   time.Time
@@ -56,10 +56,10 @@ type Occurrence struct {
 // ExpandOccurrences returns every occurrence of the series whose first
 // occurrence is [firstStart, firstEnd], skipping excluded dates. Each
 // occurrence keeps the first one's wall-clock start in the series' timezone,
-// so its UTC time shifts across DST transitions (ADR-037). The end is the
-// start plus the first occurrence's duration: rebuilding the end from its
-// wall-clock time could put it before the start when it falls in a DST gap.
-// firstEnd must not be before firstStart; the Event aggregate guarantees it.
+// so its UTC time shifts across DST transitions. The end is the start plus the
+// first occurrence's duration: rebuilding the end from its wall-clock time
+// could put it before the start when it falls in a DST gap. firstEnd must not
+// be before firstStart; the Event aggregate guarantees it.
 func ExpandOccurrences(
 	firstStart, firstEnd time.Time, rule RecurrenceRule, excluded []ExcludedDate,
 ) ([]Occurrence, error) {

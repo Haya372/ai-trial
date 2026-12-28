@@ -12,7 +12,7 @@ import (
 	"time"
 
 	// Recurring series resolve IANA time zone names without relying on the
-	// runtime's zoneinfo database (ADR-037).
+	// runtime's zoneinfo database.
 	_ "time/tzdata"
 
 	"github.com/go-chi/chi/v5"
@@ -30,7 +30,7 @@ const (
 
 // newHTTPServer bounds how long a client may take to send a request.
 // ReadTimeout also covers the body that LimitRequestBody reads before
-// authentication, so a client trickling it cannot hold a connection (ADR-054).
+// authentication, so a client trickling it cannot hold a connection.
 func newHTTPServer(addr string, h http.Handler) *http.Server {
 	return &http.Server{
 		Addr:              addr,

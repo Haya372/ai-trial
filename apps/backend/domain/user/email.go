@@ -17,8 +17,7 @@ var (
 
 func NewEmail(s string) (Email, error) {
 	if !emailRegex.MatchString(s) {
-		// The input is left out because callers wrap and log this error
-		// (data-handling-guidelines).
+		// The input is left out because callers wrap and log this error.
 		return "", ErrInvalidEmail
 	}
 	return Email(s), nil

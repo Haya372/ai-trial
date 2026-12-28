@@ -24,8 +24,7 @@ const (
 )
 
 // EmailChangeRequestPolicy keys on the user ID, not the IP address, because
-// it limits how many emails one account can send to arbitrary addresses
-// (SPEC-014).
+// it limits how many emails one account can send to arbitrary addresses.
 var EmailChangeRequestPolicy = ratelimit.Policy{
 	Name:   "email_change_requests",
 	Limit:  5,
@@ -34,7 +33,7 @@ var EmailChangeRequestPolicy = ratelimit.Policy{
 
 // EmailChangeRequestOutcome tells the two accepted outcomes apart for the
 // metric only; the response must not, so that it does not reveal whether
-// the address is registered (SPEC-014).
+// the address is registered.
 type EmailChangeRequestOutcome string
 
 const (
@@ -86,8 +85,7 @@ func NewRequestEmailChangeCommand(
 }
 
 // Execute judges the reauthentication before validating newEmail, so an
-// expired session is told to reauthenticate rather than shown an input error
-// (SPEC-014).
+// expired session is told to reauthenticate rather than shown an input error.
 func (c *RequestEmailChangeCommand) Execute(
 	ctx context.Context, in RequestEmailChangeInput,
 ) (RequestEmailChangeOutput, error) {
@@ -119,8 +117,7 @@ func (c *RequestEmailChangeCommand) Execute(
 }
 
 // request checks and records the limit while holding the users row lock, so
-// concurrent requests for the same account cannot both pass the last slot
-// (SPEC-014).
+// concurrent requests for the same account cannot both pass the last slot.
 func (c *RequestEmailChangeCommand) request(
 	ctx context.Context, userID, sessionID uuid.UUID, newEmail user.Email, now time.Time,
 ) (RequestEmailChangeOutput, error) {
@@ -131,7 +128,7 @@ func (c *RequestEmailChangeCommand) request(
 	key := userID.String()
 
 	// The old link is invalidated whether or not the address is taken, so
-	// whether it still works does not reveal registration (SPEC-014).
+	// whether it still works does not reveal registration.
 	if err := c.changeRepo.DeleteByUserID(ctx, userID); err != nil {
 		return RequestEmailChangeOutput{}, fmt.Errorf("delete email change request: %w", err)
 	}
@@ -148,8 +145,8 @@ func (c *RequestEmailChangeCommand) request(
 	}
 
 	// A silent request counts too, so the limit does not reveal whether the
-	// address is registered. A failed Record must not fail the request
-	// (ADR-045), so it is only logged.
+	// address is registered. A failed Record must not fail the request,
+	// so it is only logged.
 	if err := c.limiter.Record(ctx, EmailChangeRequestPolicy, key, now); err != nil {
 		c.logger.ErrorContext(ctx, "record email change rate limit", "error", err, "user_id", userID)
 	}
@@ -167,7 +164,7 @@ func (c *RequestEmailChangeCommand) admit(
 	}
 	// A concurrent password change, setup or reset that committed first
 	// deleted this session and the unused links under this lock. Issuing a
-	// link now would let a signed-out session take the address (SPEC-014).
+	// link now would let a signed-out session take the address.
 	exists, err := c.sessionRepo.ExistsByID(ctx, sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("check session: %w", err)

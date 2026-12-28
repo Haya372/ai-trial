@@ -9,12 +9,12 @@ import (
 )
 
 // searchEventsLimit caps results so a 10,000-event user still sees them
-// within 2 seconds, and because a longer list cannot be scanned by eye (SPEC-013).
+// within 2 seconds, and because a longer list cannot be scanned by eye.
 const searchEventsLimit = 100
 
 type SearchEventsInput struct {
-	// Keyword must already be trimmed and length-checked by the caller (SPEC-013
-	// assigns the length check to the interface layer).
+	// Keyword must already be trimmed and length-checked by the caller (the
+	// interface layer checks the length).
 	Keyword      string
 	TodayStartAt time.Time
 }

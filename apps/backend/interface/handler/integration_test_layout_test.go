@@ -18,7 +18,7 @@ import (
 	api "github.com/Haya372/ai-trial/backend/interface/api/generated"
 )
 
-// ルートのIntegration Testは1エンドポイント1ファイルに置く（docs/guidelines/test-guidelines.md）。
+// ルートのIntegration Testは1エンドポイント1ファイルに置く。
 // このテストはその配置ルールを機械的に守らせるためのもの。
 
 const (

@@ -14,10 +14,10 @@ import (
 type Repository interface {
 	// FindByUserID returns ErrTwoFactorNotEnabled when the user has none.
 	FindByUserID(ctx context.Context, userID uuid.UUID) (TwoFactorCredential, error)
-	// FindByUserIDForUpdate locks the user_totp_credentials row
-	// (SELECT ... FOR UPDATE) so concurrent verifications serialize on
-	// LastUsedTimeStep; call it inside a transaction (ADR-024). It returns
-	// ErrTwoFactorNotEnabled when the user has none.
+	// FindByUserIDForUpdate locks the user_totp_credentials row (SELECT ...
+	// FOR UPDATE) so concurrent verifications serialize on LastUsedTimeStep;
+	// call it inside a transaction. It returns ErrTwoFactorNotEnabled when
+	// the user has none.
 	FindByUserIDForUpdate(ctx context.Context, userID uuid.UUID) (TwoFactorCredential, error)
 	// Create saves the credential and its recovery codes. It returns
 	// ErrTwoFactorAlreadyEnabled when the user already has one.

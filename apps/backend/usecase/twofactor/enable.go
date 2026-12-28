@@ -23,8 +23,8 @@ import (
 const (
 	CodeInvalidFormat = "INVALID_FORMAT"
 
-	// activatedAtLayout is how the notification email shows the time
-	// (SPEC-016), the same as the other account notification emails.
+	// activatedAtLayout is how the notification email shows the time,
+	// the same as the other account notification emails.
 	activatedAtLayout = "2006-01-02 15:04 MST"
 )
 
@@ -39,13 +39,13 @@ type EnableInput struct {
 }
 
 // EnableOutput holds the plaintext recovery codes, which only this response
-// returns (SPEC-016).
+// returns.
 type EnableOutput struct {
 	RecoveryCodes []twofactorcredential.PlainRecoveryCode
 }
 
 // EnableCommand confirms the pending registration with a code and enables
-// two-factor authentication (SPEC-016).
+// two-factor authentication.
 type EnableCommand struct {
 	userRepo         user.Repository
 	credentialRepo   twofactorcredential.Repository
@@ -79,10 +79,10 @@ func NewEnableCommand(
 }
 
 // Execute does not check the reauthentication: starting checked it, and
-// scanning the QR code may take most of the registration's 10 minutes
-// (SPEC-016). A wrong code is not counted as a failed login, because a
+// scanning the QR code may take most of the registration's 10 minutes.
+// A wrong code is not counted as a failed login, because a
 // signed-in, reauthenticated session is no path for a third party to guess
-// the second factor (SPEC-016), so a mismatch rolls back instead of
+// the second factor, so a mismatch rolls back instead of
 // committing a failure count.
 func (c *EnableCommand) Execute(ctx context.Context, in EnableInput) (EnableOutput, error) {
 	code := strings.TrimSpace(in.Code)
@@ -99,7 +99,7 @@ func (c *EnableCommand) Execute(ctx context.Context, in EnableInput) (EnableOutp
 			return fmt.Errorf("lock user: %w", err)
 		}
 		// Read after the lock, so a registration that expires while the
-		// request waits for it is not accepted (SPEC-016: expires_at <= NOW()).
+		// request waits for it is not accepted (expires_at <= NOW()).
 		now := c.clock.Now()
 		if err := c.checkNotEnabled(ctx, current); err != nil {
 			return err

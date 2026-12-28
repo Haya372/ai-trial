@@ -81,7 +81,7 @@ func (h *TwoFactorHandler) writeEnableError(w http.ResponseWriter, r *http.Reque
 		response.WriteErrorWithDetails(w, http.StatusConflict, errCodeConflict, msgTwoFactorAlreadyEnabled,
 			[]response.ErrorDetail{{Code: tfc.CodeTwoFactorAlreadyEnabled, Message: msgTwoFactorAlreadyEnabled}})
 
-	// The SPA answers all three the same way, by starting over (SPEC-016).
+	// The SPA answers all three the same way, by starting over.
 	case errors.Is(err, totpregistration.ErrTotpRegistrationNotFound),
 		errors.Is(err, totpregistration.ErrTotpRegistrationExpired),
 		errors.Is(err, totpregistration.ErrTotpRegistrationSessionMismatch):

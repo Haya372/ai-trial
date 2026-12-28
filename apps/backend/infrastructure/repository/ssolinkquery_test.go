@@ -72,7 +72,7 @@ func TestSSOLinkQueryRepository_FindByTokenHash_NotFound_ReturnsErrNotFound(t *t
 }
 
 // The error names the user so the corrupt row can be found from the log,
-// without the email itself (data-handling-guidelines).
+// without the email itself.
 func TestSSOLinkQueryRepository_FindByTokenHash_InvalidStoredEmail_ReturnsErrorWithUserIDWithoutEmail(t *testing.T) {
 	setupTest(t)
 	u := createResetTokenTestUser(t)

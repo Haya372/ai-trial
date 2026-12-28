@@ -57,7 +57,6 @@ func (s *stubIdP) setClaims(c ssouc.IdPClaims) {
 	s.claims = c
 }
 
-// ssoCallbackTestDeps bundles the dependencies for a callback integration test.
 type ssoCallbackTestDeps struct {
 	router   *chi.Mux
 	authRepo ssoauthorization.Repository
@@ -106,8 +105,6 @@ func insertSSOAuthorization(t *testing.T, authRepo ssoauthorization.Repository) 
 	return state
 }
 
-// ssoCallbackReq builds a POST request to callbackPath with the given code,
-// state, and sso_state cookie.
 func ssoCallbackReq(t *testing.T, code, state, cookieState string) *http.Request {
 	t.Helper()
 	body, err := json.Marshal(map[string]string{fieldCode: code, fieldState: state})
@@ -141,14 +138,11 @@ func userCountByEmail(t *testing.T, email string) int {
 	return n
 }
 
-// --- success: logged_in ---
-
 func TestRoute_CompleteSSOAuthorization_linkedIdentity_returns200LoggedIn(t *testing.T) {
 	setupSSORouteTest(t)
 	deps := buildSSOCallbackTestRouter()
 	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-alice", Email: testAliceEmail, EmailVerified: true, Name: "Alice"})
 
-	// First call: register alice
 	state1 := insertSSOAuthorization(t, deps.authRepo)
 	rec1 := httptest.NewRecorder()
 	deps.router.ServeHTTP(rec1, ssoCallbackReq(t, "code1", state1.String(), state1.String()))
@@ -163,7 +157,6 @@ func TestRoute_CompleteSSOAuthorization_linkedIdentity_returns200LoggedIn(t *tes
 		t.Fatalf("expected registered, got %q", body1["status"])
 	}
 
-	// Second call: same sub → logged_in
 	state2 := insertSSOAuthorization(t, deps.authRepo)
 	rec2 := httptest.NewRecorder()
 	deps.router.ServeHTTP(rec2, ssoCallbackReq(t, "code2", state2.String(), state2.String()))
@@ -179,7 +172,6 @@ func TestRoute_CompleteSSOAuthorization_linkedIdentity_returns200LoggedIn(t *tes
 	}
 	assertSSOStateCookieClearedInResponse(t, rec2)
 	assertSessionCookieSet(t, rec2)
-	// Token must be stored as a hash, not plaintext
 	for _, c := range rec2.Result().Cookies() {
 		if c.Name == testSessionCookieName {
 			assertSessionExistsInDB(t, c.Value)
@@ -188,8 +180,6 @@ func TestRoute_CompleteSSOAuthorization_linkedIdentity_returns200LoggedIn(t *tes
 		}
 	}
 }
-
-// --- success: registered ---
 
 func TestRoute_CompleteSSOAuthorization_newAccount_returns200RegisteredWithSession(t *testing.T) {
 	setupSSORouteTest(t)
@@ -214,28 +204,22 @@ func TestRoute_CompleteSSOAuthorization_newAccount_returns200RegisteredWithSessi
 	assertSessionCookieSet(t, rec)
 	assertSessionIssuedViaSSO(t, sessionCookieValue(t, rec))
 
-	// Exactly one user and one identity should be in the DB.
 	if n := userCountByEmail(t, "bob@example.com"); n != 1 {
 		t.Errorf("user count = %d, want 1", n)
 	}
-	// Authorization record must be consumed.
 	if n := authorizationCount(t); n != 0 {
 		t.Errorf("authorization count = %d, want 0 (record should be deleted)", n)
 	}
 }
 
-// --- success: link_required ---
-
 func TestRoute_CompleteSSOAuthorization_emailMatchesPasswordAccount_returns200LinkRequired(t *testing.T) {
 	setupSSORouteTest(t)
 	deps := buildSSOCallbackTestRouter()
 
-	// Create a password-protected user via regular signup.
 	routerWithSignup := buildRouteTestRouter()
 	cookie := signupAndGetCookie(t, routerWithSignup, "carol@example.com")
 	carolID := getUserIDFromCookie(t, routerWithSignup, cookie)
 
-	// SSO callback with the same email but unknown IdP.
 	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-carol", Email: "carol@example.com", EmailVerified: true})
 	state := insertSSOAuthorization(t, deps.authRepo)
 	rec := httptest.NewRecorder()
@@ -256,18 +240,14 @@ func TestRoute_CompleteSSOAuthorization_emailMatchesPasswordAccount_returns200Li
 	}
 	assertSSOStateCookieClearedInResponse(t, rec)
 	assertSSOLinkCookieSet(t, rec)
-	// No new user created.
 	if n := userCountByEmail(t, "carol@example.com"); n != 1 {
 		t.Errorf("user count = %d, want 1", n)
 	}
-	// No session for carol from this callback.
 	if n := sessionCountFor(t, "carol@example.com"); n != 1 {
 		t.Errorf("session count = %d, want 1 (from signup only)", n)
 	}
 	_ = carolID
 }
-
-// --- state reuse → SSO_STATE_INVALID ---
 
 func TestRoute_CompleteSSOAuthorization_stateReuse_returns400(t *testing.T) {
 	setupSSORouteTest(t)
@@ -276,22 +256,18 @@ func TestRoute_CompleteSSOAuthorization_stateReuse_returns400(t *testing.T) {
 
 	state := insertSSOAuthorization(t, deps.authRepo)
 
-	// First call consumes the authorization record.
 	rec1 := httptest.NewRecorder()
 	deps.router.ServeHTTP(rec1, ssoCallbackReq(t, "code", state.String(), state.String()))
 	if rec1.Code != http.StatusOK {
 		t.Fatalf("first callback expected 200, got %d: %s", rec1.Code, rec1.Body.String())
 	}
 
-	// Second call with the same state must return 400.
 	rec2 := httptest.NewRecorder()
 	deps.router.ServeHTTP(rec2, ssoCallbackReq(t, "code", state.String(), state.String()))
 	if rec2.Code != http.StatusBadRequest {
 		t.Errorf("second callback expected 400, got %d: %s", rec2.Code, rec2.Body.String())
 	}
 }
-
-// --- reauth request without a session → 401 (SPEC-014) ---
 
 func TestRoute_CompleteSSOAuthorization_reauthWithoutSession_returns401(t *testing.T) {
 	setupSSORouteTest(t)
@@ -331,17 +307,13 @@ func TestRoute_CompleteSSOAuthorization_reauthWithoutSession_returns401(t *testi
 	}
 }
 
-// --- email case mismatch → link_required ---
-
 func TestRoute_CompleteSSOAuthorization_emailDifferentCase_linkRequired(t *testing.T) {
 	setupSSORouteTest(t)
 	deps := buildSSOCallbackTestRouter()
 
-	// Create a user with the email in lowercase.
 	routerWithSignup := buildRouteTestRouter()
 	signupAndGetCookie(t, routerWithSignup, "eve@example.com")
 
-	// IdP returns the email in upper case.
 	deps.idp.setClaims(ssouc.IdPClaims{Subject: "sub-eve", Email: "EVE@EXAMPLE.COM", EmailVerified: true})
 	state := insertSSOAuthorization(t, deps.authRepo)
 	rec := httptest.NewRecorder()
@@ -358,8 +330,6 @@ func TestRoute_CompleteSSOAuthorization_emailDifferentCase_linkRequired(t *testi
 		t.Errorf("status = %q, want link_required", body["status"])
 	}
 }
-
-// --- concurrent registration, same sub → one registered, one logged_in ---
 
 func TestRoute_CompleteSSOAuthorization_concurrentSameSub_oneRegisteredOneLoggedIn(t *testing.T) {
 	setupSSORouteTest(t)
@@ -402,18 +372,14 @@ func TestRoute_CompleteSSOAuthorization_concurrentSameSub_oneRegisteredOneLogged
 	if statuses[statusRegistered] != 1 || statuses["logged_in"] != 1 {
 		t.Errorf("expected one registered and one logged_in, got %v", statuses)
 	}
-	// Only one user should be created.
 	if n := userCountByEmail(t, "frank@example.com"); n != 1 {
 		t.Errorf("user count = %d, want 1", n)
 	}
 }
 
-// --- concurrent registration, different sub → one registered, one 409 ---
-
 func TestRoute_CompleteSSOAuthorization_concurrentDifferentSubs_oneRegisteredOneConflict(t *testing.T) {
 	setupSSORouteTest(t)
 
-	// Two IdPs with different subjects for the same email.
 	idpA := &stubIdP{}
 	idpA.setClaims(ssouc.IdPClaims{Subject: "sub-grace-a", Email: "grace@example.com", EmailVerified: true})
 	idpB := &stubIdP{}
@@ -442,7 +408,6 @@ func TestRoute_CompleteSSOAuthorization_concurrentDifferentSubs_oneRegisteredOne
 	r := chi.NewRouter()
 	r.Post("/auth/sso/{provider}/callback", h.Callback)
 
-	// Issue one authorization record per provider.
 	authA, stateA, err2 := ssoauthorization.Issue("stubA", codeVerifier, time.Now())
 	if err2 != nil {
 		t.Fatalf("issue authA: %v", err2)
@@ -506,7 +471,6 @@ func TestRoute_CompleteSSOAuthorization_concurrentDifferentSubs_oneRegisteredOne
 	}
 }
 
-// ssoCallbackReqForProvider builds a callback request with an explicit provider path.
 func ssoCallbackReqForProvider(t *testing.T, provider, code, state, cookieState string) *http.Request {
 	t.Helper()
 	body, err := json.Marshal(map[string]string{fieldCode: code, fieldState: state})
@@ -544,10 +508,8 @@ func registerSSOUser(t *testing.T, deps ssoCallbackTestDeps, subject, email stri
 	return nil
 }
 
-// --- reauth success → 200 reauthenticated, sessions.reauthenticated_at set (SPEC-014) ---
-
 // Runs the reauth write path against the real database, so a write outside a
-// transaction would fail here (ADR-047).
+// transaction would fail here.
 func TestRoute_CompleteSSOAuthorization_reauthSuccess_returns200AndMarksSession(t *testing.T) {
 	setupSSORouteTest(t)
 	deps := buildSSOCallbackTestRouter()

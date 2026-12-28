@@ -24,7 +24,6 @@ const (
 
 var errStoredAddressInvalidUC = errors.New("stored address is not a valid email")
 
-// fakeTransport is a controllable EmailTransport for tests.
 type fakeTransport struct {
 	result en.SendResult
 }
@@ -83,8 +82,6 @@ func newPendingNotification(t *testing.T, kind en.EmailKind) en.EmailNotificatio
 	}
 	return n
 }
-
-// --- Tests ---
 
 func TestDeliverNextEmailCommand_Execute_NoneWhenNoDueNotification(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -372,7 +369,7 @@ func TestDeliverNextEmailCommand_Execute_RetryDelayStartsAtFailure(t *testing.T)
 		func(_ context.Context, result en.EmailNotification) (bool, error) {
 			next, _ := result.NextAttemptAt()
 			// The claim makes this the second attempt, which is retried 20
-			// seconds after the failure, not after the claim (SPEC-010).
+			// seconds after the failure, not after the claim.
 			if want := failedAt.Add(20 * time.Second); !next.Equal(want) {
 				t.Errorf("next attempt at = %v, want %v", next, want)
 			}
@@ -568,7 +565,6 @@ func TestDeliverNextEmailCommand_Execute_TimeoutTreatedAsTransient(t *testing.T)
 	}
 }
 
-// slowTransport simulates a transport that blocks until released.
 type slowTransport struct {
 	block time.Duration
 }

@@ -33,7 +33,7 @@ type emailNotificationRepository struct {
 
 // NewEmailNotificationRepository returns an emailnotification.Repository
 // backed by PostgreSQL. Log messages carry only the notification ID, never
-// the recipient or template params (SPEC-010).
+// the recipient or template params.
 func NewEmailNotificationRepository(
 	pool *pgxpool.Pool, logger *slog.Logger, tp trace.TracerProvider,
 ) en.Repository {
@@ -88,7 +88,7 @@ func (r *emailNotificationRepository) FindDueForUpdate(
 	}
 	n, restoreErr := emailNotificationFromRow(row)
 	if restoreErr != nil {
-		// Log only the notification ID, never the recipient or params (SPEC-010).
+		// Log only the notification ID, never the recipient or params.
 		notifID := uuid.UUID(row.ID.Bytes)
 		r.logger.Error("restore email notification failed", "notification_id", notifID, "error", restoreErr)
 		return nil, &en.UnrestorableRecordError{

@@ -12,7 +12,7 @@ import (
 )
 
 // mockProvider is the provider value of the local-only mock IdP
-// (apps/mock-idp). It must never be enabled in production (SPEC-012).
+// (apps/mock-idp). It must never be enabled in production.
 const mockProvider = "mock"
 
 var errIncompleteIdPConfig = errors.New("incomplete identity provider config")

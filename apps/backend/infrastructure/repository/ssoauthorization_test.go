@@ -175,7 +175,7 @@ func TestSSOAuthorizationTable_PurposeInconsistentWithUserID_RejectedByCheckCons
 
 func TestSSOAuthorizationTable_UnknownPurpose_IsStored(t *testing.T) {
 	setupTest(t)
-	// The purpose values are not limited by a CHECK constraint (ADR-019).
+	// The purpose values are not limited by a CHECK constraint.
 	if err := insertSSOAuthorizationRow("purpose-added-later", nil); err != nil {
 		t.Errorf("expected any purpose to be stored, got %v", err)
 	}
@@ -212,7 +212,7 @@ func TestSSOAuthorizationRepository_Create_DuplicateStateHash_RejectedByPrimaryK
 func TestSSOAuthorizationRepository_Create_UnregisteredProvider_IsStored(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewSSOAuthorizationRepository(testPool, testTracerProvider)
-	// The provider column has no CHECK constraint (ADR-019), so a provider
+	// The provider column has no CHECK constraint, so a provider
 	// added later needs no migration.
 	a, _ := issueSSOAuthorization(t, "provider-added-later", time.Now())
 

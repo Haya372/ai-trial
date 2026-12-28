@@ -129,7 +129,7 @@ func TestNewRecurrencePattern(t *testing.T) {
 }
 
 func TestNewRecurrencePattern_monthlyNthRequired(t *testing.T) {
-	// SPEC-009 reports a missing monthlyNth as REQUIRED, not INVALID_FORMAT.
+	// A missing monthlyNth is reported as REQUIRED, not INVALID_FORMAT.
 	_, err := res.NewRecurrencePattern(string(res.PatternMonthlyNthWeekday), nil)
 	if !errors.Is(err, res.ErrRecurringPatternMonthlyNthRequired) {
 		t.Errorf("got %v, want ErrRecurringPatternMonthlyNthRequired", err)

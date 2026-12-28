@@ -49,5 +49,5 @@ func (s *eventShareEntity) ExpiresAt() time.Time { return s.expiresAt }
 
 func (s *eventShareEntity) IsExpired() bool { return isExpired(time.Now(), s.expiresAt) }
 
-// isExpired treats expiresAt itself as expired (SPEC-004: the boundary is inclusive).
+// isExpired treats expiresAt itself as expired (the boundary is inclusive).
 func isExpired(now, expiresAt time.Time) bool { return !now.Before(expiresAt) }

@@ -20,7 +20,7 @@ import (
 
 const (
 	ssoStateCookieName    = "sso_state"
-	ssoLinkCookieMaxAge   = 600 // 10 minutes (SPEC-012)
+	ssoLinkCookieMaxAge   = 600
 	ssoCallbackMeterName  = "github.com/Haya372/ai-trial/backend/interface/handler"
 	ssoReauthMeterName    = "sso_reauth"
 	errCodeIDPError       = "IDP_ERROR"
@@ -37,7 +37,7 @@ type CompleteAuthorizationExecutor interface {
 }
 
 // IdentityProviderLookup normalises the provider label in metrics so that an
-// arbitrary path value does not inflate cardinality (SPEC-012).
+// arbitrary path value does not inflate cardinality.
 type IdentityProviderLookup interface {
 	Has(provider string) bool
 }
@@ -90,13 +90,11 @@ func NewSSOCallbackHandler(
 	}, nil
 }
 
-// ssoCallbackRequestBody is the JSON body of POST /auth/sso/{provider}/callback.
 type ssoCallbackRequestBody struct {
 	Code  string `json:"code"`
 	State string `json:"state"`
 }
 
-// ssoCallbackResponseBody is the JSON body returned to the client.
 type ssoCallbackResponseBody struct {
 	Status string `json:"status"`
 	Email  string `json:"email,omitempty"`
@@ -109,7 +107,7 @@ func (h *SSOCallbackHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	provider := chi.URLParam(r, "provider")
 
 	// Normalise the provider label to prevent arbitrary path values from
-	// inflating metric cardinality (SPEC-012).
+	// inflating metric cardinality.
 	providerLabel := provider
 	if !h.providers.Has(provider) {
 		providerLabel = "unknown"
@@ -120,7 +118,7 @@ func (h *SSOCallbackHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		dur := time.Since(start).Seconds()
 		if out.Purpose == ssoauthorization.PurposeReauth {
-			// Reauth callbacks go to reauthentications_total only (SPEC-014).
+			// Reauth callbacks go to reauthentications_total only.
 			h.reauthCounter.Add(ctx, 1, metric.WithAttributes(
 				attribute.String("method", "sso"),
 				attribute.String("result", result),
@@ -176,7 +174,7 @@ func (h *SSOCallbackHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	h.writeCallbackSuccess(w, out, &result)
 }
 
-// writeCallbackError routes to the reauth or login error handler (SPEC-014).
+// writeCallbackError routes to the reauth or login error handler.
 func (h *SSOCallbackHandler) writeCallbackError(
 	w http.ResponseWriter, err error, result *string, purpose ssoauthorization.Purpose,
 ) {
@@ -188,7 +186,7 @@ func (h *SSOCallbackHandler) writeCallbackError(
 }
 
 // writeReauthError handles every error once the authorization row shows a
-// reauth purpose, so each is counted in reauthentications_total (SPEC-014).
+// reauth purpose, so each is counted in reauthentications_total.
 func (h *SSOCallbackHandler) writeReauthError(w http.ResponseWriter, err error, result *string) {
 	switch {
 	case errors.Is(err, ssouc.ErrReauthUnauthorized):
@@ -248,8 +246,7 @@ func (h *SSOCallbackHandler) writeReauthError(w http.ResponseWriter, err error, 
 }
 
 // writeLoginError handles errors from the login callback flow and from
-// callbacks whose purpose is unknown because no authorization row was found
-// (SPEC-012).
+// callbacks whose purpose is unknown because no authorization row was found.
 func (h *SSOCallbackHandler) writeLoginError(w http.ResponseWriter, err error, result *string) {
 	switch {
 	case errors.Is(err, ssouc.ErrUnknownIdentityProvider):
@@ -340,7 +337,7 @@ func clearSSOStateCookie(w http.ResponseWriter) {
 }
 
 // setSSOLinkCookie sets the sso_link cookie that the link page reads.
-// Max-Age 600 matches SPEC-012 (the link request expires in 10 minutes).
+// Max-Age 600 matches the link request's 10-minute expiry.
 func setSSOLinkCookie(w http.ResponseWriter, value string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     ssoLinkCookieName,

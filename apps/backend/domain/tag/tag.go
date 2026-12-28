@@ -4,7 +4,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// MaxTagsPerUser is the number of tags one user may own (SPEC-008).
+// MaxTagsPerUser is the number of tags one user may own.
 const MaxTagsPerUser = 50
 
 type Tag interface {

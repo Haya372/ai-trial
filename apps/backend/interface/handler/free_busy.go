@@ -42,7 +42,7 @@ func (h *FreeBusyHandler) GetFreeBusy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The token's format is not checked: a malformed one matches no hash and
-	// gets the same 404 as a missing link (SPEC-015).
+	// gets the same 404 as a missing link.
 	out, err := h.viewFreeBusy.Execute(r.Context(), freebusylink.NewToken(chi.URLParam(r, "token")))
 	if err != nil {
 		writeDomainError(w, r, h.logger, err, map[string]domainErrorResponse{

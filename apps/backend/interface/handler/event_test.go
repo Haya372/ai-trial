@@ -406,8 +406,6 @@ func TestEventHandler_GetEvents_InternalError(t *testing.T) {
 	}
 }
 
-// --- CreateEvent tests ---
-
 type stubCreateEventExec struct {
 	fn func(context.Context, uuid.UUID, eventuc.CreateEventInput) (eventuc.CreateEventOutput, error)
 }
@@ -592,7 +590,7 @@ func TestEventHandler_CreateEvent_EndAtEqualStartAt_Returns400(t *testing.T) {
 	req := createEventRequest(t, map[string]any{
 		testKeyTitle:   testEventTitle,
 		testKeyStartAt: now,
-		testKeyEndAt:   now, // same instant: invalid per SPEC-003
+		testKeyEndAt:   now, // same instant: invalid
 	})
 	req = req.WithContext(context.WithValue(req.Context(), ctxkey.User, newStubUser(userID, "u@ex.com", "U")))
 	w := httptest.NewRecorder()
@@ -644,8 +642,6 @@ func TestEventHandler_CreateEvent_InternalError_Returns500(t *testing.T) {
 		t.Errorf("expected 500, got %d", w.Code)
 	}
 }
-
-// --- UpdateEvent tests ---
 
 func TestEventHandler_UpdateEvent_Success(t *testing.T) {
 	userID := uuid.New()
@@ -797,8 +793,6 @@ func TestEventHandler_UpdateEvent_InternalError_Returns500(t *testing.T) {
 		t.Errorf("expected 500, got %d: %s", w.Code, w.Body.String())
 	}
 }
-
-// --- DeleteEvent tests ---
 
 type stubDeleteEventExec struct {
 	fn func(context.Context, uuid.UUID, eventuc.DeleteEventInput) error
@@ -963,8 +957,6 @@ func TestEventHandler_DeleteEvent_InternalError_Returns500(t *testing.T) {
 	}
 }
 
-// --- Tag-related handler tests ---
-
 func TestEventHandler_GetEvents_TagsIncludedInResponse(t *testing.T) {
 	userID := uuid.New()
 	tagID := uuid.New()
@@ -1042,7 +1034,6 @@ func TestEventHandler_GetEvents_TagIDQueryPassedToUseCase(t *testing.T) {
 
 	h := handler.NewEventHandler(stub, &stubCreateEventExec{}, &stubUpdateEventExec{}, &stubDeleteEventExec{}, testLogger)
 	req := getEventsRequest(t, testRangeStartAt, testRangeEndAt)
-	// Add tagId query param
 	q := req.URL.Query()
 	q.Set("tagId", tagID.String())
 	req.URL.RawQuery = q.Encode()
@@ -1221,7 +1212,6 @@ func TestEventHandler_UpdateEvent_OmittedTagIDs_PassesNilToUseCase(t *testing.T)
 
 	h := handler.NewEventHandler(&stubListEventsExec{}, &stubCreateEventExec{}, stub, &stubDeleteEventExec{}, testLogger)
 
-	// No tagIds in request body
 	body := `{"title":"Title","startAt":"` + now.Format(time.RFC3339) +
 		`","endAt":"` + now.Add(time.Hour).Format(time.RFC3339) + `"}`
 	req := putEventRequestAsUser(t, eventID.String(), body)
@@ -1272,8 +1262,6 @@ func TestEventHandler_UpdateEvent_EmptyTagIDs_PassesEmptySliceToUseCase(t *testi
 		t.Errorf("expected empty TagIDs slice, got len=%d", len(*capturedInput.TagIDs))
 	}
 }
-
-// --- Request body datetime notation (ADR-036) ---
 
 func nonUTCBodyDateTimeCases() []struct{ name, startAt, endAt, field string } {
 	return []struct{ name, startAt, endAt, field string }{

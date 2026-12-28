@@ -142,7 +142,7 @@ func TestRoute_RequestEmailChange_freeAddress_replacesLinkAndQueuesConfirmation(
 
 // The response for an address another account uses matches a free one, and
 // the old link is invalidated just the same, so neither reveals registration;
-// no new link is issued or sent (SPEC-014).
+// no new link is issued or sent.
 func TestRoute_RequestEmailChange_takenByAnotherAccount_invalidatesOldLinkWithoutIssuing(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
@@ -225,7 +225,7 @@ func TestRoute_RequestEmailChange_invalidAddress_returns400(t *testing.T) {
 }
 
 // Requests to a taken address count too, so the limit cannot be used to
-// tell registered addresses apart; rejected input does not count (SPEC-014).
+// tell registered addresses apart; rejected input does not count.
 func TestRoute_RequestEmailChange_sixthRequestInAnHour_returns429(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()

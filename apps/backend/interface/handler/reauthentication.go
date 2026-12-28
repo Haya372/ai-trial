@@ -110,7 +110,7 @@ func (h *ReauthenticationHandler) writePasswordError(
 }
 
 // writePasswordMismatch also answers a locked account, so that the response
-// does not reveal the lock (SPEC-014).
+// does not reveal the lock.
 func (h *ReauthenticationHandler) writePasswordMismatch(
 	w http.ResponseWriter, r *http.Request, u user.User, reason string,
 ) {

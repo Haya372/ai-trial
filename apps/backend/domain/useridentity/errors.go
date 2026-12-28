@@ -13,7 +13,6 @@ var (
 	ErrIdentityAlreadyLinked = domain.NewDomainError(CodeIdentityAlreadyLinked, "identity already linked")
 	// ErrPasswordRequiredForUnlink refuses to unlink an IdP from an account
 	// without a password, which would leave it no way to sign in. The screen
-	// normally does not send such a request; this guards a direct API call
-	// (SPEC-014).
+	// normally does not send such a request; this guards a direct API call.
 	ErrPasswordRequiredForUnlink = domain.NewDomainError(CodePasswordRequired, "password required to unlink identity")
 )

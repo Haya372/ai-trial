@@ -71,7 +71,7 @@ func TestRoute_ListFreeBusyLinks_returnsOwnUnexpiredLinksNewestFirst(t *testing.
 	if body.Links[0]["id"] != newer || body.Links[1]["id"] != older {
 		t.Fatalf("ids: got [%v %v], want [%s %s]", body.Links[0]["id"], body.Links[1]["id"], newer, older)
 	}
-	// The full field set also shows that no token or URL is returned (SPEC-015).
+	// The full field set also shows that no token or URL is returned.
 	want := map[string]any{
 		"id":             newer,
 		keyRecipientNote: testFreeBusyNote,

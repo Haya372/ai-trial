@@ -87,7 +87,7 @@ func TestResetPasswordCommand_Execute_ValidToken_ResetsPasswordAndRevokesSession
 	var saved user.User
 	f.tokens.EXPECT().FindByTokenHash(gomock.Any(), f.hash).Return(tok, nil)
 	// users is locked before password_reset_tokens to match the request flow's
-	// lock order (SPEC-011).
+	// lock order.
 	gomock.InOrder(
 		f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, u.ID()).Return(u, nil),
 		f.tokens.EXPECT().FindByTokenHashForUpdate(inTxMatcher{}, f.hash).Return(tok, nil),

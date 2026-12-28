@@ -7,11 +7,11 @@ import (
 	"encoding/hex"
 )
 
-// tokenByteLength is 32 bytes (256 bits) of randomness per ADR-028.
+// tokenByteLength is 32 bytes (256 bits) of randomness.
 const tokenByteLength = 32
 
-// Token is a plaintext share token (ADR-028). Callers must not persist the
-// plaintext; only its Hash() is stored.
+// Token is a plaintext share token. Callers must not persist the plaintext;
+// only its Hash() is stored.
 type Token struct {
 	value string
 }
@@ -33,14 +33,14 @@ func NewToken(value string) Token {
 
 func (t Token) String() string { return t.value }
 
-// Hash returns the SHA-256 hash of the token, hex-encoded, for storage and
-// lookup (ADR-028).
+// Hash returns the SHA-256 hash of the token, hex-encoded, for
+// storage and lookup.
 func (t Token) Hash() TokenHash {
 	sum := sha256.Sum256([]byte(t.value))
 	return TokenHash{value: hex.EncodeToString(sum[:])}
 }
 
-// TokenHash is the stored hash of a plaintext Token (ADR-028).
+// TokenHash is the stored hash of a plaintext Token.
 type TokenHash struct {
 	value string
 }

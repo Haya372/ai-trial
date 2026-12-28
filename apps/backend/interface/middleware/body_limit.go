@@ -9,11 +9,11 @@ import (
 	"github.com/Haya372/ai-trial/backend/interface/handler/response"
 )
 
-// MaxRequestBodyBytes is the request body limit for every route (ADR-054).
+// MaxRequestBodyBytes is the request body limit for every route.
 const MaxRequestBodyBytes int64 = 1 << 20
 
 // LimitRequestBody rejects a request body larger than limit with 413 before
-// any handler reads it (ADR-054). The body is read here, up to the limit, so
+// any handler reads it. The body is read here, up to the limit, so
 // that no handler has to tell a size error apart from a malformed body.
 func LimitRequestBody(limit int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

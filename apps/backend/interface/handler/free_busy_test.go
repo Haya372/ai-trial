@@ -143,7 +143,7 @@ func TestFreeBusyHandler_GetFreeBusy_Errors(t *testing.T) {
 		},
 		{"expired link is 410", freebusylink.ErrFreeBusyLinkExpired, http.StatusGone, codeGone},
 		// A stored timezone that no longer loads fails the restore with the
-		// issuance's domain error; it must not leak out as a 4xx (SPEC-015).
+		// issuance's domain error; it must not leak out as a 4xx.
 		{
 			"stored timezone that no longer loads is 500",
 			fmt.Errorf("reconstruct free busy link: %w", freebusylink.ErrFreeBusyLinkTimezoneInvalid),

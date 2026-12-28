@@ -141,8 +141,8 @@ func TestWithdrawalHandler_WithdrawAccount_noSession_returns401(t *testing.T) {
 }
 
 // A session deleted by a password change on another device is answered as
-// signed out, without the expiring cookie, like RequireAuth answers it
-// (SPEC-014). The 401 is not counted, like one RequireAuth answers.
+// signed out, without the expiring cookie, like RequireAuth answers it.
+// The 401 is not counted, like one RequireAuth answers.
 func TestWithdrawalHandler_WithdrawAccount_sessionDeleted_returns401(t *testing.T) {
 	wt := deleteWithdrawAccount(t, &stubWithdrawAccountExec{
 		err: fmt.Errorf("check session: %w", session.ErrSessionNotFound),

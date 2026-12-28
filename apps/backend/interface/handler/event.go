@@ -25,7 +25,6 @@ import (
 
 const errCodeNotFound = "NOT_FOUND"
 
-// eventTagResponseBody is the JSON shape for a single tag embedded in event responses.
 type eventTagResponseBody struct {
 	ID    uuid.UUID `json:"id"`
 	Name  string    `json:"name"`
@@ -48,7 +47,6 @@ type eventResponseBody struct {
 	RecurringSeries *api.RecurringSeriesResponse `json:"recurringSeries"`
 }
 
-// eventsListResponseBody is the JSON shape for the list events response.
 type eventsListResponseBody struct {
 	Events []eventResponseBody `json:"events"`
 }
@@ -144,7 +142,7 @@ func (h *EventHandler) GetEvents(w http.ResponseWriter, r *http.Request, params 
 }
 
 // toEventResponseBodies is shared by GET /events and GET /events/search so
-// both return the same EventResponse that EventDetailModal consumes (SPEC-013).
+// both return the same EventResponse that EventDetailModal consumes.
 func toEventResponseBodies(events []eventuc.EventReadModel) []eventResponseBody {
 	bodies := make([]eventResponseBody, len(events))
 	for i, e := range events {
@@ -169,7 +167,6 @@ func toEventResponseBodies(events []eventuc.EventReadModel) []eventResponseBody 
 	return bodies
 }
 
-// buildCreateEventInput converts the API request body to a usecase input.
 func buildCreateEventInput(body api.CreateEventJSONRequestBody) eventuc.CreateEventInput {
 	in := eventuc.CreateEventInput{
 		Title:   body.Title,

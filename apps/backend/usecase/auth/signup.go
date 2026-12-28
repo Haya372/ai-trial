@@ -69,7 +69,7 @@ func (c *SignupCommand) Execute(ctx context.Context, in SignupInput) (*AuthOutpu
 		if err != nil {
 			return fmt.Errorf("generate session token: %w", err)
 		}
-		// Only the token's hash is stored (ADR-033).
+		// Only the token's hash is stored.
 		if _, err := c.sessionRepo.Create(
 			ctx, u.ID(), token.Hash(), session.ExpiresAt(c.clock.Now()), session.IssuedViaPassword,
 		); err != nil {

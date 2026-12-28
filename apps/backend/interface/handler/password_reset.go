@@ -32,7 +32,7 @@ func NewPasswordResetHandler(
 }
 
 // RequestPasswordReset answers 202 for registered and unknown emails alike,
-// so the response does not reveal registration (SPEC-011).
+// so the response does not reveal registration.
 func (h *PasswordResetHandler) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
 	var body api.RequestPasswordResetJSONRequestBody
 	if err := decodeJSONBody(r, &body); err != nil {
@@ -51,7 +51,7 @@ func (h *PasswordResetHandler) RequestPasswordReset(w http.ResponseWriter, r *ht
 const msgResetLinkInvalid = "Password reset link is invalid or has expired"
 
 // An unknown, used, replaced or expired token all get the same response, so
-// it does not tell which of them happened (SPEC-011).
+// it does not tell which of them happened.
 var resetPasswordErrors = map[string]domainErrorResponse{
 	passwordresettoken.CodePasswordResetTokenNotFound: {
 		status: http.StatusGone, code: errCodeGone, message: msgResetLinkInvalid,
@@ -62,7 +62,7 @@ var resetPasswordErrors = map[string]domainErrorResponse{
 }
 
 // ResetPassword does not set a session cookie: the user logs in again with
-// the new password (SPEC-011).
+// the new password.
 func (h *PasswordResetHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	var body api.ResetPasswordJSONRequestBody
 	if err := decodeJSONBody(r, &body); err != nil {

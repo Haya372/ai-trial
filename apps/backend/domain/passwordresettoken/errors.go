@@ -7,8 +7,8 @@ const (
 	CodePasswordResetTokenExpired  = "PASSWORD_RESET_TOKEN_EXPIRED"
 )
 
-// The messages intentionally omit the token and its hash, which must never
-// reach logs (data-handling-guidelines).
+// The messages intentionally omit the token and its hash, which must
+// never reach logs.
 var (
 	ErrPasswordResetTokenNotFound = domain.NewDomainError(CodePasswordResetTokenNotFound, "password reset token not found")
 	ErrPasswordResetTokenExpired  = domain.NewDomainError(CodePasswordResetTokenExpired, "password reset token expired")

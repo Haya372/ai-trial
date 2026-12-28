@@ -16,7 +16,6 @@ func TestIPKey_IPv4(t *testing.T) {
 }
 
 func TestIPKey_IPv4MappedIPv6(t *testing.T) {
-	// IPv4射影IPv6アドレスはUnmapしてIPv4として扱う
 	addr := netip.MustParseAddr("::ffff:192.0.2.1")
 	got := ratelimit.IPKey(addr)
 	if got != "192.0.2.1" {
@@ -25,7 +24,6 @@ func TestIPKey_IPv4MappedIPv6(t *testing.T) {
 }
 
 func TestIPKey_IPv6_UsesSlash64Prefix(t *testing.T) {
-	// IPv6は上位64ビット（/64プレフィックス）を使う（ADR-046）
 	addr := netip.MustParseAddr("2001:db8:1234:5678:9abc:def0:1234:5678")
 	got := ratelimit.IPKey(addr)
 	want := "2001:db8:1234:5678::/64"
@@ -35,7 +33,6 @@ func TestIPKey_IPv6_UsesSlash64Prefix(t *testing.T) {
 }
 
 func TestIPKey_IPv6_DifferentHostPartSamePrefix(t *testing.T) {
-	// 同じ/64プレフィックスを持つ異なるホスト部は同じキーになる
 	addr1 := netip.MustParseAddr("2001:db8:1234:5678:0000:0000:0000:0001")
 	addr2 := netip.MustParseAddr("2001:db8:1234:5678:ffff:ffff:ffff:ffff")
 	if ratelimit.IPKey(addr1) != ratelimit.IPKey(addr2) {
@@ -45,7 +42,6 @@ func TestIPKey_IPv6_DifferentHostPartSamePrefix(t *testing.T) {
 }
 
 func TestIPKey_IPv6_DifferentPrefix(t *testing.T) {
-	// /64プレフィックスが異なれば異なるキーになる
 	addr1 := netip.MustParseAddr("2001:db8:1234:5678::1")
 	addr2 := netip.MustParseAddr("2001:db8:1234:5679::1")
 	if ratelimit.IPKey(addr1) == ratelimit.IPKey(addr2) {

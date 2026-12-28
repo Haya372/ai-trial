@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	// MaxAttempts is the first attempt plus two retries (SPEC-010).
+	// MaxAttempts is the first attempt plus two retries.
 	MaxAttempts = 3
 	// ClaimLease is how long a claim keeps other workers away. A claim
 	// whose result is not recorded by then is treated as a stopped worker.
@@ -41,9 +41,8 @@ var (
 	errBrokenInvariant = errors.New("email notification invariant broken")
 )
 
-// EmailNotification is the aggregate root for the delivery record of one
-// email. Transition methods return a new value and leave the receiver as
-// is. See docs/domain/emailnotification.md for the state machine.
+// EmailNotification is the aggregate root for the delivery record of one email.
+// Transition methods return a new value and leave the receiver as is.
 type EmailNotification interface {
 	ID() uuid.UUID
 	UserID() uuid.UUID
@@ -60,8 +59,7 @@ type EmailNotification interface {
 	SentAt() (time.Time, bool)
 	// LastFailureCode is the failure of the latest attempt, if it failed.
 	LastFailureCode() (FailureCode, bool)
-	// TemplateParams is empty once the notification is sent or failed
-	// (ADR-039).
+	// TemplateParams is empty once the notification is sent or failed.
 	TemplateParams() TemplateParams
 
 	// Claim starts an attempt: it increments the attempt count and pushes
@@ -91,12 +89,12 @@ type notificationEntity struct {
 
 // New validates a send request and creates a pending notification that is
 // due immediately. Saving it with Repository.Create in the requesting use
-// case's transaction is the send request (outbox, ADR-038). Pass a User
-// loaded from user.Repository, never one built with user.New: the types do
-// not stop a caller from building a User with any address, so this rule is
-// what keeps emails sent through New going only to registered addresses
-// (SPEC-010). A kind whose AllowsExplicitRecipient is true is rejected here
-// and must use NewToAddress instead (SPEC-014).
+// case's transaction is the send request (outbox). Pass a User loaded from
+// user.Repository, never one built with user.New: the types do not stop a
+// caller from building a User with any address, so this rule is what keeps
+// emails sent through New going only to registered addresses. A kind whose
+// AllowsExplicitRecipient is true is rejected here and must use
+// NewToAddress instead.
 func New(
 	id uuid.UUID, recipient user.User, kind EmailKind, params TemplateParams,
 	templates TemplateRegistry, now time.Time,
@@ -111,9 +109,9 @@ func New(
 }
 
 // NewToAddress is New for a kind whose AllowsExplicitRecipient is true: the
-// email goes to address instead of the user's registered address, such as
-// the confirmation sent to a new address before it is registered (SPEC-014).
-// The User still owns the notification.
+// email goes to address instead of the user's registered address, such as the
+// confirmation sent to a new address before it is registered. The User still
+// owns the notification.
 func NewToAddress(
 	id uuid.UUID, owner user.User, kind EmailKind, params TemplateParams,
 	templates TemplateRegistry, now time.Time, address user.Email,

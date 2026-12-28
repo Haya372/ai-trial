@@ -60,7 +60,7 @@ type DeliverNextEmailCommandParams struct {
 }
 
 // DeliverNextEmailCommand claims one pending notification, renders the
-// template, sends the email, and records the result (SPEC-010, ADR-038).
+// template, sends the email, and records the result.
 type DeliverNextEmailCommand struct {
 	repo        en.Repository
 	transport   en.EmailTransport
@@ -195,7 +195,7 @@ func (c *DeliverNextEmailCommand) renderAndSend(
 
 // sendWithTimeout calls transport.Send on a detached context with a hard
 // deadline. Using context.WithoutCancel prevents a shutdown-triggered ctx
-// cancellation from turning a live send into a transient failure (design doc).
+// cancellation from turning a live send into a transient failure.
 func (c *DeliverNextEmailCommand) sendWithTimeout(ctx context.Context, email en.Email) en.SendResult {
 	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.sendTimeout)
 	defer cancel()

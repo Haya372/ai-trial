@@ -6,8 +6,7 @@ import (
 )
 
 // IssuedVia records how a session was issued. Disabling two-factor
-// authentication accepts the password alone only for sso sessions
-// (SPEC-016).
+// authentication accepts the password alone only for sso sessions.
 type IssuedVia string
 
 const (

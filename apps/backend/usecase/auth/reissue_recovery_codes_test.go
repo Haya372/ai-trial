@@ -22,7 +22,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase/testutil"
 )
 
-// reissueFixture holds the dependencies for ReissueRecoveryCodesCommand tests.
 type reissueFixture struct {
 	*loginFixture
 
@@ -68,8 +67,6 @@ func newReissueFixture(t *testing.T, s userState) *reissueFixture {
 	}
 }
 
-// newEnabledCredential builds a TwoFactorCredential for f.user with the given
-// lastUsedTimeStep.
 func (f *reissueFixture) newEnabledCredential(t *testing.T, lastUsedStep int64) tfc.TwoFactorCredential {
 	t.Helper()
 	enc, kv, err := f.cipher.Encrypt(f.user.ID(), f.secret)
@@ -86,7 +83,6 @@ func (f *reissueFixture) newEnabledCredential(t *testing.T, lastUsedStep int64) 
 	return cred
 }
 
-// currentCode generates the TOTP code for the current time step (fixedNow).
 func (f *reissueFixture) currentCode(t *testing.T) string {
 	t.Helper()
 	code, err := pqtotp.GenerateCodeCustom(f.secret.Base32(), fixedNow, pqtotp.ValidateOpts{
@@ -105,8 +101,6 @@ func (f *reissueFixture) execute(password, code string) (authuc.ReissueRecoveryC
 		Code:     code,
 	})
 }
-
-// --- Empty inputs ---
 
 func TestReissueRecoveryCodesCommand_Execute_EmptyPassword_ReturnsValidationErrorWithoutDetails(t *testing.T) {
 	f := newReissueFixture(t, userState{})
@@ -141,8 +135,6 @@ func TestReissueRecoveryCodesCommand_Execute_EmptyCode_ReturnsValidationErrorWit
 	}
 }
 
-// --- Two-factor not enabled ---
-
 func TestReissueRecoveryCodesCommand_Execute_TwoFactorNotEnabled_ReturnsErrTwoFactorNotEnabled(t *testing.T) {
 	for _, password := range []string{testPassword, wrongPassword} {
 		t.Run(password, func(t *testing.T) {
@@ -154,15 +146,12 @@ func TestReissueRecoveryCodesCommand_Execute_TwoFactorNotEnabled_ReturnsErrTwoFa
 			if !errors.Is(err, tfc.ErrTwoFactorNotEnabled) {
 				t.Errorf("error = %v, want ErrTwoFactorNotEnabled", err)
 			}
-			// Failure count must not change and no email is queued.
 			if f.tx.result != nil {
 				t.Errorf("transaction returned %v, want nil so it commits without writes", f.tx.result)
 			}
 		})
 	}
 }
-
-// --- Account locked ---
 
 func TestReissueRecoveryCodesCommand_Execute_Locked_RejectsWithoutChanges(t *testing.T) {
 	f := newReissueFixture(t, userState{failedCount: 2, lockedUntil: new(fixedNow.Add(time.Second))})
@@ -180,8 +169,6 @@ func TestReissueRecoveryCodesCommand_Execute_Locked_RejectsWithoutChanges(t *tes
 	}
 }
 
-// --- Password changed during comparison ---
-
 func TestReissueRecoveryCodesCommand_Execute_PasswordChangedDuringComparison_RejectsWithoutChanges(t *testing.T) {
 	f := newReissueFixture(t, userState{})
 	// The locked row holds a different password hash than what RequireAuth resolved.
@@ -196,8 +183,6 @@ func TestReissueRecoveryCodesCommand_Execute_PasswordChangedDuringComparison_Rej
 		t.Errorf("error = %v, want ErrPasswordMismatch", err)
 	}
 }
-
-// --- Wrong password ---
 
 func TestReissueRecoveryCodesCommand_Execute_WrongPassword_CountsFailureAndCommits(t *testing.T) {
 	f := newReissueFixture(t, userState{failedCount: 1})
@@ -248,8 +233,6 @@ func TestReissueRecoveryCodesCommand_Execute_FifthWrongPassword_LocksAndRequests
 		t.Errorf("resetRequestUrl = %q, want %q", got, wantResetRequestURL)
 	}
 }
-
-// --- Wrong TOTP code ---
 
 func TestReissueRecoveryCodesCommand_Execute_WrongCode_CountsFailureAndCommits(t *testing.T) {
 	f := newReissueFixture(t, userState{failedCount: 1})
@@ -312,7 +295,6 @@ func TestReissueRecoveryCodesCommand_Execute_MalformedCode_CountsFailureAndCommi
 }
 
 func TestReissueRecoveryCodesCommand_Execute_BothPasswordAndCodeWrong_CountsOnce(t *testing.T) {
-	// Even when both password and code are wrong, failure is counted once.
 	f := newReissueFixture(t, userState{})
 	cred := f.newEnabledCredential(t, 0)
 	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil)
@@ -327,8 +309,6 @@ func TestReissueRecoveryCodesCommand_Execute_BothPasswordAndCodeWrong_CountsOnce
 		t.Errorf("FailedLoginCount() = %d, want 1", got)
 	}
 }
-
-// --- Success ---
 
 func TestReissueRecoveryCodesCommand_Execute_Success_Returns10Codes(t *testing.T) {
 	f := newReissueFixture(t, userState{})
@@ -429,7 +409,6 @@ func TestReissueRecoveryCodesCommand_Execute_Success_ClearsLoginFailures(t *test
 }
 
 func TestReissueRecoveryCodesCommand_Execute_Success_NoFailures_SkipsUserUpdate(t *testing.T) {
-	// No user.Update call when FailedLoginCount == 0 and LockedUntil == nil.
 	f := newReissueFixture(t, userState{})
 	cred := f.newEnabledCredential(t, 0)
 	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil)
@@ -445,8 +424,6 @@ func TestReissueRecoveryCodesCommand_Execute_Success_NoFailures_SkipsUserUpdate(
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
-
-// --- Repository errors ---
 
 func TestReissueRecoveryCodesCommand_Execute_RepositoryErrors_RollBack(t *testing.T) {
 	codeConst := "000000"

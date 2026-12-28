@@ -96,7 +96,7 @@ func (h *FreeBusyLinkHandler) IssueFreeBusyLink(w http.ResponseWriter, r *http.R
 }
 
 // issueFreeBusyLinkBody uses pointers to tell a missing or null field from a
-// zero value, since SPEC-015 rejects missing fields before any range check.
+// zero value, since missing fields are rejected before any range check.
 type issueFreeBusyLinkBody struct {
 	RecipientNote *string `json:"recipientNote"`
 	StartDate     *string `json:"startDate"`
@@ -111,7 +111,7 @@ type issueFreeBusyLinkBody struct {
 var errIssueFreeBusyLinkFieldMissing = errors.New("required field is missing")
 
 // decodeIssueFreeBusyLinkInput rejects a malformed body with an error that
-// carries no field: SPEC-015 answers it with a 400 with empty details, unlike
+// carries no field: it is answered with a 400 with empty details, unlike
 // the out-of-range values the use case lists in details.
 func decodeIssueFreeBusyLinkInput(r *http.Request) (freebusylinkuc.IssueLinkInput, error) {
 	var body issueFreeBusyLinkBody
@@ -206,7 +206,7 @@ func (h *FreeBusyLinkHandler) DeleteFreeBusyLink(w http.ResponseWriter, r *http.
 
 	if err := h.deleteLink.Execute(r.Context(), u.ID(), id); err != nil {
 		// A missing link and another user's link share the same 404 so the
-		// response never reveals someone else's link (SPEC-015).
+		// response never reveals someone else's link.
 		writeDomainError(w, r, h.logger, err, map[string]domainErrorResponse{
 			freebusylink.CodeFreeBusyLinkNotFound: {
 				status: http.StatusNotFound, code: errCodeNotFound, message: "Free/busy link not found",

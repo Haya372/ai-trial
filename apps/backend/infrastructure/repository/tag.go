@@ -30,8 +30,6 @@ func tagFromRow(row query.Tag) (tag.Tag, error) {
 	return tag.New(uuid.UUID(row.ID.Bytes), uuid.UUID(row.UserID.Bytes), name, color), nil
 }
 
-// --- read side ---
-
 type tagQueryRepository struct {
 	baseRepository
 
@@ -62,8 +60,6 @@ func (r *tagQueryRepository) ListByUserID(ctx context.Context, userID uuid.UUID)
 	}
 	return result, nil
 }
-
-// --- write side ---
 
 type tagRepository struct {
 	baseRepository

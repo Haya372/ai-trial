@@ -21,7 +21,7 @@ var (
 )
 
 // NewTagName trims surrounding whitespace before validating, so the stored
-// name and the length check both use the trimmed value (SPEC-008).
+// name and the length check both use the trimmed value.
 func NewTagName(s string) (TagName, error) {
 	trimmed := strings.TrimSpace(s)
 	if trimmed == "" {

@@ -473,7 +473,7 @@ func seriesRowOf(s rs.RecurringEventSeries) (seriesRow, []pgtype.Date) {
 }
 
 // seriesFromRow validates the stored values with the domain constructors,
-// because the database does not constrain them (ADR-019).
+// because the database does not constrain them.
 func seriesFromRow(row seriesRow, excluded []pgtype.Date) (rs.RecurringEventSeries, error) {
 	var nth *string
 	if row.MonthlyNth.Valid {

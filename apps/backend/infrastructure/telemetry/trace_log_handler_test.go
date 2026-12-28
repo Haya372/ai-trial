@@ -11,7 +11,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/infrastructure/telemetry"
 )
 
-// captureHandler records slog.Record entries for inspection.
 type captureHandler struct {
 	records []slog.Record
 }

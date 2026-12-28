@@ -56,8 +56,8 @@ func NewConfirmEmailChangeCommand(
 
 // Execute reports an unknown, used, replaced or expired link and a deleted
 // account as emailchangerequest errors alike, so the response does not tell
-// them apart (SPEC-014). Errors never carry the token, its hash or the new
-// address (data-handling-guidelines).
+// them apart. Errors never carry the token, its hash or the new
+// address.
 func (c *ConfirmEmailChangeCommand) Execute(ctx context.Context, in ConfirmEmailChangeInput) error {
 	if in.Token == "" {
 		return &domain.ValidationError{}
@@ -65,8 +65,7 @@ func (c *ConfirmEmailChangeCommand) Execute(ctx context.Context, in ConfirmEmail
 
 	hash := emailchangerequest.NewToken(in.Token).Hash()
 	// Looked up before BEGIN to learn the user and the new address: the
-	// advisory lock and the users row must be locked before the link row
-	// (SPEC-014).
+	// advisory lock and the users row must be locked before the link row.
 	found, err := c.changeRepo.FindByTokenHash(ctx, hash)
 	if err != nil {
 		return fmt.Errorf("find email change request: %w", err)
@@ -162,7 +161,7 @@ func (c *ConfirmEmailChangeCommand) ownedByAnotherAccount(
 
 func (c *ConfirmEmailChangeCommand) change(ctx context.Context, u user.User, email user.Email, now time.Time) error {
 	// u is the pre-change snapshot, so the notification goes to the previous
-	// address (SPEC-014).
+	// address.
 	if err := requestEmail(ctx, c.notificationRepo, c.templates, u, emailnotification.EmailKindEmailChangeNotification,
 		map[string]string{emailnotification.ParamChangedAt: now.In(jst).Format(changedAtLayout)}, now); err != nil {
 		return err
@@ -173,8 +172,7 @@ func (c *ConfirmEmailChangeCommand) change(ctx context.Context, u user.User, ema
 	if err := c.changeRepo.DeleteByUserID(ctx, u.ID()); err != nil {
 		return fmt.Errorf("delete email change request: %w", err)
 	}
-	// Links issued to the previous address must not outlive the change
-	// (SPEC-014).
+	// Links issued to the previous address must not outlive the change.
 	if err := c.tokenRepo.DeleteByUserID(ctx, u.ID()); err != nil {
 		return fmt.Errorf("delete password reset token: %w", err)
 	}
