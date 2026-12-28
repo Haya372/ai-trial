@@ -42,7 +42,7 @@ func TestFreeBusyLinkQueryRepository_ListActiveByUser_ReturnsUnexpiredNewestFirs
 
 	older := createFreeBusyLink(t, newTestFreeBusyLink(t, u.ID(), "fbl-older", now.Add(time.Hour), now.Add(-2*time.Hour)))
 	newer := createFreeBusyLink(t, newTestFreeBusyLink(t, u.ID(), "fbl-newer", now.Add(time.Second), now.Add(-time.Hour)))
-	// Expiring exactly at now counts as expired (SPEC-015).
+	// Expiring exactly at now counts as expired.
 	createFreeBusyLink(t, newTestFreeBusyLink(t, u.ID(), "fbl-expires-now", now, now.Add(-30*time.Minute)))
 	createFreeBusyLink(t, newTestFreeBusyLink(t, u.ID(), "fbl-expired", now.Add(-time.Second), now.Add(-3*time.Hour)))
 	createFreeBusyLink(t, newTestFreeBusyLink(t, other.ID(), "fbl-other", now.Add(time.Hour), now.Add(-time.Minute)))
@@ -121,7 +121,7 @@ func newFreeBusyLinkViewQueryRepo() freebusylinkuc.ViewLinkQueryService {
 }
 
 // An expired link is still returned so the use case can answer 410 rather
-// than 404 (SPEC-015).
+// than 404.
 func TestFreeBusyLinkViewQueryRepository_FindViewByTokenHash_ReturnsExpiredLinkWithPublisherName(t *testing.T) {
 	setupTest(t)
 	u := createTestUser(t)
@@ -152,7 +152,7 @@ func TestFreeBusyLinkViewQueryRepository_FindViewByTokenHash_UnknownHashIsNotFou
 }
 
 // A deleted publisher's links are gone with the account, so the link reads
-// as missing (SPEC-015).
+// as missing.
 func TestFreeBusyLinkViewQueryRepository_FindViewByTokenHash_DeletedPublisherIsNotFound(t *testing.T) {
 	setupTest(t)
 	u := createTestUser(t)

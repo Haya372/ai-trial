@@ -11,8 +11,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/user"
 )
 
-// ExpiryDuration is how long an issued confirmation link stays usable
-// (SPEC-014).
+// ExpiryDuration is how long an issued confirmation link stays usable.
 const ExpiryDuration = 24 * time.Hour
 
 var errBrokenInvariant = errors.New("email change request invariant broken")

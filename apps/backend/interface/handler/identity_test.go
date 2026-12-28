@@ -144,7 +144,7 @@ func TestIdentityHandler_UnlinkIdentity_errors(t *testing.T) {
 }
 
 // A path value that is not registered is labelled unknown, so arbitrary
-// strings do not inflate the label's cardinality (SPEC-014).
+// strings do not inflate the label's cardinality.
 func TestIdentityHandler_UnlinkIdentity_unknownProvider_returns400LabelledUnknown(t *testing.T) {
 	ut := deleteIdentity(t, "attacker-chosen", false, &stubUnlinkIdentityExec{
 		err: fmt.Errorf("%w: %q", ssouc.ErrUnknownIdentityProvider, "attacker-chosen"),

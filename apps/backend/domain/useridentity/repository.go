@@ -17,12 +17,11 @@ type Repository interface {
 	// FindByProviderSubject returns ErrUserIdentityNotFound when the IdP
 	// account is not linked.
 	FindByProviderSubject(ctx context.Context, provider, subject string) (UserIdentity, error)
-	// FindByUserIDAndProvider returns ErrUserIdentityNotFound when the account
-	// has no identity at provider. The callback uses it to refuse an account
-	// that already has a different IdP account at the same IdP (SPEC-012).
+	// FindByUserIDAndProvider returns ErrUserIdentityNotFound when the account has
+	// no identity at provider. The callback uses it to refuse an account that
+	// already has a different IdP account at the same IdP.
 	FindByUserIDAndProvider(ctx context.Context, userID uuid.UUID, provider string) (UserIdentity, error)
-	// DeleteByUserIDAndProvider returns nil even when the account has no
-	// identity at provider, so an unlink repeated from a stale tab succeeds
-	// (SPEC-014).
+	// DeleteByUserIDAndProvider returns nil even when the account has no identity
+	// at provider, so an unlink repeated from a stale tab succeeds.
 	DeleteByUserIDAndProvider(ctx context.Context, userID uuid.UUID, provider string) error
 }

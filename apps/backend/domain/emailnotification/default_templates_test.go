@@ -15,9 +15,9 @@ import (
 
 const (
 	testAccountLockedURL = "https://app.example.com/password-reset/request?foo=1&bar=2"
-	// The fragment key follows SPEC-011's reset link format; the value is a dummy.
+	// The fragment key follows the reset link format; the value is a dummy.
 	testPasswordResetURL = "https://app.example.com/password-reset#token=abc&x=1"
-	// The fragment key follows SPEC-014's confirmation link format; the value is a dummy.
+	// The fragment key follows the confirmation link format; the value is a dummy.
 	testEmailChangeURL = "https://app.example.com/email-change#token=abc&x=1"
 	testChangedAt      = "2026-12-09 19:00 JST"
 )
@@ -302,8 +302,7 @@ func TestEmailKind_twoFactorKindValues(t *testing.T) {
 }
 
 // Only the operation time and the reset request link are parameters, so the
-// secret, the recovery codes and the registration URI cannot reach the
-// email (SPEC-016).
+// secret, the recovery codes and the registration URI cannot reach the email.
 func TestNewDefaultTemplateRegistry_twoFactorRender(t *testing.T) {
 	registry, err := emailnotification.NewDefaultTemplateRegistry()
 	if err != nil {

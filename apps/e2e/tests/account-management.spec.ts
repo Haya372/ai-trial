@@ -68,7 +68,7 @@ test.describe('アカウント管理', () => {
     await expect(dialog).toBeHidden()
     await expect(page.getByText('パスワードを変更しました')).toBeVisible()
     expect(await user.api.meStatus()).toBe(401)
-    // パスワードの変更で削除するのは他の端末のセッションだけで、操作した端末はログインしたままにする（SPEC-014）
+    // パスワードの変更で削除するのは他の端末のセッションだけで、操作した端末はログインしたままにする
     expect((await page.request.get(getGetMeUrl())).status()).toBe(200)
 
     // 新しいパスワードでのログイン成功は失敗回数を戻すため、先に古いパスワードを試す
@@ -127,7 +127,7 @@ test.describe('アカウント管理', () => {
       ),
     ).toBeVisible()
 
-    // 変更通知メールには変更した日時を日本時間で載せる（SPEC-014）
+    // 変更通知メールには変更した日時を日本時間で載せる
     expect(await readEmailChangeNotifiedAt(user.email)).toMatch(
       /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} JST$/,
     )

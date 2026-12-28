@@ -17,7 +17,7 @@ const (
 )
 
 // Timezone is the IANA time zone of the device that issued the link. The
-// period, weekdays and time window are read in it (ADR-050).
+// period, weekdays and time window are read in it.
 type Timezone struct {
 	name string
 	loc  *time.Location
@@ -40,8 +40,8 @@ func (z Timezone) Name() string             { return z.name }
 func (z Timezone) Location() *time.Location { return z.loc }
 
 // Weekdays is the set of weekdays a link covers. The API numbers them 1
-// (Monday) to 7 (Sunday) and the DB stores them as a mask with bit 0 for
-// Monday (SPEC-015).
+// (Monday) to 7 (Sunday) and the DB stores them as a mask with bit 0
+// for Monday.
 type Weekdays struct {
 	mask int
 }
@@ -114,7 +114,7 @@ type RecipientNote struct {
 }
 
 // NewRecipientNote counts code points, as the screen and the DB's
-// char_length do (SPEC-015).
+// char_length do.
 func NewRecipientNote(s string) (RecipientNote, error) {
 	trimmed := strings.TrimSpace(s)
 	if utf8.RuneCountInString(trimmed) > maxNoteLength {
@@ -126,7 +126,7 @@ func NewRecipientNote(s string) (RecipientNote, error) {
 func (n RecipientNote) String() string { return n.value }
 
 // Token is the plaintext token in a link's URL. It is returned only once, at
-// issuance; callers must persist only its Hash() (ADR-028).
+// issuance; callers must persist only its Hash().
 type Token struct {
 	value string
 }

@@ -31,7 +31,6 @@ func TestWriteDomainError_LimitExceeded_Returns429WithRetryAfter(t *testing.T) {
 }
 
 func TestWriteDomainError_LimitExceeded_RetryAfterRoundedUp(t *testing.T) {
-	// 30.5秒→切り上げで31秒
 	retryAfter := 30*time.Second + 500*time.Millisecond
 	err := &ratelimit.LimitExceededError{RetryAfter: retryAfter}
 
@@ -51,7 +50,6 @@ func TestWriteDomainError_LimitExceeded_RetryAfterRoundedUp(t *testing.T) {
 }
 
 func TestWriteDomainError_LimitExceeded_RetryAfterMinimumOne(t *testing.T) {
-	// 0秒→最小値1秒
 	err := &ratelimit.LimitExceededError{RetryAfter: 0}
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)

@@ -10,7 +10,7 @@ import (
 )
 
 // buildRule returns the first problem as a ValidationError whose field is the
-// request path (SPEC-009 POST /events), so the form can show it inline.
+// request path of POST /events, so the form can show it inline.
 func buildRule(in RecurrenceInput) (rs.RecurrenceRule, error) {
 	rule, err := parseRule(in)
 	if err != nil {

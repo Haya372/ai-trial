@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// MaxTagsPerEvent is the number of tags one event may carry (SPEC-008).
+// MaxTagsPerEvent is the number of tags one event may carry.
 const MaxTagsPerEvent = 5
 
 // EventTag is one tag attached to an event. Position orders the tags within

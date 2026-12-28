@@ -15,12 +15,10 @@ vi.mock('@repo/ui', async (importOriginal) => {
   }
 })
 
-// useEventsQuery をモック
 vi.mock('../../../hooks/useEventsQuery', () => ({
   useEventsQuery: vi.fn(),
 }))
 
-// calendarStore をモック（初期値: month ビュー）
 vi.mock('../../../stores/calendarStore', () => ({
   useCalendarStore: vi.fn((selector: (state: CalendarState) => unknown) => {
     const state: CalendarState = {

@@ -134,7 +134,7 @@ func TestTwoFactorHandler_DisableTwoFactor_WithoutCode_PassesEmptyCode(t *testin
 }
 
 // The password, the code and the lock all answer the same, so the response
-// does not tell which was wrong (SPEC-016).
+// does not tell which was wrong.
 func TestTwoFactorHandler_DisableTwoFactor_Mismatch_Returns400PasswordOrCodeMismatch(t *testing.T) {
 	errs := []error{
 		fmt.Errorf("compare password: %w", user.ErrPasswordMismatch),

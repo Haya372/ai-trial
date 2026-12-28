@@ -21,7 +21,7 @@ type LoginInput struct {
 }
 
 // LoginStatus tells whether the matching password opened a session or only
-// started the second step of two-factor authentication (SPEC-016).
+// started the second step of two-factor authentication.
 type LoginStatus string
 
 const (
@@ -38,7 +38,7 @@ type LoginOutput struct {
 	ChallengeToken twofactorchallenge.Token
 	// TwoFactorEnabled is the state the login saw under the users row lock,
 	// kept apart from Status so that logins_total can catch a session issued
-	// to a two-factor account (SPEC-016 success metric).
+	// to a two-factor account.
 	TwoFactorEnabled bool
 }
 
@@ -65,7 +65,7 @@ func NewLoginCommand(d LoginDeps) *LoginCommand {
 // Execute runs exactly one bcrypt comparison for every rejected login,
 // whatever the reason, and returns the same error class, so the response
 // cannot tell a locked account, an unknown email or a malformed password
-// apart from a wrong password (SPEC-011, #240).
+// apart from a wrong password.
 func (c *LoginCommand) Execute(ctx context.Context, in LoginInput) (*LoginOutput, error) {
 	email, err := user.NewEmail(in.Email)
 	if err != nil {
@@ -82,12 +82,12 @@ func (c *LoginCommand) Execute(ctx context.Context, in LoginInput) (*LoginOutput
 	// short read-judge-write below.
 	matchErr := comparePassword(u, notFound, in.Password)
 	if notFound {
-		// Unknown emails are never counted (SPEC-011).
+		// Unknown emails are never counted.
 		return nil, fmt.Errorf("find user: %w", findErr)
 	}
 	if !u.HasPassword() {
 		// Without a password there is nothing to guess, so the failure is
-		// not counted and the row is not locked (SPEC-012).
+		// not counted and the row is not locked.
 		return nil, fmt.Errorf("compare password: %w", user.ErrPasswordMismatch)
 	}
 
@@ -107,7 +107,7 @@ func (c *LoginCommand) Execute(ctx context.Context, in LoginInput) (*LoginOutput
 
 // comparePassword runs the single bcrypt comparison of a login attempt.
 // Unknown emails pay the same bcrypt cost as a wrong password so they cannot
-// be distinguished by response time (SPEC-011). Found users are compared via
+// be distinguished by response time. Found users are compared via
 // User.ComparePasswordOnce.
 func comparePassword(u user.User, notFound bool, plain string) error {
 	if notFound {
@@ -141,8 +141,7 @@ func (c *LoginCommand) judge(ctx context.Context, compared user.User, matchErr e
 		return nil, c.recordFailure(ctx, compared, current)
 	}
 	// Read under the users row lock, which enablement also takes, so an
-	// enablement racing the bcrypt comparison is seen or waited for
-	// (SPEC-016).
+	// enablement racing the bcrypt comparison is seen or waited for.
 	_, err = c.d.Credentials.FindByUserID(ctx, current.ID())
 	if err != nil && !errors.Is(err, twofactorcredential.ErrTwoFactorNotEnabled) {
 		return nil, fmt.Errorf("find two-factor credential: %w", err)
@@ -166,7 +165,7 @@ func (c *LoginCommand) judge(ctx context.Context, compared user.User, matchErr e
 
 // requireSecondFactor starts the second step. The counted failures are kept
 // until the second step succeeds, so that knowing the password does not let
-// anyone try more second factors than the lock allows (SPEC-016).
+// anyone try more second factors than the lock allows.
 func (c *LoginCommand) requireSecondFactor(
 	ctx context.Context, current user.User, now time.Time,
 ) (*LoginOutput, error) {
@@ -191,7 +190,7 @@ func (c *LoginCommand) succeed(ctx context.Context, current user.User, now time.
 	if err != nil {
 		return nil, fmt.Errorf("generate session token: %w", err)
 	}
-	// Only the token's hash is stored (ADR-033).
+	// Only the token's hash is stored.
 	if _, err := c.d.Sessions.Create(
 		ctx, current.ID(), token.Hash(), session.ExpiresAt(now), session.IssuedViaPassword,
 	); err != nil {

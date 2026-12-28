@@ -57,8 +57,7 @@ func TestRoute_Login_validCredentials_returns200_and_new_session_in_DB(t *testin
 }
 
 // A matching password for an account with two-factor authentication only
-// starts the second step: no session, and the counted failures stay
-// (SPEC-016).
+// starts the second step: no session, and the counted failures stay.
 func TestRoute_Login_twoFactorEnabled_issuesChallengeWithoutSession(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
@@ -130,7 +129,6 @@ func TestRoute_Login_errorCases(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
 
-	// pre-create user for wrong password test
 	signupAndGetCookie(t, router, "wp@ex.com")
 
 	tests := []struct {
@@ -236,7 +234,7 @@ func userRowVersion(t *testing.T, email string) string {
 	return xmin
 }
 
-// An account created by SSO has no password (SPEC-012). Its login is
+// An account created by SSO has no password. Its login is
 // rejected with the same response as a wrong password, and the failure is
 // neither counted nor allowed to lock the account.
 func TestRoute_Login_passwordlessAccount_rejectsWithoutCountingFailure(t *testing.T) {

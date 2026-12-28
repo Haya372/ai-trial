@@ -456,15 +456,12 @@ describe('FreeBusyLinksPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'リンクを発行' }))
     await screen.findByRole('heading', { name: '空き時間のリンクを発行' })
 
-    // Submit the form with default values
     fireEvent.click(screen.getByRole('button', { name: '発行' }))
 
-    // Issued result screen appears
     await screen.findByRole('heading', {
       name: '空き時間のリンクを発行しました',
     })
 
-    // Close → dialog closes and new link appears at top of the list
     fireEvent.click(screen.getByRole('button', { name: '閉じる' }))
 
     await waitFor(() => {

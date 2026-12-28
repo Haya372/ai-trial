@@ -1,7 +1,7 @@
 import { CALENDAR_VIEW, type CalendarView } from './constants'
 
 // 表示期間を、ローカル0時を区切りとする [startAt, endAt) で返す。
-// 1日の区切りはユーザーのタイムゾーンに依存するため、クライアントで計算する（ADR-036）
+// 1日の区切りはユーザーのタイムゾーンに依存するため、クライアントで計算する
 export function getViewDateRange(
   view: CalendarView,
   date: Date,
@@ -12,7 +12,6 @@ export function getViewDateRange(
       endAt: new Date(date.getFullYear(), date.getMonth() + 1, 1),
     }
   }
-  // 週ビュー: 日曜始まり
   const startAt = new Date(
     date.getFullYear(),
     date.getMonth(),

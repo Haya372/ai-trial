@@ -102,7 +102,6 @@ describe('IssueFreeBusyLinkDialog', () => {
     expect(
       screen.getByRole('heading', { name: '空き時間のリンクを発行' }),
     ).toBeInTheDocument()
-    // start date is in the form
     expect(screen.getByDisplayValue('2027-01-11')).toBeInTheDocument()
     expect(screen.getByDisplayValue('2027-01-17')).toBeInTheDocument()
   })
@@ -135,7 +134,6 @@ describe('IssueFreeBusyLinkDialog', () => {
   it('画面の判定でエラーがある場合は発行ボタンを押しても API を呼ばない', async () => {
     renderDialog()
 
-    // Set a note that is too long (51 characters) to trigger noteTooLong error
     fireEvent.change(screen.getByRole('textbox', { name: '宛先メモ' }), {
       target: { value: 'a'.repeat(51) },
     })
@@ -242,7 +240,6 @@ describe('IssueFreeBusyLinkDialog', () => {
         ),
       ).toBeInTheDocument()
     })
-    // Input values remain
     expect(screen.getByDisplayValue('2027-01-11')).toBeInTheDocument()
   })
 
@@ -277,7 +274,6 @@ describe('IssueFreeBusyLinkDialog', () => {
         'このURLは今だけ表示されます。閉じた後は確認できません。',
       ),
     ).toBeInTheDocument()
-    // 入力フォームは非表示
     expect(screen.queryByRole('button', { name: 'キャンセル' })).toBeNull()
     expect(screen.queryByRole('button', { name: '発行' })).toBeNull()
   })
@@ -413,10 +409,8 @@ describe('IssueFreeBusyLinkDialog', () => {
       { wrapper },
     )
 
-    // Check initial expiresAt value
     expect(screen.getByDisplayValue('2027-01-18T00:00')).toBeInTheDocument()
 
-    // Change endDate → expiresAt should follow
     await act(async () => {
       fireEvent.change(screen.getByDisplayValue('2027-01-17'), {
         target: { value: '2027-01-24' },
@@ -427,7 +421,6 @@ describe('IssueFreeBusyLinkDialog', () => {
       expect(screen.getByDisplayValue('2027-01-25T00:00')).toBeInTheDocument(),
     )
 
-    // Edit expiresAt manually → should stop following
     await act(async () => {
       fireEvent.change(screen.getByDisplayValue('2027-01-25T00:00'), {
         target: { value: '2027-01-20T12:00' },
@@ -440,7 +433,6 @@ describe('IssueFreeBusyLinkDialog', () => {
     })
     expect(screen.getByDisplayValue('2027-01-20T12:00')).toBeInTheDocument()
 
-    // Reopen → should follow again
     rerender(
       <IssueFreeBusyLinkDialog
         open={false}

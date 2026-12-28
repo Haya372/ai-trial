@@ -18,7 +18,6 @@ import (
 	query "github.com/Haya372/ai-trial/backend/infrastructure/db/generated"
 )
 
-// toPgUUID wraps id as a valid pgtype.UUID for generated query parameters.
 func toPgUUID(id uuid.UUID) pgtype.UUID {
 	return pgtype.UUID{Bytes: id, Valid: true}
 }
@@ -54,7 +53,7 @@ type baseRepository struct {
 }
 
 // errNoTransaction is returned when a query that writes or takes a
-// transaction-scoped lock is run without a transaction in ctx (ADR-047).
+// transaction-scoped lock is run without a transaction in ctx.
 var errNoTransaction = errors.New("must be called inside a transaction")
 
 // querier is for read-only queries: it falls back to the pool when ctx
@@ -68,7 +67,7 @@ func (r *baseRepository) querier(ctx context.Context) *query.Queries {
 
 // txQuerier is for queries that write or take a transaction-scoped lock. It
 // never falls back to the pool: a write there would commit on its own, and a
-// lock would be released as soon as the statement ends (ADR-047).
+// lock would be released as soon as the statement ends.
 // tx_query_check_test.go enforces that such queries are called only on its
 // result.
 func (r *baseRepository) txQuerier(ctx context.Context) (*query.Queries, error) {
@@ -79,9 +78,9 @@ func (r *baseRepository) txQuerier(ctx context.Context) (*query.Queries, error) 
 	return query.New(tx), nil
 }
 
-// startDBSpan starts a "db.query" span per the observability guidelines'
-// naming and attribute rules (db.system/db.operation/db.table; SQL text is
-// never attached). The caller must end the span via endDBSpan.
+// startDBSpan starts a "db.query" span with the db.system, db.operation and
+// db.table attributes; SQL text is never attached. The caller must end the
+// span via endDBSpan.
 func (r *baseRepository) startDBSpan(ctx context.Context, operation, table string) (context.Context, trace.Span) {
 	return r.tracer.Start(ctx, "db.query", trace.WithAttributes(
 		attribute.String("db.system", "postgresql"),

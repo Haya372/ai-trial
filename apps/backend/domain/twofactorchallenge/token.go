@@ -9,7 +9,7 @@ type Token struct {
 	value string
 }
 
-// GenerateToken returns a new random plaintext token (ADR-033).
+// GenerateToken returns a new random plaintext token.
 func GenerateToken() (Token, error) {
 	v, err := securetoken.Generate()
 	if err != nil {
@@ -26,8 +26,7 @@ func NewToken(value string) Token {
 
 func (t Token) String() string { return t.value }
 
-// Hash returns the value stored and looked up instead of the plaintext
-// (ADR-033).
+// Hash returns the value stored and looked up instead of the plaintext.
 func (t Token) Hash() TokenHash {
 	return TokenHash{value: securetoken.Hash(t.value)}
 }

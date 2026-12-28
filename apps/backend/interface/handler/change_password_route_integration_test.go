@@ -70,7 +70,7 @@ func TestRoute_ChangePassword_correctPassword_changesAndSignsOutOtherSessions(t 
 }
 
 // The new password is checked first, so a wrong current password sent with
-// it is not counted (SPEC-014).
+// it is not counted.
 func TestRoute_ChangePassword_invalidNewPasswordWithWrongCurrent_returns400WithoutCounting(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()

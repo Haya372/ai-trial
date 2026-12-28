@@ -116,7 +116,7 @@ func TestRequestEmailChangeCommand_Execute_FreeAddress_IssuesLinkAndRequestsEmai
 	newEmail := mustEmail(t, changeNewEmail)
 
 	// Recording inside the transaction keeps the limit serialized by the row
-	// lock, and deleting first keeps one unused link per account (SPEC-014).
+	// lock, and deleting first keeps one unused link per account.
 	var stored emailchangerequest.EmailChangeRequest
 	var sent emailnotification.EmailNotification
 	f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
@@ -180,7 +180,7 @@ func TestRequestEmailChangeCommand_Execute_FreeAddress_IssuesLinkAndRequestsEmai
 
 // Another account using the address must not be told apart from a free one:
 // nothing is issued or sent, but the old link is invalidated and the attempt
-// counts just as for a free address (SPEC-014).
+// counts just as for a free address.
 func TestRequestEmailChangeCommand_Execute_TakenByAnotherAccount_InvalidatesOldLinkWithoutIssuing(t *testing.T) {
 	f := newEmailChangeFixture(t)
 	other := f.loginFixture.user(t, uuid.New(), userState{})
@@ -251,7 +251,7 @@ func TestRequestEmailChangeCommand_Execute_ReauthenticatedJustInTime_IsAccepted(
 }
 
 // Rejected input is not counted toward the limit: no link is issued and no
-// email goes anywhere (SPEC-014).
+// email goes anywhere.
 func TestRequestEmailChangeCommand_Execute_InvalidInput_ReturnsValidationErrorWithoutCounting(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -315,7 +315,7 @@ func TestRequestEmailChangeCommand_Execute_CheckFails_ReturnsErrorAndRollsBack(t
 	}
 }
 
-// A failed Record must not fail the request (ADR-045).
+// A failed Record must not fail the request.
 func TestRequestEmailChangeCommand_Execute_RecordFails_SucceedsAndLogsWithoutAddress(t *testing.T) {
 	f := newEmailChangeFixture(t)
 	f.expectLockAndCheck(ratelimit.Decision{Allowed: true}, nil)
@@ -425,7 +425,7 @@ func TestRequestEmailChangeCommand_Execute_OnlyOwnAccountMatches_IssuesLink(t *t
 
 // A concurrent password change that committed first deleted this session and
 // the unused links under the lock; issuing a link now would let a signed-out
-// session take the address (SPEC-014). The strict limiter mock fails on Check
+// session take the address. The strict limiter mock fails on Check
 // and Record.
 func TestRequestEmailChangeCommand_Execute_SessionDeletedBeforeLock_ReturnsSessionNotFound(t *testing.T) {
 	f := newEmailChangeFixture(t)

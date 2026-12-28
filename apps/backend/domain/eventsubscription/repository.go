@@ -14,8 +14,8 @@ type Repository interface {
 	// given ID exists.
 	FindByID(ctx context.Context, id uuid.UUID) (EventSubscription, error)
 	// FindByEventAndUserID returns ErrEventSubscriptionNotFound if the user has
-	// not subscribed to the event, so callers can treat "add to my calendar"
-	// as idempotent (SPEC-004: repeated adds keep the existing subscription).
+	// not subscribed to the event, so callers can treat "add to my calendar" as
+	// idempotent (repeated adds keep the existing subscription).
 	FindByEventAndUserID(ctx context.Context, eventID, userID uuid.UUID) (EventSubscription, error)
 	ListByUserID(ctx context.Context, userID uuid.UUID) ([]EventSubscription, error)
 	Delete(ctx context.Context, id uuid.UUID) error

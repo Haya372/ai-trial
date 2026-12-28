@@ -12,7 +12,7 @@ type TagReadModel struct {
 	Name  string
 	Color string
 	// EventCount is the number of events the tag is attached to. The client
-	// shows it in the delete confirmation dialog (SPEC-008).
+	// shows it in the delete confirmation dialog.
 	EventCount int
 }
 

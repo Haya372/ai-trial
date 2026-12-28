@@ -111,7 +111,7 @@ func TestEmailNotificationFromRow_KeepsRecipientOutOfError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error")
 	}
-	// The error is logged, and the recipient is personal data (SPEC-010).
+	// The error is logged, and the recipient is personal data.
 	if strings.Contains(err.Error(), "secret-address") {
 		t.Errorf("error %q contains the recipient", err)
 	}
@@ -132,7 +132,6 @@ func newTestEmailNotificationRepository(t *testing.T) *emailNotificationReposito
 // call MarkInvalidRecord inside the same transaction.
 func TestFindDueForUpdate_ReturnsUnrestorableRecordError_ForInvalidRow(t *testing.T) {
 	now := time.Now().UTC()
-	// Build an otherwise-valid row that emailNotificationFromRow rejects.
 	row := pendingRow(now)
 	row.RecipientEmail = "not-an-email"
 
@@ -162,7 +161,6 @@ func TestFindDueForUpdate_ReturnsUnrestorableRecordError_ForInvalidRow(t *testin
 	if target.ID != notifID {
 		t.Errorf("ID = %v, want %v", target.ID, notifID)
 	}
-	// errors.Is should reach the underlying cause through Unwrap.
 	if !errors.Is(wrapped, err) {
 		t.Error("expected wrapped to chain to original error via Unwrap()")
 	}
@@ -170,8 +168,6 @@ func TestFindDueForUpdate_ReturnsUnrestorableRecordError_ForInvalidRow(t *testin
 	_ = repo
 }
 
-// TestMarkInvalidRecord_RequiresTransaction verifies the method returns an
-// error when called without a transaction in context.
 func TestMarkInvalidRecord_RequiresTransaction(t *testing.T) {
 	repo := newTestEmailNotificationRepository(t)
 	// pool is nil, but we expect the tx-check to fire first.

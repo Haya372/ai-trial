@@ -48,7 +48,7 @@ var ssoAuthorizationErrors = map[string]domainErrorResponse{
 
 func (h *SSOAuthorizationHandler) CreateAuthorization(w http.ResponseWriter, r *http.Request) {
 	// Without the client IP the rate limit cannot be checked, so the request
-	// is refused like when the limiter fails (ADR-045 decision 8).
+	// is refused like when the limiter fails.
 	ip, ok := middleware.ClientIPFrom(r.Context())
 	if !ok {
 		h.logger.Error("client ip missing from request context", "path", route.Pattern(r))
@@ -56,7 +56,6 @@ func (h *SSOAuthorizationHandler) CreateAuthorization(w http.ResponseWriter, r *
 		return
 	}
 
-	// Parse the optional request body for the purpose field (SPEC-014).
 	purpose, u, done := h.parsePurpose(w, r)
 	if done {
 		return
@@ -146,7 +145,7 @@ func setSSOStateCookie(w http.ResponseWriter, state ssoauthorization.State) {
 }
 
 // ssoStateCookie builds both the sso_state cookie and its deletion, because a
-// browser deletes a cookie only when the attributes match (SPEC-012).
+// browser deletes a cookie only when the attributes match.
 func ssoStateCookie(value string, maxAge int) *http.Cookie {
 	return &http.Cookie{
 		Name:     ssoStateCookieName,

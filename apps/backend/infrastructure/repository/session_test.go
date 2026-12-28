@@ -446,7 +446,7 @@ func TestSessionRepository_LockByID(t *testing.T) {
 }
 
 // The lock is what keeps a concurrent logout from deleting the session
-// before a row referencing it is saved (SPEC-016).
+// before a row referencing it is saved.
 func TestSessionRepository_LockByID_blocksDeleteUntilCommit(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewSessionRepository(testPool, testTracerProvider)
@@ -546,7 +546,7 @@ func TestSessionsReauthenticatedAtMigration_DownDropsColumn(t *testing.T) {
 	}
 }
 
-// ADR-047: a write outside a transaction must not fall back to the pool and
+// A write outside a transaction must not fall back to the pool and
 // commit on its own.
 func TestSessionRepository_Create_outsideTransaction_returnsErrorAndWritesNothing(t *testing.T) {
 	setupTest(t)
@@ -632,7 +632,7 @@ func TestSessionRepository_Create_UnknownIssuedVia_ReturnsErrorAndWritesNothing(
 }
 
 // Rows written before the column existed are filled with the default
-// (SPEC-016: they were all issued by password login).
+// (they were all issued by password login).
 func TestSessionRepository_FindActiveByTokenHash_RowWithoutIssuedVia_IsPassword(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewSessionRepository(testPool, testTracerProvider)

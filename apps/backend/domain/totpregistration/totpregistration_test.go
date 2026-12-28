@@ -93,8 +93,6 @@ func assertDomainCode(t *testing.T, err error, want string) {
 	}
 }
 
-// --- Start ---
-
 func TestStart_setsFieldsAndExpiresTenMinutesLater(t *testing.T) {
 	f := newFixture()
 
@@ -147,8 +145,6 @@ func TestStart_generatesDifferentSecretsEachCall(t *testing.T) {
 		t.Fatal("expected two started registrations to have different secrets")
 	}
 }
-
-// --- Restore ---
 
 func validRestoreParams(t *testing.T, f fixture) totpregistration.RestoreParams {
 	t.Helper()
@@ -246,8 +242,6 @@ func TestRestore_rejectsBrokenInvariantsAsInternalError(t *testing.T) {
 	}
 }
 
-// --- IsExpired / CheckConfirmable ---
-
 func TestIsExpired(t *testing.T) {
 	f := newFixture()
 	r := f.restoreWithFixedSecret(t, now)
@@ -309,8 +303,6 @@ func TestCheckConfirmable(t *testing.T) {
 		})
 	}
 }
-
-// --- VerifyCode ---
 
 func TestVerifyCode_acceptsCurrentAndAdjacentStepsAndReturnsStep(t *testing.T) {
 	f := newFixture()
@@ -378,8 +370,6 @@ func (b brokenCipher) Decrypt(
 	return b.Cipher.Decrypt(userID, encrypted, b.Current)
 }
 
-// --- Confirm ---
-
 func confirmParams(f fixture, code string) totpregistration.ConfirmParams {
 	return totpregistration.ConfirmParams{SessionID: f.sessionID, PlainCode: code, Now: now}
 }
@@ -419,7 +409,7 @@ func TestConfirm_createsCredentialFromRegistration(t *testing.T) {
 			twofactorcredential.RecoveryCodeCount,
 		)
 	}
-	// The confirming code must not be accepted again for sign-in (SPEC-016).
+	// The confirming code must not be accepted again for sign-in.
 	if _, err := c.VerifyCode(f.cipher, code, now); err == nil {
 		t.Error("credential accepted the code that confirmed the registration")
 	}
@@ -484,8 +474,6 @@ func TestConfirm_rejectsUnconfirmableRegistrationsAndWrongCodes(t *testing.T) {
 		})
 	}
 }
-
-// --- errors ---
 
 func TestErrors_haveStableCodes(t *testing.T) {
 	tests := []struct {

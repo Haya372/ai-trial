@@ -115,7 +115,6 @@ export function useShareLinkForm(
         expiresAt: toIsoString(data.expiresAt),
       })
 
-      // ダイアログが別の予定に切り替わった後に届いた古いレスポンスは無視する
       if (currentEventIdRef.current !== requestedEventId) return
 
       if (res.status === 201) {

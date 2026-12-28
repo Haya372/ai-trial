@@ -22,7 +22,7 @@ type WebAppOrigin struct {
 }
 
 // NewWebAppOrigin accepts only a bare origin so that appending a path always
-// yields the intended URL (SPEC-011).
+// yields the intended URL.
 func NewWebAppOrigin(raw string) (WebAppOrigin, error) {
 	if strings.Contains(raw, "#") {
 		return WebAppOrigin{}, ErrInvalidWebAppOrigin
@@ -45,14 +45,14 @@ func (o WebAppOrigin) ResetRequestURL() string {
 }
 
 // ResetURL is the password reset page with the plaintext token in the
-// fragment, which browsers do not send to servers or put in Referer
-// (SPEC-011). The result must not be logged.
+// fragment, which browsers do not send to servers or put in Referer.
+// The result must not be logged.
 func (o WebAppOrigin) ResetURL(token passwordresettoken.Token) string {
 	return o.origin + "/password-reset#token=" + token.String()
 }
 
 // EmailChangeURL is the email change page with the plaintext token in the
-// fragment, for the same reason as ResetURL (SPEC-014). The result must not
+// fragment, for the same reason as ResetURL. The result must not
 // be logged.
 func (o WebAppOrigin) EmailChangeURL(token emailchangerequest.Token) string {
 	return o.origin + "/email-change#token=" + token.String()

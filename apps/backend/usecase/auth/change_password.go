@@ -55,7 +55,7 @@ func NewChangePasswordCommand(
 }
 
 // Execute checks the new password before comparing the current one, so a
-// malformed new password never counts as a failed attempt (SPEC-014).
+// malformed new password never counts as a failed attempt.
 func (c *ChangePasswordCommand) Execute(ctx context.Context, in ChangePasswordInput) error {
 	if err := user.ValidatePassword(in.NewPassword); err != nil {
 		return &domain.ValidationError{Details: []domain.ValidationDetail{toValidationDetail(fieldNewPassword, err)}}
@@ -66,11 +66,11 @@ func (c *ChangePasswordCommand) Execute(ctx context.Context, in ChangePasswordIn
 
 	// bcrypt runs before the row lock so the lock is held only briefly. A
 	// passwordless account is compared against the dummy hash and detected on
-	// the locked row (SPEC-014).
+	// the locked row.
 	matchErr := in.User.ComparePasswordOnce(in.CurrentPassword)
 	var password user.Password
 	// Hashing only after a match keeps a wrong current password from costing
-	// two bcrypt runs (SPEC-014).
+	// two bcrypt runs.
 	if matchErr == nil {
 		var err error
 		if password, err = user.NewPassword(in.NewPassword); err != nil {
@@ -103,7 +103,7 @@ func (c *ChangePasswordCommand) judge(
 	}
 	// A concurrent change or setup that committed first deleted the other
 	// sessions under this lock, so the request is answered as signed out
-	// rather than judged on the changed password (SPEC-014).
+	// rather than judged on the changed password.
 	exists, err := c.sessionRepo.ExistsByID(ctx, in.Session.ID())
 	if err != nil {
 		return nil, fmt.Errorf("check session: %w", err)
@@ -154,7 +154,7 @@ func (c *ChangePasswordCommand) succeed(
 		return fmt.Errorf("delete email change request: %w", err)
 	}
 	// A challenge issued with the old password must not let its holder finish
-	// signing in (SPEC-016).
+	// signing in.
 	if err := c.challengeRepo.DeleteByUserID(ctx, current.ID()); err != nil {
 		return fmt.Errorf("delete two-factor challenges: %w", err)
 	}

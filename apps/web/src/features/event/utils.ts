@@ -10,9 +10,9 @@ import {
 import type { EventFormMode, EventFormValues } from './types'
 
 export function defaultExpiresAtValue(event: EventResponse): string {
-  // SPEC-004 では「予定終了日時」をデフォルトとする。
+  // 「予定終了日時」をデフォルトとする。
   // endAt が過去の場合、クライアント側 zod の「未来チェック」に引っかかるため
-  // ユーザーが明示的に変更して送信することで吸収する設計（design doc の判断を踏襲）。
+  // ユーザーが明示的に変更して送信することで吸収する設計。
   return toDateTimeLocalValue(event.endAt)
 }
 

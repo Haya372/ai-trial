@@ -7,7 +7,7 @@ const (
 	CodeTwoFactorChallengeExpired  = "TWO_FACTOR_CHALLENGE_EXPIRED"
 )
 
-// The messages never include the token or its hash (data-handling-guidelines).
+// The messages never include the token or its hash.
 var (
 	ErrTwoFactorChallengeNotFound = domain.NewDomainError(
 		CodeTwoFactorChallengeNotFound,

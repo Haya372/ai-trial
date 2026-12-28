@@ -33,7 +33,6 @@ const (
 	codeConflict       = "CONFLICT"
 )
 
-// stubCompleteAuthorizationExec is a stub for the CompleteAuthorizationExecutor interface.
 type stubCompleteAuthorizationExec struct {
 	fn func(context.Context, ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error)
 }
@@ -44,7 +43,6 @@ func (s *stubCompleteAuthorizationExec) Execute(
 	return s.fn(ctx, in)
 }
 
-// stubProviderLookup is a stub for the IdentityProviderLookup interface.
 type stubProviderLookup struct {
 	has bool
 }
@@ -66,8 +64,6 @@ func newSSOCallbackHandler(
 	return h
 }
 
-// ssoCallbackRequest builds a POST request to ssoCallbackPath with the given
-// JSON body and optional sso_state cookie.
 func ssoCallbackRequest(t *testing.T, body map[string]string, cookieState string) *http.Request {
 	t.Helper()
 	b, err := json.Marshal(body)
@@ -102,7 +98,6 @@ func assertSSOStateCookieCleared(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Errorf("expected sso_state cookie to be cleared, cookies: %v", rec.Result().Cookies())
 }
 
-// assertSSOStateCookieNotCleared asserts that the response does NOT clear sso_state.
 func assertSSOStateCookieNotCleared(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	for _, c := range rec.Result().Cookies() {
@@ -151,8 +146,6 @@ func decodeCallbackBody(t *testing.T, rec *httptest.ResponseRecorder) map[string
 	}
 	return body
 }
-
-// --- 400: bad request (no usecase call) ---
 
 func TestSSOCallback_MissingCode_Returns400(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
@@ -213,8 +206,6 @@ func TestSSOCallback_MissingState_Returns400(t *testing.T) {
 	assertSSOStateCookieNotCleared(t, rec)
 }
 
-// --- ErrUnknownIdentityProvider → 400 VALIDATION_ERROR, no cookie clear ---
-
 func TestSSOCallback_UnknownProvider_Returns400(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
@@ -230,8 +221,6 @@ func TestSSOCallback_UnknownProvider_Returns400(t *testing.T) {
 	}
 	assertSSOStateCookieNotCleared(t, rec)
 }
-
-// --- ErrSSOStateMismatch → 400 with details, no cookie clear ---
 
 func TestSSOCallback_StateMismatch_Returns400WithDetails(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
@@ -261,8 +250,6 @@ func TestSSOCallback_StateMismatch_Returns400WithDetails(t *testing.T) {
 	}
 }
 
-// --- ssoauthorization.Err* → 400 with details, cookie cleared ---
-
 func TestSSOCallback_AuthorizationExpired_Returns400AndClearsCookie(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
@@ -290,8 +277,6 @@ func TestSSOCallback_AuthorizationExpired_Returns400AndClearsCookie(t *testing.T
 		t.Errorf("expected state detail, got %+v", body.Details)
 	}
 }
-
-// --- ErrSSOEmailUnverified → 400 with email field, cookie cleared ---
 
 func TestSSOCallback_EmailUnverified_Returns400WithEmailDetail(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
@@ -323,8 +308,6 @@ func TestSSOCallback_EmailUnverified_Returns400WithEmailDetail(t *testing.T) {
 		t.Errorf("expected SSO_EMAIL_UNVERIFIED code, got %+v", body.Details)
 	}
 }
-
-// --- ErrSSOEmailAnotherMethod → 409 CONFLICT, cookie cleared ---
 
 func TestSSOCallback_EmailAnotherMethod_Returns409WithDetail(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
@@ -360,8 +343,6 @@ func TestSSOCallback_EmailAnotherMethod_Returns409WithDetail(t *testing.T) {
 	}
 }
 
-// --- ErrIdentityProviderFailed → 502 IDP_ERROR, cookie cleared ---
-
 func TestSSOCallback_IdPFailed_Returns502(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
@@ -387,8 +368,6 @@ func TestSSOCallback_IdPFailed_Returns502(t *testing.T) {
 	}
 }
 
-// --- unknown error → 500, cookie cleared ---
-
 func TestSSOCallback_InternalError_Returns500(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
@@ -404,8 +383,6 @@ func TestSSOCallback_InternalError_Returns500(t *testing.T) {
 	}
 	assertSSOStateCookieCleared(t, rec)
 }
-
-// --- success: logged_in → 200, session cookie, sso_state cleared ---
 
 func TestSSOCallback_LoggedIn_Returns200WithSessionCookie(t *testing.T) {
 	token, err := session.GenerateToken()
@@ -438,8 +415,6 @@ func TestSSOCallback_LoggedIn_Returns200WithSessionCookie(t *testing.T) {
 	}
 }
 
-// --- success: registered → 200, session cookie ---
-
 func TestSSOCallback_Registered_Returns200WithSessionCookie(t *testing.T) {
 	token, err := session.GenerateToken()
 	if err != nil {
@@ -467,8 +442,6 @@ func TestSSOCallback_Registered_Returns200WithSessionCookie(t *testing.T) {
 		t.Errorf("status = %q, want registered", body["status"])
 	}
 }
-
-// --- success: link_required → 200, sso_link cookie, email in body ---
 
 func TestSSOCallback_LinkRequired_Returns200WithLinkCookieAndEmail(t *testing.T) {
 	linkToken := ssolinkrequest.NewToken("link-token-value")
@@ -500,8 +473,6 @@ func TestSSOCallback_LinkRequired_Returns200WithLinkCookieAndEmail(t *testing.T)
 	}
 }
 
-// --- metrics: provider label is normalized ---
-
 func TestSSOCallback_UnknownProviderLabel_UsesUnknown(t *testing.T) {
 	// knownProvider=false → the provider path value maps to "unknown" in metrics
 	exec := &stubCompleteAuthorizationExec{
@@ -519,8 +490,6 @@ func TestSSOCallback_UnknownProviderLabel_UsesUnknown(t *testing.T) {
 		t.Errorf("status = %d, want 400", rec.Code)
 	}
 }
-
-// --- input is forwarded to Execute ---
 
 func TestSSOCallback_InputForwardedToExecute(t *testing.T) {
 	var got ssouc.CompleteAuthorizationInput
@@ -547,7 +516,6 @@ func TestSSOCallback_InputForwardedToExecute(t *testing.T) {
 	}
 }
 
-// ErrIdentityProviderFailed wrapping a cause should still map to 502.
 func TestSSOCallback_WrappedIdPFailed_Returns502(t *testing.T) {
 	wrapped := fmt.Errorf("%w: %w", ssouc.ErrIdentityProviderFailed, errInternal)
 	exec := &stubCompleteAuthorizationExec{
@@ -564,8 +532,6 @@ func TestSSOCallback_WrappedIdPFailed_Returns502(t *testing.T) {
 	}
 }
 
-// ssoauthorization.ErrSSOAuthorizationNotFound should also clear the cookie
-// and return 400 with state detail.
 func TestSSOCallback_AuthorizationNotFound_Returns400AndClearsCookie(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
@@ -582,7 +548,6 @@ func TestSSOCallback_AuthorizationNotFound_Returns400AndClearsCookie(t *testing.
 	assertSSOStateCookieCleared(t, rec)
 }
 
-// useridentity.ErrUserIdentityNotFound should map to 500 (unexpected leak).
 func TestSSOCallback_UserIdentityNotFound_Returns500(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
@@ -598,8 +563,6 @@ func TestSSOCallback_UserIdentityNotFound_Returns500(t *testing.T) {
 	}
 }
 
-// --- reauth callback tests ---
-
 // ssoCallbackRequestWithSession builds a callback request with an sso_state
 // cookie (always testSSOCookieState) and an optional session_id cookie, for
 // reauth tests.
@@ -614,7 +577,6 @@ func ssoCallbackRequestWithSession(
 	return req
 }
 
-// assertNoSSOLinkCookie asserts that the response does NOT set an sso_link cookie.
 func assertNoSSOLinkCookie(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	for _, c := range rec.Result().Cookies() {
@@ -624,8 +586,6 @@ func assertNoSSOLinkCookie(t *testing.T, rec *httptest.ResponseRecorder) {
 		}
 	}
 }
-
-// --- session_id cookie is forwarded to Execute ---
 
 func TestSSOCallback_SessionTokenForwardedToExecute(t *testing.T) {
 	const testSessionToken = "test-session-token-value"
@@ -646,8 +606,6 @@ func TestSSOCallback_SessionTokenForwardedToExecute(t *testing.T) {
 	}
 }
 
-// --- StatusReauthenticated → 200, sso_state cleared, no session / link cookies ---
-
 func TestSSOCallback_Reauth_Success_Returns200(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
 		fn: func(_ context.Context, _ ssouc.CompleteAuthorizationInput) (ssouc.CompleteAuthorizationOutput, error) {
@@ -666,15 +624,13 @@ func TestSSOCallback_Reauth_Success_Returns200(t *testing.T) {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 	assertSSOStateCookieCleared(t, rec)
-	assertNoSessionCookie(t, rec) // session_id must NOT be set for reauth
+	assertNoSessionCookie(t, rec)
 	assertNoSSOLinkCookie(t, rec)
 	body := decodeCallbackBody(t, rec)
 	if body["status"] != "reauthenticated" {
 		t.Errorf("status = %q, want reauthenticated", body["status"])
 	}
 }
-
-// --- ErrReauthUnauthorized → 401 UNAUTHORIZED ---
 
 func TestSSOCallback_Reauth_Unauthorized_Returns401(t *testing.T) {
 	exec := &stubCompleteAuthorizationExec{
@@ -695,11 +651,6 @@ func TestSSOCallback_Reauth_Unauthorized_Returns401(t *testing.T) {
 		t.Errorf("code = %q, want UNAUTHORIZED", code)
 	}
 }
-
-// --- reauth error responses: table-driven ---
-//
-// Each case verifies that the callback handler maps a reauth error to the
-// correct HTTP status, top-level code and details[0].code.
 
 func TestSSOCallback_Reauth_ErrorMapping(t *testing.T) {
 	cases := []struct {
@@ -798,9 +749,7 @@ func collectSSOCallbackMetrics(
 	return reauth, loginCounted
 }
 
-// --- metric routing: reauth callbacks count only in reauthentications_total ---
-//
-// SPEC-014: once the authorization row shows a reauth purpose, the response is
+// Once the authorization row shows a reauth purpose, the response is
 // counted in reauthentications_total{method="sso"} only. A callback whose row
 // is not found has no known purpose and stays in the SSO login metrics.
 

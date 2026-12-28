@@ -38,7 +38,7 @@ type EmailSenderWorkerParams struct {
 }
 
 // EmailSenderWorker polls for pending email notifications and processes them
-// one at a time until ctx is cancelled (design doc: interface/worker layer).
+// one at a time until ctx is cancelled.
 type EmailSenderWorker struct {
 	executor     Executor
 	logger       *slog.Logger

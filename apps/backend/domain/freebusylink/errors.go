@@ -9,8 +9,7 @@ const (
 	CodeFreeBusyLinkExpired  = "FREE_BUSY_LINK_EXPIRED"
 )
 
-// The issuance codes double as details[].code of POST /free-busy-links
-// (SPEC-015).
+// The issuance codes double as details[].code of POST /free-busy-links.
 const (
 	CodeFreeBusyLinkNoteTooLong          = "NOTE_TOO_LONG"
 	CodeFreeBusyLinkStartDatePast        = "START_DATE_PAST"

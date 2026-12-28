@@ -10,7 +10,7 @@ export type ReauthCallbackError =
   'expired' | 'identityMismatch' | 'stale' | 'passwordSet' | 'failed'
 
 // Only decides whether to skip the reauth dialog; the operation APIs check
-// the expiry on the server (SPEC-014). Exactly at the expiry counts as
+// the expiry on the server. Exactly at the expiry counts as
 // expired.
 export function isReauthenticated(
   reauthenticatedUntil: string | undefined,

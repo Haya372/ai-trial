@@ -244,7 +244,7 @@ func TestDisableTwoFactorCommand_Execute_CorrectPasswordAndCode_Disables(t *test
 }
 
 // An SSO session proves the second factor through the IdP, so only the
-// password is checked (SPEC-016).
+// password is checked.
 func TestDisableTwoFactorCommand_Execute_SSOSession_ChecksPasswordOnly(t *testing.T) {
 	f := newDisableTwoFactorFixture(t, userState{lockedUntil: new(fixedNow.Add(-time.Minute))})
 	f.ssoSession(t)
@@ -275,7 +275,7 @@ func TestDisableTwoFactorCommand_Execute_EmptyPassword_ReturnsValidationErrorWit
 	}
 }
 
-// Another tab disabled it first: nothing is compared or counted (SPEC-016).
+// Another tab disabled it first: nothing is compared or counted.
 func TestDisableTwoFactorCommand_Execute_NotEnabled_ReturnsConflictWithoutCounting(t *testing.T) {
 	f := newDisableTwoFactorFixture(t, userState{})
 	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(f.user, nil)
@@ -293,7 +293,7 @@ func TestDisableTwoFactorCommand_Execute_NotEnabled_ReturnsConflictWithoutCounti
 }
 
 // Neither a locked account nor a password reset during the comparison changes
-// the account, even with the right password and code (SPEC-011).
+// the account, even with the right password and code.
 func TestDisableTwoFactorCommand_Execute_LockedOrPasswordChanged_RejectsWithoutCounting(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -357,7 +357,7 @@ func TestDisableTwoFactorCommand_Execute_WrongPasswordOrCode_CountsOneFailure(t 
 	}
 }
 
-// A code accepted before cannot be used again (SPEC-016).
+// A code accepted before cannot be used again.
 func TestDisableTwoFactorCommand_Execute_ReusedCode_CountsFailure(t *testing.T) {
 	f := newDisableTwoFactorFixture(t, userState{})
 	f.cred, _ = f.enable(t, twofactortest.Cipher{Current: 1}, twofactortest.Hasher{Current: 1}, totp.TimeStepAt(fixedNow))

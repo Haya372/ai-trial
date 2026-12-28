@@ -76,7 +76,7 @@ func (h *TwoFactorHandler) writeDisableError(w http.ResponseWriter, r *http.Requ
 		}
 		h.logger.Warn("two-factor disable failed", "user_id", u.ID(), "reason", reason, "path", route.Pattern(r))
 		// One answer for all of them, so the response tells neither which
-		// input was wrong nor that the account is locked (SPEC-016).
+		// input was wrong nor that the account is locked.
 		response.WriteValidationError(w, []response.ErrorDetail{{
 			Field: "", Code: authuc.CodePasswordOrCodeMismatch, Message: msgPasswordOrCodeIncorrect,
 		}})

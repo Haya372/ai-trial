@@ -23,7 +23,7 @@ func NewDeleteSubscriptionCommand(
 }
 
 // Execute removes the user's own addition of a shared event from their
-// calendar (SPEC-004 "追加の取り消し"). It only ever touches the subscription
+// calendar. It only ever touches the subscription
 // row; the source event and its share links are never affected.
 func (c *DeleteSubscriptionCommand) Execute(ctx context.Context, userID, id uuid.UUID) error {
 	return c.tx.RunInTx(ctx, func(ctx context.Context) error {

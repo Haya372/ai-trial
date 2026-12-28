@@ -7,8 +7,8 @@ import (
 	"encoding/hex"
 )
 
-// tokenByteLength is 32 bytes (256 bits) of randomness, the same as session
-// tokens (ADR-033).
+// tokenByteLength is 32 bytes (256 bits) of randomness, the same as
+// session tokens.
 const tokenByteLength = 32
 
 // Token is a plaintext password reset token. It is embedded only in the reset
@@ -34,15 +34,15 @@ func NewToken(value string) Token {
 
 func (t Token) String() string { return t.value }
 
-// Hash returns the hex-encoded SHA-256 hash of the token for storage and
-// lookup (ADR-033).
+// Hash returns the hex-encoded SHA-256 hash of the token for storage
+// and lookup.
 func (t Token) Hash() TokenHash {
 	sum := sha256.Sum256([]byte(t.value))
 	return TokenHash{value: hex.EncodeToString(sum[:])}
 }
 
-// TokenHash is the stored hash of a plaintext Token (ADR-033). It must not be
-// logged either, so it never appears in error messages.
+// TokenHash is the stored hash of a plaintext Token. It must not be logged
+// either, so it never appears in error messages.
 type TokenHash struct {
 	value string
 }

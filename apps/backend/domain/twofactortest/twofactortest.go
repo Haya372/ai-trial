@@ -19,8 +19,9 @@ import (
 
 var errDecrypt = errors.New("fake cipher: ciphertext does not match user or key version")
 
-// Cipher "encrypts" by prefixing the key version and user ID, like the AAD of
-// ADR-051, so decrypting for another user or version fails as the real one does.
+// Cipher "encrypts" by prefixing the key version and user ID, like the
+// real cipher's AAD, so decrypting for another user or version fails as
+// the real one does.
 type Cipher struct {
 	Current totp.KeyVersion
 }
@@ -52,7 +53,8 @@ func header(userID uuid.UUID, version totp.KeyVersion) []byte {
 	return append(fmt.Appendf(nil, "v%d:", version), userID[:]...)
 }
 
-// Hasher computes HMAC-SHA256 as ADR-052 does, with a fixed key per version.
+// Hasher computes HMAC-SHA256 as the real hasher does, with a fixed
+// key per version.
 type Hasher struct {
 	Current totp.KeyVersion
 }

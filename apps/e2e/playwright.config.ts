@@ -11,10 +11,9 @@ import {
 
 const isCI = !!process.env.CI
 // ローカルでは、make dev/up で起動済みの環境があれば使い回す。ポートはworktreeごとに割り当てられ、
-// 他のworktreeと重ならないため、別のworktreeのサーバーに接続することはない（ADR-049）。
+// 他のworktreeと重ならないため、別のworktreeのサーバーに接続することはない。
 // CIでは毎回、ビルドした成果物からサーバーを起動する
 const reuseExistingServer = !isCI
-// このworktreeの .dev-env/ports.env に保存した番号。なければ undefined
 const worktreeSlot = (() => {
   try {
     const portsEnv = readFileSync(
@@ -84,7 +83,7 @@ export default defineConfig({
       url: `http://localhost:${mockIdpPort}/.well-known/openid-configuration`,
       env: {
         PORT: String(mockIdpPort),
-        // ブラウザとバックエンドが同じURLで到達できる発行者にする（SPEC-012）
+        // ブラウザとバックエンドが同じURLで到達できる発行者にする
         ISSUER: `http://localhost:${mockIdpPort}`,
         REDIRECT_URIS: `http://localhost:${webPort}/sso/callback`,
       },

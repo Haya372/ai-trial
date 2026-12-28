@@ -40,7 +40,7 @@ func TestSecretCipher_RoundTrip(t *testing.T) {
 	if version != 2 {
 		t.Errorf("version = %d, want newest 2", version)
 	}
-	// ADR-051 decision 1: nonce || ciphertext || tag.
+	// Layout: nonce || ciphertext || tag.
 	const nonceSize, tagSize = 12, 16
 	if got, want := len(enc.Bytes()), nonceSize+totp.SecretLength+tagSize; got != want {
 		t.Errorf("len(encrypted) = %d, want %d", got, want)
@@ -71,8 +71,9 @@ func TestSecretCipher_NonceIsRandom(t *testing.T) {
 	}
 }
 
-// The ciphertext must follow ADR-051 exactly, so it is checked against an
-// independent decryption with the HKDF-derived key and the documented AAD.
+// The ciphertext must follow the documented layout exactly, so it is checked
+// against an independent decryption with the HKDF-derived key and the
+// documented AAD.
 func TestSecretCipher_MatchesADR051Layout(t *testing.T) {
 	raw := make([]byte, 32)
 	for i := range raw {

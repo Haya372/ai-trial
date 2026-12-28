@@ -12,7 +12,7 @@ var errInvalidInput = errors.New("invalid user identity input")
 
 // UserIdentity is one IdP account linked to an account. Accounts are found by
 // Provider and Subject, not by e-mail, so a link survives an e-mail change at
-// the IdP (ADR-043). It is a separate aggregate from User.
+// the IdP. It is a separate aggregate from User.
 type UserIdentity interface {
 	ID() uuid.UUID
 	UserID() uuid.UUID

@@ -36,7 +36,6 @@ func TestNewPassword_tooLong(t *testing.T) {
 }
 
 func TestNewPassword_maxLength(t *testing.T) {
-	// 72-char password that satisfies all complexity requirements
 	p72 := "SecurePass1!" + strings.Repeat("a", 60)
 	_, err := user.NewPassword(p72)
 	if err != nil {
@@ -46,10 +45,10 @@ func TestNewPassword_maxLength(t *testing.T) {
 
 func TestNewPassword_insufficientComplexity(t *testing.T) {
 	cases := []string{
-		"alllowercase1!", // no uppercase
-		"ALLUPPERCASE1!", // no lowercase
-		"NoDigitsHere!!", // no digit
-		"NoSymbols1234A", // no symbol
+		"alllowercase1!",
+		"ALLUPPERCASE1!",
+		"NoDigitsHere!!",
+		"NoSymbols1234A",
 	}
 	for _, tc := range cases {
 		_, err := user.NewPassword(tc)
@@ -117,7 +116,6 @@ func TestNewLoginPassword_tooLong(t *testing.T) {
 }
 
 func TestNewLoginPassword_maxLength(t *testing.T) {
-	// 72-char password that satisfies all complexity requirements
 	p72 := "SecurePass1!" + strings.Repeat("a", 60)
 	_, err := user.NewLoginPassword(p72)
 	if err != nil {
@@ -142,10 +140,10 @@ func TestNewLoginPassword_nonASCII(t *testing.T) {
 
 func TestNewLoginPassword_insufficientComplexity(t *testing.T) {
 	cases := []string{
-		"alllowercase1!", // no uppercase
-		"ALLUPPERCASE1!", // no lowercase
-		"NoDigitsHere!!", // no digit
-		"NoSymbols1234A", // no symbol
+		"alllowercase1!",
+		"ALLUPPERCASE1!",
+		"NoDigitsHere!!",
+		"NoSymbols1234A",
 	}
 	for _, tc := range cases {
 		_, err := user.NewLoginPassword(tc)

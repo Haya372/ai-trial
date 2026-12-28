@@ -94,7 +94,7 @@ func (f *confirmEmailChangeFixture) request(
 }
 
 // expectLocked expects the lookup and the locks up to the link row, in the
-// order SPEC-014 fixes to avoid deadlocks.
+// order fixed to avoid deadlocks.
 func (f *confirmEmailChangeFixture) expectLocked(found, locked emailchangerequest.EmailChangeRequest) {
 	f.changes.EXPECT().FindByTokenHash(gomock.Any(), f.hash).Return(found, nil)
 	gomock.InOrder(
@@ -117,7 +117,7 @@ func TestConfirmEmailChangeCommand_Execute_ValidToken_ChangesEmailAndNotifiesPre
 	var notification emailnotification.EmailNotification
 	var saved user.User
 	// The notification is requested before the address changes, so it goes to
-	// the previous address (SPEC-014).
+	// the previous address.
 	gomock.InOrder(
 		f.notifs.EXPECT().Create(inTxMatcher{}, gomock.Any()).
 			DoAndReturn(func(_ context.Context, n emailnotification.EmailNotification) error {
@@ -197,7 +197,7 @@ func TestConfirmEmailChangeCommand_Execute_InvalidBeforeLock_ReturnsErrorWithout
 			wantErr: emailchangerequest.ErrEmailChangeRequestNotFound,
 		},
 		{
-			// Exactly 24 hours after issue counts as expired (SPEC-014).
+			// Exactly 24 hours after issue counts as expired.
 			name: "expired",
 			found: func(f *confirmEmailChangeFixture) (emailchangerequest.EmailChangeRequest, error) {
 				return f.request(t, emailchangerequest.ExpiryDuration), nil
@@ -305,7 +305,7 @@ func TestConfirmEmailChangeCommand_Execute_TakenByAnotherAccount_DeletesLinkAndC
 }
 
 // A sign-up without the advisory lock can register the same address
-// concurrently, which only the UNIQUE constraint catches (SPEC-014).
+// concurrently, which only the UNIQUE constraint catches.
 func TestConfirmEmailChangeCommand_Execute_UniqueViolation_RollsBackThenDeletesLink(t *testing.T) {
 	f := newConfirmEmailChangeFixture(t)
 	req := f.request(t, time.Hour)

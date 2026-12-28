@@ -518,7 +518,7 @@ func captureSessionCreateSSO(
 }
 
 // Another tab linked, cancelled or replaced the request while the password was
-// being compared (SPEC-012: shown as expired). The identity and session mocks
+// being compared (shown as expired). The identity and session mocks
 // have no expectations, so creating either fails the test.
 func TestLinkIdentityCommand_Execute_LinkRequestGoneInsideTx_ReturnsNotFoundError(t *testing.T) {
 	f := newLinkFixture(t)

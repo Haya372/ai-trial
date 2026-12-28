@@ -15,8 +15,8 @@ import (
 var errBrokenInvariant = errors.New("two-factor credential invariant broken")
 
 // TwoFactorCredential is a user's enabled two-factor authentication: the
-// encrypted TOTP secret and the unused recovery codes (SPEC-016). It is a
-// separate aggregate from User. Operations return a new value and leave the
+// encrypted TOTP secret and the unused recovery codes. It is a separate
+// aggregate from User. Operations return a new value and leave the
 // receiver unchanged.
 type TwoFactorCredential interface {
 	UserID() uuid.UUID
@@ -27,9 +27,9 @@ type TwoFactorCredential interface {
 	CreatedAt() time.Time
 	RecoveryCodes() []RecoveryCode
 	// VerifyCode returns ErrTotpCodeMismatch unless plainCode matches a step
-	// after LastUsedTimeStep. On a match the result records that step and,
-	// if KeyVersion is older than cipher's newest, holds the secret
-	// re-encrypted with the newest key (ADR-051 decision 7).
+	// after LastUsedTimeStep. On a match the result records that step and, if
+	// KeyVersion is older than cipher's newest, holds the secret re-encrypted
+	// with the newest key.
 	VerifyCode(
 		cipher totp.SecretCipher,
 		plainCode string,
@@ -71,8 +71,8 @@ type EnableParams struct {
 	UserID          uuid.UUID
 	EncryptedSecret totp.EncryptedSecret
 	KeyVersion      totp.KeyVersion
-	// LastUsedTimeStep is the step of the code that confirmed the
-	// registration, so that code cannot be used again to sign in (SPEC-016).
+	// LastUsedTimeStep is the step of the code that confirmed the registration, so
+	// that code cannot be used again to sign in.
 	LastUsedTimeStep int64
 	Now              time.Time
 }
@@ -190,9 +190,9 @@ func (c *credentialEntity) ConsumeRecoveryCode(
 	plainCode string,
 ) (RecoveryCodeConsumption, error) {
 	normalized := normalizeRecoveryCode(plainCode)
-	// A wrong-length input is not rejected early: it is hashed and compared
-	// like a wrong code, so the response time does not tell them apart
-	// (SPEC-016). No stored hash is of a wrong-length code, so it never matches.
+	// A wrong-length input is not rejected early: it is hashed and compared like a
+	// wrong code, so the response time does not tell them apart. No stored hash is
+	// of a wrong-length code, so it never matches.
 	hashes := make(map[totp.KeyVersion]CodeHash)
 	matched := -1
 	for i, rc := range c.recoveryCodes {

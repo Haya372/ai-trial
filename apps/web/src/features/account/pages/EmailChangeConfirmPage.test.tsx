@@ -182,7 +182,6 @@ describe('EmailChangeConfirmPage', () => {
       expect(button).toBeDisabled()
       expect(button).toHaveAttribute('aria-busy', 'true')
     })
-    // Second click should not call the API again
     fireEvent.click(screen.getByRole('button', { name: SUBMIT_BUTTON }))
     expect(confirmEmailChange).toHaveBeenCalledTimes(1)
   })

@@ -56,7 +56,7 @@ type twoFactorLoginResponseBody struct {
 
 // CompleteLogin handles POST /auth/login/two-factor. The two_factor cookie is
 // expired on success and on every 410; a wrong code keeps it, because the
-// challenge stays usable until it expires (SPEC-016).
+// challenge stays usable until it expires.
 func (h *TwoFactorLoginHandler) CompleteLogin(w http.ResponseWriter, r *http.Request) {
 	c, err := r.Cookie(twoFactorCookieName)
 	if err != nil || c.Value == "" {
@@ -116,7 +116,7 @@ func (h *TwoFactorLoginHandler) writeError(
 		h.count(ctx, "locked", factor)
 		h.logger.Warn("two-factor login failed", "reason", "locked", "path", route.Pattern(r))
 		// The same answer as a wrong code, so the response does not reveal
-		// the lock (SPEC-016).
+		// the lock.
 		response.WriteError(w, http.StatusUnauthorized, errCodeUnauthorized, msgCodeIncorrect)
 
 	case errors.Is(err, twofactorchallenge.ErrTwoFactorChallengeNotFound),
@@ -131,7 +131,7 @@ func (h *TwoFactorLoginHandler) writeError(
 }
 
 // writeGone sends the user back to the password step, so the cookie that can
-// no longer be used is expired too (SPEC-016).
+// no longer be used is expired too.
 func (h *TwoFactorLoginHandler) writeGone(w http.ResponseWriter, ctx context.Context) {
 	h.count(ctx, "expired", authuc.SecondFactorUnknown)
 	clearTwoFactorCookie(w)

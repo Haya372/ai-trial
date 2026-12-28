@@ -49,8 +49,7 @@ func TestNewEmail_invalid_ErrorIsErrInvalidEmailAndOmitsTheInput(t *testing.T) {
 	if !errors.Is(err, user.ErrInvalidEmail) {
 		t.Errorf("NewEmail(invalid) error = %v, want %v", err, user.ErrInvalidEmail)
 	}
-	// Callers wrap and log this error, so the input must not appear in it
-	// (data-handling-guidelines).
+	// Callers wrap and log this error, so the input must not appear in it.
 	if err != nil && strings.Contains(err.Error(), "secret-local-part") {
 		t.Errorf("error must not contain the input: %v", err)
 	}

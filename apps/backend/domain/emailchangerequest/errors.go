@@ -8,7 +8,7 @@ const (
 )
 
 // The messages intentionally omit the token, its hash and the new address,
-// which must never reach logs (data-handling-guidelines).
+// which must never reach logs.
 var (
 	ErrEmailChangeRequestNotFound = domain.NewDomainError(
 		CodeEmailChangeRequestNotFound, "email change request not found",

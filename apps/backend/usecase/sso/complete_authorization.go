@@ -45,7 +45,7 @@ type CompleteAuthorizationOutput struct {
 }
 
 // CompleteAuthorizationCommand processes the IdP callback and branches into
-// logged_in, registered or link_required (SPEC-012).
+// logged_in, registered or link_required.
 type CompleteAuthorizationCommand struct {
 	registry     *IdentityProviderRegistry
 	authRepo     ssoauthorization.Repository
@@ -86,59 +86,53 @@ func NewCompleteAuthorizationCommand(
 func (c *CompleteAuthorizationCommand) Execute(
 	ctx context.Context, in CompleteAuthorizationInput,
 ) (CompleteAuthorizationOutput, error) {
-	// Step 1: provider must be registered.
 	idp, err := c.registry.Get(in.Provider)
 	if err != nil {
 		return CompleteAuthorizationOutput{}, fmt.Errorf("complete authorization: %w", err)
 	}
 
-	// Step 2: state must match the cookie (login CSRF prevention, SPEC-012).
+	// State must match the cookie (login CSRF prevention).
 	if err := validateSSOState(in.CookieState, in.State); err != nil {
 		return CompleteAuthorizationOutput{}, err
 	}
 
-	// Step 3: consume the authorization record inside a transaction so
+	// Consume the authorization record inside a transaction so
 	// concurrent callbacks for the same state serialize on the row lock.
 	// The purpose is returned even on failure so the caller can record it
-	// in the correct metric (SPEC-014).
+	// in the correct metric.
 	now := c.clock.Now()
 	auth, purpose, err := c.consumeAuthorization(ctx, in.Provider, in.State, now)
 	if err != nil {
 		return CompleteAuthorizationOutput{Purpose: purpose}, err
 	}
 
-	// Step 4: branch on purpose.
 	switch auth.Purpose() {
 	case ssoauthorization.PurposeReauth:
 		return c.handleReauth(ctx, in, idp, auth, now)
 	case ssoauthorization.PurposeLogin:
 		fallthrough
 	default:
-		// PurposeLogin: existing SSO login/register/link flow.
 		return c.handleLogin(ctx, in, idp, auth, now)
 	}
 }
 
-// handleLogin runs the existing SSO login / register / link flow (SPEC-012).
+// handleLogin runs the SSO login / register / link flow.
 func (c *CompleteAuthorizationCommand) handleLogin(
 	ctx context.Context, in CompleteAuthorizationInput, idp IdentityProvider,
 	auth ssoauthorization.SSOAuthorization, now time.Time,
 ) (CompleteAuthorizationOutput, error) {
-	// Exchange the code with the IdP within a 2-second budget.
 	claims, err := exchangeCode(ctx, idp, in.Code, auth)
 	if err != nil {
 		return CompleteAuthorizationOutput{}, err
 	}
 
-	// Check if the IdP account is already linked (outside tx).
 	identity, linked, err := c.checkIdentityLinked(ctx, in.Provider, claims.Subject)
 	if err != nil {
 		return CompleteAuthorizationOutput{}, err
 	}
 	if linked {
 		// Already linked: log in without checking email or email_verified,
-		// even while the account is locked, and leave the users row as is
-		// (SPEC-012).
+		// even while the account is locked, and leave the users row as is.
 		var out CompleteAuthorizationOutput
 		if err := c.tx.RunInTx(ctx, func(ctx context.Context) error {
 			o, err := c.issueSessionInTx(ctx, identity, now)
@@ -150,7 +144,7 @@ func (c *CompleteAuthorizationCommand) handleLogin(
 		return out, nil
 	}
 
-	// Unlinked — check email_verified first (SPEC-012 priority).
+	// Unlinked — check email_verified first.
 	if !claims.EmailVerified {
 		return CompleteAuthorizationOutput{}, ErrSSOEmailUnverified
 	}
@@ -159,36 +153,32 @@ func (c *CompleteAuthorizationCommand) handleLogin(
 		return CompleteAuthorizationOutput{}, fmt.Errorf("%w: %w", ErrIdentityProviderFailed, err)
 	}
 
-	// Advisory lock + re-check + branch.
 	return c.handleUnlinked(ctx, in.Provider, claims.Subject, email, claims.Name, now)
 }
 
-// handleReauth processes the IdP callback for a reauth authorization
-// (SPEC-014). The steps run in the order the spec defines.
+// handleReauth processes the IdP callback for a reauth authorization.
+// The steps run in the order the spec defines.
 func (c *CompleteAuthorizationCommand) handleReauth(
 	ctx context.Context, in CompleteAuthorizationInput, idp IdentityProvider,
 	auth ssoauthorization.SSOAuthorization, now time.Time,
 ) (CompleteAuthorizationOutput, error) {
 	out := CompleteAuthorizationOutput{Purpose: ssoauthorization.PurposeReauth}
 
-	// Steps 1-3: session, session user and password checks before the IdP round-trip.
+	// Session, session user and password checks run before the IdP round-trip.
 	sess, u, err := c.resolveReauthSession(ctx, in.SessionToken, auth)
 	if err != nil {
 		return out, err
 	}
 
-	// Step 4: exchange the code with the IdP.
 	claims, err := exchangeCode(ctx, idp, in.Code, auth)
 	if err != nil {
 		return out, err
 	}
 
-	// Steps 5-6: linked identity and auth_time checks.
 	if err := c.verifyReauthClaims(ctx, u.ID(), in.Provider, claims, auth); err != nil {
 		return out, err
 	}
 
-	// Step 7: re-check the password under a users row lock and mark the session.
 	if err := c.markReauthenticated(ctx, u.ID(), sess, now); err != nil {
 		return out, err
 	}
@@ -197,9 +187,9 @@ func (c *CompleteAuthorizationCommand) handleReauth(
 	return out, nil
 }
 
-// resolveReauthSession resolves the caller's session and user (step 1),
-// checks the session user against the authorization's user (step 2) and
-// rejects users with a password (step 3).
+// resolveReauthSession resolves the caller's session and user,
+// checks the session user against the authorization's user and
+// rejects users with a password.
 func (c *CompleteAuthorizationCommand) resolveReauthSession(
 	ctx context.Context, token string, auth ssoauthorization.SSOAuthorization,
 ) (session.Session, user.User, error) {
@@ -232,7 +222,7 @@ func (c *CompleteAuthorizationCommand) resolveReauthSession(
 }
 
 // verifyReauthClaims checks that the ID token belongs to the identity linked
-// to the user (step 5) and that auth_time shows a fresh login (step 6).
+// to the user and that auth_time shows a fresh login.
 func (c *CompleteAuthorizationCommand) verifyReauthClaims(
 	ctx context.Context, userID uuid.UUID, provider string, claims IdPClaims,
 	auth ssoauthorization.SSOAuthorization,
@@ -256,7 +246,7 @@ func (c *CompleteAuthorizationCommand) verifyReauthClaims(
 }
 
 // markReauthenticated locks the users row, re-checks that the user still has
-// no password, and sets the session's reauthenticated_at (step 7). The lock
+// no password, and sets the session's reauthenticated_at. The lock
 // guards against a password set or account deletion during the IdP round-trip.
 func (c *CompleteAuthorizationCommand) markReauthenticated(
 	ctx context.Context, userID uuid.UUID, sess session.Session, now time.Time,
@@ -284,7 +274,7 @@ func (c *CompleteAuthorizationCommand) markReauthenticated(
 
 // exchangeCode exchanges the authorization code within idpTimeout and
 // reports every failure, including an unusable ID token, as
-// ErrIdentityProviderFailed (502, SPEC-012).
+// ErrIdentityProviderFailed (502).
 func exchangeCode(
 	ctx context.Context, idp IdentityProvider, code string, auth ssoauthorization.SSOAuthorization,
 ) (IdPClaims, error) {
@@ -303,7 +293,7 @@ func exchangeCode(
 }
 
 // validateSSOState returns ErrSSOStateMismatch when the cookie is absent or
-// does not equal the body state (SPEC-012 login CSRF prevention).
+// does not equal the body state (login CSRF prevention).
 func validateSSOState(cookie, state string) error {
 	if cookie == "" || cookie != state {
 		return ErrSSOStateMismatch
@@ -328,7 +318,7 @@ func (c *CompleteAuthorizationCommand) checkIdentityLinked(
 
 // consumeAuthorization fetches, verifies and deletes the authorization record
 // in a transaction. The purpose is returned even on failure so the caller can
-// record it in the correct metric (SPEC-014).
+// record it in the correct metric.
 // The row lock serializes concurrent callbacks for the same state, so the
 // second one finds no record (one-shot).
 func (c *CompleteAuthorizationCommand) consumeAuthorization(
@@ -343,10 +333,10 @@ func (c *CompleteAuthorizationCommand) consumeAuthorization(
 			return fmt.Errorf("find authorization: %w", err)
 		}
 		// Capture the purpose before Verify so it is available even on rollback
-		// for metric routing (SPEC-014).
+		// for metric routing.
 		purpose = a.Purpose()
 		if err := a.Verify(provider, now); err != nil {
-			// Returning the error rolls the transaction back (SPEC-012).
+			// Returning the error rolls the transaction back.
 			return err
 		}
 		if err := c.authRepo.Delete(ctx, stateHash); err != nil {
@@ -450,7 +440,7 @@ func (c *CompleteAuthorizationCommand) register(
 
 // registrationError maps a unique violation during SSO registration (a
 // concurrent sign-up took the email or the IdP account) to
-// ErrIdentityProviderFailed, which SPEC-012 returns as 502. Any other error,
+// ErrIdentityProviderFailed, which is returned as 502. Any other error,
 // such as a database failure, stays an internal error.
 func registrationError(op string, err error) error {
 	if errors.Is(err, user.ErrEmailTaken) || errors.Is(err, useridentity.ErrIdentityAlreadyLinked) {

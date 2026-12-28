@@ -9,7 +9,7 @@ const (
 	CodeRecoveryCodeMismatch    = "RECOVERY_CODE_MISMATCH"
 )
 
-// The messages never include the submitted code (data-handling-guidelines).
+// The messages never include the submitted code.
 var (
 	ErrTwoFactorNotEnabled = domain.NewDomainError(
 		CodeTwoFactorNotEnabled,

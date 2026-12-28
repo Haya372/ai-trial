@@ -14,7 +14,7 @@ import (
 var ErrEmptyDSN = errors.New("database DSN is required")
 
 // registerUTCTimestamptz makes timestamptz values scan as UTC so API responses
-// do not depend on the server's local time zone (ADR-036).
+// do not depend on the server's local time zone.
 func registerUTCTimestamptz(m *pgtype.Map) {
 	m.RegisterType(&pgtype.Type{
 		Name:  "timestamptz",

@@ -165,7 +165,7 @@ func TestRoute_EnableTwoFactorAuthentication_wrongCode_returns400KeepingRegistra
 	cookie, secret := startedRegistration(t, router, testAliceEmail)
 	userID := getUserIDFromCookie(t, router, cookie)
 
-	// Two steps back is outside the accepted window (SPEC-016).
+	// Two steps back is outside the accepted window.
 	got := postEnableTwoFactorRoute(t, router, cookie,
 		routeTestCodeAt(t, secret, time.Now().Add(-2*totp.PeriodSeconds*time.Second)))
 

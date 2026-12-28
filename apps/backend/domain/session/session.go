@@ -7,8 +7,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// ReauthenticationWindow is how long a successful reauthentication lasts
-// (SPEC-014).
+// ReauthenticationWindow is how long a successful reauthentication lasts.
 const ReauthenticationWindow = 10 * time.Minute
 
 type Session interface {
@@ -20,7 +19,7 @@ type Session interface {
 	ReauthenticatedAt() *time.Time
 	MarkReauthenticated(now time.Time) Session
 	// IsReauthenticated treats exactly ReauthenticationWindow after the
-	// reauthentication as expired (SPEC-014).
+	// reauthentication as expired.
 	IsReauthenticated(now time.Time) bool
 	// ReauthenticatedUntil is nil unless IsReauthenticated(now).
 	ReauthenticatedUntil(now time.Time) *time.Time

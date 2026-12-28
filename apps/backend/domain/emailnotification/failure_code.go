@@ -6,7 +6,7 @@ import (
 )
 
 // FailureCode records why an attempt failed. It replaces the error text the
-// destination returns, which may contain the recipient address (SPEC-010).
+// destination returns, which may contain the recipient address.
 type FailureCode string
 
 const (

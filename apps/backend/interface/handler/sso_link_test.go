@@ -115,8 +115,6 @@ func newSSOLinkHandler(
 	return handler.NewSSOLinkHandler(g, c, l, mp, testLogger)
 }
 
-// completeLinkRequest builds a POST to /auth/sso/links/current with optional
-// sso_link cookie and JSON body.
 func completeLinkRequest(t *testing.T, cookieValue string, withCookie bool, body io.Reader) *http.Request {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, ssoLinkPath, body)
@@ -388,8 +386,6 @@ func assertLinkTokenNotLogged(t *testing.T, logs *bytes.Buffer) {
 	}
 }
 
-// --- CompleteLink tests ---
-
 const (
 	testLinkProvider = "test-provider"
 	testLinkUserID   = "11111111-1111-1111-1111-111111111111"
@@ -441,7 +437,6 @@ func TestSSOLinkHandler_CompleteLink_success_returns200WithSessionAndExpiresCook
 	if body["id"] == nil || body["email"] == nil || body["displayName"] == nil {
 		t.Errorf("body missing user fields: %v", body)
 	}
-	// session_id cookie must be set
 	var sessionCookie *http.Cookie
 	for _, c := range rec.Result().Cookies() {
 		if c.Name == testSessionCookieName {
@@ -451,9 +446,7 @@ func TestSSOLinkHandler_CompleteLink_success_returns200WithSessionAndExpiresCook
 	if sessionCookie == nil || sessionCookie.Value == "" {
 		t.Error("expected session_id cookie")
 	}
-	// sso_link cookie must be expired
 	assertSSOLinkCookieCleared(t, rec)
-	// metric
 	assertCompletionsCounter(t, reader, testLinkProvider, "linked")
 }
 
@@ -568,7 +561,7 @@ func TestSSOLinkHandler_CompleteLink_identityConflict_returns409WithMetric(t *te
 	if body.Code != "CONFLICT" {
 		t.Errorf("code = %q, want CONFLICT", body.Code)
 	}
-	// ADR-013 requires field, code and message on every detail; this
+	// Every detail requires field, code and message; this
 	// conflict is not about a request field, so field is empty.
 	if len(body.Details) != 1 {
 		t.Fatalf("details = %v, want exactly one", body.Details)
@@ -670,7 +663,7 @@ const (
 )
 
 // The wrong password, the wrong code and the lock all get the same 401 body
-// so a caller cannot tell which factor was wrong (SPEC-016).
+// so a caller cannot tell which factor was wrong.
 func TestSSOLinkHandler_CompleteLink_rejections_return401WithSameBodyAndMetric(t *testing.T) {
 	tests := []struct {
 		name       string

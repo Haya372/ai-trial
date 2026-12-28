@@ -71,7 +71,7 @@ export function useChangePasswordForm({
       onUnauthorized()
       return
     }
-    // SPEC-014: refetch after every response, since another tab may have
+    // Refetch after every response, since another tab may have
     // changed the account; a successful change also extends the
     // reauthentication.
     onAccountStale()

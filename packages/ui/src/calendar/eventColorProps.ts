@@ -1,7 +1,6 @@
 import { tagColorVars } from '../tag/tagColorTokens'
 import type { CalendarEvent } from './types'
 
-// Returns the FullCalendar EventInput color props for the given event.
 // When no tags are attached, returns {} so FullCalendar keeps its default color.
 export function eventColorProps(e: CalendarEvent): {
   color?: string

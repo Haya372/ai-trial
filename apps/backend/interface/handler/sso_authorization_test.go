@@ -197,10 +197,6 @@ func TestSSOAuthorizationHandler_CreateAuthorization_IdPFailed_UsesCallbackMessa
 	}
 }
 
-// --- reauth tests ---
-
-// serveCreateAuthorizationWithBody serves a CreateAuthorization request with a JSON body,
-// optional ctxkey.User, and the client IP set.
 func serveCreateAuthorizationWithBody(
 	t *testing.T,
 	exec handler.CreateAuthorizationExecutor,
@@ -230,7 +226,6 @@ func serveCreateAuthorizationWithBody(
 	return rec
 }
 
-// buildPasswordlessUserForHandler builds a passwordless user for handler tests.
 func buildPasswordlessUserForHandler(t *testing.T) user.User {
 	t.Helper()
 	email, err := user.NewEmail("reauth@example.com")
@@ -284,7 +279,6 @@ func TestSSOAuthorizationHandler_Reauth_NoSession_Returns401(t *testing.T) {
 		return ssouc.CreateAuthorizationOutput{}, nil
 	}}
 
-	// No ctxkey.User set → 401
 	rec := serveCreateAuthorizationWithBody(t, exec, `{"purpose":"reauth"}`, nil)
 
 	if rec.Code != http.StatusUnauthorized {
@@ -329,7 +323,6 @@ func TestSSOAuthorizationHandler_Login_Branch_DefaultsToLogin(t *testing.T) {
 		}, nil
 	}}
 
-	// Empty body → defaults to login
 	rec := serveCreateAuthorizationWithBody(t, exec, "", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())

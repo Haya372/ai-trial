@@ -3,12 +3,10 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { cn } from 'cn'
 
-// Re-export primitive parts directly
 const Dialog = DialogPrimitive.Root
 const DialogTrigger = DialogPrimitive.Trigger
 const DialogClose = DialogPrimitive.Close
 
-// DialogContent: Portal + Backdrop + Popup wrapper
 type DialogContentProps = Omit<DialogPrimitive.Popup.Props, 'className'>
 
 function DialogContent({ children, ...props }: DialogContentProps) {
@@ -43,7 +41,6 @@ function DialogContent({ children, ...props }: DialogContentProps) {
   )
 }
 
-// DialogHeader
 type DialogHeaderProps = Omit<React.HTMLAttributes<HTMLDivElement>, 'className'>
 
 function DialogHeader({ ...props }: DialogHeaderProps) {
@@ -56,7 +53,6 @@ function DialogHeader({ ...props }: DialogHeaderProps) {
   )
 }
 
-// DialogFooter
 type DialogFooterProps = Omit<React.HTMLAttributes<HTMLDivElement>, 'className'>
 
 function DialogFooter({ ...props }: DialogFooterProps) {
@@ -69,7 +65,6 @@ function DialogFooter({ ...props }: DialogFooterProps) {
   )
 }
 
-// DialogTitle
 type DialogTitleProps = Omit<DialogPrimitive.Title.Props, 'className'>
 
 function DialogTitle({ ...props }: DialogTitleProps) {
@@ -82,7 +77,6 @@ function DialogTitle({ ...props }: DialogTitleProps) {
   )
 }
 
-// DialogDescription
 type DialogDescriptionProps = Omit<
   DialogPrimitive.Description.Props,
   'className'

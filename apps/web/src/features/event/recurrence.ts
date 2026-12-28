@@ -21,8 +21,8 @@ export interface ZonedDateParts {
 export function isRecurringEvent<
   T extends Pick<EventResponse, 'recurringSeries' | 'isSubscribed'>,
 >(event: T): event is T & { recurringSeries: RecurringSeriesResponse } {
-  // The API already returns null for subscribed events, but SPEC-009 makes
-  // hiding the recurrence for them a UI requirement too.
+  // The API already returns null for subscribed events, but hiding the
+  // recurrence for them is a UI requirement too.
   return event.recurringSeries != null && !event.isSubscribed
 }
 

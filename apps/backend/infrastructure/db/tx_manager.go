@@ -19,7 +19,7 @@ var _ usecase.TransactionManager = (*PgxTxManager)(nil)
 // ErrNestedTransaction is returned when RunInTx is called with a context
 // that already carries a transaction. Beginning another one would run on a
 // separate connection, so its writes would survive a rollback of the outer
-// transaction (ADR-047).
+// transaction.
 var ErrNestedTransaction = errors.New("RunInTx must not be nested")
 
 type txBeginner interface {

@@ -78,7 +78,7 @@ func TestRoute_DeleteFreeBusyLink_ownLink_returns204AndDisablesTheLink(t *testin
 		t.Errorf("expected an empty body, got %q", rec.Body.String())
 	}
 	// The view API looks the link up by token hash, so a deleted link is
-	// shown as an invalid one (SPEC-015).
+	// shown as an invalid one.
 	repo := repository.NewFreeBusyLinkRepository(routeTestPool, testTracerProvider)
 	if _, err := repo.FindByTokenHash(t.Context(), freebusylink.NewTokenHash("hash-delete")); !errors.Is(
 		err, freebusylink.ErrFreeBusyLinkNotFound,

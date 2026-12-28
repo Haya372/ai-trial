@@ -14,7 +14,7 @@ const (
 
 // MonthlyNth is the N of "the Nth weekday of every month". It is stored
 // explicitly because a date that is both the 4th and the last weekday of its
-// month cannot tell which one the user meant (SPEC-009).
+// month cannot tell which one the user meant.
 type MonthlyNth string
 
 const (

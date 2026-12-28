@@ -64,7 +64,7 @@ function SSOLinkForm({
   const { form, onSubmit, ended, serverError, notice, clearServerError } =
     useSSOLinkForm({ twoFactorEnabled, refetchLink, onLinked })
   // The mismatch concerns both inputs and goes under the last one; the other
-  // errors stay under the password as in SPEC-012.
+  // errors stay under the password.
   const codeServerError =
     serverError === 'passwordOrCodeMismatch' ? serverError : null
   const passwordServerError = codeServerError === null ? serverError : null

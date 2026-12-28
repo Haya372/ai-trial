@@ -168,7 +168,7 @@ func TestLinkIdentityCommand_Execute_TwoFactorEnabled_WrongCode_CountsFailure(t 
 			code:     func(*testing.T, *linkFixture) string { return "abcdef" },
 		},
 		{
-			// Accepted codes are not accepted again (SPEC-016).
+			// Accepted codes are not accepted again.
 			name:     "reused",
 			lastUsed: func(now time.Time) int64 { return totp.TimeStepAt(now) + 1 },
 			code: func(t *testing.T, f *linkFixture) string {
@@ -228,7 +228,7 @@ func TestLinkIdentityCommand_Execute_TwoFactorEnabled_FifthWrongCode_LocksAndReq
 	}
 }
 
-// One submission counts at most one failure (SPEC-016), so the code is not
+// One submission counts at most one failure, so the code is not
 // verified after a wrong password.
 func TestLinkIdentityCommand_Execute_TwoFactorEnabled_WrongPasswordAndCode_CountsOnce(t *testing.T) {
 	f := newLinkFixture(t)

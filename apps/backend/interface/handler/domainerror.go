@@ -26,11 +26,11 @@ type domainErrorResponse struct {
 // error mapping, so handlers don't each restate the same literal.
 const msgResourceNotFound = "Resource not found"
 
-// errCodeTooManyRequests is the error code for 429 responses (ADR-013).
+// errCodeTooManyRequests is the error code for 429 responses.
 const errCodeTooManyRequests = "TOO_MANY_REQUESTS"
 
 // retryAfterSeconds converts d to whole seconds, rounded up, with a minimum
-// of 1 (ADR-045, decision 6).
+// of 1.
 func retryAfterSeconds(d time.Duration) int {
 	secs := math.Ceil(d.Seconds())
 	if secs < 1 {
@@ -70,14 +70,13 @@ func writeDomainError(
 	}
 }
 
-// writeTooManyRequests answers a reached rate limit with Retry-After
-// (ADR-045, decision 6).
+// writeTooManyRequests answers a reached rate limit with Retry-After.
 func writeTooManyRequests(w http.ResponseWriter, le *ratelimit.LimitExceededError) {
 	w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds(le.RetryAfter)))
 	response.WriteError(w, http.StatusTooManyRequests, errCodeTooManyRequests, "Too many requests")
 }
 
-// writeValidationError answers a *domain.ValidationError with its details (ADR-013).
+// writeValidationError answers a *domain.ValidationError with its details.
 func writeValidationError(w http.ResponseWriter, ve *domain.ValidationError) {
 	details := make([]response.ErrorDetail, len(ve.Details))
 	for i, d := range ve.Details {

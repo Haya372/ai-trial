@@ -24,7 +24,7 @@ type secretCipher struct {
 	current totp.KeyVersion
 }
 
-// NewSecretCipher returns the AES-256-GCM cipher of ADR-051.
+// NewSecretCipher returns the AES-256-GCM cipher.
 func NewSecretCipher(keys MasterKeys) totp.SecretCipher {
 	aeads := make(map[totp.KeyVersion]cipher.AEAD)
 	for v, key := range keys.derive(totpKeyInfo) {
@@ -46,7 +46,7 @@ func NewSecretCipher(keys MasterKeys) totp.SecretCipher {
 }
 
 // additionalData binds a ciphertext to its row's user and key version, so a
-// ciphertext copied to another row fails to decrypt (ADR-051 decision 2).
+// ciphertext copied to another row fails to decrypt.
 // The version is written as a big-endian int16, which for the valid range
 // 1..32767 is the same two bytes as an unsigned one.
 func additionalData(userID uuid.UUID, version totp.KeyVersion) []byte {
@@ -105,7 +105,7 @@ type recoveryCodeHasher struct {
 	current totp.KeyVersion
 }
 
-// NewRecoveryCodeHasher returns the HMAC-SHA256 hasher of ADR-052.
+// NewRecoveryCodeHasher returns the HMAC-SHA256 hasher.
 func NewRecoveryCodeHasher(keys MasterKeys) twofactorcredential.RecoveryCodeHasher {
 	return &recoveryCodeHasher{keys: keys.derive(recoveryKeyInfo), current: keys.current}
 }

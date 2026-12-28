@@ -67,7 +67,7 @@ func buildSSOAuthorizationTestRouter(idpErr error, limiter ratelimit.Limiter) *c
 	h := handler.NewSSOAuthorizationHandler(create, testLogger)
 	r := chi.NewRouter()
 	r.Use(mw.ClientIP(nil))
-	// Same middleware as container.go: reauth reads the session user (SPEC-014).
+	// Same middleware as container.go: reauth reads the session user.
 	userRepo := repository.NewUserRepository(routeTestPool, testTracerProvider)
 	sessRepo := repository.NewSessionRepository(routeTestPool, testTracerProvider)
 	r.With(mw.OptionalAuth(sessRepo, userRepo, testLogger)).
@@ -223,10 +223,8 @@ func TestRoute_CreateSSOAuthorization_failedRequestsDoNotCount_returns200After30
 	}
 }
 
-// --- reauth: saved with purpose and the session user (SPEC-014) ---
-
 // Runs the reauth save against the real database, so a write outside a
-// transaction would fail here (ADR-047).
+// transaction would fail here.
 func TestRoute_CreateSSOAuthorization_reauth_returns200AndSavesPurposeAndUser(t *testing.T) {
 	setupSSORouteTest(t)
 	const email = "reauth-authz@example.com"

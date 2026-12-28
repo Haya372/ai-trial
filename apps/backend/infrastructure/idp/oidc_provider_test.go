@@ -506,7 +506,7 @@ func TestOIDCProvider_timesOutStalledRequests(t *testing.T) {
 	}
 }
 
-// The use cases bound the IdP round trips by the request context (SPEC-012),
+// The use cases bound the IdP round trips by the request context,
 // so a caller must not wait past its deadline behind another caller's
 // discovery.
 func TestOIDCProvider_waitingForDiscoveryHonorsTheContext(t *testing.T) {
@@ -569,7 +569,7 @@ func TestOIDCProvider_refetchesJWKSForAnUnknownKey(t *testing.T) {
 }
 
 // A stalled JWKS fetch keeps running in the background regardless of the
-// caller's context (ADR-043), and later verifications wait for it. The HTTP
+// caller's context, and later verifications wait for it. The HTTP
 // client timeout must end it so the next request can fetch again.
 func TestOIDCProvider_recoversFromStalledJWKSFetch(t *testing.T) {
 	p := newTestIdP(t)
@@ -649,8 +649,7 @@ func TestOIDCProvider_ExchangeCode_withoutAuthTime_returnsNilAuthTime(t *testing
 	}
 }
 
-// Signing in does not use auth_time, so an unusable one must not fail it
-// (SPEC-012).
+// Signing in does not use auth_time, so an unusable one must not fail it.
 func TestOIDCProvider_ExchangeCode_unusableAuthTime_returnsNilAuthTime(t *testing.T) {
 	for _, value := range []any{"1765447200", nil, true, map[string]any{}, json.RawMessage("1e400")} {
 		p := newTestIdP(t)

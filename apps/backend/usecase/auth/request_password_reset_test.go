@@ -66,7 +66,7 @@ func TestRequestPasswordResetCommand_Execute_KnownEmail_IssuesTokenAndRequestsEm
 	f.users.EXPECT().FindByEmail(gomock.Any(), f.login.email).Return(u, nil)
 
 	// The users row must be locked before the old token is deleted, and the
-	// old token deleted before the new one is stored (SPEC-011).
+	// old token deleted before the new one is stored.
 	var stored passwordresettoken.PasswordResetToken
 	var sent emailnotification.EmailNotification
 	gomock.InOrder(

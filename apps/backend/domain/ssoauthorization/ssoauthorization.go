@@ -11,7 +11,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/securetoken"
 )
 
-// ExpiryDuration is how long an authorization request stays usable (SPEC-012).
+// ExpiryDuration is how long an authorization request stays usable.
 const ExpiryDuration = 10 * time.Minute
 
 // codeVerifierPattern is the code_verifier syntax of RFC 7636 section 4.1:
@@ -60,15 +60,15 @@ type ssoAuthorizationEntity struct {
 }
 
 // Issue creates a login request for provider that expires ExpiryDuration after
-// now, generating its state and nonce. The caller generates codeVerifier with the
-// OAuth library (ADR-043), so this package does not depend on it. The
-// plaintext State is returned separately because it is never stored.
+// now, generating its state and nonce. The caller generates codeVerifier with
+// the OAuth library, so this package does not depend on it. The plaintext State
+// is returned separately because it is never stored.
 func Issue(provider, codeVerifier string, now time.Time) (SSOAuthorization, State, error) {
 	return issue(provider, codeVerifier, PurposeLogin, uuid.Nil, now)
 }
 
 // IssueForReauth is Issue for confirming the identity of userID, the user of
-// the session that starts the request (SPEC-014).
+// the session that starts the request.
 func IssueForReauth(
 	provider, codeVerifier string, userID uuid.UUID, now time.Time,
 ) (SSOAuthorization, State, error) {

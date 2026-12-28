@@ -22,15 +22,17 @@ type SearchFilter struct {
 	// it raw: the implementation escapes LIKE metacharacters itself.
 	Keyword string
 	// TodayStartAt splits upcoming from past events and picks each series'
-	// representative occurrence (SPEC-013).
+	// representative occurrence.
 	TodayStartAt time.Time
 	// Limit is the maximum number of events returned: a page size between 1
-	// and a few hundred (SPEC-013 uses 100).
+	// and a few hundred.
 	Limit int
 }
 
 type SearchResult struct {
-	// Events holds at most Limit events in SPEC-013 order.
+	// Events holds at most Limit events: those starting at or after
+	// TodayStartAt by start time ascending, then the earlier ones by start
+	// time descending.
 	Events []EventReadModel
 	// HasMore reports whether more than Limit events matched.
 	HasMore bool

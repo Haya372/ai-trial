@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// TestRepositoriesRunTxQueriesOnlyInTransaction enforces ADR-047: a query
+// TestRepositoriesRunTxQueriesOnlyInTransaction enforces that a query
 // that writes or takes a transaction-scoped lock must go through txQuerier,
 // which refuses to fall back to the pool.
 func TestRepositoriesRunTxQueriesOnlyInTransaction(t *testing.T) {

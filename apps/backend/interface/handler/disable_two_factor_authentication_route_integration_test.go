@@ -137,7 +137,7 @@ func TestRoute_DisableTwoFactorAuthentication_recoveryCode_disables(t *testing.T
 	assertTwoFactorRows(t, email, twoFactorDisabledRows)
 }
 
-// An SSO session disables with the password alone (SPEC-016).
+// An SSO session disables with the password alone.
 func TestRoute_DisableTwoFactorAuthentication_ssoSession_disablesWithPasswordOnly(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
@@ -199,7 +199,7 @@ func TestRoute_DisableTwoFactorAuthentication_fifthFailure_locksAndRequestsLockE
 	}
 	assertSessionExistsInDB(t, cookie.Value)
 
-	// Locked, even the right password and code are refused (SPEC-016).
+	// Locked, even the right password and code are refused.
 	got = deleteTwoFactorRoute(t, router, cookie,
 		map[string]string{fieldPassword: testPassword, fieldCode: enabled.currentCode(t)})
 	if got != want {
@@ -209,7 +209,7 @@ func TestRoute_DisableTwoFactorAuthentication_fifthFailure_locksAndRequestsLockE
 }
 
 // Another tab disabled it first: the wrong password is neither compared nor
-// counted (SPEC-016).
+// counted.
 func TestRoute_DisableTwoFactorAuthentication_notEnabled_returns409WithoutCounting(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()

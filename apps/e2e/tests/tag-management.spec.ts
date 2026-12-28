@@ -148,7 +148,6 @@ test.describe('タグ管理', () => {
       confirm.getByText('1件の予定に付与されています', { exact: false }),
     ).toBeVisible()
 
-    // キャンセルすると確認ダイアログだけが閉じ、タグは残る
     await confirm
       .getByRole('button', { name: 'キャンセル', exact: true })
       .click()
@@ -243,7 +242,6 @@ test.describe('予定へのタグ付与', () => {
     await popover.getByRole('radio', { name: '紫', exact: true }).click()
     await popover.getByRole('button', { name: '保存', exact: true }).click()
 
-    // タグの作成でフォームを離れず、作成したタグがチェック済みで一覧に並ぶ
     await expect(
       page.getByRole('checkbox', { name: '会議', exact: true }),
     ).toBeChecked()
@@ -291,7 +289,6 @@ test.describe('予定へのタグ付与', () => {
     await calendar.getByText('タグを外す予定').click()
     await expect(tagBadges(detail)).toHaveText(['重要'])
 
-    // 予定から外してもタグ自体は残る
     expect((await user.api.listTags()).map((t) => t.name)).toEqual([
       '仕事',
       '重要',

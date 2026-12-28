@@ -23,11 +23,11 @@ export function useAccountQuery() {
       throw new Error(`unexpected status ${res.status}`)
     },
     // Instead of retrying automatically, the failure state offers a reload
-    // button (SPEC-014); retries would also keep the loading state and delay
+    // button; retries would also keep the loading state and delay
     // the redirect on 401.
     retry: false,
     // Reopening the page must fetch again instead of showing the previous
-    // result, which would hide a failed fetch (SPEC-014) or show the account
+    // result, which would hide a failed fetch or show the account
     // of a user who was logged in before in the same tab.
     gcTime: 0,
   })

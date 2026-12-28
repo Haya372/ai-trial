@@ -72,7 +72,6 @@ func NewCreateEventCommand(
 func (c *CreateEventCommand) Execute(
 	ctx context.Context, userID uuid.UUID, in CreateEventInput,
 ) (CreateEventOutput, error) {
-	// Validate the first occurrence (title, endAt > startAt) before any path.
 	firstOcc, err := domainevent.New(
 		uuid.New(), userID, in.Title, in.Description, in.StartAt, in.EndAt, in.Location, in.URL,
 	)
@@ -80,7 +79,6 @@ func (c *CreateEventCommand) Execute(
 		return CreateEventOutput{}, err
 	}
 
-	// Validate tag count and duplicates before entering the transaction.
 	tags, err := domainevent.NewEventTags(in.TagIDs)
 	if err != nil {
 		return CreateEventOutput{}, toTagValidationError(err)
@@ -92,7 +90,6 @@ func (c *CreateEventCommand) Execute(
 	return c.createRecurring(ctx, userID, in, tags)
 }
 
-// createOneOff saves a single non-recurring event.
 func (c *CreateEventCommand) createOneOff(
 	ctx context.Context,
 	userID uuid.UUID,

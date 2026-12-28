@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// ExpiryDuration is how long an issued token stays usable (SPEC-011).
+// ExpiryDuration is how long an issued token stays usable.
 const ExpiryDuration = 30 * time.Minute
 
 var errBrokenInvariant = errors.New("password reset token invariant broken")

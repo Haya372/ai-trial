@@ -3,7 +3,7 @@ package user
 import "time"
 
 // LockedRowVerdict is what the users row read with FOR UPDATE allows, for a
-// password that was compared before the lock (SPEC-011).
+// password that was compared before the lock.
 type LockedRowVerdict int
 
 const (
@@ -18,7 +18,7 @@ const (
 )
 
 // JudgeLockedRow lives in the aggregate so the login and the SSO link apply
-// the same rules to the locked row (SPEC-011, SPEC-012).
+// the same rules to the locked row.
 func JudgeLockedRow(current, compared User, now time.Time) LockedRowVerdict {
 	if current.IsLocked(now) {
 		return LockedRowLocked
@@ -31,7 +31,7 @@ func JudgeLockedRow(current, compared User, now time.Time) LockedRowVerdict {
 
 // ComparePasswordOnce always spends one bcrypt comparison: a malformed
 // password and an account without a password are compared against the dummy
-// hash, so neither answers faster than a wrong password (#240, SPEC-012).
+// hash, so neither answers faster than a wrong password.
 func (u *userEntity) ComparePasswordOnce(plain string) error {
 	password, err := NewLoginPassword(plain)
 	if err != nil {

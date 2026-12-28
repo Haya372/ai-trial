@@ -160,8 +160,7 @@ func TestTwoFactorCredentialRepository_FindByUserIDForUpdate_RestoresAllFields(t
 	assertSameCredential(t, got, want)
 }
 
-// Every recovery code can be used up, which leaves the credential with none
-// (SPEC-016).
+// Every recovery code can be used up, which leaves the credential with none.
 func TestTwoFactorCredentialRepository_Find_NoRecoveryCodesLeft_RestoresWithNone(t *testing.T) {
 	setupTest(t)
 	repo := newTwoFactorRepo()

@@ -26,9 +26,9 @@ type JWKS struct {
 	Keys []JWK `json:"keys"`
 }
 
-// Signer signs ID tokens with RS256, which go-oidc accepts by default
-// (SPEC-012). Implemented with the standard library so that this dev-only
-// service adds no dependency to keep up to date.
+// Signer signs ID tokens with RS256, which go-oidc accepts by default.
+// Implemented with the standard library so that this dev-only service adds
+// no dependency to keep up to date.
 type Signer struct {
 	key *rsa.PrivateKey
 	jwk JWK

@@ -57,7 +57,7 @@ export default function TwoFactorRegistrationForm({
         className="flex flex-col gap-4"
       >
         <Text>{t('twoFactor.enable.scanQr')}</Text>
-        {/* Rendered in the browser so that the secret never leaves it (ADR-053). */}
+        {/* Rendered in the browser so that the secret never leaves it. */}
         <QRCodeSVG
           value={otpauthUri}
           title={t('twoFactor.enable.qrTitle')}

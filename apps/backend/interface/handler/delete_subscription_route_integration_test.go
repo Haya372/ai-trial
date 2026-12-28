@@ -110,7 +110,6 @@ func TestRoute_DeleteSubscription_owner_returns204AndRemovesRow(t *testing.T) {
 		t.Errorf("expected 0 event_subscriptions rows after delete, got %d", count)
 	}
 
-	// The source event itself must be untouched by removing the subscription.
 	var eventCount int
 	if err := routeTestPool.QueryRow(
 		context.Background(), "SELECT COUNT(*) FROM events WHERE id = $1", eventID,

@@ -225,7 +225,6 @@ func TestFreeBusyLinkRepository_FindByTokenHash_UnknownHashIsNotFound(t *testing
 	}
 }
 
-// Account deletion removes the user's links (SPEC-014, SPEC-015).
 func TestFreeBusyLinkRepository_UserDeletionCascadesToLinks(t *testing.T) {
 	setupTest(t)
 	u := createTestUser(t)
@@ -315,7 +314,7 @@ func TestFreeBusyLinksTable_CheckConstraints(t *testing.T) {
 		{"start not on 30 minutes", func(r *freeBusyLinkRow) { r.startMinute = 15 }},
 		{"end not on 30 minutes", func(r *freeBusyLinkRow) { r.endMinute = 1425 }},
 		// char_length counts code points, so a multi-byte note is limited by
-		// characters rather than bytes (SPEC-015).
+		// characters rather than bytes.
 		{"note of 51 characters", func(r *freeBusyLinkRow) { r.note = strings.Repeat("\u00e9", 51) }},
 		{"empty timezone", func(r *freeBusyLinkRow) { r.timezone = "" }},
 		{"timezone of 101 characters", func(r *freeBusyLinkRow) { r.timezone = strings.Repeat("a", 101) }},

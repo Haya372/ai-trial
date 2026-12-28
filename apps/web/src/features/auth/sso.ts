@@ -109,7 +109,7 @@ const reauthFailed: SSOReauthCallbackOutcome = {
 }
 
 // Used when the tab started a reauthentication. A status returned by the
-// server still wins over the purpose (SPEC-014).
+// server still wins over the purpose.
 export function toSSOReauthCallbackOutcome(
   res: completeSSOAuthorizationResponse,
 ): SSOReauthCallbackOutcome {
@@ -153,8 +153,7 @@ export function toSSOReauthCallbackOutcome(
   }
 }
 
-// redirect is a free/busy view path saved when the SSO login started
-// (SPEC-015).
+// redirect is a free/busy view path saved when the SSO login started.
 export type SSOCallbackDestination =
   | { to: 'calendar'; redirect?: string }
   | { to: 'link' }

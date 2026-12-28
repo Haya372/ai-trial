@@ -23,7 +23,7 @@ function createWrapper() {
 }
 
 describe('useEventsQuery', () => {
-  const startDate = new Date(2026, 8, 1) // 2026-09-01
+  const startDate = new Date(2026, 8, 1)
   const endDate = new Date(2026, 9, 1) // 2026-10-01（この日時を含まない）
 
   describe('UTC以外のタイムゾーン（JST）', () => {
@@ -207,7 +207,6 @@ describe('useEventsQuery', () => {
 
   it('ローディング中は isPending が true になる', async () => {
     const { getEvents } = await import('../api/generated')
-    // 解決しないPromiseで確認
     vi.mocked(getEvents).mockImplementationOnce(() => new Promise(() => {}))
 
     const { result } = renderHook(() => useEventsQuery(startDate, endDate), {
@@ -225,8 +224,8 @@ describe('useEventsQuery', () => {
       headers: new Headers(),
     } as never)
 
-    const startDate2 = new Date(2026, 9, 1) // 2026-10-01
-    const endDate2 = new Date(2026, 10, 1) // 2026-11-01
+    const startDate2 = new Date(2026, 9, 1)
+    const endDate2 = new Date(2026, 10, 1)
 
     let callCount = 0
     vi.mocked(getEvents).mockImplementation(async () => {
@@ -252,7 +251,6 @@ describe('useEventsQuery', () => {
       expect(result1.current.isSuccess).toBe(true)
       expect(result2.current.isSuccess).toBe(true)
     })
-    // 2つの異なる日付範囲で2回 API が呼ばれる
     expect(callCount).toBe(2)
   })
 })

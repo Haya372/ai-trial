@@ -63,7 +63,6 @@ func newTestWorkerWithLogs(t *testing.T, exec worker.Executor) (*worker.EmailSen
 	return w, &buf
 }
 
-// logLines decodes each JSON log line in buf.
 func logLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	t.Helper()
 	var lines []map[string]any
@@ -80,7 +79,6 @@ func logLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	return lines
 }
 
-// findLog returns the first log line with msg, or nil.
 func findLog(lines []map[string]any, msg string) map[string]any {
 	for _, l := range lines {
 		if l["msg"] == msg {
@@ -126,7 +124,7 @@ func TestEmailSenderWorker_Run_StopsWhenContextCancelled(t *testing.T) {
 	w, _, _ := newTestWorker(t, exec)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // cancel immediately
+	cancel()
 
 	done := make(chan struct{})
 	go func() {
@@ -142,8 +140,6 @@ func TestEmailSenderWorker_Run_StopsWhenContextCancelled(t *testing.T) {
 }
 
 func TestEmailSenderWorker_Run_WaitsOnNone(t *testing.T) {
-	// Return None twice, then cancel context.
-	// Worker should sleep PollInterval between iterations.
 	exec := &fakeExecutor{
 		results: []enuc.DeliveryResult{
 			{Outcome: enuc.OutcomeNone},
@@ -156,7 +152,6 @@ func TestEmailSenderWorker_Run_WaitsOnNone(t *testing.T) {
 	defer cancel()
 
 	w.Run(ctx)
-	// Should have polled at least twice (but not stacked calls).
 	if exec.calls < 2 {
 		t.Errorf("expected at least 2 Execute calls, got %d", exec.calls)
 	}
@@ -421,7 +416,6 @@ func TestEmailSenderWorker_Run_MarksSpanOfAFailure(t *testing.T) {
 	}
 }
 
-// findHistogram finds a histogram data point by metric name in ResourceMetrics.
 func findHistogram(rm metricdata.ResourceMetrics, name string) *metricdata.HistogramDataPoint[float64] {
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
@@ -435,7 +429,6 @@ func findHistogram(rm metricdata.ResourceMetrics, name string) *metricdata.Histo
 	return nil
 }
 
-// findCounter finds a sum (counter) data point by metric name.
 func findCounter(rm metricdata.ResourceMetrics, name string) *metricdata.DataPoint[int64] {
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {

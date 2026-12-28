@@ -8,7 +8,7 @@ import (
 
 // TagColor is a preset color key. The display color (HEX) for each key lives
 // only in the frontend theme, so the palette can be retuned without migrating
-// stored data (SPEC-008). The keys mirror the OpenAPI TagColor enum (ADR-019).
+// stored data. The keys mirror the OpenAPI TagColor enum.
 type TagColor string
 
 const (

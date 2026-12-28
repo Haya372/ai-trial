@@ -1,5 +1,5 @@
 // The whole value must match, not just its prefix: the router would resolve
-// a value such as /free-busy/../settings/account to another page (SPEC-015).
+// a value such as /free-busy/../settings/account to another page.
 const FREE_BUSY_PATH = /^\/free-busy\/[A-Za-z0-9_-]+$/
 
 const KEY = 'sso.redirect'

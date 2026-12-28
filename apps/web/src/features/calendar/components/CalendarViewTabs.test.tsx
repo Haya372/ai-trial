@@ -18,7 +18,6 @@ describe('CalendarViewTabs', () => {
         <CalendarViewTabs view={CALENDAR_VIEW.MONTH} onViewChange={vi.fn()} />,
       )
       const monthTab = screen.getByRole('tab', { name: /月/ })
-      // aria-selected で選択状態を確認
       expect(monthTab).toHaveAttribute('aria-selected', 'true')
     })
 

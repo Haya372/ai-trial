@@ -19,8 +19,8 @@ func NewDeleteLinkCommand(r freebusylink.Repository, tx usecase.TransactionManag
 	return &DeleteLinkCommand{repo: r, txManager: tx}
 }
 
-// Execute deletes the link userID issued. Deleting is how a link is disabled
-// (SPEC-015), so an expired link can be deleted too. A missing link and
+// Execute deletes the link userID issued. Deleting is how a link is disabled,
+// so an expired link can be deleted too. A missing link and
 // another user's link both return freebusylink.ErrFreeBusyLinkNotFound.
 func (c *DeleteLinkCommand) Execute(ctx context.Context, userID, id uuid.UUID) error {
 	if err := c.txManager.RunInTx(ctx, func(ctx context.Context) error {

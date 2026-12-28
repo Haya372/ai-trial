@@ -46,8 +46,8 @@ func NewResetPasswordCommand(
 }
 
 // Execute validates the password before looking at the token, so a malformed
-// password never consumes the reset link (SPEC-011). Errors never carry the
-// token or its hash (data-handling-guidelines).
+// password never consumes the reset link. Errors never carry the
+// token or its hash.
 func (c *ResetPasswordCommand) Execute(ctx context.Context, in ResetPasswordInput) error {
 	if err := user.ValidatePassword(in.Password); err != nil {
 		return &domain.ValidationError{Details: []domain.ValidationDetail{toValidationDetail(fieldPassword, err)}}
@@ -58,7 +58,7 @@ func (c *ResetPasswordCommand) Execute(ctx context.Context, in ResetPasswordInpu
 
 	hash := passwordresettoken.NewToken(in.Token).Hash()
 	// The lookup happens before BEGIN only to learn the user ID: the users row
-	// must be locked before the token row (SPEC-011).
+	// must be locked before the token row.
 	found, err := c.tokenRepo.FindByTokenHash(ctx, hash)
 	if err != nil {
 		return fmt.Errorf("find password reset token: %w", err)
@@ -83,7 +83,7 @@ func (c *ResetPasswordCommand) reset(
 ) error {
 	u, err := c.userRepo.FindByIDForUpdate(ctx, userID)
 	if errors.Is(err, user.ErrUserNotFound) {
-		// A deleted user is reported like an invalid link (SPEC-011).
+		// A deleted user is reported like an invalid link.
 		return fmt.Errorf("lock user %s: %w", userID, passwordresettoken.ErrPasswordResetTokenNotFound)
 	}
 	if err != nil {
@@ -107,12 +107,12 @@ func (c *ResetPasswordCommand) reset(
 		return fmt.Errorf("delete sessions: %w", err)
 	}
 	// An unused email change link must not outlive a password reset that may
-	// be recovering a hijacked account (SPEC-014).
+	// be recovering a hijacked account.
 	if err := c.changeRepo.DeleteByUserID(ctx, u.ID()); err != nil {
 		return fmt.Errorf("delete email change request: %w", err)
 	}
 	// A challenge issued with the old password must not let its holder finish
-	// signing in (SPEC-016).
+	// signing in.
 	if err := c.challengeRepo.DeleteByUserID(ctx, u.ID()); err != nil {
 		return fmt.Errorf("delete two-factor challenges: %w", err)
 	}

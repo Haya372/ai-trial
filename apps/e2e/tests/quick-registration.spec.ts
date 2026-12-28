@@ -67,7 +67,6 @@ test.describe('クイック登録', () => {
       exact: true,
     })
     const titleInput = panel.getByLabel('タイトル')
-    // タイトル入力欄に自動でフォーカスが当たる
     await expect(titleInput).toBeFocused()
     await titleInput.fill('クイック登録した予定')
     await titleInput.press('Enter')
@@ -144,7 +143,6 @@ test.describe('クイック登録', () => {
     await expect(panel.getByText('タイトルを入力してください')).toBeVisible()
     await expect(panel.getByLabel('タイトル')).toBeVisible()
 
-    // エラーを直せばそのまま登録できる
     await panel.getByLabel('タイトル').fill('入力し直した予定')
     await panel.getByLabel('タイトル').press('Enter')
 

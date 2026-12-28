@@ -89,7 +89,7 @@ func buildReissueRouteTestRouter(t *testing.T) (*chi.Mux, func(email string) (*h
 		if err != nil {
 			t.Fatalf("Enable: %v", err)
 		}
-		// Repository writes require a transaction (ADR-047).
+		// Repository writes require a transaction.
 		if err := txMgr.RunInTx(t.Context(), func(ctx context.Context) error {
 			return tfcRepo.Create(ctx, cred)
 		}); err != nil {
@@ -201,7 +201,7 @@ func TestRoute_ReissueRecoveryCodes_correctCredentials_returns10NewCodes(t *test
 		t.Errorf("last_used_time_step = %d, want the matched step", lastUsed)
 	}
 
-	// The accepted code cannot be used again (SPEC-016).
+	// The accepted code cannot be used again.
 	reused := postReissueRoute(t, router, cookie, testPassword, code)
 	if reused.code != http.StatusBadRequest || !strings.Contains(reused.body, "PASSWORD_OR_CODE_MISMATCH") {
 		t.Errorf("reused code: status = %d, want 400 PASSWORD_OR_CODE_MISMATCH: %s", reused.code, reused.body)
@@ -245,7 +245,6 @@ func TestRoute_ReissueRecoveryCodes_userIsolation_codesNotSharedAcrossUsers(t *t
 	if len(got.codes) != tfc.RecoveryCodeCount {
 		t.Errorf("recoveryCodes = %d codes, want %d", len(got.codes), tfc.RecoveryCodeCount)
 	}
-	// User B's codes must remain unchanged.
 	var countB int
 	var userIDStrB string
 	if err := routeTestPool.QueryRow(t.Context(),
@@ -261,7 +260,6 @@ func TestRoute_ReissueRecoveryCodes_userIsolation_codesNotSharedAcrossUsers(t *t
 	}
 }
 
-// recoveryCodeHashes returns the stored recovery code hashes of the user.
 func recoveryCodeHashes(t *testing.T, email string) map[string]bool {
 	t.Helper()
 	rows, err := routeTestPool.Query(t.Context(), `

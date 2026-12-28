@@ -32,7 +32,6 @@ func TestUnrestorableRecordError_ErrorContainsIDAndCause(t *testing.T) {
 	if msg == "" {
 		t.Fatal("Error() is empty")
 	}
-	// must contain the notification ID
 	if !containsString(msg, id.String()) {
 		t.Errorf("Error() = %q; want to contain notification id %s", msg, id)
 	}

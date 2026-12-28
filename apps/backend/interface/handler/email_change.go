@@ -78,7 +78,7 @@ func (h *EmailChangeHandler) RequestEmailChange(w http.ResponseWriter, r *http.R
 		return
 	}
 	// A missing newEmail never reaches openapi_types.Email's parsing, so it is
-	// answered like an unparsable one rather than as INVALID_FORMAT (SPEC-014).
+	// answered like an unparsable one rather than as INVALID_FORMAT.
 	if body.NewEmail == "" {
 		h.countRequest(r.Context(), "error_validation")
 		response.WriteError(w, http.StatusBadRequest, errCodeValidation, "Invalid request body")
@@ -97,7 +97,7 @@ func (h *EmailChangeHandler) RequestEmailChange(w http.ResponseWriter, r *http.R
 }
 
 // ConfirmEmailChange handles POST /auth/email-change. It needs no session:
-// the token alone identifies the account (SPEC-014).
+// the token alone identifies the account.
 func (h *EmailChangeHandler) ConfirmEmailChange(w http.ResponseWriter, r *http.Request) {
 	var body api.ConfirmEmailChangeJSONRequestBody
 	if err := decodeJSONBody(r, &body); err != nil {
@@ -152,8 +152,7 @@ func (h *EmailChangeHandler) countRequest(ctx context.Context, result string) {
 }
 
 // An unknown, used, replaced or expired link and a deleted account all get
-// the same 410, so the response does not tell which of them happened
-// (SPEC-014).
+// the same 410, so the response does not tell which of them happened.
 func (h *EmailChangeHandler) writeConfirmError(w http.ResponseWriter, r *http.Request, err error) {
 	var ve *domain.ValidationError
 
@@ -168,7 +167,7 @@ func (h *EmailChangeHandler) writeConfirmError(w http.ResponseWriter, r *http.Re
 		response.WriteError(w, http.StatusGone, errCodeGone, msgEmailChangeLinkInvalid)
 
 	// Only the new address's recipient can open the link, so telling them it
-	// is taken reveals nothing new (SPEC-014).
+	// is taken reveals nothing new.
 	case errors.Is(err, user.ErrEmailTaken):
 		h.countConfirm(r.Context(), "email_taken")
 		response.WriteErrorWithDetails(w, http.StatusConflict, errCodeConflict, msgEmailTaken,

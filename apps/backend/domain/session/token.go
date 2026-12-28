@@ -7,11 +7,11 @@ import (
 	"encoding/hex"
 )
 
-// tokenByteLength is 32 bytes (256 bits) of randomness per ADR-033.
+// tokenByteLength is 32 bytes (256 bits) of randomness.
 const tokenByteLength = 32
 
-// Token is a plaintext session token (ADR-033). It is sent to the client as a
-// cookie value; callers must not persist the plaintext, only its Hash().
+// Token is a plaintext session token. It is sent to the client as a cookie
+// value; callers must not persist the plaintext, only its Hash().
 type Token struct {
 	value string
 }
@@ -33,14 +33,14 @@ func NewToken(value string) Token {
 
 func (t Token) String() string { return t.value }
 
-// Hash returns the hex-encoded SHA-256 hash of the token for storage and
-// lookup (ADR-033).
+// Hash returns the hex-encoded SHA-256 hash of the token for storage
+// and lookup.
 func (t Token) Hash() TokenHash {
 	sum := sha256.Sum256([]byte(t.value))
 	return TokenHash{value: hex.EncodeToString(sum[:])}
 }
 
-// TokenHash is the stored hash of a plaintext Token (ADR-033).
+// TokenHash is the stored hash of a plaintext Token.
 type TokenHash struct {
 	value string
 }

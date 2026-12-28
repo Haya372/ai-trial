@@ -207,7 +207,7 @@ func (h *TagHandler) DeleteTag(w http.ResponseWriter, r *http.Request) {
 }
 
 // writeTagError reports a duplicate name and the tag limit as 409s with
-// distinct codes so the client can tell them apart without refetching (SPEC-008).
+// distinct codes so the client can tell them apart without refetching.
 func (h *TagHandler) writeTagError(w http.ResponseWriter, r *http.Request, err error) {
 	writeDomainError(w, r, h.logger, err, map[string]domainErrorResponse{
 		domaintag.CodeTagNotFound: {

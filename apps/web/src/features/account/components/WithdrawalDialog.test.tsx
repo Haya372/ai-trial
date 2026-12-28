@@ -95,7 +95,6 @@ describe('WithdrawalDialog', () => {
         '退会すると、予定・タグ・共有リンク・空き時間のリンクがすべて削除され、元に戻せません。あなたが共有した予定を自分のカレンダーに追加している人のカレンダーからも、その予定が消えます。',
       ),
     ).toBeInTheDocument()
-    // 破壊的な操作の色（Button の destructive variant）
     expect(submitButton()).toHaveClass('text-destructive')
     expect(cancelButton()).toBeInTheDocument()
   })

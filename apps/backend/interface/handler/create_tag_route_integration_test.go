@@ -130,7 +130,6 @@ func TestRoute_CreateTag_invalidInput_returns400WithDetails(t *testing.T) {
 	}
 }
 
-// Issue #734: json.Decoder accepted data after the object and created the tag.
 func TestRoute_CreateTag_trailingDataAfterBody_returns400AndStoresNothing(t *testing.T) {
 	setupRouteTest(t)
 	router := buildTagTestRouter()

@@ -113,8 +113,7 @@ func TestTwoFactorChallengeRepository_Create_StoresOnlyTheHash(t *testing.T) {
 	}
 }
 
-// Signing in on several devices at once must not cancel each other
-// (SPEC-016).
+// Signing in on several devices at once must not cancel each other.
 func TestTwoFactorChallengeRepository_Create_KeepsUsersOtherChallenges(t *testing.T) {
 	setupTest(t)
 	repo := newTwoFactorChallengeRepo()
