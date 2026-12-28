@@ -1,7 +1,7 @@
 # SSOログイン 仕様書
 
 - 作成日: 2026-11-30
-- 更新日: 2026-12-24（[SPEC-015](./SPEC-015-free-busy-sharing.md) により、IdPのキャンセル・エラーでログイン画面へ戻る場合の遷移先を参照として追記し、`redirect` を保存する画面にサインアップ画面を加えた）、2026-12-20（[SPEC-015](./SPEC-015-free-busy-sharing.md) により、`status = "logged_in"`・`status = "registered"` の遷移先を `redirect` に従う場合を参照として追記）、2026-12-20（[SPEC-016](./SPEC-016-two-factor-authentication.md) により、2要素認証が有効なアカウントの連携画面での認証コードの入力と表示、SSOで発行したセッションの発行方法の記録を追記）、2026-12-07（[SPEC-014](./SPEC-014-account-management.md) により、本人確認用（`purpose = reauth`）の認可リクエストと、callback の本人確認の分岐、`IdentityProvider` ポートの `auth_time` と認可URLのオプションを追加。計測の `provider` ラベルに入る値を明記）
+- 更新日: 2026-12-28（実装に合わせて、連携画面を開いたときの取得の失敗の表示と、`sso_authorizations` の行を削除する条件を修正）、2026-12-24（[SPEC-015](./SPEC-015-free-busy-sharing.md) により、IdPのキャンセル・エラーでログイン画面へ戻る場合の遷移先を参照として追記し、`redirect` を保存する画面にサインアップ画面を加えた）、2026-12-20（[SPEC-015](./SPEC-015-free-busy-sharing.md) により、`status = "logged_in"`・`status = "registered"` の遷移先を `redirect` に従う場合を参照として追記）、2026-12-20（[SPEC-016](./SPEC-016-two-factor-authentication.md) により、2要素認証が有効なアカウントの連携画面での認証コードの入力と表示、SSOで発行したセッションの発行方法の記録を追記）、2026-12-07（[SPEC-014](./SPEC-014-account-management.md) により、本人確認用（`purpose = reauth`）の認可リクエストと、callback の本人確認の分岐、`IdentityProvider` ポートの `auth_time` と認可URLのオプションを追加。計測の `provider` ラベルに入る値を明記）
 - ステータス: 承認済
 
 ## PRD参照
@@ -159,7 +159,8 @@
 - パスワードを持たないアカウントにメールアドレス + パスワードでログインした → 通常のログイン失敗と同じ表示（SSOの案内を含む）にし、失敗回数は加算しない
 - パスワードを持たないアカウントでパスワード再設定を申請した → 登録済みのアカウントとして再設定メールを送る（SPEC-011）
 - APIが500を返した・通信に失敗した（`/sso/callback`）→ ログイン画面に「SSOでのログインに失敗しました。もう一度お試しください。」を表示する
-- APIが500を返した・通信に失敗した（連携画面）→ パスワード入力欄の下に「通信に失敗しました。もう一度お試しください。」を表示し、入力したパスワードを保持する
+- APIが500を返した・通信に失敗した（連携画面の送信時、表示中の連携画面での再取得時）→ パスワード入力欄の下に「通信に失敗しました。もう一度お試しください。」を表示し、入力したパスワードを保持する
+- 連携画面を開いたときの連携待ちの状態の取得（`GET /auth/sso/links/current`）で、APIが500を返した・通信に失敗した → フォームを表示せず、「通信に失敗しました。もう一度お試しください。」を表示する
 - APIが502・500を返した・通信に失敗した（「SSOでログイン」のクリック時）→ ボタンを有効に戻し、フォームの上に「SSOでのログインを開始できませんでした。もう一度お試しください。」を表示する。ログイン・登録フォームの入力値は保持する
 
 ## 設計
@@ -207,7 +208,7 @@
 | sso_authorizations | provider | TEXT | NOT NULL | 対象のIdP。値の検証はアプリケーション層で行う |
 | sso_authorizations | code_verifier | TEXT | NOT NULL | PKCE `S256` の `code_verifier`（43〜128文字） |
 | sso_authorizations | nonce | TEXT | NOT NULL | IDトークン `nonce` 照合用 |
-| sso_authorizations | expires_at | TIMESTAMPTZ | NOT NULL | `created_at + 10分`。期限切れ・使用済みは照会・削除される |
+| sso_authorizations | expires_at | TIMESTAMPTZ | NOT NULL | `created_at + 10分`。callbackで照合に成功した行は削除する。期限切れの行は削除せずに残す |
 | sso_authorizations | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT `NOW()` | |
 | sso_authorizations | （チェック制約） | - | CHECK (`expires_at > created_at`) | |
 | sso_authorizations | （インデックス） | - | `idx_sso_authorizations_expires_at` on (`expires_at`) | 期限切れレコードの掃除バッチに使う |

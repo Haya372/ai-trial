@@ -1,7 +1,7 @@
 # 2要素認証 仕様書
 
 - 作成日: 2026-12-19
-- 更新日: 2026-12-24（[SPEC-015](./SPEC-015-free-busy-sharing.md) により、認証コード入力画面からログイン画面へ戻る遷移と、認証コード入力画面への遷移にも参照を追記）、2026-12-20（[SPEC-015](./SPEC-015-free-busy-sharing.md) により、認証コード入力画面の `redirect` による遷移先を参照として追記）
+- 更新日: 2026-12-28（実装に合わせて、連携でコードが一致しないときのステータス、登録用URIのメールアドレスのエスケープ、登録待ちの置き換え方、リカバリーコード・無効化のコードの正規化と送信条件を修正）、2026-12-24（[SPEC-015](./SPEC-015-free-busy-sharing.md) により、認証コード入力画面からログイン画面へ戻る遷移と、認証コード入力画面への遷移にも参照を追記）、2026-12-20（[SPEC-015](./SPEC-015-free-busy-sharing.md) により、認証コード入力画面の `redirect` による遷移先を参照として追記）
 - ステータス: 承認済
 
 ## PRD参照
@@ -106,7 +106,7 @@
 
 - 2つ目の要素は、TOTP（RFC 6238）に対応した認証アプリだけとする（PRDの制約）。ハッシュ関数 SHA-1、6桁、時間ステップ30秒とする（主要な認証アプリが既定で対応する値）
 - 秘密鍵は、20バイト（160ビット。RFC 4226 の推奨値）のランダム値とする。画面にはBase32（パディングなし、英大文字）で表示する
-- 登録用URIは `otpauth://totp/AI%20Trial:{登録メールアドレス}?secret={Base32の秘密鍵}&issuer=AI%20Trial&algorithm=SHA1&digits=6&period=30` とする（`{登録メールアドレス}` はURLエンコードする）
+- 登録用URIは `otpauth://totp/AI%20Trial:{登録メールアドレス}?secret={Base32の秘密鍵}&issuer=AI%20Trial&algorithm=SHA1&digits=6&period=30` とする（`{登録メールアドレス}` はURLのパスとしてエスケープする。`@`・`+` はエスケープしない）
 - コードの照合では、現在の時間ステップと、その前後1ステップ（合わせて90秒の幅）のコードを受け付ける（端末とサーバーの時計のずれを許容するため）
 - 一度受け付けたコードは再び使えない（PRDの非機能要件）。アカウントごとに最後に受け付けたコードの時間ステップを記録し、それ以前の時間ステップのコードは正しくても受け付けない。ログイン・連携・無効化・再発行・有効化の照合すべてに適用する
 - 「認証コード」入力欄は、前後の空白を除去した値が半角数字6桁でない場合、サーバーに送らず入力欄の下に「6桁の数字を入力してください」を表示する
@@ -115,7 +115,7 @@
 
 - リカバリーコードは、有効化・再発行のたびに10個発行する
 - 1個のリカバリーコードは、Crockford の Base32 の文字（`0-9`・`a-z` から `i`・`l`・`o`・`u` を除いた32文字）から、ランダムに選んだ10文字とし、5文字ごとに `-` で区切って `xxxxx-xxxxx` の形で表示する（読み間違えやすい文字を含めないため）
-- 入力されたリカバリーコードは、前後の空白・`-`・空白を除去し、英小文字に変換してから照合する。変換後が10文字でない場合も、照合したうえで正しくないものとして扱う
+- 入力されたリカバリーコードは、空白と `-` を位置にかかわらずすべて除去し、英小文字に変換してから照合する。変換後が10文字でない場合も、照合したうえで正しくないものとして扱う
 - 1個のリカバリーコードは1回だけ使える（PRDの要件）
 - リカバリーコードを表示するのは、発行したときの応答だけとする（PRDの要件）。発行後に取得できるのは未使用の個数だけとする
 - リカバリーコードの入力欄が空のまま「ログイン」をクリックした場合は、サーバーに送らず入力欄の下に「リカバリーコードを入力してください」を表示する
@@ -205,7 +205,7 @@
 #### 無効化・再発行
 
 - パスワード・コードのどちらかを空のまま送信した → サーバーに送らず、空の入力欄の下に「パスワードを入力してください」「コードを入力してください」を表示する
-- 「認証アプリのコード、またはリカバリーコード」に、前後の空白を除去して半角数字6桁の値を入力した → 認証アプリのコードとして照合する。それ以外の値はリカバリーコードとして照合する
+- 「認証アプリのコード、またはリカバリーコード」に、空白と `-` をすべて除去して半角数字6桁になる値を入力した → 認証アプリのコードとして照合する。それ以外の値はリカバリーコードとして照合する
 - 無効化にリカバリーコードを使った → 一致すれば無効にする（2要素認証の設定と一緒にリカバリーコードも削除するため、使用済みの記録はしない）
 - 再発行の「認証アプリのコード」に半角数字6桁でない値を入力した → サーバーに送らず、入力欄の下に「6桁の数字を入力してください」を表示する（再発行はリカバリーコードを受け付けない）
 - 5回目の誤入力をした → アカウントをロックし（SPEC-011）、ロック通知メールの送信を要求し、「パスワードまたはコードが正しくありません」を表示する。ログイン中のセッションは維持する
@@ -340,7 +340,7 @@
 | 1段階目の成功時、2段階目が必要（2要素認証が有効） | 200 | - | - | レスポンスボディの `status = "two_factor_required"` と Cookie `two_factor` で区別する。ログイン画面は `/login/two-factor` へ遷移する（ログイン画面の `redirect` がある場合の遷移先は [SPEC-015](./SPEC-015-free-busy-sharing.md) の「未ログインでの閲覧」に従う） |
 | 2段階目の待ちが無効（Cookieなし・不一致・期限切れ・使用済み）・退会・パスワード変更などで削除された | 410 | `GONE` | - | ログイン画面（`/login`）へ遷移し（認証コード入力画面の `redirect` がある場合の遷移先は [SPEC-015](./SPEC-015-free-busy-sharing.md) の「未ログインでの閲覧」に従う）、フォームの上に「ログインの有効期限が切れました。もう一度メールアドレスとパスワードを入力してください。」を表示する。`Set-Cookie: two_factor=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0` を付けて Cookie を失効させる |
 | 2段階目のコードが不一致・ロック中 | 401 | `UNAUTHORIZED` | - | 「コードが正しくありません」を入力欄の下に表示する（詳細仕様「表示」。誤り・再利用・ロック中を区別しない） |
-| 連携・無効化・再発行で、パスワード・コードの不一致・ロック中 | 400 | `VALIDATION_ERROR` | `PASSWORD_OR_CODE_MISMATCH` | 「パスワードまたはコードが正しくありません」を入力欄の下に表示する（詳細仕様「表示」。どちらが誤っているかを区別しない）。本人の操作のため、セッションが無効な401と区別する |
+| 無効化・再発行で、パスワード・コードの不一致・ロック中（連携は SPEC-012 のパスワードの不一致と同じ 401。下記「POST /auth/sso/links/current」を参照） | 400 | `VALIDATION_ERROR` | `PASSWORD_OR_CODE_MISMATCH` | 「パスワードまたはコードが正しくありません」を入力欄の下に表示する（詳細仕様「表示」。どちらが誤っているかを区別しない）。本人の操作のため、セッションが無効な401と区別する |
 | 無効化・再発行で、別タブでの先行無効化（すでに2要素認証が無効） | 409 | `CONFLICT` | `TWO_FACTOR_NOT_ENABLED` | ダイアログを閉じてトースト「2要素認証はすでに無効です。」を表示し、アカウント情報を取得し直す（詳細仕様のエッジケース「別のタブですでに無効にしていた状態で無効化・再発行を送信した」。パスワード・コードは照合しない） |
 | 有効化の開始・確定で、別タブで有効化が完了していた | 409 | `CONFLICT` | `TWO_FACTOR_ALREADY_ENABLED` | トースト「2要素認証はすでに有効です。」を表示し、アカウント情報を取得し直す（詳細仕様のエッジケース） |
 | 有効化の開始で、パスワードを持たない | 409 | `CONFLICT` | `PASSWORD_REQUIRED` | 画面からは通常この応答に至らない（UIで「パスワードを設定してください」の表示にする）。アカウント情報を取得し直す |
@@ -397,9 +397,8 @@
 3. `password_hash IS NULL` なら ROLLBACK して 409 `PASSWORD_REQUIRED`
 4. `user_totp_credentials` 行が存在するかを確認する。あれば ROLLBACK して 409 `TWO_FACTOR_ALREADY_ENABLED`
 5. `secret = crypto/rand.Read(20)`、`encryptedSecret = AES-256-GCM(secret, AAD = user_id + keyVersion)`（[ADR-051](../adr/ADR-051-two-factor-secret-encryption.md)。コードの照合は [ADR-053](../adr/ADR-053-totp-and-qr-code-libraries.md)）
-6. `DELETE FROM totp_registrations WHERE user_id = ?`（同じアカウントの古い登録待ちを削除）
-7. `INSERT INTO totp_registrations (user_id, encrypted_secret, key_version, session_id, expires_at = NOW() + 10分)`
-8. COMMIT して 200 `{ secret, otpauthUri }`
+6. `INSERT INTO totp_registrations (user_id, encrypted_secret, key_version, session_id, expires_at = NOW() + 10分) ON CONFLICT (user_id) DO UPDATE`（同じアカウントの古い登録待ちを置き換える）
+7. COMMIT して 200 `{ secret, otpauthUri }`
 
 #### POST /auth/me/two-factor-authentication
 
@@ -455,7 +454,7 @@
 |---|---|---|---|---|---|
 | cookie | session_id | string | 必須 | - | 操作するセッション |
 | body | password | string | 必須 | 空文字不可（画面は空のまま送信しない）。形式が不正な値は 400 にせず、ダミーハッシュと照合してから不一致として扱う（SPEC-011 のログインと同じ） | 現在のパスワード |
-| body | code | string | 操作したセッションが `issued_via = 'password'` のとき必須、`'sso'` のとき任意 | 前後の空白・`-`・空白を除去した値が、半角数字6桁（認証アプリのコードとして扱う）または10文字（リカバリーコードとして扱う。英小文字に変換する）。それ以外は送らず画面側で「6桁の数字を入力してください」等を表示する | 認証アプリのコード、またはリカバリーコード |
+| body | code | string | 操作したセッションが `issued_via = 'password'` のとき必須、`'sso'` のとき任意 | 空白と `-` をすべて除去した値が半角数字6桁なら認証アプリのコード、それ以外はリカバリーコード（英小文字に変換する）として照合する。画面は空でなければそのまま送る | 認証アプリのコード、またはリカバリーコード |
 
 ##### レスポンス（204 No Content）
 
@@ -551,7 +550,7 @@ SPEC-011 の `LoginCommand` と同じく、bcrypt の照合は行ロックを持
 |---|---|---|---|---|---|
 | cookie | two_factor | string | 必須 | - | 2段階目の待ちを特定する平文トークン。SHA-256ハッシュで `two_factor_challenges.token_hash` と照合する |
 | body | code | string | `recoveryCode` を送らない場合は必須 | 前後の空白を除去した値が半角数字6桁（画面は形式不正を送信しない。サーバーは「6桁の数字を入力してください」の判定は行わず、不正な形式は 401 のコード不一致として扱う） | 認証アプリのコード |
-| body | recoveryCode | string | `code` を送らない場合は必須 | 前後の空白・`-`・空白を除去して英小文字化した値が10文字（詳細仕様「リカバリーコード」） | リカバリーコード |
+| body | recoveryCode | string | `code` を送らない場合は必須 | 空白と `-` をすべて除去して英小文字化した値が10文字（詳細仕様「リカバリーコード」） | リカバリーコード |
 
 `code` と `recoveryCode` はどちらか一方だけを送る。両方・どちらも未指定は 400。
 
@@ -726,7 +725,7 @@ sequenceDiagram
         Reauth-->>UI: 204
     end
     UI->>Start: POST /auth/me/two-factor-authentication/registrations
-    Note over Start,DB: BEGIN → users 行 FOR UPDATE<br/>password_hash IS NULL → 409 PASSWORD_REQUIRED<br/>user_totp_credentials あり → 409 TWO_FACTOR_ALREADY_ENABLED<br/>secret 生成・暗号化<br/>DELETE old totp_registrations → INSERT new<br/>COMMIT
+    Note over Start,DB: BEGIN → users 行 FOR UPDATE<br/>password_hash IS NULL → 409 PASSWORD_REQUIRED<br/>user_totp_credentials あり → 409 TWO_FACTOR_ALREADY_ENABLED<br/>secret 生成・暗号化<br/>INSERT totp_registrations ON CONFLICT (user_id) DO UPDATE<br/>COMMIT
     Start-->>UI: 200 {secret, otpauthUri}
     UI->>User: QRコード・秘密鍵・「認証コード」入力欄を表示
     User->>UI: 認証コードを入力して「有効にする」
