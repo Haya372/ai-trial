@@ -8,7 +8,9 @@ export function useShareDetailQuery(token: string) {
   return useQuery({
     queryKey: sharesKeys.detail(token),
     queryFn: async () => {
-      const res = await getShareByToken(token)
+      // The router decodes the path param and the generated client puts it
+      // into the URL as is, so a token with / ? # would fetch another API.
+      const res = await getShareByToken(encodeURIComponent(token))
       if (res.status === 200) {
         return res.data
       }

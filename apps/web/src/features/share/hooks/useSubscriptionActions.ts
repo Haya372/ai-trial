@@ -29,7 +29,7 @@ export function useSubscriptionActions(
     setStatus('subscribing')
     setErrorMessage(null)
     try {
-      const res = await subscribeToShare(token)
+      const res = await subscribeToShare(encodeURIComponent(token))
       if (res.status === 200 || res.status === 201) {
         subscriptionIdRef.current = res.data.id
         setStatus('subscribed')
@@ -55,7 +55,7 @@ export function useSubscriptionActions(
     // 初期 isSubscribed=true の場合など id が未取得のとき冪等 POST で id を取得する
     if (subscriptionIdRef.current === null) {
       try {
-        const res = await subscribeToShare(token)
+        const res = await subscribeToShare(encodeURIComponent(token))
         if (res.status === 200 || res.status === 201) {
           subscriptionIdRef.current = res.data.id
         } else {
