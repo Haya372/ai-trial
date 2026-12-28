@@ -5,17 +5,16 @@ import (
 	"net/url"
 )
 
-// issuerEscaped is "AI Trial" escaped as the URI format of SPEC-016 writes it.
+// issuerEscaped is "AI Trial" escaped as the URI format writes it.
 const issuerEscaped = "AI%20Trial"
 
 // RegistrationURI is the otpauth URI an authenticator app reads from the QR
-// code. It contains the secret, so formatting it with fmt prints Redacted
-// (data-handling-guidelines).
+// code. It contains the secret, so formatting it with fmt prints Redacted.
 type RegistrationURI struct {
 	v string
 }
 
-// NewRegistrationURI builds the URI of SPEC-016 for accountName, the user's
+// NewRegistrationURI builds the otpauth URI for accountName, the user's
 // email address. PathEscape keeps '@' readable in the app's account name,
 // while escaping the characters that would end the label.
 func NewRegistrationURI(secret Secret, accountName string) RegistrationURI {

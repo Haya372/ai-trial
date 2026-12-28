@@ -10,7 +10,7 @@ import (
 	"github.com/Haya372/ai-trial/backend/domain/user"
 )
 
-// ExpiryDuration is how long a link request stays usable (SPEC-012).
+// ExpiryDuration is how long a link request stays usable.
 const ExpiryDuration = 10 * time.Minute
 
 var (

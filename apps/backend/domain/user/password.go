@@ -67,7 +67,7 @@ func NewLoginPassword(plain string) (LoginPassword, error) {
 
 // ValidatePassword applies NewPassword's format rules without hashing, so a
 // caller can reject a malformed password before doing work that must not run
-// for one, such as looking up a reset token (SPEC-011).
+// for one, such as looking up a reset token.
 func ValidatePassword(plain string) error {
 	return validatePlain(plain)
 }
@@ -106,7 +106,7 @@ func CompareDummyPassword(password LoginPassword) error {
 // RejectMalformedPassword runs a bcrypt comparison against the dummy hash for
 // a password that NewLoginPassword rejected, and always reports a mismatch.
 // Spending the bcrypt cost keeps a malformed password from answering faster
-// than a wrong one (#240).
+// than a wrong one.
 func RejectMalformedPassword(plain string) error {
 	if err := compareHash(dummyHash, plain); err != nil {
 		return err

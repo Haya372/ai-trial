@@ -184,7 +184,6 @@ test.describe('空き時間共有', () => {
     await expect(confirm).toBeHidden()
     await expect(page.getByText('リンクを無効にしました')).toBeVisible()
     await expect(page.getByText('Bさん', { exact: true })).toHaveCount(0)
-    // 無効にしたリンク以外は一覧に残る
     await expect(page.getByText('Cさん', { exact: true })).toBeVisible()
 
     await signIn(viewer)

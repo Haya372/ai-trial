@@ -21,7 +21,7 @@ const LOGIN_FAILED_MESSAGE =
 const EMAIL_UNVERIFIED_MESSAGE =
   'IdPでメールアドレスが確認されていないため、SSOでログインできません。'
 
-// 認可リクエストの作成は同一IPから10分間に30回までのため（SPEC-012）、
+// 認可リクエストの作成は同一IPから10分間に30回までのため、
 // ローカルで reuseExistingServer のまま短時間に何度も再実行すると上限に達しうる
 
 const newEmail = () => `e2e-sso-${randomUUID()}@example.com`

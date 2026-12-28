@@ -33,8 +33,8 @@ type userResponseBody struct {
 	DisplayName string              `json:"displayName"`
 }
 
-// loggedInResponseBody keeps the user fields at the top level, as SPEC-001
-// returned them, and only adds status (SPEC-016).
+// loggedInResponseBody keeps the user fields at the top level and only adds
+// status.
 type loggedInResponseBody struct {
 	userResponseBody
 
@@ -55,7 +55,7 @@ const (
 	metricLogins        = "logins_total"
 	labelTwoFactorState = "two_factor_state"
 	// The second factor of a login is counted by two_factor_challenges_total,
-	// so logins_total always labels it "-" (SPEC-016).
+	// so logins_total always labels it "-".
 	secondFactorNone = "-"
 
 	errCodeConflict     = "CONFLICT"
@@ -237,7 +237,7 @@ func twoFactorStateLabel(out *authuc.LoginOutput) string {
 
 // countLogin records logins_total. twoFactorState is "unknown" for every
 // failure: a rejected login never looks up the credential, so that its 401
-// cannot depend on two-factor authentication (SPEC-016).
+// cannot depend on two-factor authentication.
 func (h *AuthHandler) countLogin(ctx context.Context, result, twoFactorState string) {
 	h.loginsCounter.Add(ctx, 1, metric.WithAttributes(
 		attribute.String(labelResult, result),

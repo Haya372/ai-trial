@@ -52,7 +52,6 @@ func TestRoute_Signup_errorCases(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()
 
-	// pre-create user for duplicate test
 	router.ServeHTTP(httptest.NewRecorder(), signupRequest(t, "dup@ex.com"))
 
 	tests := []struct {

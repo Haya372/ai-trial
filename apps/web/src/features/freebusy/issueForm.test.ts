@@ -28,8 +28,6 @@ function detail(code: string, field = ''): ValidationErrorDetail {
   return { code: code as never, field, message: '' }
 }
 
-// ---- defaultIssueFormValues ------------------------------------------------
-
 describe('defaultIssueFormValues', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
@@ -77,8 +75,6 @@ describe('defaultIssueFormValues', () => {
   })
 })
 
-// ---- expiresAtForEndDate ---------------------------------------------------
-
 describe('expiresAtForEndDate', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
@@ -108,14 +104,11 @@ describe('expiresAtForEndDate', () => {
   })
 })
 
-// ---- validateIssueForm ----------------------------------------------------
-
 describe('validateIssueForm', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
   })
 
-  // --- recipientNote ---
   it('宛先メモが50文字 → エラーなし', () => {
     vi.stubEnv('TZ', 'UTC')
     const now = new Date('2027-01-04T10:00:00Z')
@@ -169,7 +162,6 @@ describe('validateIssueForm', () => {
     expect(errors.recipientNote).toBeUndefined()
   })
 
-  // --- startDate ---
   it('開始日が空 → periodRequired (startDate)', () => {
     vi.stubEnv('TZ', 'UTC')
     const now = new Date('2027-01-04T10:00:00Z')
@@ -208,7 +200,6 @@ describe('validateIssueForm', () => {
     expect(errors.startDate).toBe('startDatePast')
   })
 
-  // --- endDate ---
   it('終了日が空 → periodRequired (endDate)', () => {
     vi.stubEnv('TZ', 'UTC')
     const now = new Date('2027-01-04T10:00:00Z')
@@ -245,7 +236,6 @@ describe('validateIssueForm', () => {
     expect(errors.endDate).toBe('endBeforeStart')
   })
 
-  // --- period ---
   it('期間がちょうど60日 → エラーなし', () => {
     vi.stubEnv('TZ', 'UTC')
     const now = new Date('2027-01-04T10:00:00Z')
@@ -275,7 +265,6 @@ describe('validateIssueForm', () => {
     expect(errors.period).toBe('periodTooLong')
   })
 
-  // --- weekdays ---
   it('曜日が空 → noWeekday', () => {
     vi.stubEnv('TZ', 'UTC')
     const now = new Date('2027-01-04T10:00:00Z')
@@ -303,7 +292,6 @@ describe('validateIssueForm', () => {
     expect(errors.weekdays).toBe('noMatchingDay')
   })
 
-  // --- timeWindow ---
   it('開始≥終了 → invalidTimeWindow', () => {
     vi.stubEnv('TZ', 'UTC')
     const now = new Date('2027-01-04T10:00:00Z')
@@ -394,7 +382,7 @@ describe('validateIssueForm', () => {
       expiresAt: '2027-03-15T00:00',
     })
     const errors = validateIssueForm(v, now)
-    // D1: サマータイム切り替えを含む日は画面では拒否しない
+    // サマータイム切り替えを含む日は画面では拒否しない
     expect(errors.timeWindow).toBeUndefined()
     expect(errors.weekdays).toBeUndefined()
   })
@@ -419,7 +407,6 @@ describe('validateIssueForm', () => {
     expect(errors.weekdays).toBeUndefined()
   })
 
-  // --- expiresAt ---
   it('有効期限が空 → expiresAtRequired', () => {
     vi.stubEnv('TZ', 'UTC')
     const now = new Date('2027-01-04T10:00:00Z')
@@ -472,7 +459,6 @@ describe('validateIssueForm', () => {
     expect(errors.expiresAt).toBe('expiresAtAfterPeriod')
   })
 
-  // --- 展開の前提が崩れているとき noMatchingDay・noFutureWindow を出さない ---
   it('endBeforeStart があるとき noMatchingDay を出さない', () => {
     vi.stubEnv('TZ', 'UTC')
     const now = new Date('2027-01-04T10:00:00Z')
@@ -556,8 +542,6 @@ describe('validateIssueForm', () => {
   })
 })
 
-// ---- toIssueRequest --------------------------------------------------------
-
 describe('toIssueRequest', () => {
   it('宛先メモをトリムし、空なら省略する', () => {
     const v = values({
@@ -615,8 +599,6 @@ describe('toIssueRequest', () => {
     expect(req.timezone).toBe('America/New_York')
   })
 })
-
-// ---- mapIssueDetails -------------------------------------------------------
 
 describe('mapIssueDetails', () => {
   it('NOTE_TOO_LONG → recipientNote: noteTooLong', () => {

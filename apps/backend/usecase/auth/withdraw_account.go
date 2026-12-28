@@ -32,7 +32,7 @@ func NewWithdrawAccountCommand(
 }
 
 // Execute deletes the user, and through ON DELETE CASCADE everything the
-// account owns, in one transaction (SPEC-014).
+// account owns, in one transaction.
 func (c *WithdrawAccountCommand) Execute(ctx context.Context, in WithdrawAccountInput) error {
 	if !in.Session.IsReauthenticated(c.clock.Now()) {
 		return fmt.Errorf("check session %s: %w", in.Session.ID(), ErrReauthRequired)
@@ -41,14 +41,14 @@ func (c *WithdrawAccountCommand) Execute(ctx context.Context, in WithdrawAccount
 	return c.tx.RunInTx(ctx, func(ctx context.Context) error {
 		if _, err := c.userRepo.FindByIDForUpdate(ctx, in.User.ID()); err != nil {
 			// A withdrawal on another device committed first; answering it as
-			// withdrawn keeps the request idempotent (SPEC-014).
+			// withdrawn keeps the request idempotent.
 			if errors.Is(err, user.ErrUserNotFound) {
 				return nil
 			}
 			return fmt.Errorf("lock user: %w", err)
 		}
 		// A password change or setup on another device deletes this session under
-		// the same lock, and the request is then answered as signed out (SPEC-014).
+		// the same lock, and the request is then answered as signed out.
 		exists, err := c.sessionRepo.ExistsByID(ctx, in.Session.ID())
 		if err != nil {
 			return fmt.Errorf("check session: %w", err)

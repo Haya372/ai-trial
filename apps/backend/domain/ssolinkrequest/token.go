@@ -8,7 +8,7 @@ type Token struct {
 	value string
 }
 
-// GenerateToken returns a new random token (ADR-033).
+// GenerateToken returns a new random token.
 func GenerateToken() (Token, error) {
 	v, err := securetoken.Generate()
 	if err != nil {

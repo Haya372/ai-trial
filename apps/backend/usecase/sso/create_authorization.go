@@ -56,7 +56,7 @@ func NewCreateAuthorizationCommand(
 }
 
 // Execute builds the authorization URL before saving, so a failing IdP leaves
-// no row behind, and counts only saved requests toward the limit (SPEC-012).
+// no row behind, and counts only saved requests toward the limit.
 func (c *CreateAuthorizationCommand) Execute(
 	ctx context.Context, in CreateAuthorizationInput,
 ) (CreateAuthorizationOutput, error) {
@@ -86,7 +86,7 @@ func (c *CreateAuthorizationCommand) Execute(
 	url, err := idp.BuildAuthorizationURL(idpCtx, state, authz.Nonce(), authz.CodeVerifier(), opts)
 	if err != nil {
 		// The handler maps this to 502 without logging it, so the IdP failure
-		// is recorded here (observability-guidelines: external API failures).
+		// is recorded here.
 		c.logger.ErrorContext(ctx, "build sso authorization url", "error", err, "provider", in.Provider)
 		return CreateAuthorizationOutput{}, fmt.Errorf("%w: build authorization url: %w", ErrIdentityProviderFailed, err)
 	}
@@ -104,7 +104,7 @@ func (c *CreateAuthorizationCommand) Execute(
 	}
 
 	// The row is already saved and cannot be taken back, so a failed Record
-	// only gets logged (ADR-045 decision 8). Record gets its own timeout so a
+	// only gets logged. Record gets its own timeout so a
 	// slow save does not leave it too little time.
 	recordCtx, cancelRecord := context.WithTimeout(context.WithoutCancel(ctx), persistTimeout)
 	defer cancelRecord()
@@ -116,7 +116,7 @@ func (c *CreateAuthorizationCommand) Execute(
 }
 
 // issueAuthorization resolves the purpose (login when omitted), rejects a
-// reauth without a passwordless session user (SPEC-014), and issues the
+// reauth without a passwordless session user, and issues the
 // authorization for that purpose.
 func issueAuthorization(
 	in CreateAuthorizationInput, now time.Time,

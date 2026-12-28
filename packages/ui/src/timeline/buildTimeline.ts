@@ -33,8 +33,8 @@ function overlapsDay(e: CalendarEvent, dayStart: Date, dayEnd: Date): boolean {
 }
 
 export function buildTimeline(events: CalendarEvent[], now: Date): Timeline {
-  // SPEC-007 compares against the current time truncated to the minute, so an
-  // event starting this minute is treated as ongoing rather than upcoming.
+  // Compares against the current time truncated to the minute, so an event
+  // starting this minute is treated as ongoing rather than upcoming.
   const nowMinute = new Date(Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS)
   const dayStart = startOfDay(now)
   // setDate instead of adding 24h so DST transitions still land on midnight.

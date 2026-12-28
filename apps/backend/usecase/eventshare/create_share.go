@@ -19,7 +19,7 @@ type CreateShareInput struct {
 }
 
 // CreateShareResult carries both the persisted share and the plaintext token,
-// since the plaintext is only ever available at creation time (ADR-028).
+// since the plaintext is only ever available at creation time.
 type CreateShareResult struct {
 	Share domaineventshare.EventShare
 	Token domaineventshare.Token
@@ -57,7 +57,7 @@ func (c *CreateShareCommand) Execute(
 		expiresAt := ev.EndAt()
 		if in.ExpiresAt != nil {
 			expiresAt = *in.ExpiresAt
-			// SPEC-004 requires an explicit expiresAt to be both on/after the
+			// An explicit expiresAt must be both on/after the
 			// event's start and a future date; the default (event end) is
 			// exempted so sharing a past event keeps working as before.
 			if expiresAt.Before(ev.StartAt()) {

@@ -4,6 +4,7 @@
 
 以下のガイドラインに沿っているか確認する。
 
+- `docs/guidelines/guidelines.md` — 設計原則（SOLID・DRY・YAGNI・KISS・コメント）
 - `docs/guidelines/design-guidelines.md` — フロントエンド設計（コンポーネント・状態管理・API通信設計）
 - `docs/guidelines/component-guidelines.md` — UIコンポーネント実装（variant・className・cva）
 

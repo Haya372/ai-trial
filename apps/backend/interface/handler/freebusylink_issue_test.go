@@ -131,7 +131,7 @@ func TestFreeBusyLinkHandler_IssueFreeBusyLink_Success_Returns201WithURL(t *test
 				StartDate:     mustFreeBusyDate(t, 2026, time.December, 28),
 				EndDate:       mustFreeBusyDate(t, 2027, time.January, 3),
 				WeekdayMask:   0b11111, StartMinute: 540, EndMinute: 1080, Timezone: valAsiaTokyoTZ,
-				// Non-UTC times check that the response is converted to UTC (ADR-036).
+				// Non-UTC times check that the response is converted to UTC.
 				ExpiresAt: time.Date(2027, time.January, 4, 0, 0, 0, 0, jst),
 				CreatedAt: time.Date(2026, time.December, 25, 21, 0, 0, 0, jst),
 			})
@@ -223,7 +223,7 @@ func TestFreeBusyLinkHandler_IssueFreeBusyLink_Unauthorized_Returns401(t *testin
 	}
 }
 
-// SPEC-015 rejects these before any range check, with empty details.
+// These are rejected before any range check, with empty details.
 func TestFreeBusyLinkHandler_IssueFreeBusyLink_MalformedBody_Returns400WithEmptyDetails(t *testing.T) {
 	tests := []struct {
 		name string

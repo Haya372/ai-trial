@@ -222,7 +222,6 @@ describe('SubscriptionActions', () => {
         wrapper: createWrapper(),
       })
 
-      // 追加してから削除
       fireEvent.click(
         screen.getByRole('button', { name: '自分のカレンダーに追加' }),
       )
@@ -236,7 +235,6 @@ describe('SubscriptionActions', () => {
       await waitFor(() => {
         expect(deleteSubscription).toHaveBeenCalledWith('sub-1')
       })
-      // POST は1回（追加時のみ）
       expect(subscribeToShare).toHaveBeenCalledTimes(1)
     })
 

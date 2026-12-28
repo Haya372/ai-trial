@@ -117,7 +117,6 @@ describe('SSOCallbackPage', () => {
         expect(onDone).toHaveBeenCalledWith({ to: 'calendar' }),
       )
       expect(useAuthStore.getState().user).toEqual(user)
-      // 未ログインのときに取得したクエリを残さない（パスワードでのログインと同じ）
       expect(queryClient.getQueryCache().getAll()).toHaveLength(0)
     },
   )

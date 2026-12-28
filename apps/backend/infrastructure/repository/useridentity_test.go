@@ -313,7 +313,7 @@ func TestUserIdentityRepository_DeleteByUserIDAndProvider_DeletesOnlyThatIdentit
 }
 
 // An unlink from a tab that has not reloaded since another tab unlinked the
-// same IdP must still succeed (SPEC-014).
+// same IdP must still succeed.
 func TestUserIdentityRepository_DeleteByUserIDAndProvider_NoIdentityIsNotAnError(t *testing.T) {
 	setupTest(t)
 	repo := repository.NewUserIdentityRepository(testPool, testTracerProvider)

@@ -89,7 +89,7 @@ func assertEmailChangeCounted(t *testing.T, reader *sdkmetric.ManualReader, resu
 }
 
 // A taken address answers exactly like a free one, so the response does not
-// reveal registration (SPEC-014); only the metric tells them apart.
+// reveal registration; only the metric tells them apart.
 func TestEmailChangeHandler_RequestEmailChange_accepted_returns202(t *testing.T) {
 	tests := []struct {
 		outcome    authuc.EmailChangeRequestOutcome
@@ -178,7 +178,7 @@ func TestEmailChangeHandler_RequestEmailChange_limitReached_setsRetryAfterRounde
 }
 
 // An address net/mail cannot parse fails the JSON decoding, so it is answered
-// without details like a malformed body (SPEC-014). A missing or null address
+// without details like a malformed body. A missing or null address
 // skips that parsing and must be answered the same way.
 func TestEmailChangeHandler_RequestEmailChange_undecodableBody_returns400WithoutExecute(t *testing.T) {
 	for name, body := range map[string]string{

@@ -104,7 +104,6 @@ describe('ShareLinkDialog', () => {
     it('有効期限の初期値が event.endAt を datetime-local 形式に変換した値になっている', () => {
       renderDialog()
       const input = screen.getByLabelText('有効期限') as HTMLInputElement
-      // endAt の datetime-local 形式の値が設定されている（秒・ミリ秒なし）
       expect(input.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
     })
   })
@@ -127,7 +126,6 @@ describe('ShareLinkDialog', () => {
 
     it('有効期限が現在時刻以前のとき「有効期限は未来の日時を指定してください」が表示される', async () => {
       renderDialog()
-      // 過去の日時を入力
       fireEvent.change(screen.getByLabelText('有効期限'), {
         target: { value: '2020-01-01T00:00' },
       })
@@ -208,7 +206,6 @@ describe('ShareLinkDialog', () => {
           '共有リンクを生成しました',
         )
       })
-      // window.location.origin + '/share/abc123' の完全 URL が表示される
       expect(screen.getByDisplayValue(/\/share\/abc123/)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'コピー' })).toBeInTheDocument()
     })
@@ -491,7 +488,6 @@ describe('ShareLinkDialog', () => {
         await new Promise((resolve) => setTimeout(resolve, 0))
       })
 
-      // 予定Aへのリクエストが未解決のまま、ダイアログを閉じて別の予定Bで開き直す
       const eventB: EventResponse = { ...mockEvent, id: 'event-2' }
       rerender(
         <ShareLinkDialog open={false} event={mockEvent} onClose={onClose} />,
@@ -509,7 +505,6 @@ describe('ShareLinkDialog', () => {
         await new Promise((resolve) => setTimeout(resolve, 0))
       })
 
-      // 予定Aの結果が予定Bのダイアログに紛れ込んで表示されないこと
       expect(screen.getByRole('button', { name: '生成' })).toBeInTheDocument()
       expect(screen.queryByDisplayValue(/stale-a/)).not.toBeInTheDocument()
       expect(mockToastSuccess).not.toHaveBeenCalled()

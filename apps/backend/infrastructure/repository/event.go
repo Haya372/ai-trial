@@ -23,8 +23,6 @@ const (
 	eventTagsTable = "event_tags"
 )
 
-// --- read side ---
-
 type eventQueryRepository struct {
 	baseRepository
 
@@ -124,7 +122,7 @@ func newRecurringSeriesReadModelFromListRow(row eventListRow) *eventuc.Recurring
 // aggregateEventRows collapses a 1-row-per-tag result set (from the list and
 // search queries) into one EventReadModel per event in first-seen order.
 // Callers rely on that order to keep the SQL ordering: Search has no other
-// way to preserve SPEC-013's upcoming-then-past order.
+// way to preserve the upcoming-then-past order.
 func aggregateEventRows(rows []eventListRow) []eventuc.EventReadModel {
 	seen := make(map[uuid.UUID]*eventuc.EventReadModel)
 	order := make([]uuid.UUID, 0, len(rows))
@@ -218,9 +216,9 @@ func (r *eventQueryRepository) List(ctx context.Context, filter eventuc.ListFilt
 	return aggregateEventRows(rawRows), nil
 }
 
-// likeEscaper escapes LIKE metacharacters so the keyword matches literally
-// (SPEC-013). The query pairs it with an explicit ESCAPE '\'. strings.Replacer
-// replaces in a single pass, so an inserted backslash is never escaped again.
+// likeEscaper escapes LIKE metacharacters so the keyword matches literally.
+// The query pairs it with an explicit ESCAPE '\'. strings.Replacer replaces
+// in a single pass, so an inserted backslash is never escaped again.
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // escapeLikePattern also wraps the keyword in % for a substring match.
@@ -286,8 +284,6 @@ func (r *eventQueryRepository) FindByID(ctx context.Context, id uuid.UUID) (even
 		URL:         url,
 	}, nil
 }
-
-// --- write side ---
 
 type eventRepository struct {
 	baseRepository

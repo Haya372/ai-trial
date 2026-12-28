@@ -28,20 +28,20 @@ const (
 	msgSSOLinkGone    = "SSO link request has expired"
 
 	// errDetailSSOEmailAnotherMethod tells the SPA to show "sign in to this
-	// account with another method" (SPEC-012). Field stays empty because the
+	// account with another method". Field stays empty because the
 	// conflict is not about a request field.
 	errDetailSSOEmailAnotherMethod = "SSO_EMAIL_ANOTHER_METHOD"
 	msgSSOEmailAnotherMethod       = "Sign in to this account with another method"
 
 	// msgLinkUnauthorized is shared by the wrong password, the wrong code and
-	// the lock so the response does not tell them apart (SPEC-016).
+	// the lock so the response does not tell them apart.
 	msgLinkUnauthorized = "Invalid password or code"
 
 	// metricSSOLinkCompletions is the counter name for POST /auth/sso/links/current.
 	metricSSOLinkCompletions = "sso_link_completions_total"
 
 	// labelProvider and labelResult are the attribute keys on the completions
-	// counter, so callers can slice by IdP and by outcome (SPEC-012).
+	// counter, so callers can slice by IdP and by outcome.
 	labelProvider = "provider"
 	labelResult   = "result"
 
@@ -59,7 +59,7 @@ type CancelLinkExecutor interface {
 }
 
 // LinkIdentityExecutor is the port for the POST /auth/sso/links/current
-// usecase (SPEC-012).
+// usecase.
 type LinkIdentityExecutor interface {
 	Execute(ctx context.Context, in ssouc.LinkIdentityInput) (ssouc.LinkIdentityOutput, error)
 }
@@ -98,8 +98,7 @@ func NewSSOLinkHandler(
 }
 
 // An unknown, replaced, cancelled or expired request, or one whose user was
-// deleted, all get the same 410 so the link page shows the expiry message
-// (SPEC-012).
+// deleted, all get the same 410 so the link page shows the expiry message.
 var ssoLinkErrors = map[string]domainErrorResponse{
 	ssolinkrequest.CodeSSOLinkRequestNotFound: {
 		status: http.StatusGone, code: errCodeGone, message: msgSSOLinkGone,
@@ -110,7 +109,7 @@ var ssoLinkErrors = map[string]domainErrorResponse{
 }
 
 // GetCurrentLink expires the cookie along with every 410 so the browser stops
-// resending a token that can no longer be used (SPEC-012).
+// resending a token that can no longer be used.
 func (h *SSOLinkHandler) GetCurrentLink(w http.ResponseWriter, r *http.Request) {
 	token, ok := ssoLinkToken(r)
 	if !ok {
@@ -141,7 +140,7 @@ func (h *SSOLinkHandler) GetCurrentLink(w http.ResponseWriter, r *http.Request) 
 
 // CancelLink answers 204 even without a valid cookie so cancelling is
 // idempotent, and expires the cookie even on a 500 so a failed cancel does
-// not bring the user back to the link page they chose to leave (SPEC-012).
+// not bring the user back to the link page they chose to leave.
 func (h *SSOLinkHandler) CancelLink(w http.ResponseWriter, r *http.Request) {
 	clearSSOLinkCookie(w)
 	if token, ok := ssoLinkToken(r); ok {
@@ -154,7 +153,7 @@ func (h *SSOLinkHandler) CancelLink(w http.ResponseWriter, r *http.Request) {
 }
 
 // CompleteLink confirms a pending SSO link: it verifies the account password
-// and, on success, links the IdP account and starts a session (SPEC-012). The
+// and, on success, links the IdP account and starts a session. The
 // sso_link cookie is expired on every 410 (gone) and on success; other errors
 // leave it intact so a transient failure does not send the user back to the
 // start of the flow.
@@ -235,13 +234,13 @@ func (h *SSOLinkHandler) writeCompleteLinkError(
 
 		case ssouc.CodeLinkAccountLocked:
 			// 401 intentionally matches ErrPasswordMismatch so callers cannot
-			// distinguish a locked account from a wrong password (SPEC-012).
+			// distinguish a locked account from a wrong password.
 			h.addCompletion(r.Context(), provider, "locked")
 			response.WriteError(w, http.StatusUnauthorized, errCodeUnauthorized, msgLinkUnauthorized)
 
 		case ssouc.CodeLinkTwoFactorRequired:
 			// Counted apart from error_validation: it asks the page to show the
-			// code input and is not a wrong input (SPEC-016).
+			// code input and is not a wrong input.
 			h.addCompletion(r.Context(), provider, "two_factor_required")
 			response.WriteValidationError(w, []response.ErrorDetail{{
 				Field: "code", Code: ssouc.CodeLinkTwoFactorRequired, Message: "Authenticator code is required",
@@ -282,7 +281,7 @@ func ssoLinkToken(r *http.Request) (ssolinkrequest.Token, bool) {
 	return ssolinkrequest.NewToken(c.Value), true
 }
 
-// clearSSOLinkCookie keeps the attributes the callback sets (SPEC-012), so
+// clearSSOLinkCookie keeps the attributes the callback sets, so
 // the expired cookie differs from the original only in value and Max-Age.
 func clearSSOLinkCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{

@@ -9,7 +9,7 @@ const (
 )
 
 // The messages intentionally omit the state, its hash, the code_verifier and
-// the nonce, which must never reach logs (data-handling-guidelines).
+// the nonce, which must never reach logs.
 var (
 	ErrSSOAuthorizationNotFound = domain.NewDomainError(
 		CodeSSOAuthorizationNotFound,

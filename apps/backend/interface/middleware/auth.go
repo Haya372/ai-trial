@@ -95,8 +95,7 @@ func OptionalAuth(
 			if u != nil {
 				ctx := context.WithValue(r.Context(), ctxkey.User, u)
 				// Also set ctxkey.Session so handlers that need the session
-				// (e.g. reauth authorization) can access it without RequireAuth
-				// (SPEC-014).
+				// (e.g. reauth authorization) can access it without RequireAuth.
 				ctx = context.WithValue(ctx, ctxkey.Session, sess)
 				r = r.WithContext(ctx)
 			}

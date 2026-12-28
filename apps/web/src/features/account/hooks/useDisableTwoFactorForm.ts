@@ -30,7 +30,7 @@ function createDisableTwoFactorSchema(
     // Not trimmed: spaces are part of the password.
     password: z.string().min(1, t('validation.passwordRequired')),
     // Any non-empty value is sent: values other than six digits are checked
-    // as recovery codes by the server (SPEC-016).
+    // as recovery codes by the server.
     code: requiresCode
       ? z.string().trim().min(1, t('validation.codeRequired'))
       : z.string(),
@@ -51,7 +51,7 @@ export function useDisableTwoFactorForm({
   const { t: tAuth } = useTranslation(['auth', 'common'])
   const clearUser = useAuthStore((s) => s.clearUser)
   // A session issued by SSO already proved the IdP, so only the password is
-  // asked (SPEC-016). The server makes the same decision on its own.
+  // asked. The server makes the same decision on its own.
   const requiresCode = sessionIssuedVia !== 'sso'
   // Kept outside react-hook-form's errors for the same reason as
   // useChangePasswordForm: revalidation on a language change would replace
@@ -88,7 +88,7 @@ export function useDisableTwoFactorForm({
       onUnauthorized()
       return
     }
-    // SPEC-014: refetch after every response, since another tab may have
+    // Refetch after every response, since another tab may have
     // changed the account.
     onAccountStale()
     switch (res.status) {

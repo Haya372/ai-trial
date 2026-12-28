@@ -44,7 +44,7 @@ func userIDByEmail(t *testing.T, email string) string {
 	return id
 }
 
-// ownedRows names, for each kind of data an account owns (SPEC-014), the
+// ownedRows names, for each kind of data an account owns, the
 // query that counts the rows owned by the user $1.
 var ownedRows = []struct{ name, sql string }{
 	{"users", "SELECT COUNT(*) FROM users WHERE id = $1"},
@@ -83,7 +83,7 @@ func countRows(t *testing.T, sql string, args ...any) int {
 }
 
 // seedOwnedData stores one row of every kind of data the account owns
-// (SPEC-014) except event_subscriptions, which need another user's event. It
+// except event_subscriptions, which need another user's event. It
 // returns the user's ID, then the ID of the user's event, which has a share
 // link, for another user to subscribe to.
 func seedOwnedData(t *testing.T, email string) (string, string) {
@@ -181,7 +181,7 @@ func TestRoute_WithdrawAccount_reauthenticated_deletesEverythingTheAccountOwns(t
 	}
 	assertSessionNotExistsInDB(t, otherDevice.Value)
 	// The other user's subscription to the withdrawn user's event is deleted
-	// with the event (SPEC-004); everything else the other user owns is kept.
+	// with the event; everything else the other user owns is kept.
 	if n := countRows(t, "SELECT COUNT(*) FROM event_subscriptions WHERE event_id = $1", eventID); n != 0 {
 		t.Errorf("subscriptions to the withdrawn user's event = %d, want 0", n)
 	}
@@ -250,7 +250,7 @@ func TestRoute_WithdrawAccount_notReauthenticated_returns403AndKeepsAccount(t *t
 }
 
 // A trigger fails the cascade partway, so the test checks that the deletes
-// that already ran are rolled back with it (SPEC-014).
+// that already ran are rolled back with it.
 func TestRoute_WithdrawAccount_deleteFails_returns500AndKeepsAccount(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()

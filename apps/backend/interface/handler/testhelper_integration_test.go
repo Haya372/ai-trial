@@ -228,7 +228,7 @@ func buildRouteTestRouter() *chi.Mux {
 var routeTestCipher = twofactortest.Cipher{Current: 1}
 
 // routeTestTwoFactorKeys is one 32-byte master key generation, so the route
-// tests encrypt and hash with the real algorithms (ADR-051, ADR-052).
+// tests encrypt and hash with the real algorithms.
 var routeTestTwoFactorKeys = sync.OnceValues(func() (twofactorcrypto.MasterKeys, error) {
 	return twofactorcrypto.ParseMasterKeys(
 		"1:" + base64.RawURLEncoding.EncodeToString([]byte("route-test-two-factor-master-key")),
@@ -352,7 +352,7 @@ func setupRouteTest(t *testing.T) {
 }
 
 // sessionRowCount counts sessions stored for a cookie value. The DB holds only
-// the token hash (ADR-033), so the cookie value is hashed before lookup.
+// the token hash, so the cookie value is hashed before lookup.
 func sessionRowCount(t *testing.T, cookieValue string) int {
 	t.Helper()
 	var count int
@@ -1195,8 +1195,7 @@ func twoFactorRowCounts(t *testing.T, email string) twoFactorRows {
 }
 
 // assertTwoFactorChallengesDeleted checks that only the challenges of email
-// were deleted, keeping its settings and the other user's challenges
-// (SPEC-016).
+// were deleted, keeping its settings and the other user's challenges.
 func assertTwoFactorChallengesDeleted(t *testing.T, email, otherEmail string) {
 	t.Helper()
 	want := twoFactorRows{challenges: 0, credentials: 1, recoveryCodes: 2}

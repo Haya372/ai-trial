@@ -1,5 +1,5 @@
 // Package totp holds the TOTP (RFC 6238) secret, its encrypted form and the
-// code matching shared by TwoFactorCredential and TotpRegistration (SPEC-016).
+// code matching shared by TwoFactorCredential and TotpRegistration.
 package totp
 
 import (
@@ -37,9 +37,8 @@ var base32NoPadding = base32.StdEncoding.WithPadding(base32.NoPadding)
 const Redacted = "[REDACTED]"
 
 // Secret is a plaintext TOTP secret. Formatting the value itself with fmt
-// prints Redacted (data-handling-guidelines). fmt cannot call methods on
-// unexported struct fields, so keep a Secret out of unexported fields of
-// values that may be formatted or logged.
+// prints Redacted. fmt cannot call methods on unexported struct fields, so keep
+// a Secret out of unexported fields of values that may be formatted or logged.
 type Secret struct {
 	b []byte
 }
@@ -63,7 +62,7 @@ func NewSecret(b []byte) (Secret, error) {
 func (s Secret) Bytes() []byte { return append([]byte(nil), s.b...) }
 
 // Base32 is the form shown to the user and put in the registration URI
-// (SPEC-016: uppercase, no padding).
+// (uppercase, no padding).
 func (s Secret) Base32() string { return base32NoPadding.EncodeToString(s.b) }
 
 func (Secret) String() string { return Redacted }
@@ -78,7 +77,7 @@ func (Secret) Format(f fmt.State, _ rune) {
 	}
 }
 
-// EncryptedSecret is a Secret encrypted by a SecretCipher (ADR-051).
+// EncryptedSecret is a Secret encrypted by a SecretCipher.
 type EncryptedSecret struct {
 	b []byte
 }
@@ -92,8 +91,8 @@ func NewEncryptedSecret(b []byte) (EncryptedSecret, error) {
 
 func (e EncryptedSecret) Bytes() []byte { return append([]byte(nil), e.b...) }
 
-// KeyVersion is the generation of the master key (ADR-051). Recovery code
-// HMAC keys are derived from the same master key, so they share it (ADR-052).
+// KeyVersion is the generation of the master key. Recovery code HMAC keys are
+// derived from the same master key, so they share it.
 type KeyVersion int16
 
 func NewKeyVersion(v int) (KeyVersion, error) {
@@ -104,8 +103,8 @@ func NewKeyVersion(v int) (KeyVersion, error) {
 }
 
 // SecretCipher encrypts secrets with the newest master key and decrypts them
-// with the key of the stored generation (ADR-051). The user ID binds a
-// ciphertext to its row, so decrypting it for another user fails.
+// with the key of the stored generation. The user ID binds a ciphertext to its
+// row, so decrypting it for another user fails.
 type SecretCipher interface {
 	Encrypt(userID uuid.UUID, secret Secret) (EncryptedSecret, KeyVersion, error)
 	Decrypt(userID uuid.UUID, encrypted EncryptedSecret, version KeyVersion) (Secret, error)
@@ -123,11 +122,10 @@ var validateOpts = pqtotp.ValidateOpts{
 }
 
 // MatchTimeStep reports the newest time step, among the current one and one
-// step on either side (SPEC-016), whose code equals plainCode. Steps at or before
-// lastUsed are skipped so an accepted code cannot be reused.
+// step on either side, whose code equals plainCode. Steps at or before lastUsed
+// are skipped so an accepted code cannot be reused.
 //
-// totp.Validate is not used because it does not tell which step matched
-// (ADR-053).
+// totp.Validate is not used because it does not tell which step matched.
 func MatchTimeStep(secret Secret, plainCode string, now time.Time, lastUsed int64) (int64, bool) {
 	// The zero Secret would compute codes with an empty HMAC key, which
 	// anyone can reproduce.
@@ -163,7 +161,7 @@ func MatchTimeStep(secret Secret, plainCode string, now time.Time, lastUsed int6
 }
 
 // IsSixDigits reports whether s has the form of an authenticator code, which
-// tells it from a recovery code where both are accepted (SPEC-016).
+// tells it from a recovery code where both are accepted.
 func IsSixDigits(s string) bool {
 	if len(s) != Digits {
 		return false

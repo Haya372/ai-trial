@@ -86,7 +86,7 @@ func TestFreeBusyLinkHandler_ListFreeBusyLinks_Success_Returns200InGivenOrder(t 
 					StartMinute:   540,
 					EndMinute:     1080,
 					Timezone:      valAsiaTokyoTZ,
-					// Non-UTC times check that the response is converted to UTC (ADR-036).
+					// Non-UTC times check that the response is converted to UTC.
 					ExpiresAt: time.Date(2027, time.March, 1, 0, 0, 0, 0, jst),
 					CreatedAt: time.Date(2026, time.December, 25, 21, 0, 0, 0, jst),
 				},

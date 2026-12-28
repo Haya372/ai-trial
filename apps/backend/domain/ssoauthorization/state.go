@@ -9,7 +9,7 @@ type State struct {
 	value string
 }
 
-// GenerateState returns a new random state (ADR-033).
+// GenerateState returns a new random state.
 func GenerateState() (State, error) {
 	v, err := securetoken.Generate()
 	if err != nil {

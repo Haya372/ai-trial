@@ -25,12 +25,12 @@ type Repository interface {
 	// command can answer with the same eventCount that GET /tags reports.
 	CountEventsByTagID(ctx context.Context, tagID uuid.UUID) (int, error)
 	// LockOwner locks the owner's user row (SELECT ... FOR UPDATE) so that
-	// concurrent creates by the same user serialize their MaxTagsPerUser check.
-	// It must be called inside a transaction (ADR-024).
+	// concurrent creates by the same user serialize their MaxTagsPerUser check. It
+	// must be called inside a transaction.
 	LockOwner(ctx context.Context, userID uuid.UUID) error
-	// FindByIDsForShare returns the tags with the given IDs and locks their
-	// rows (SELECT ... FOR SHARE) so they cannot be deleted before an event
-	// references them. IDs with no tag are omitted from the result rather than
-	// reported as an error. It must be called inside a transaction (ADR-024).
+	// FindByIDsForShare returns the tags with the given IDs and locks their rows
+	// (SELECT ... FOR SHARE) so they cannot be deleted before an event references
+	// them. IDs with no tag are omitted from the result rather than reported as an
+	// error. It must be called inside a transaction.
 	FindByIDsForShare(ctx context.Context, ids []uuid.UUID) ([]Tag, error)
 }

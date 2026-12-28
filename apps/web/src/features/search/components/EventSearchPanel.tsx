@@ -41,7 +41,7 @@ export default function EventSearchPanel({
         </p>
       )
     }
-    // 日付が変わっても検索を実行した時点の今日で分ける（SPEC-013）
+    // 日付が変わっても検索を実行した時点の今日で分ける
     const { upcoming, past } = splitByToday(data.events, todayStartAt)
     return (
       <EventSearchResultList

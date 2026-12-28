@@ -41,7 +41,7 @@ func NewRequestPasswordResetCommand(
 }
 
 // Execute returns nil for an unknown email too, so the response cannot tell
-// whether the email is registered (SPEC-011).
+// whether the email is registered.
 func (c *RequestPasswordResetCommand) Execute(ctx context.Context, in RequestPasswordResetInput) error {
 	email, err := user.NewEmail(in.Email)
 	if err != nil {
@@ -63,7 +63,7 @@ func (c *RequestPasswordResetCommand) Execute(ctx context.Context, in RequestPas
 
 // issue locks the users row first, so concurrent requests for the same
 // account serialize and the lock order matches the reset flow, which locks
-// users before password_reset_tokens (SPEC-011).
+// users before password_reset_tokens.
 func (c *RequestPasswordResetCommand) issue(ctx context.Context, recipient user.User) error {
 	if _, err := c.userRepo.FindByIDForUpdate(ctx, recipient.ID()); err != nil {
 		if errors.Is(err, user.ErrUserNotFound) {

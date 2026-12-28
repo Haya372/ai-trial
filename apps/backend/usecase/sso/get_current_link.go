@@ -39,7 +39,7 @@ func NewGetCurrentLinkQuery(s LinkQueryService, c usecase.Clock) *GetCurrentLink
 
 // Execute needs no check for a deleted user: deleting a user cascades to its
 // link request, so a deleted user already surfaces as
-// ErrSSOLinkRequestNotFound (SPEC-012 answers both with 410).
+// ErrSSOLinkRequestNotFound (both are answered with 410).
 func (q *GetCurrentLinkQuery) Execute(ctx context.Context, token ssolinkrequest.Token) (GetCurrentLinkOutput, error) {
 	m, err := q.queryService.FindByTokenHash(ctx, token.Hash())
 	if err != nil {

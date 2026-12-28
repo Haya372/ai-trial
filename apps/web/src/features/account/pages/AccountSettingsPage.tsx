@@ -101,11 +101,10 @@ function AccountSections({
   const [activeOperation, setActiveOperation] =
     useState<ReauthOperation | null>(initialOperation ?? null)
   // Not a ReauthOperation: the current password entered in the dialog is the
-  // reauthentication (SPEC-014).
+  // reauthentication.
   const [passwordChangeOpen, setPasswordChangeOpen] = useState(false)
   const [passwordRequiredOpen, setPasswordRequiredOpen] = useState(false)
-  // Not ReauthOperations either: both dialogs ask for the password themselves
-  // (SPEC-016).
+  // Not ReauthOperations either: both dialogs ask for the password themselves.
   const [twoFactorDialog, setTwoFactorDialog] = useState<
     'disable' | 'reissue' | null
   >(null)

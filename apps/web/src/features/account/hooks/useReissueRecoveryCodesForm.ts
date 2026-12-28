@@ -25,7 +25,7 @@ function createReissueRecoveryCodesSchema(t: TFunction<'auth'>) {
   return z.object({
     // Not trimmed: spaces are part of the password.
     password: z.string().min(1, t('validation.passwordRequired')),
-    // Recovery codes are not accepted here (SPEC-016).
+    // Recovery codes are not accepted here.
     code: z
       .string()
       .trim()
@@ -79,7 +79,7 @@ export function useReissueRecoveryCodesForm({
       onUnauthorized()
       return
     }
-    // SPEC-014: refetch after every response, since another tab may have
+    // Refetch after every response, since another tab may have
     // changed the account; a reissue also resets the remaining count.
     onAccountStale()
     switch (res.status) {

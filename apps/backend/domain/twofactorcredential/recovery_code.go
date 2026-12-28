@@ -16,14 +16,14 @@ import (
 const (
 	RecoveryCodeCount  = 10
 	RecoveryCodeLength = 10
-	// crockfordAlphabet is Crockford's Base32 in lowercase: 0-9 and a-z
-	// without i, l, o and u, which are easy to misread (SPEC-016).
+	// crockfordAlphabet is Crockford's Base32 in lowercase: 0-9 and a-z without i,
+	// l, o and u, which are easy to misread.
 	crockfordAlphabet = "0123456789abcdefghjkmnpqrstvwxyz"
 )
 
 var errEmptyCodeHash = errors.New("empty recovery code hash")
 
-// CodeHash is the HMAC-SHA256 of a normalized recovery code, hex-encoded (ADR-052).
+// CodeHash is the HMAC-SHA256 of a normalized recovery code, hex-encoded.
 type CodeHash struct {
 	value string
 }
@@ -37,8 +37,8 @@ func NewCodeHash(value string) (CodeHash, error) {
 
 func (h CodeHash) String() string { return h.value }
 
-// RecoveryCodeHasher computes the stored hash of a recovery code with the
-// HMAC key of the given master key generation (ADR-052).
+// RecoveryCodeHasher computes the stored hash of a recovery code with the HMAC
+// key of the given master key generation.
 type RecoveryCodeHasher interface {
 	Hash(userID uuid.UUID, normalizedCode string, version totp.KeyVersion) (CodeHash, error)
 	CurrentKeyVersion() totp.KeyVersion
@@ -61,9 +61,9 @@ func (r RecoveryCode) KeyVersion() totp.KeyVersion { return r.keyVersion }
 func (r RecoveryCode) CreatedAt() time.Time        { return r.createdAt }
 
 // PlainRecoveryCode is a newly issued recovery code, handed out only in the
-// response that issued it (SPEC-016). Formatting the value itself with fmt
-// prints totp.Redacted; as with totp.Secret, keep it out of unexported
-// fields of values that may be formatted or logged.
+// response that issued it. Formatting the value itself with fmt prints
+// totp.Redacted; as with totp.Secret, keep it out of unexported fields of
+// values that may be formatted or logged.
 type PlainRecoveryCode struct {
 	value string
 }
@@ -97,8 +97,8 @@ func generatePlainRecoveryCode() (PlainRecoveryCode, error) {
 	return PlainRecoveryCode{value: string(b)}, nil
 }
 
-// normalizeRecoveryCode removes hyphens and whitespace anywhere and lowercases
-// the rest (SPEC-016).
+// normalizeRecoveryCode removes hyphens and whitespace anywhere and
+// lowercases the rest.
 func normalizeRecoveryCode(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r == '-' || unicode.IsSpace(r) {

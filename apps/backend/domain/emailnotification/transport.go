@@ -12,15 +12,15 @@ import (
 )
 
 // EmailTransport hands one email to a mail service. Implementations keep
-// everything specific to the service and protocol, and translate every
-// failure into a FailureCode instead of returning the service's error
-// text, which may contain the recipient address (SPEC-010).
+// everything specific to the service and protocol, and translate every failure
+// into a FailureCode instead of returning the service's error text, which may
+// contain the recipient address.
 type EmailTransport interface {
 	Send(ctx context.Context, email Email) SendResult
 }
 
-// Email is one plain-text email (ADR-041). Subject and Body contain the
-// template params, so keep them out of logs and traces.
+// Email is one plain-text email. Subject and Body contain the template params,
+// so keep them out of logs and traces.
 type Email struct {
 	To      RecipientEmail
 	From    Sender

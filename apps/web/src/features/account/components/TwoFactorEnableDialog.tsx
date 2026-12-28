@@ -39,8 +39,7 @@ export default function TwoFactorEnableDialog({
       onOpenChange={(next) => {
         // Escape and outside clicks still request a close. Ignore them while
         // sending (the request could still succeed), and while the recovery
-        // codes are shown, so that they are not dismissed before being saved
-        // (SPEC-016).
+        // codes are shown, so that they are not dismissed before being saved.
         if (!next && !busy && !showingRecoveryCodes) contentProps.onClose()
       }}
     >

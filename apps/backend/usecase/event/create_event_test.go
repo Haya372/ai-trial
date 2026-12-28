@@ -134,7 +134,7 @@ func TestCreateEventCommand_Execute_EndAtEqualStartAt_ReturnsValidationError(t *
 	_, err := cmd.Execute(context.Background(), userID, eventuc.CreateEventInput{
 		Title:   testCreateTitle,
 		StartAt: now,
-		EndAt:   now, // equal: invalid per SPEC-003
+		EndAt:   now, // equal: invalid
 	})
 
 	if err == nil {
@@ -251,7 +251,7 @@ func TestCreateEventCommand_Execute_TooManyTags_ReturnsValidationError(t *testin
 
 	userID := uuid.New()
 	now := time.Now().UTC()
-	tagIDs := []uuid.UUID{uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()} // 6 tags
+	tagIDs := []uuid.UUID{uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()}
 
 	cmd := eventuc.NewCreateEventCommand(repo, rsmock.NewMockRepository(ctrl), tagRepo, &testutil.StubTxManager{})
 	_, err := cmd.Execute(context.Background(), userID, eventuc.CreateEventInput{
@@ -316,7 +316,6 @@ func TestCreateEventCommand_Execute_TagNotFound_ReturnsValidationError(t *testin
 	missingTagID := uuid.New()
 	now := time.Now().UTC()
 
-	// FindByIDsForShare returns empty slice (tag not found / foreign).
 	tagRepo.EXPECT().FindByIDsForShare(gomock.Any(), []uuid.UUID{missingTagID}).Return([]tag.Tag{}, nil)
 
 	cmd := eventuc.NewCreateEventCommand(repo, rsmock.NewMockRepository(ctrl), tagRepo, &testutil.StubTxManager{})
@@ -351,7 +350,6 @@ func TestCreateEventCommand_Execute_ForeignTag_ReturnsValidationError(t *testing
 	foreignTagID := uuid.New()
 	now := time.Now().UTC()
 
-	// FindByIDsForShare returns tag owned by another user.
 	tagRepo.EXPECT().FindByIDsForShare(gomock.Any(), []uuid.UUID{foreignTagID}).Return(
 		[]tag.Tag{newStoredTag(t, foreignTagID, otherUserID)},
 		nil,

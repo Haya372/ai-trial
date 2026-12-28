@@ -22,8 +22,6 @@ func parseTrustedProxiesOrFail(t *testing.T) []netip.Prefix {
 	return prefixes
 }
 
-// --- ParseTrustedProxies ---
-
 func TestParseTrustedProxies_Empty(t *testing.T) {
 	prefixes, err := middleware.ParseTrustedProxies("")
 	if err != nil {
@@ -58,7 +56,6 @@ func TestParseTrustedProxies_MultipleWithSpaces(t *testing.T) {
 }
 
 func TestParseTrustedProxies_PlainIPv4TreatedAsSlash32(t *testing.T) {
-	// CIDRなしのIPv4は /32 として扱う（ADR-046 decision 1）
 	prefixes, err := middleware.ParseTrustedProxies("192.168.0.1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -76,7 +73,6 @@ func TestParseTrustedProxies_PlainIPv4TreatedAsSlash32(t *testing.T) {
 }
 
 func TestParseTrustedProxies_PlainIPv6TreatedAsSlash128(t *testing.T) {
-	// CIDRなしのIPv6は /128 として扱う（ADR-046 decision 1）
 	prefixes, err := middleware.ParseTrustedProxies("::1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -95,8 +91,6 @@ func TestParseTrustedProxies_InvalidReturnsError(t *testing.T) {
 		t.Error("expected error for invalid IP")
 	}
 }
-
-// --- ClientIP middleware ---
 
 const (
 	clientIPv4         = "1.2.3.4"
@@ -125,7 +119,6 @@ func TestClientIP_NoProxies_UsesRemoteAddr(t *testing.T) {
 }
 
 func TestClientIP_RemoteAddrNotProxy_IgnoresXForwardedFor(t *testing.T) {
-	// RemoteAddrが信頼するプロキシでなければXFFヘッダを無視する（ADR-046 decision 2.1）
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	req.RemoteAddr = clientIPv4 + ":5678"
 	req.Header.Set("X-Forwarded-For", "9.9.9.9")
@@ -143,7 +136,6 @@ func TestClientIP_RemoteAddrNotProxy_IgnoresXForwardedFor(t *testing.T) {
 }
 
 func TestClientIP_TrustedProxy_UsesXForwardedFor(t *testing.T) {
-	// RemoteAddrが信頼するプロキシならXFFの右から読む（ADR-046 decision 2.2）
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	req.RemoteAddr = trustedProxyRemote
 	req.Header.Set("X-Forwarded-For", "5.6.7.8, 10.0.0.2")
@@ -162,7 +154,6 @@ func TestClientIP_TrustedProxy_UsesXForwardedFor(t *testing.T) {
 }
 
 func TestClientIP_TrustedProxy_AllXFFEntriesTrusted_UsesLeftmost(t *testing.T) {
-	// すべてが信頼するプロキシなら最も左のアドレスを使う（ADR-046 decision 2.4）
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	req.RemoteAddr = trustedProxyRemote
 	req.Header.Set("X-Forwarded-For", "10.0.0.5, 10.0.0.2")
@@ -180,7 +171,6 @@ func TestClientIP_TrustedProxy_AllXFFEntriesTrusted_UsesLeftmost(t *testing.T) {
 }
 
 func TestClientIP_TrustedProxy_NoXFF_UsesRemoteAddr(t *testing.T) {
-	// XFFヘッダがなければRemoteAddrを使う（ADR-046 decision 2.4末尾）
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	req.RemoteAddr = trustedProxyRemote
 
@@ -197,7 +187,6 @@ func TestClientIP_TrustedProxy_NoXFF_UsesRemoteAddr(t *testing.T) {
 }
 
 func TestClientIP_TrustedProxy_InvalidXFFEntry_FallsBackToRemoteAddr(t *testing.T) {
-	// 右から見てIPとして解釈できない値があればRemoteAddrにフォールバック（ADR-046 decision 2.3）
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	req.RemoteAddr = trustedProxyRemote
 	req.Header.Set("X-Forwarded-For", "5.6.7.8, not-an-ip")
@@ -215,7 +204,6 @@ func TestClientIP_TrustedProxy_InvalidXFFEntry_FallsBackToRemoteAddr(t *testing.
 }
 
 func TestClientIP_IPv4MappedIPv6RemoteAddr(t *testing.T) {
-	// IPv4射影IPv6はUnmapしてIPv4として扱う（ADR-046 decision 3）
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	req.RemoteAddr = "[::ffff:1.2.3.4]:5678"
 
@@ -232,7 +220,6 @@ func TestClientIP_IPv4MappedIPv6RemoteAddr(t *testing.T) {
 }
 
 func TestClientIP_InvalidRemoteAddr_NotSetInContext(t *testing.T) {
-	// RemoteAddrが解釈できない場合はコンテキストに入れない（ADR-046）
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	req.RemoteAddr = "invalid"
 
@@ -257,7 +244,7 @@ func TestClientIPFrom_NotInContext(t *testing.T) {
 
 func TestParseTrustedProxies_IPv4MappedIPv6IsUnmapped(t *testing.T) {
 	// リクエスト側（RemoteAddr・X-Forwarded-For）はIPv4射影IPv6をIPv4に直して判定するため、
-	// 設定側も同じ形に直さないとプロキシとして認識されない（ADR-046 decision 3）
+	// 設定側も同じ形に直さないとプロキシとして認識されない
 	tests := []struct {
 		name string
 		in   string

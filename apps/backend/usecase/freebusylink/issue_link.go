@@ -26,7 +26,7 @@ type IssueLinkInput struct {
 }
 
 // IssueLinkResult carries the plain token, which is never stored and so is
-// available only here (ADR-028).
+// available only here.
 type IssueLinkResult struct {
 	Link  freebusylink.FreeBusyLink
 	Token freebusylink.Token
@@ -46,13 +46,13 @@ func NewIssueLinkCommand(
 
 // Execute returns a *domain.ValidationError with every error the input has.
 // It reads the clock once so "today", the expiry checks and CreatedAt all
-// agree (SPEC-015).
+// agree.
 func (c *IssueLinkCommand) Execute(
 	ctx context.Context, userID uuid.UUID, in IssueLinkInput,
 ) (*IssueLinkResult, error) {
 	now := c.clock.Now()
 	// freebusylink.Issue takes the hash, so the token is generated before the
-	// checks, unlike the order SPEC-015 lists; the result is the same.
+	// checks; the result is the same.
 	token, err := freebusylink.GenerateToken()
 	if err != nil {
 		return nil, fmt.Errorf("generate free busy link token: %w", err)
@@ -86,7 +86,7 @@ func (c *IssueLinkCommand) Execute(
 }
 
 // issueErrorFields names the request field of each issuance error. The screen
-// places the messages by code (SPEC-015), so the field only has to point at
+// places the messages by code, so the field only has to point at
 // the closest input.
 const (
 	fieldRecipientNote = "recipientNote"

@@ -107,8 +107,6 @@ func assertDomainCode(t *testing.T, err error, want string) {
 	}
 }
 
-// --- Enable ---
-
 func TestEnable_setsFieldsAndIssuesRecoveryCodes(t *testing.T) {
 	f := newFixture(t)
 	lastUsed := totp.TimeStepAt(now)
@@ -198,8 +196,6 @@ func TestEnable_rejectsBrokenInvariants(t *testing.T) {
 	}
 }
 
-// --- PlainRecoveryCode ---
-
 func TestPlainRecoveryCodes_areCrockfordInGroupsOfFiveAndDistinct(t *testing.T) {
 	f := newFixture(t)
 	_, codes := f.enable(t, 0)
@@ -235,8 +231,6 @@ func TestPlainRecoveryCode_formattingPrintsOnlyPlaceholder(t *testing.T) {
 		}
 	}
 }
-
-// --- Restore ---
 
 func validRestoreParams(t *testing.T, f fixture) twofactorcredential.RestoreParams {
 	t.Helper()
@@ -324,8 +318,6 @@ func TestRecoveryCodes_returnsCopy(t *testing.T) {
 		t.Error("mutating the returned slice changed the aggregate")
 	}
 }
-
-// --- VerifyCode ---
 
 func TestVerifyCode_acceptsCurrentAndAdjacentStepsAndRecordsStep(t *testing.T) {
 	tests := []struct {
@@ -471,8 +463,6 @@ func TestVerifyCode_returnsNonDomainErrorWhenDecryptFails(t *testing.T) {
 	}
 }
 
-// --- ConsumeRecoveryCode ---
-
 func TestConsumeRecoveryCode_removesMatchedCode(t *testing.T) {
 	f := newFixture(t)
 	c, codes := f.enable(t, 0)
@@ -561,8 +551,6 @@ func TestConsumeRecoveryCode_matchesCodeHashedWithOlderKeyVersion(t *testing.T) 
 		t.Errorf("ConsumeRecoveryCode() after key rotation error = %v, want a match", err)
 	}
 }
-
-// --- ReissueRecoveryCodes ---
 
 func TestReissueRecoveryCodes_replacesAllCodes(t *testing.T) {
 	f := newFixture(t)

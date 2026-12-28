@@ -41,7 +41,7 @@ func (c *CreateTagCommand) Execute(ctx context.Context, userID uuid.UUID, in Cre
 	}
 
 	// Locking the owner row before counting serializes concurrent creates by
-	// the same user, so they cannot both pass the limit check (ADR-024).
+	// the same user, so they cannot both pass the limit check.
 	var saved domaintag.Tag
 	if err := c.txManager.RunInTx(ctx, func(ctx context.Context) error {
 		if err := c.tagRepo.LockOwner(ctx, userID); err != nil {

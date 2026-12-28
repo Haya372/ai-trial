@@ -68,7 +68,7 @@ func TestWithdrawAccountCommand_Execute_Reauthenticated_DeletesUserUnderLock(t *
 }
 
 // A user who withdrew on another device is answered as withdrawn, so the
-// request is idempotent (SPEC-014). The strict mock fails on Delete.
+// request is idempotent. The strict mock fails on Delete.
 func TestWithdrawAccountCommand_Execute_UserAlreadyDeleted_Succeeds(t *testing.T) {
 	f := newWithdrawAccountFixture(t)
 	f.users.EXPECT().FindByIDForUpdate(inTxMatcher{}, f.user.ID()).Return(nil, user.ErrUserNotFound)
@@ -141,7 +141,7 @@ func TestWithdrawAccountCommand_Execute_RepositoryFails_RollsBack(t *testing.T) 
 
 // A password change or setup on another device that committed first deleted
 // this session under the same lock, so a possibly leaked session cannot
-// withdraw the account within its reauthentication window (SPEC-014). The
+// withdraw the account within its reauthentication window. The
 // strict mock fails on Delete.
 func TestWithdrawAccountCommand_Execute_SessionDeletedBeforeLock_ReturnsSessionNotFound(t *testing.T) {
 	f := newWithdrawAccountFixture(t)

@@ -1,4 +1,4 @@
-// Package idp implements sso.IdentityProvider for external IdPs (ADR-043).
+// Package idp implements sso.IdentityProvider for external IdPs.
 // golang.org/x/oauth2 and go-oidc stay inside this package.
 package idp
 
@@ -19,7 +19,7 @@ import (
 )
 
 // HTTPTimeout bounds every request to an IdP, including the JWKS refetches
-// that go-oidc runs in the background (SPEC-012, ADR-043 decision 10).
+// that go-oidc runs in the background.
 const HTTPTimeout = 2 * time.Second
 
 var (
@@ -30,7 +30,7 @@ var (
 	errNonceMismatch = errors.New("oidc id token nonce does not match")
 )
 
-// Config is what tells one OIDC IdP from another (ADR-043 decision 6).
+// Config is what tells one OIDC IdP from another.
 type Config struct {
 	Issuer       string
 	ClientID     string
@@ -40,7 +40,7 @@ type Config struct {
 
 // OIDCProvider is the IdentityProvider for any IdP that follows OIDC. Create
 // one per IdP and share it, so the discovery result and the JWKS cache are
-// shared too (ADR-043 decision 10).
+// shared too.
 type OIDCProvider struct {
 	cfg    Config
 	client *http.Client
@@ -59,7 +59,7 @@ type discovered struct {
 var _ sso.IdentityProvider = (*OIDCProvider)(nil)
 
 // NewOIDCProvider does not contact the IdP, so the backend starts even when
-// the IdP is unreachable (ADR-043 decision 8). client must have a Timeout.
+// the IdP is unreachable. client must have a Timeout.
 func NewOIDCProvider(cfg Config, client *http.Client) *OIDCProvider {
 	return &OIDCProvider{cfg: cfg, client: client, sem: make(chan struct{}, 1)}
 }
@@ -100,7 +100,7 @@ func (p *OIDCProvider) ExchangeCode(
 	if err != nil {
 		return sso.IdPClaims{}, fmt.Errorf("%w: %w", errVerifyIDToken, err)
 	}
-	// go-oidc's Verify does not check nonce (ADR-043).
+	// go-oidc's Verify does not check nonce.
 	if subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(expectedNonce)) != 1 {
 		return sso.IdPClaims{}, errNonceMismatch
 	}
@@ -109,7 +109,7 @@ func (p *OIDCProvider) ExchangeCode(
 		EmailVerified bool   `json:"email_verified"`
 		Name          string `json:"name"`
 		// Raw, so that an unusable value does not fail signing in, which
-		// does not need it (SPEC-012).
+		// does not need it.
 		AuthTime json.RawMessage `json:"auth_time"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
@@ -136,9 +136,9 @@ func parseAuthTime(raw json.RawMessage) *time.Time {
 }
 
 // discover keeps only a successful result, so a failure is retried on the
-// next request (ADR-043 decision 8). Callers waiting behind another
-// caller's discovery give up at their own context's end, so that the IdP
-// round trips stay within the request's deadline (SPEC-012).
+// next request. Callers waiting behind another caller's discovery give up
+// at their own context's end, so that the IdP round trips stay within the
+// request's deadline.
 func (p *OIDCProvider) discover(ctx context.Context) (*discovered, error) {
 	select {
 	case p.sem <- struct{}{}:

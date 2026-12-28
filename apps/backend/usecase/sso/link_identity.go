@@ -103,7 +103,7 @@ func (c *LinkIdentityCommand) Execute(ctx context.Context, in LinkIdentityInput)
 
 	u, err := c.userRepo.FindByID(ctx, req.UserID())
 	if errors.Is(err, user.ErrUserNotFound) {
-		// A deleted user means the link request is stale (SPEC-012).
+		// A deleted user means the link request is stale.
 		return out, ssolinkrequest.ErrSSOLinkRequestNotFound
 	}
 	if err != nil {
@@ -147,8 +147,8 @@ func (c *LinkIdentityCommand) confirm(
 	matchErr error,
 ) (*authuc.AuthOutput, error, error) {
 	// Lock users row before the link request row to match the deadlock
-	// avoidance order in ssolinkrequest.Repository (SPEC-012), and before the
-	// credential row like the other two-factor use cases (SPEC-016).
+	// avoidance order in ssolinkrequest.Repository, and before the
+	// credential row like the other two-factor use cases.
 	current, err := c.userRepo.FindByIDForUpdate(ctx, compared.ID())
 	if errors.Is(err, user.ErrUserNotFound) {
 		// User deleted between the pre-tx lookup and now.
@@ -169,7 +169,7 @@ func (c *LinkIdentityCommand) confirm(
 	}
 	// Two-factor authentication may have been enabled after the page loaded.
 	// This asks the page to show the code input, so it is answered before the
-	// password and the lock are judged and is not counted (SPEC-016).
+	// password and the lock are judged and is not counted.
 	if cred != nil && strings.TrimSpace(code) == "" {
 		return nil, ErrLinkTwoFactorRequired, nil
 	}
@@ -214,7 +214,7 @@ func (c *LinkIdentityCommand) lockCredential(ctx context.Context, u user.User) (
 }
 
 // verifyAndLink checks the password and then the code, so one submission
-// counts at most one failure (SPEC-016).
+// counts at most one failure.
 func (c *LinkIdentityCommand) verifyAndLink(
 	ctx context.Context,
 	req ssolinkrequest.SSOLinkRequest,
@@ -243,7 +243,7 @@ func (c *LinkIdentityCommand) verifyAndLink(
 }
 
 // verifyCode records the accepted time step in the link's transaction so the
-// code cannot be accepted again (SPEC-016).
+// code cannot be accepted again.
 func (c *LinkIdentityCommand) verifyCode(
 	ctx context.Context,
 	cred tfc.TwoFactorCredential,
@@ -268,8 +268,7 @@ func (c *LinkIdentityCommand) verifyCode(
 }
 
 // link creates the identity, clears the counted failures, deletes the link
-// request and starts the session, all within the caller's transaction
-// (SPEC-012).
+// request and starts the session, all within the caller's transaction.
 func (c *LinkIdentityCommand) link(
 	ctx context.Context,
 	req ssolinkrequest.SSOLinkRequest,
@@ -299,7 +298,7 @@ func (c *LinkIdentityCommand) link(
 	if err != nil {
 		return nil, fmt.Errorf("generate session token: %w", err)
 	}
-	// Only the token's hash is stored (ADR-033).
+	// Only the token's hash is stored.
 	if _, err := c.sessRepo.Create(
 		ctx, current.ID(), token.Hash(), session.ExpiresAt(now), session.IssuedViaSSO,
 	); err != nil {
@@ -308,9 +307,9 @@ func (c *LinkIdentityCommand) link(
 	return &authuc.AuthOutput{User: current, SessionToken: token}, nil
 }
 
-// recordFailure counts the wrong password like a failed login (SPEC-011). The
+// recordFailure counts the wrong password like a failed login. The
 // lock notification is requested in the same transaction as the lock, so
-// both commit or roll back together (ADR-038).
+// both commit or roll back together.
 func (c *LinkIdentityCommand) recordFailure(ctx context.Context, recipient, current user.User, now time.Time) error {
 	next, locked := current.RecordLoginFailure(now)
 	if err := c.userRepo.Update(ctx, next); err != nil {

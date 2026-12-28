@@ -7,7 +7,7 @@ type EmailKind =
   | 'two_factor_enabled'
 
 // 送信ワーカー（EMAIL_SENDER_WORKER_ENABLED）は E2E では動かさないため、メールは pending のまま
-// template_params にリンクなどの差し込み値が残る。送信の実装（#465）が入るまでは、受信の代わりにここから読む
+// template_params にリンクなどの差し込み値が残る。送信の実装が入るまでは、受信の代わりにここから読む
 const SELECT_PENDING_PARAMS = `
   SELECT template_params
   FROM email_notifications

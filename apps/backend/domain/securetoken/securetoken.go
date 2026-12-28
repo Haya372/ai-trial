@@ -1,5 +1,5 @@
 // Package securetoken generates and hashes the random secrets that are handed
-// to a browser and stored only as a hash (ADR-033).
+// to a browser and stored only as a hash.
 package securetoken
 
 import (
@@ -9,7 +9,7 @@ import (
 	"encoding/hex"
 )
 
-// byteLength is 32 bytes (256 bits) of randomness per ADR-033.
+// byteLength is 32 bytes (256 bits) of randomness.
 const byteLength = 32
 
 // Generate returns 32 random bytes from crypto/rand, encoded as unpadded

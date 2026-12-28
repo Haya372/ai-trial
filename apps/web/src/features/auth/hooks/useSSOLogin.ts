@@ -26,10 +26,9 @@ export function useSSOLogin(initialError?: SSOErrorKind, redirect?: string) {
     setError(undefined)
     setIsRedirecting(true)
     // A reauth purpose left behind (going back from the IdP, or a duplicated
-    // tab) would make the callback treat this login as a reauthentication
-    // (SPEC-014).
+    // tab) would make the callback treat this login as a reauthentication.
     clearReauthState()
-    // The callback page reads it to return to the free/busy view (SPEC-015).
+    // The callback page reads it to return to the free/busy view.
     saveSSORedirect(redirect)
     try {
       const res = await createSSOAuthorization(SSO_PROVIDER)

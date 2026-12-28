@@ -100,7 +100,7 @@ func (h *IdentityHandler) writeUnlinkError(
 }
 
 // count labels an unregistered provider unknown, so arbitrary path values do
-// not inflate the label's cardinality (SPEC-014).
+// not inflate the label's cardinality.
 func (h *IdentityHandler) count(ctx context.Context, provider, result string) {
 	if !h.providers.Has(provider) {
 		provider = providerUnknown

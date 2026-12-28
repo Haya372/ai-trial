@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-// SPEC-016「認証アプリ」: SHA-1・6桁・時間ステップ30秒
+// SHA-1・6桁・時間ステップ30秒
 const STEP_MS = 30_000
 const DIGITS = 6
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
@@ -51,7 +51,7 @@ export class Authenticator {
 
   /** 前回返したコードより後の時間ステップのコードを返す。受け付けられる範囲を超える場合は待つ */
   async nextCode(): Promise<string> {
-    // サーバーは最後に受け付けた時間ステップ以前のコードを拒否し、現在の前後1ステップを受け付ける（SPEC-016）。
+    // サーバーは最後に受け付けた時間ステップ以前のコードを拒否し、現在の前後1ステップを受け付ける。
     // 実時間を待たずに2回使えるよう、2回目は次の時間ステップのコードにする
     const step = Math.max(this.lastStep + 1, currentStep())
     const waitMs = (step - 1) * STEP_MS - Date.now()

@@ -1,8 +1,6 @@
 import { Tabs as TabsPrimitive } from '@base-ui/react/tabs'
 import { cn } from 'cn'
 
-// ─── Tabs (Root) ──────────────────────────────────────────────────────────────
-
 type TabsProps = Omit<TabsPrimitive.Root.Props, 'className'>
 
 function Tabs({ ...props }: TabsProps) {
@@ -14,8 +12,6 @@ function Tabs({ ...props }: TabsProps) {
     />
   )
 }
-
-// ─── TabsList ─────────────────────────────────────────────────────────────────
 
 type TabsListProps = Omit<TabsPrimitive.List.Props, 'className'>
 
@@ -30,8 +26,6 @@ function TabsList({ ...props }: TabsListProps) {
     />
   )
 }
-
-// ─── TabsTrigger ──────────────────────────────────────────────────────────────
 
 type TabsTriggerProps = Omit<TabsPrimitive.Tab.Props, 'className'>
 
@@ -50,8 +44,6 @@ function TabsTrigger({ ...props }: TabsTriggerProps) {
     />
   )
 }
-
-// ─── TabsContent (Panel) ──────────────────────────────────────────────────────
 
 type TabsContentProps = Omit<TabsPrimitive.Panel.Props, 'className'>
 

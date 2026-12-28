@@ -99,7 +99,7 @@ func TestRoute_GetFreeBusy_unauthenticated_returns401(t *testing.T) {
 
 // The busy slots come from the publisher's own and subscribed events only,
 // never the viewer's, and the body carries nothing about the events but
-// their times (SPEC-015).
+// their times.
 func TestRoute_GetFreeBusy_returnsPublisherSlotsWithoutEventDetails(t *testing.T) {
 	setupRouteTest(t)
 	router := buildFreeBusyTestRouter()

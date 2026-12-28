@@ -1,4 +1,4 @@
-// Package ratelimit defines the port for per-IP rate limiting (ADR-045).
+// Package ratelimit defines the port for per-IP rate limiting.
 package ratelimit
 
 //go:generate go tool mockgen -destination=generated/limiter.go -package=mock github.com/Haya372/ai-trial/backend/usecase/ratelimit Limiter
@@ -27,7 +27,7 @@ type Decision struct {
 }
 
 // LimitExceededError is returned by a use case when the rate limit for the
-// given policy and key has been reached (ADR-045, decision 7).
+// given policy and key has been reached.
 type LimitExceededError struct {
 	RetryAfter time.Duration
 }
@@ -38,8 +38,7 @@ func (e *LimitExceededError) Error() string {
 
 // Limiter is the port that the infrastructure layer implements.
 // Check reads the current count without recording; Record adds one event.
-// Separating them lets a use case record only after the operation succeeds
-// (SPEC-012: "count only saved authorizations"; ADR-045 decision 4).
+// Separating them lets a use case record only after the operation succeeds.
 type Limiter interface {
 	// Check removes records older than the window, then returns whether the
 	// count is still below the limit and, if not, when the caller may retry.
@@ -50,7 +49,7 @@ type Limiter interface {
 	Record(ctx context.Context, policy Policy, key string, now time.Time) error
 }
 
-// IPKey returns the rate-limit key for addr (ADR-046, decisions 3 and 4):
+// IPKey returns the rate-limit key for addr:
 //   - IPv4-mapped IPv6 addresses are first unmapped to plain IPv4.
 //   - IPv4 addresses are used as-is (string form).
 //   - IPv6 addresses use the /64 prefix (top 64 bits), because a single
@@ -61,7 +60,6 @@ func IPKey(addr netip.Addr) string {
 	if addr.Is4() {
 		return addr.String()
 	}
-	// IPv6: mask to /64
 	prefix := netip.PrefixFrom(addr, 64).Masked()
 	return prefix.String()
 }

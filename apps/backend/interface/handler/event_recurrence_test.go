@@ -20,8 +20,6 @@ import (
 	eventuc "github.com/Haya372/ai-trial/backend/usecase/event"
 )
 
-// mustBuildWeeklyCount2Series returns a simple RecurringEventSeries for
-// weekly/count=2 starting at startAt.
 func mustBuildWeeklyCount2Series(t *testing.T, userID uuid.UUID) rs.RecurringEventSeries {
 	t.Helper()
 	pattern, err := rs.NewRecurrencePattern(valWeekly, nil)
@@ -43,8 +41,6 @@ func mustBuildWeeklyCount2Series(t *testing.T, userID uuid.UUID) rs.RecurringEve
 	return series
 }
 
-// TestEventHandler_CreateEvent_RecurrenceInput_MappedCorrectly verifies that the
-// handler converts the JSON body's recurrence object into RecurrenceInput.
 func TestEventHandler_CreateEvent_RecurrenceInput_MappedCorrectly(t *testing.T) {
 	userID := uuid.New()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -107,8 +103,6 @@ func TestEventHandler_CreateEvent_RecurrenceInput_MappedCorrectly(t *testing.T) 
 	}
 }
 
-// TestEventHandler_CreateEvent_RecurrenceCount_MappedCorrectly verifies that
-// count is passed through.
 func TestEventHandler_CreateEvent_RecurrenceCount_MappedCorrectly(t *testing.T) {
 	userID := uuid.New()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -153,8 +147,6 @@ func TestEventHandler_CreateEvent_RecurrenceCount_MappedCorrectly(t *testing.T) 
 	}
 }
 
-// TestEventHandler_CreateEvent_RecurrenceOmitted_NilInput verifies that omitting
-// recurrence passes nil to the usecase.
 func TestEventHandler_CreateEvent_RecurrenceOmitted_NilInput(t *testing.T) {
 	userID := uuid.New()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -191,8 +183,6 @@ func TestEventHandler_CreateEvent_RecurrenceOmitted_NilInput(t *testing.T) {
 	}
 }
 
-// TestEventHandler_CreateEvent_RecurrenceNull_NilInput verifies that null
-// recurrence passes nil to the usecase.
 func TestEventHandler_CreateEvent_RecurrenceNull_NilInput(t *testing.T) {
 	userID := uuid.New()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -230,9 +220,6 @@ func TestEventHandler_CreateEvent_RecurrenceNull_NilInput(t *testing.T) {
 	}
 }
 
-// TestEventHandler_CreateEvent_SeriesPresent_ReturnsRecurringSeries verifies that
-// when the usecase returns a Series, the response contains recurringSeries with the
-// correct id/pattern/end/timezone.
 func TestEventHandler_CreateEvent_SeriesPresent_ReturnsRecurringSeries(t *testing.T) {
 	userID := uuid.New()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -305,8 +292,6 @@ func TestEventHandler_CreateEvent_SeriesPresent_ReturnsRecurringSeries(t *testin
 	}
 }
 
-// TestEventHandler_CreateEvent_SeriesNil_RecurringSeriesNullInResponse verifies that
-// when Series is nil, the response JSON contains "recurringSeries": null (key present).
 func TestEventHandler_CreateEvent_SeriesNil_RecurringSeriesNullInResponse(t *testing.T) {
 	userID := uuid.New()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -337,7 +322,6 @@ func TestEventHandler_CreateEvent_SeriesNil_RecurringSeriesNullInResponse(t *tes
 		t.Fatalf("expected 201, got %d: %s", w.Code, w.Body.String())
 	}
 
-	// The key "recurringSeries" must be present with value null
 	var raw map[string]json.RawMessage
 	if err := json.NewDecoder(w.Body).Decode(&raw); err != nil {
 		t.Fatalf("decode response: %v", err)
@@ -351,8 +335,6 @@ func TestEventHandler_CreateEvent_SeriesNil_RecurringSeriesNullInResponse(t *tes
 	}
 }
 
-// TestEventHandler_UpdateEvent_RecurringSeriesNullInResponse verifies that
-// PUT /events/{id} always returns "recurringSeries": null (#404 scope).
 func TestEventHandler_UpdateEvent_RecurringSeriesNullInResponse(t *testing.T) {
 	userID := uuid.New()
 	eventID := uuid.New()
@@ -527,8 +509,6 @@ func assertJSONEqual(t *testing.T, got json.RawMessage, want string) {
 	}
 }
 
-// TestEventHandler_CreateEvent_RecurrenceValidationError_Returns400WithDetails verifies
-// that ValidationError from recurrence validation is correctly returned as 400.
 func TestEventHandler_CreateEvent_RecurrenceValidationError_Returns400WithDetails(t *testing.T) {
 	userID := uuid.New()
 
@@ -635,13 +615,10 @@ func TestEventHandler_CreateEvent_MonthlyNthWeekdaySeries_ReturnsMonthlyNth(t *t
 		`"end":{"type":"indefinite"},"timezone":"UTC"}`)
 }
 
-// TestEventHandler_CreateEvent_UntilDateSeries_ReturnsRecurringSeries tests that
-// an until_date series is correctly serialized in the response (untilDate format).
 func TestEventHandler_CreateEvent_UntilDateSeries_ReturnsRecurringSeries(t *testing.T) {
 	userID := uuid.New()
 	now := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
 
-	// Build a series with until_date end
 	pattern, err := rs.NewRecurrencePattern("daily", nil)
 	if err != nil {
 		t.Fatalf("rs.NewRecurrencePattern: %v", err)
@@ -816,8 +793,6 @@ func TestEventHandler_UpdateEvent_SeriesPresent_ReturnsRecurringSeries(t *testin
 		`","pattern":{"type":"weekly"},"end":{"type":"count","count":2},"timezone":"UTC"}`)
 }
 
-// TestEventHandler_UpdateEvent_ScopeValidationError_Returns400WithDetails
-// verifies that a scope error from the command reaches the response details.
 func TestEventHandler_UpdateEvent_ScopeValidationError_Returns400WithDetails(t *testing.T) {
 	stub := &stubUpdateEventExec{
 		fn: func(context.Context, uuid.UUID, eventuc.UpdateEventInput) (eventuc.UpdateEventOutput, error) {

@@ -141,7 +141,7 @@ func TestChangePasswordCommand_Execute_CorrectPassword_ClearsLoginFailures(t *te
 }
 
 // The new password is checked first, so a wrong current password is neither
-// compared nor counted (SPEC-014).
+// compared nor counted.
 func TestChangePasswordCommand_Execute_InvalidNewPassword_ReturnsValidationErrorWithoutComparing(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -269,7 +269,7 @@ func TestChangePasswordCommand_Execute_PasswordChangedDuringComparison_RejectsWi
 }
 
 // The passwordless case is judged on the locked row, after the comparison,
-// and rolls back (SPEC-014).
+// and rolls back.
 func TestChangePasswordCommand_Execute_NoPassword_ReturnsPasswordNotSetAndRollsBack(t *testing.T) {
 	for _, password := range []string{testPassword, malformedPassword} {
 		t.Run(password, func(t *testing.T) {
@@ -289,7 +289,7 @@ func TestChangePasswordCommand_Execute_NoPassword_ReturnsPasswordNotSetAndRollsB
 
 // A concurrent change or setup from another device that committed first
 // deleted this session, so the request is answered as signed out, before the
-// password checks that would otherwise reject it (SPEC-014).
+// password checks that would otherwise reject it.
 func TestChangePasswordCommand_Execute_SessionDeletedWhileWaitingForLock_RollsBack(t *testing.T) {
 	tests := []struct {
 		name     string

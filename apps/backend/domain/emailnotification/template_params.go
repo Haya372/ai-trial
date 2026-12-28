@@ -6,8 +6,8 @@ import (
 )
 
 // TemplateParams holds the values embedded into an EmailTemplate, such as a
-// reset URL. They are kept only while the notification is pending
-// (ADR-039) and must stay out of logs and traces.
+// reset URL. They are kept only while the notification is pending and must
+// stay out of logs and traces.
 type TemplateParams struct {
 	values map[string]string
 }

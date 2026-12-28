@@ -26,12 +26,12 @@ type DayWindow struct {
 }
 
 // ExpandWindows returns the time window of each date in the period that falls
-// on one of the weekdays, in date order (ADR-050 decision 5). A date whose
-// window has no length after DST adjustment has no window. That also drops a
-// date the timezone skipped entirely, so the SPEC-015 rule for a skipped
-// start date needs no separate check: every reading on it falls in the same
-// gap and resolves to the transition that ends it, and 24:00 is either in
-// that gap too or is the transition itself.
+// on one of the weekdays, in date order. A date whose window has no length
+// after DST adjustment has no window. That also drops a date the timezone
+// skipped entirely, so the rule for a skipped start date needs no
+// separate check: every reading on it falls in the same gap and resolves to
+// the transition that ends it, and 24:00 is either in that gap too or is the
+// transition itself.
 func ExpandWindows(p ExpandParams) []DayWindow {
 	var windows []DayWindow
 	for d := p.StartDate; !d.After(p.EndDate); d = d.AddDays(1) {
@@ -57,9 +57,9 @@ func PeriodEnd(endDate LocalDate, loc *time.Location) time.Time {
 
 // wallClockToUTC returns the instant that reads as minute minutes after 0:00
 // of d in loc. A repeated reading is the first instance, as for recurring
-// events. A skipped reading is the transition right after it, unlike
-// recurring events: a window is a range to show, and the offset before the
-// gap would drop the real time after it (ADR-050 decision 5).
+// events. A skipped reading is the transition right after it, unlike recurring
+// events: a window is a range to show, and the offset before the gap would
+// drop the real time after it.
 //
 // time.Date is not used on its own because it resolves these readings in
 // different directions depending on the zone.

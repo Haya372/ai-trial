@@ -28,7 +28,7 @@ type ReissueRecoveryCodesOutput struct {
 }
 
 // ReissueRecoveryCodesCommand replaces every recovery code with new ones after
-// verifying the password and the current TOTP code (SPEC-016).
+// verifying the password and the current TOTP code.
 type ReissueRecoveryCodesCommand struct {
 	userRepo         user.Repository
 	credentialRepo   tfc.Repository
@@ -69,7 +69,7 @@ func (c *ReissueRecoveryCodesCommand) Execute(
 	}
 
 	// bcrypt runs before the row lock so the lock is held only briefly, and
-	// before the two-factor check so both paths take as long (SPEC-016).
+	// before the two-factor check so both paths take as long.
 	matchErr := in.User.ComparePasswordOnce(in.Password)
 
 	// A rejection is kept out of RunInTx's result because it must commit the

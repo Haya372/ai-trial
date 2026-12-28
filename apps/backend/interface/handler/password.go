@@ -142,7 +142,7 @@ func (h *PasswordHandler) writeChangeError(w http.ResponseWriter, r *http.Reques
 }
 
 // writeCurrentPasswordMismatch also answers a locked account, so that the
-// response does not reveal the lock (SPEC-014).
+// response does not reveal the lock.
 func (h *PasswordHandler) writeCurrentPasswordMismatch(
 	w http.ResponseWriter, r *http.Request, u user.User, reason string,
 ) {
@@ -225,7 +225,7 @@ func readSessionRequest(
 }
 
 // writeReauthRequired is shared by every operation that needs a recent
-// reauthentication (SPEC-014).
+// reauthentication.
 func writeReauthRequired(w http.ResponseWriter) {
 	response.WriteError(w, http.StatusForbidden, errCodeReauthRequired, msgReauthRequired)
 }

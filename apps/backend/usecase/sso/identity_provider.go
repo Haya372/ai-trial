@@ -1,5 +1,4 @@
-// Package sso holds the use cases for signing in with an external IdP
-// (SPEC-012).
+// Package sso holds the use cases for signing in with an external IdP.
 package sso
 
 //go:generate go tool mockgen -destination=generated/identity_provider.go -package=mock github.com/Haya372/ai-trial/backend/usecase/sso IdentityProvider
@@ -17,16 +16,15 @@ import (
 const CodeUnknownIdentityProvider = "UNKNOWN_IDENTITY_PROVIDER"
 
 // idpTimeout bounds the IdP traffic of one request, both when building the
-// authorization URL and when exchanging the code (SPEC-012).
+// authorization URL and when exchanging the code.
 const idpTimeout = 2 * time.Second
 
 // ErrUnknownIdentityProvider means no IdentityProvider is registered for the
-// requested provider. It is a DomainError so handlers can map it to the 400
-// that SPEC-012 requires.
+// requested provider. It is a DomainError so handlers can map it to a 400.
 var ErrUnknownIdentityProvider = domain.NewDomainError(CodeUnknownIdentityProvider, "unknown identity provider")
 
 // IdPClaims is what the use cases need from a verified ID token, independent
-// of the IdP (ADR-043).
+// of the IdP.
 type IdPClaims struct {
 	Subject       string
 	Email         string
@@ -38,16 +36,16 @@ type IdPClaims struct {
 }
 
 // AuthorizationURLOptions changes what the authorization URL asks of the IdP.
-// The zero value is the URL for signing in (SPEC-012).
+// The zero value is the URL for signing in.
 type AuthorizationURLOptions struct {
 	// RequireFreshLogin adds prompt=login and max_age=0, asking the IdP to
-	// authenticate the user again (SPEC-014). The IdP may not comply, so
+	// authenticate the user again. The IdP may not comply, so
 	// callers must check IdPClaims.AuthTime.
 	RequireFreshLogin bool
 }
 
 // IdentityProvider hides the differences between IdPs so that the use cases
-// never branch on the provider (ADR-043). An error from either method means
+// never branch on the provider. An error from either method means
 // the IdP side failed. Implementations must keep the code, state, nonce,
 // code_verifier and tokens out of the error messages, which may be logged.
 type IdentityProvider interface {
@@ -72,8 +70,7 @@ func NewIdentityProviderRegistry(providers map[string]IdentityProvider) *Identit
 }
 
 // Get returns ErrUnknownIdentityProvider for a provider that is not
-// registered, so only registered values are ever written to the database
-// (SPEC-012).
+// registered, so only registered values are ever written to the database.
 func (r *IdentityProviderRegistry) Get(provider string) (IdentityProvider, error) {
 	p, ok := r.providers[provider]
 	if !ok {
@@ -84,7 +81,7 @@ func (r *IdentityProviderRegistry) Get(provider string) (IdentityProvider, error
 
 // Has reports whether provider is registered. The handler uses it to
 // normalise the provider label in metrics so arbitrary path values do not
-// inflate cardinality (SPEC-012).
+// inflate cardinality.
 func (r *IdentityProviderRegistry) Has(provider string) bool {
 	_, ok := r.providers[provider]
 	return ok

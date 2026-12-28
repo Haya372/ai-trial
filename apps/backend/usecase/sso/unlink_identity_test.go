@@ -99,8 +99,8 @@ func TestUnlinkIdentityCommand_Execute_WithPassword_DeletesIdentityInTx(t *testi
 	}
 }
 
-// The reauthentication is checked before the provider, in the order SPEC-014
-// fixes for this endpoint.
+// The reauthentication is checked before the provider, in the order fixed
+// for this endpoint.
 func TestUnlinkIdentityCommand_Execute_NotReauthenticated_ReturnsReauthRequired(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -157,7 +157,7 @@ func TestUnlinkIdentityCommand_Execute_LockedUserWithoutPassword_ReturnsPassword
 
 // A password change or setup on another device deletes this session under
 // the same row lock while the request waits for it, so the request is
-// answered as signed out rather than unlinking (SPEC-014).
+// answered as signed out rather than unlinking.
 func TestUnlinkIdentityCommand_Execute_SessionDeletedWhileWaiting_ReturnsSessionNotFound(t *testing.T) {
 	f := newUnlinkFixture(t)
 	f.userRepo.EXPECT().FindByIDForUpdate(testutil.InTx{}, f.user.ID()).Return(f.user, nil)

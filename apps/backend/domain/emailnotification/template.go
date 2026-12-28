@@ -10,7 +10,7 @@ import (
 )
 
 // EmailTemplate builds the plain-text subject and body of one kind of email
-// with text/template (ADR-041).
+// with text/template.
 type EmailTemplate struct {
 	subject *template.Template
 	body    *template.Template
@@ -84,7 +84,7 @@ func (t EmailTemplate) Render(params TemplateParams) (RenderedEmail, error) {
 		return RenderedEmail{}, fmt.Errorf("render email subject: %w", err)
 	}
 	// The subject becomes a mail header, so a line break from a param
-	// could inject headers (ADR-041).
+	// could inject headers.
 	if strings.ContainsAny(subject.String(), "\r\n") {
 		return RenderedEmail{}, errSubjectHasLineBreak
 	}

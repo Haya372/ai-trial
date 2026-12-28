@@ -45,7 +45,7 @@ export function useIdpReauth(
       })
       if (res.status === 200) {
         // Saved only after the request is created, so that a failed start
-        // leaves no purpose behind (SPEC-014).
+        // leaves no purpose behind.
         saveReauthState(operation)
         redirectTo(res.data.authorizationUrl)
         return

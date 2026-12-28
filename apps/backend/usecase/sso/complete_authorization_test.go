@@ -44,7 +44,6 @@ var (
 	errCBFail     = errors.New("fail")
 )
 
-// buildAuthorizationForCB returns a valid SSOAuthorization for cbProvider.
 func buildAuthorizationForCB(t *testing.T) ssoauthorization.SSOAuthorization {
 	t.Helper()
 	a, _, err := ssoauthorization.Issue(cbProvider, strings.Repeat("a", 43), cbNow)
@@ -54,7 +53,6 @@ func buildAuthorizationForCB(t *testing.T) ssoauthorization.SSOAuthorization {
 	return a
 }
 
-// buildUser returns a user with the given email and optional password hash.
 func buildUser(t *testing.T, email string, hasPassword bool) user.User {
 	t.Helper()
 	var passwordHash string
@@ -73,7 +71,6 @@ func buildUser(t *testing.T, email string, hasPassword bool) user.User {
 	return u
 }
 
-// buildLinkedIdentity returns a UserIdentity for cbProvider linked to cbUserID.
 func buildLinkedIdentity(t *testing.T) useridentity.UserIdentity {
 	t.Helper()
 	i, err := useridentity.New(cbUserID, cbProvider, cbSubABC, cbNow)
@@ -102,7 +99,6 @@ func buildCmd(
 	)
 }
 
-// defaultInput returns the default CompleteAuthorizationInput with matching states.
 func defaultInput() sso.CompleteAuthorizationInput {
 	return sso.CompleteAuthorizationInput{
 		Provider:    cbProvider,
@@ -111,8 +107,6 @@ func defaultInput() sso.CompleteAuthorizationInput {
 		CookieState: cbCookieState,
 	}
 }
-
-// --- provider not registered ---
 
 func TestCompleteAuthorization_UnknownProvider_ReturnsError(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -132,8 +126,6 @@ func TestCompleteAuthorization_UnknownProvider_ReturnsError(t *testing.T) {
 		t.Errorf("expected ErrUnknownIdentityProvider, got %v", err)
 	}
 }
-
-// --- state mismatch ---
 
 func TestCompleteAuthorization_EmptyCookieState_ReturnsStateMismatch(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -171,8 +163,6 @@ func TestCompleteAuthorization_StateMismatch_ReturnsStateMismatch(t *testing.T) 
 	}
 }
 
-// --- authorization record errors ---
-
 func TestCompleteAuthorization_AuthorizationNotFound_ReturnsNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -204,7 +194,7 @@ func TestCompleteAuthorization_AuthorizationExpired_KeepsRowAndReturnsExpired(t 
 		t.Fatalf("issue authorization: %v", err)
 	}
 	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(expired, nil)
-	// The transaction rolls back, so Delete is not called (SPEC-012).
+	// The transaction rolls back, so Delete is not called.
 
 	cmd := buildCmd(t,
 		usermock.NewMockRepository(ctrl),
@@ -223,13 +213,12 @@ func TestCompleteAuthorization_AuthorizationExpired_KeepsRowAndReturnsExpired(t 
 func TestCompleteAuthorization_AuthorizationProviderMismatch_KeepsRowAndReturnsError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
-	// Issue an authorization for a different provider.
 	wrongProvider, _, err := ssoauthorization.Issue("other", strings.Repeat("a", 43), cbNow.Add(-time.Second))
 	if err != nil {
 		t.Fatalf("issue authorization: %v", err)
 	}
 	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(wrongProvider, nil)
-	// The transaction rolls back, so Delete is not called (SPEC-012).
+	// The transaction rolls back, so Delete is not called.
 
 	cmd := buildCmd(t,
 		usermock.NewMockRepository(ctrl),
@@ -244,8 +233,6 @@ func TestCompleteAuthorization_AuthorizationProviderMismatch_KeepsRowAndReturnsE
 		t.Errorf("expected ErrSSOAuthorizationProviderMismatch, got %v", err)
 	}
 }
-
-// --- ExchangeCode failures ---
 
 func TestCompleteAuthorization_ExchangeCodeFails_ReturnsIdPFailed(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -273,7 +260,7 @@ func TestCompleteAuthorization_ExchangeCodeFails_ReturnsIdPFailed(t *testing.T) 
 }
 
 // An ID token without a subject cannot identify the IdP account, so it is an
-// unusable IdP response (502) and no repository is touched (SPEC-012).
+// unusable IdP response (502) and no repository is touched.
 func TestCompleteAuthorization_EmptySubject_ReturnsIdPFailed(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -331,8 +318,6 @@ func TestCompleteAuthorization_ExchangeCode_ContextHasDeadline(t *testing.T) {
 	}
 }
 
-// --- logged_in (identity already linked) ---
-
 func TestCompleteAuthorization_LinkedIdentity_ReturnsLoggedIn(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -370,7 +355,6 @@ func TestCompleteAuthorization_LinkedIdentity_ReturnsLoggedIn(t *testing.T) {
 	}
 }
 
-// Linked identity: email_verified=false and email format invalid are still logged in (SPEC-012).
 func TestCompleteAuthorization_LinkedIdentity_EmailUnverifiedAndInvalid_StillLoggedIn(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -379,7 +363,6 @@ func TestCompleteAuthorization_LinkedIdentity_EmailUnverifiedAndInvalid_StillLog
 	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
 
 	idp := ssomock.NewMockIdentityProvider(ctrl)
-	// email_verified=false and email is not a valid address
 	claims := sso.IdPClaims{Subject: cbSubABC, Email: cbInvalidEmail, EmailVerified: false, Name: cbAliceName}
 	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
 
@@ -406,7 +389,6 @@ func TestCompleteAuthorization_LinkedIdentity_EmailUnverifiedAndInvalid_StillLog
 	}
 }
 
-// Linked identity: account is locked, still logs in (SPEC-012 "セッションとアカウントロック").
 func TestCompleteAuthorization_LinkedIdentity_AccountLocked_StillLoggedIn(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -451,8 +433,6 @@ func TestCompleteAuthorization_LinkedIdentity_AccountLocked_StillLoggedIn(t *tes
 	}
 }
 
-// --- unlinked: email_verified=false ---
-
 func TestCompleteAuthorization_Unlinked_EmailUnverified_ReturnsEmailUnverified(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -461,7 +441,7 @@ func TestCompleteAuthorization_Unlinked_EmailUnverified_ReturnsEmailUnverified(t
 	authRepo.EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil)
 
 	idp := ssomock.NewMockIdentityProvider(ctrl)
-	// email_verified=false and email is also invalid; email_verified error wins (SPEC-012).
+	// email_verified=false and email is also invalid; email_verified error wins.
 	claims := sso.IdPClaims{Subject: cbSubABC, Email: cbInvalidEmail, EmailVerified: false}
 	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(claims, nil)
 
@@ -483,7 +463,6 @@ func TestCompleteAuthorization_Unlinked_EmailUnverified_ReturnsEmailUnverified(t
 	}
 }
 
-// Unlinked: email_verified=true but email is invalid → ErrIdentityProviderFailed.
 func TestCompleteAuthorization_Unlinked_InvalidEmail_ReturnsIdPFailed(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -512,8 +491,6 @@ func TestCompleteAuthorization_Unlinked_InvalidEmail_ReturnsIdPFailed(t *testing
 		t.Errorf("expected ErrIdentityProviderFailed, got %v", err)
 	}
 }
-
-// --- unlinked: re-check after lock finds the identity (another goroutine won) ---
 
 func TestCompleteAuthorization_Unlinked_RecheckFindsLinked_ReturnsLoggedIn(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -596,8 +573,6 @@ func TestCompleteAuthorization_Unlinked_LockOrder(t *testing.T) {
 	}
 }
 
-// --- unlinked: 2+ email matches → conflict ---
-
 func TestCompleteAuthorization_Unlinked_TwoEmailMatches_ReturnsConflict(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -631,8 +606,6 @@ func TestCompleteAuthorization_Unlinked_TwoEmailMatches_ReturnsConflict(t *testi
 		t.Errorf("expected ErrSSOEmailAnotherMethod, got %v", err)
 	}
 }
-
-// --- unlinked: 0 email matches → registered ---
 
 func TestCompleteAuthorization_Unlinked_NoMatch_ReturnsRegistered(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -697,7 +670,6 @@ func TestCompleteAuthorization_Unlinked_NoMatch_LongName_UsesLocalPart(t *testin
 	userRepo.EXPECT().LockEmailIgnoringCase(gomock.Any(), gomock.Any()).Return(nil)
 	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{}, nil)
 	newUser := buildUser(t, cbAliceEmail, false)
-	// Display name should be "alice" (the local part).
 	userRepo.EXPECT().CreateWithoutPassword(gomock.Any(), gomock.Any(), "alice").Return(newUser, nil)
 
 	identityRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
@@ -713,7 +685,6 @@ func TestCompleteAuthorization_Unlinked_NoMatch_LongName_UsesLocalPart(t *testin
 	}
 }
 
-// ErrEmailTaken during CreateWithoutPassword → wrapped ErrIdentityProviderFailed.
 func TestCompleteAuthorization_Unlinked_CreateEmailTaken_ReturnsIdPFailed(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -747,7 +718,6 @@ func TestCompleteAuthorization_Unlinked_CreateEmailTaken_ReturnsIdPFailed(t *tes
 	}
 }
 
-// ErrIdentityAlreadyLinked during Create → wrapped ErrIdentityProviderFailed.
 func TestCompleteAuthorization_Unlinked_IdentityAlreadyLinked_ReturnsIdPFailed(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -783,7 +753,7 @@ func TestCompleteAuthorization_Unlinked_IdentityAlreadyLinked_ReturnsIdPFailed(t
 }
 
 // A database failure during registration is an internal error, not an IdP
-// error: only unique violations map to 502 (SPEC-012).
+// error: only unique violations map to 502.
 func TestCompleteAuthorization_Unlinked_CreateUserDBError_ReturnsInternalError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -858,8 +828,6 @@ func TestCompleteAuthorization_Unlinked_CreateIdentityDBError_ReturnsInternalErr
 	}
 }
 
-// --- unlinked: 1 match without password → conflict ---
-
 func TestCompleteAuthorization_Unlinked_OneMatchNoPassword_ReturnsConflict(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -893,7 +861,6 @@ func TestCompleteAuthorization_Unlinked_OneMatchNoPassword_ReturnsConflict(t *te
 	}
 }
 
-// 1 match, same IdP already linked → conflict.
 func TestCompleteAuthorization_Unlinked_OneMatch_SameIdPLinked_ReturnsConflict(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -914,7 +881,6 @@ func TestCompleteAuthorization_Unlinked_OneMatch_SameIdPLinked_ReturnsConflict(t
 	u := buildUser(t, cbAliceEmail, true) // has password
 	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{u}, nil)
 
-	// Same IdP already linked to this account → conflict.
 	existingLink := buildLinkedIdentity(t)
 	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).Return(existingLink, nil)
 
@@ -930,7 +896,6 @@ func TestCompleteAuthorization_Unlinked_OneMatch_SameIdPLinked_ReturnsConflict(t
 	}
 }
 
-// 1 match, password present, no same-IdP link → link_required.
 func TestCompleteAuthorization_Unlinked_OneMatch_WithPassword_ReturnsLinkRequired(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
@@ -951,7 +916,6 @@ func TestCompleteAuthorization_Unlinked_OneMatch_WithPassword_ReturnsLinkRequire
 	u := buildUser(t, cbAliceEmail, true)
 	userRepo.EXPECT().FindAllByEmailIgnoringCase(gomock.Any(), gomock.Any()).Return([]user.User{u}, nil)
 
-	// No same-IdP link.
 	identityRepo.EXPECT().FindByUserIDAndProvider(gomock.Any(), cbUserID, cbProvider).
 		Return(nil, useridentity.ErrUserIdentityNotFound)
 
@@ -973,8 +937,6 @@ func TestCompleteAuthorization_Unlinked_OneMatch_WithPassword_ReturnsLinkRequire
 		t.Errorf("Email = %q, want alice@example.com", out.Email)
 	}
 }
-
-// --- display name boundary values ---
 
 func TestCompleteAuthorization_Unlinked_NoMatch_LocalPart51Chars_TruncatesTo50(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -1013,9 +975,6 @@ func TestCompleteAuthorization_Unlinked_NoMatch_LocalPart51Chars_TruncatesTo50(t
 	}
 }
 
-// --- reauth tests ---
-
-// buildReauthAuthorization returns a valid SSOAuthorization for cbProvider with PurposeReauth.
 func buildReauthAuthorization(t *testing.T) ssoauthorization.SSOAuthorization {
 	t.Helper()
 	a, _, err := ssoauthorization.IssueForReauth(cbProvider, strings.Repeat("a", 43), cbUserID, cbNow)
@@ -1025,16 +984,13 @@ func buildReauthAuthorization(t *testing.T) ssoauthorization.SSOAuthorization {
 	return a
 }
 
-// buildSession returns a session for cbUserID.
 func buildSession(t *testing.T) session.Session {
 	t.Helper()
 	return sessiontest.New(t, uuid.New(), cbUserID, cbNow.Add(24*time.Hour))
 }
 
-// cbSessionToken is the plaintext session token for reauth tests.
 const cbSessionToken = "plain-session-token-for-reauth"
 
-// reauthInput builds a CompleteAuthorizationInput with the session token.
 func reauthCallbackInput() sso.CompleteAuthorizationInput {
 	return sso.CompleteAuthorizationInput{
 		Provider:     cbProvider,
@@ -1045,7 +1001,6 @@ func reauthCallbackInput() sso.CompleteAuthorizationInput {
 	}
 }
 
-// setupReauthAuthMocks sets up the authRepo mock for a consumed reauth authorization.
 func setupReauthAuthMocks(ctrl *gomock.Controller, auth ssoauthorization.SSOAuthorization) *ssoauthmock.MockRepository {
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
 	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
@@ -1285,7 +1240,7 @@ func TestCompleteAuthorizationCommand_Reauth_AuthTimeMissing_ReturnsStale(t *tes
 
 	idp := ssomock.NewMockIdentityProvider(ctrl)
 	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(sso.IdPClaims{Subject: cbSubABC, AuthTime: nil}, nil) // no auth_time
+		Return(sso.IdPClaims{Subject: cbSubABC, AuthTime: nil}, nil)
 
 	identity, err := useridentity.New(cbUserID, cbProvider, cbSubABC, cbNow)
 	if err != nil {
@@ -1347,7 +1302,7 @@ func TestCompleteAuthorizationCommand_Reauth_AuthTimeExactlyOneMinuteBefore_IsAc
 	userRepo.EXPECT().FindByID(gomock.Any(), cbUserID).Return(u, nil)
 	userRepo.EXPECT().FindByIDForUpdate(gomock.Any(), cbUserID).Return(u, nil)
 
-	// Exactly 1 minute before CreatedAt → accepted (boundary value, SPEC-014)
+	// Exactly 1 minute before CreatedAt → accepted (boundary value)
 	exactlyAtBoundary := cbNow.Add(-time.Minute)
 	idp := ssomock.NewMockIdentityProvider(ctrl)
 	idp.EXPECT().ExchangeCode(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
@@ -1475,7 +1430,6 @@ func TestCompleteAuthorizationCommand_Reauth_AuthzExpired_UCKeepsPurpose(t *test
 	ctrl := gomock.NewController(t)
 	auth := buildReauthAuthorization(t)
 
-	// expired authorization
 	authRepo := ssoauthmock.NewMockRepository(ctrl)
 	authRepo.EXPECT().FindByStateHashForUpdate(gomock.Any(), gomock.Any()).Return(auth, nil)
 	// authRepo.Delete should NOT be called (rollback on Verify failure)
@@ -1489,7 +1443,6 @@ func TestCompleteAuthorizationCommand_Reauth_AuthzExpired_UCKeepsPurpose(t *test
 		ssomock.NewMockIdentityProvider(ctrl),
 	)
 
-	// Use an expired time
 	expiredNow := cbNow.Add(ssoauthorization.ExpiryDuration + time.Second)
 	registry := sso.NewIdentityProviderRegistry(
 		map[string]sso.IdentityProvider{cbProvider: ssomock.NewMockIdentityProvider(ctrl)})

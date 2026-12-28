@@ -41,7 +41,7 @@ func NewSubscribeToShareCommand(
 	return &SubscribeToShareCommand{validShare: vs, eventQuery: qs, subsRepo: s, tx: tx}
 }
 
-// Execute implements SPEC-004's idempotent "add to my calendar": a repeat
+// Execute implements an idempotent "add to my calendar": a repeat
 // request for an already-subscribed (event, user) pair returns the existing
 // subscription instead of erroring.
 func (c *SubscribeToShareCommand) Execute(

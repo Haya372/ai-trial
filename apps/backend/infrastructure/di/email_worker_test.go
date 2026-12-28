@@ -83,6 +83,5 @@ func TestBuildEmailSenderWorker_ErrorWhenEnabledWithoutFromEnv(t *testing.T) {
 	}
 }
 
-// Compile-time interface checks.
 var _ *worker.EmailSenderWorker = (*worker.EmailSenderWorker)(nil)
 var _ worker.Executor = (*enuc.DeliverNextEmailCommand)(nil)

@@ -82,18 +82,17 @@ func NewContainer(ctx context.Context) (*dig.Container, error) {
 		return nil, fmt.Errorf("validate WEB_APP_ORIGIN: %w", err)
 	}
 	// Report a misconfigured IdP at startup. This does not contact the IdP,
-	// so an unreachable IdP does not stop the backend (ADR-043).
+	// so an unreachable IdP does not stop the backend.
 	if err := c.Invoke(func(*sso.IdentityProviderRegistry) {}); err != nil {
 		return nil, fmt.Errorf("validate identity providers: %w", err)
 	}
 	// Report a missing or malformed REDIS_URL at startup. Building the client
-	// does not connect, so an unreachable Redis does not stop the backend
-	// (ADR-045).
+	// does not connect, so an unreachable Redis does not stop the backend.
 	if err := c.Invoke(func(*redis.Client) {}); err != nil {
 		return nil, fmt.Errorf("validate REDIS_URL: %w", err)
 	}
 	// Without the master keys no two-factor user can sign in, so a missing
-	// or malformed value stops the backend at startup (ADR-051 decision 6).
+	// or malformed value stops the backend at startup.
 	if err := c.Invoke(func(twofactorcrypto.MasterKeys) {}); err != nil {
 		return nil, fmt.Errorf("validate TWO_FACTOR_MASTER_KEYS: %w", err)
 	}
@@ -684,13 +683,12 @@ func newLinkIdentityExecutor(
 	return sso.NewLinkIdentityCommand(lr, ur, ir, sr, nr, cr, tx, clock, cipher, templates, origin)
 }
 
-// errMissingRedisURL is returned when REDIS_URL is not set (ADR-045, decision 1).
 var errMissingRedisURL = errors.New("REDIS_URL is required")
 
-// newRedisClient creates a Redis client from REDIS_URL (ADR-045, decision 1 and 2).
-// It fails at startup if the URL is missing or invalid. It does not ping Redis
-// on startup (ADR-045, decision 2). cmd/server closes the client after the
-// HTTP server has drained in-flight requests.
+// newRedisClient creates a Redis client from REDIS_URL. It fails at startup
+// if the URL is missing or invalid. It does not ping Redis on startup.
+// cmd/server closes the client after the HTTP server has drained in-flight
+// requests.
 func newRedisClient() (*redis.Client, error) {
 	url := os.Getenv("REDIS_URL")
 	if url == "" {
@@ -710,8 +708,8 @@ func newRateLimiter(client *redis.Client) ratelimit.Limiter {
 	return infraredis.NewRedisLimiter(client)
 }
 
-// newTrustedProxies parses TRUSTED_PROXIES from the environment (ADR-046,
-// decision 1). An invalid value fails the startup.
+// newTrustedProxies parses TRUSTED_PROXIES from the environment. An invalid
+// value fails the startup.
 func newTrustedProxies() (trustedProxies, error) {
 	prefixes, err := mw.ParseTrustedProxies(os.Getenv("TRUSTED_PROXIES"))
 	if err != nil {
@@ -771,7 +769,7 @@ func newRouter(
 	r.Post("/auth/email-change", emailChange.ConfirmEmailChange)
 	r.Post("/auth/password-reset", pwReset.ResetPassword)
 	r.Post("/auth/password-reset/requests", pwReset.RequestPasswordReset)
-	// OptionalAuth: login stays public, but reauth needs the session user (SPEC-014).
+	// OptionalAuth: login stays public, but reauth needs the session user.
 	r.With(mw.OptionalAuth(sessRepo, userRepo, logger)).
 		Post("/auth/sso/{provider}/authorizations", ssoAuthz.CreateAuthorization)
 	r.Get("/auth/sso/links/current", ssoLink.GetCurrentLink)

@@ -96,7 +96,7 @@ func (h *EventSubscriptionHandler) SubscribeToShare(w http.ResponseWriter, r *ht
 }
 
 // DeleteSubscription handles DELETE /subscriptions/{id}: removing a shared
-// event from the authenticated user's own calendar (SPEC-004 "追加の取り消し").
+// event from the authenticated user's own calendar.
 // It only ever deletes the subscription row; the source event and its share
 // links are untouched.
 func (h *EventSubscriptionHandler) DeleteSubscription(w http.ResponseWriter, r *http.Request) {
@@ -122,8 +122,7 @@ func (h *EventSubscriptionHandler) DeleteSubscription(w http.ResponseWriter, r *
 }
 
 // writeDeleteSubscriptionError maps EVENT_SUBSCRIPTION_NOT_OWNER to 403,
-// distinct from the 404 used when the subscription doesn't exist at all
-// (Issue #212's acceptance criteria call for the two to be distinguished).
+// distinct from the 404 used when the subscription doesn't exist at all.
 func (h *EventSubscriptionHandler) writeDeleteSubscriptionError(w http.ResponseWriter, r *http.Request, err error) {
 	writeDomainError(w, r, h.logger, err, map[string]domainErrorResponse{
 		domaineventsubscription.CodeEventSubscriptionNotFound: {

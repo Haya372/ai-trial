@@ -4,9 +4,9 @@ import "github.com/Haya372/ai-trial/backend/domain"
 
 const CodeEventNotFound = "EVENT_NOT_FOUND"
 
-// The EventTag codes double as details[].code of the tagIds validation error
-// (SPEC-008). The position code is the exception: only stored data can
-// violate it, so it surfaces as an internal error.
+// The EventTag codes double as details[].code of the tagIds validation error.
+// The position code is the exception: only stored data can violate it, so it
+// surfaces as an internal error.
 const (
 	CodeEventTagLimitExceeded   = "TOO_MANY"
 	CodeEventTagDuplicated      = "DUPLICATED"

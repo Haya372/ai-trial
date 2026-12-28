@@ -79,7 +79,7 @@ func TestRoute_UnlinkIdentity_reauthenticated_deletesOnlyThatIdentity(t *testing
 }
 
 // A tab that has not reloaded since another tab unlinked the IdP still gets
-// 204 (SPEC-014).
+// 204.
 func TestRoute_UnlinkIdentity_notLinked_returns204(t *testing.T) {
 	setupRouteTest(t)
 	router := buildRouteTestRouter()

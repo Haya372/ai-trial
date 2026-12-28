@@ -7,8 +7,8 @@ const (
 	CodeSSOLinkRequestExpired  = "SSO_LINK_REQUEST_EXPIRED"
 )
 
-// The messages intentionally omit the token and its hash, which must never
-// reach logs (data-handling-guidelines).
+// The messages intentionally omit the token and its hash, which must
+// never reach logs.
 var (
 	ErrSSOLinkRequestNotFound = domain.NewDomainError(CodeSSOLinkRequestNotFound, "sso link request not found")
 	ErrSSOLinkRequestExpired  = domain.NewDomainError(CodeSSOLinkRequestExpired, "sso link request expired")

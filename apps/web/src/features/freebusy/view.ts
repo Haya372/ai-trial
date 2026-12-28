@@ -72,7 +72,7 @@ function buildInLinkTimeZone(
       slots: day.slots.map((slot, i) => {
         // The server trims only the start of a day's slots, so the last slot
         // ends where the window ends. When that is 24:00, formatting the end
-        // would show 0:00, or 1:00 when DST skips the next midnight (SPEC-015).
+        // would show 0:00, or 1:00 when DST skips the next midnight.
         const end =
           response.endMinute === 1440 && i === day.slots.length - 1
             ? END_OF_DAY
@@ -99,8 +99,7 @@ function nextLocalMidnight(date: Date): Date {
 }
 
 // days[].date and endMinute are local to the link's time zone; using them with
-// times shown in the device's time zone would mislabel days and the 24:00 end
-// (SPEC-015).
+// times shown in the device's time zone would mislabel days and the 24:00 end.
 function buildInDeviceTimeZone(
   response: FreeBusyViewResponse,
   t: TFunction<'freebusy'>,

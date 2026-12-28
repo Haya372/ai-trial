@@ -39,20 +39,19 @@ type User interface {
 	// RecordLoginFailure reports whether this failure locked the account, so
 	// the caller sends the lock notification once per lock.
 	RecordLoginFailure(now time.Time) (updated User, locked bool)
-	// ClearLoginFailures is for a successful login and for a successful SSO
-	// link to an existing account (SPEC-012).
+	// ClearLoginFailures is for a successful login and for a successful SSO link
+	// to an existing account.
 	ClearLoginFailures() User
 	// ResetPassword also unlocks the account, so a locked-out user can log in
 	// with the new password at once.
 	ResetPassword(password Password) User
-	// ChangePassword also unlocks the account like ResetPassword (SPEC-014).
+	// ChangePassword also unlocks the account like ResetPassword.
 	ChangePassword(password Password) (User, error)
-	// SetPassword keeps the failure count and lock: an account without a
-	// password is never locked, so both are still their initial values
-	// (SPEC-014).
+	// SetPassword keeps the failure count and lock: an account without a password
+	// is never locked, so both are still their initial values.
 	SetPassword(password Password) (User, error)
-	// ChangeEmail leaves rejecting the current or a taken address to the
-	// caller, which needs the repository to check it (SPEC-014).
+	// ChangeEmail leaves rejecting the current or a taken address to the caller,
+	// which needs the repository to check it.
 	ChangeEmail(email Email) User
 }
 
@@ -66,13 +65,13 @@ type userEntity struct {
 }
 
 // New requires a Password so that every creation path except
-// NewWithoutPassword goes through the password rules (SPEC-012).
+// NewWithoutPassword goes through the password rules.
 func New(id uuid.UUID, email Email, displayName string, password Password) User {
 	return &userEntity{id: id, email: email, displayName: displayName, passwordHash: password.Hash()}
 }
 
 // NewWithoutPassword is the only creation path that skips Password, and is
-// reserved for SSO sign-up (SPEC-012).
+// reserved for SSO sign-up.
 func NewWithoutPassword(id uuid.UUID, email Email, displayName string) User {
 	return &userEntity{id: id, email: email, displayName: displayName}
 }
@@ -117,8 +116,7 @@ func (u *userEntity) IsLocked(now time.Time) bool {
 
 func (u *userEntity) RecordLoginFailure(now time.Time) (User, bool) {
 	c := u.clone()
-	// Without a password there is nothing to guess, so failures are not
-	// counted (SPEC-012).
+	// Without a password there is nothing to guess, so failures are not counted.
 	if !u.HasPassword() || u.IsLocked(now) {
 		return c, false
 	}
@@ -165,8 +163,8 @@ func (u *userEntity) ChangeEmail(email Email) User {
 }
 
 func (u *userEntity) ComparePassword(password LoginPassword) error {
-	// The caller spends the dummy bcrypt cost for timing (SPEC-012), so
-	// relying on bcrypt rejecting an empty hash is not needed here.
+	// The caller spends the dummy bcrypt cost for timing, so relying on bcrypt
+	// rejecting an empty hash is not needed here.
 	if !u.HasPassword() {
 		return fmt.Errorf("%w", ErrPasswordMismatch)
 	}

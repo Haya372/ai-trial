@@ -318,9 +318,6 @@ func TestCreateAuthorizationCommand_Execute_SlowSave_RecordGetsItsOwnBudget(t *t
 	}
 }
 
-// --- reauth tests ---
-
-// buildPasswordlessUser builds a user without a password for reauth tests.
 func buildPasswordlessUser(t *testing.T) user.User {
 	t.Helper()
 	email, err := user.NewEmail("reauth@example.com")
@@ -330,7 +327,6 @@ func buildPasswordlessUser(t *testing.T) user.User {
 	return user.NewWithoutPassword(uuid.New(), email, "Reauth User")
 }
 
-// buildUserWithPassword builds a user with a password for reauth tests.
 func buildUserWithPassword(t *testing.T) user.User {
 	t.Helper()
 	email, err := user.NewEmail("pw@example.com")
@@ -340,7 +336,6 @@ func buildUserWithPassword(t *testing.T) user.User {
 	return user.New(uuid.New(), email, "PW User", user.NewPasswordFromHash("$2a$10$hash"))
 }
 
-// reauth input helpers.
 func reauthInput(u user.User) sso.CreateAuthorizationInput {
 	return sso.CreateAuthorizationInput{
 		Provider: testProvider,

@@ -9,12 +9,11 @@ import (
 )
 
 type Repository interface {
-	// Create saves an issued link. Call it inside a transaction (ADR-024,
-	// ADR-047).
+	// Create saves an issued link. Call it inside a transaction.
 	Create(ctx context.Context, l FreeBusyLink) (FreeBusyLink, error)
 	// DeleteByUser deletes the link only if userID issued it, and returns
-	// ErrFreeBusyLinkNotFound otherwise, so another user's link looks like
-	// a missing one. Call it inside a transaction (ADR-024, ADR-047).
+	// ErrFreeBusyLinkNotFound otherwise, so another user's link looks like a
+	// missing one. Call it inside a transaction.
 	DeleteByUser(ctx context.Context, id, userID uuid.UUID) error
 	// FindByTokenHash returns the link even if it has expired, so the caller
 	// can tell an expired link (410) from a missing one (404) with

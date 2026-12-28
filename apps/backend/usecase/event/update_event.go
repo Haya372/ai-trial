@@ -348,7 +348,7 @@ func (c *UpdateEventCommand) updateAllKeepingRule(
 
 // regenerateAll replaces the rule, excluded dates and occurrences of the
 // series, keeping its ID. It starts from the first occurrence, which an
-// "all" change covers too, moved as far as the target moved (SPEC-009).
+// "all" change covers too, moved as far as the target moved.
 func (c *UpdateEventCommand) regenerateAll(
 	ctx context.Context, userID uuid.UUID, t occurrenceTarget, rule rs.RecurrenceRule,
 ) (UpdateEventOutput, error) {
@@ -556,7 +556,6 @@ func (c *UpdateEventCommand) determineTagsInTx(
 	return c.keepTagsInTx(ctx, existing.Tags())
 }
 
-// replaceTagsInTx builds the EventTag slice for an explicit tag replacement.
 func (c *UpdateEventCommand) replaceTagsInTx(
 	ctx context.Context, userID uuid.UUID, tagIDs []uuid.UUID,
 ) ([]domainevent.EventTag, []EventTagView, error) {

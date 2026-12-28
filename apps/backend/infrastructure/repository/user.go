@@ -210,7 +210,7 @@ func userFromRow(row query.FindUserByIDRow) (user.User, error) {
 }
 
 // toPgPasswordHash stores a passwordless account as NULL, never as an empty
-// string, which the users_password_hash_not_empty check rejects (SPEC-012).
+// string, which the users_password_hash_not_empty check rejects.
 func toPgPasswordHash(hash string) pgtype.Text {
 	return pgtype.Text{String: hash, Valid: hash != ""}
 }

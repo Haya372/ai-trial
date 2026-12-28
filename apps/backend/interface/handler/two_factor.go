@@ -239,7 +239,7 @@ func (h *TwoFactorHandler) writeReissueError(w http.ResponseWriter, r *http.Requ
 }
 
 // reissueFailureReason returns the reason label for the warning log. The HTTP
-// response must not distinguish these cases (SPEC-016), but the log can.
+// response must not distinguish these cases, but the log can.
 func reissueFailureReason(err error) string {
 	switch {
 	case errors.Is(err, user.ErrPasswordMismatch):

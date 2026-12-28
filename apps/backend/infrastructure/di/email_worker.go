@@ -16,7 +16,7 @@ import (
 )
 
 // errTransportNotConfigured is returned when the email sender worker is enabled
-// but no EmailTransport implementation has been wired (expected until #465).
+// but no EmailTransport implementation has been wired.
 var errTransportNotConfigured = errors.New("email transport not configured")
 
 // EmailWorkerDeps groups dependencies that BuildEmailSenderWorker needs
@@ -36,8 +36,8 @@ type EmailWorkerDeps struct {
 //
 // When enabled:
 //   - EMAIL_FROM_NAME and EMAIL_FROM_ADDRESS must be non-empty.
-//   - transport must be non-nil. The production transport arrives in #465;
-//     until then enabling the worker is an intentional startup failure so
+//   - transport must be non-nil. Until the production transport exists,
+//     enabling the worker is an intentional startup failure so
 //     the service does not run silently without email delivery.
 func BuildEmailSenderWorker(
 	transport en.EmailTransport,
@@ -54,7 +54,7 @@ func BuildEmailSenderWorker(
 		return nil, fmt.Errorf("email sender worker: invalid sender config: %w", err)
 	}
 
-	// Transport is not yet implemented (#465). Fail at startup rather than
+	// Transport is not yet implemented. Fail at startup rather than
 	// silently skipping delivery so an operator knows the worker is misconfigured.
 	if transport == nil {
 		return nil, fmt.Errorf(

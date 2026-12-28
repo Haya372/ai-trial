@@ -47,7 +47,7 @@ func mustLoadJST(t *testing.T) *time.Location {
 }
 
 // クライアントがJSTのローカル0時をUTCに変換して送ったときに、月ビューの境界をまたぐ予定が
-// 正しい月にだけ含まれることを確認する（Issue #350）。
+// 正しい月にだけ含まれることを確認する。
 func TestRoute_GetEvents_jstMonthBoundary(t *testing.T) {
 	setupRouteTest(t)
 	router := buildEventTestRouter()
@@ -73,7 +73,7 @@ func TestRoute_GetEvents_jstMonthBoundary(t *testing.T) {
 	}
 }
 
-// 週ビュー（日曜始まり）の境界の前後にある予定が、正しい週にだけ含まれることを確認する（Issue #350）。
+// 週ビュー（日曜始まり）の境界の前後にある予定が、正しい週にだけ含まれることを確認する。
 func TestRoute_GetEvents_jstWeekBoundary(t *testing.T) {
 	setupRouteTest(t)
 	router := buildEventTestRouter()

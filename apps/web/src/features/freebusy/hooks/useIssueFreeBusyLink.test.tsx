@@ -15,7 +15,6 @@ vi.mock('../../../api/generated', async (importOriginal) => {
   }
 })
 
-// Mock getDeviceTimeZone to control its output
 vi.mock('../format', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../format')>()
   return {
@@ -106,7 +105,6 @@ describe('useIssueFreeBusyLink', () => {
       { wrapper, initialProps: { open: false } },
     )
 
-    // Transition to open
     rerender({ open: true })
 
     expect(result.current.form.getValues('startDate')).toBe('2027-01-11')
@@ -143,7 +141,6 @@ describe('useIssueFreeBusyLink', () => {
   it('画面の判定でエラーがあれば API を呼ばない', async () => {
     const { result } = renderIssueHook()
 
-    // Clear weekdays to trigger noWeekday error
     act(() => {
       result.current.form.setValue('weekdays', [])
     })

@@ -45,7 +45,7 @@ func loadConfig(getenv func(string) string) config {
 		addr: net.JoinHostPort(get("LISTEN_HOST", defaultListenHost), port),
 		idp: idp.Config{
 			// The browser and the backend must both reach the issuer at the
-			// same URL (SPEC-012), so localhost is the default for both.
+			// same URL, so localhost is the default for both.
 			Issuer:       strings.TrimSuffix(get("ISSUER", "http://localhost:"+port), "/"),
 			ClientID:     get("CLIENT_ID", defaultClientID),
 			ClientSecret: get("CLIENT_SECRET", defaultClientSecret),

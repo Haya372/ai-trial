@@ -48,7 +48,7 @@ export default function CalendarPage() {
   const [initialStart, setInitialStart] = useState<Date | null>(null)
   // Kept as page-local state so it survives month/week switches and prev/next
   // date navigation but resets whenever this page unmounts (reload, logout, or
-  // leaving the route), as SPEC-008 requires.
+  // leaving the route).
   const [filterTagId, setFilterTagId] = useState<string | null>(null)
   // A tag deleted in the management modal or in another tab drops out of the
   // tag list, and filtering by it would keep the calendar empty. It is derived
@@ -93,7 +93,7 @@ export default function CalendarPage() {
   function handleShowDay(event: EventResponse) {
     setDetailModalOpen(false)
     // The user wants to see the chosen event alongside its neighbours, so
-    // events outside the tag filter must be shown too (SPEC-013).
+    // events outside the tag filter must be shown too.
     setFilterTagId(null)
     setView(CALENDAR_VIEW.WEEK)
     setCurrentDate(new Date(event.startAt))
@@ -102,7 +102,7 @@ export default function CalendarPage() {
   function handleSearch(q: string) {
     const todayStartAt = getDayRange(new Date()).startAt.toISOString()
     // Searching again with the same keyword on the same day must show fresh
-    // results (SPEC-013), so the cached ones are dropped rather than reused.
+    // results, so the cached ones are dropped rather than reused.
     void queryClient.resetQueries({
       queryKey: eventsKeys.search(q, todayStartAt),
       exact: true,

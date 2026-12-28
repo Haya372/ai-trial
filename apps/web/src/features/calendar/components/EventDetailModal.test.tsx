@@ -45,8 +45,8 @@ const mockEvent: EventResponse = {
   id: 'event-1',
   title: 'デザインレビュー',
   description: null,
-  startAt: new Date(2026, 8, 13, 10, 0).toISOString(), // 2026-09-13 10:00
-  endAt: new Date(2026, 8, 13, 11, 0).toISOString(), // 2026-09-13 11:00
+  startAt: new Date(2026, 8, 13, 10, 0).toISOString(),
+  endAt: new Date(2026, 8, 13, 11, 0).toISOString(),
   location: null,
   url: null,
   isSubscribed: false,
@@ -102,7 +102,6 @@ describe('EventDetailModal', () => {
 
     it('open が true かつ event が null のとき何も表示しない', () => {
       renderModal({ event: null })
-      // event が null の場合はモーダル内容を表示しない
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
   })
@@ -148,7 +147,6 @@ describe('EventDetailModal', () => {
   describe('コンテンツ', () => {
     it('開始時刻・終了時刻を表示する', () => {
       renderModal()
-      // 時刻が何らかの形で表示されること
       expect(screen.getByText(/10:00/)).toBeInTheDocument()
       expect(screen.getByText(/11:00/)).toBeInTheDocument()
     })

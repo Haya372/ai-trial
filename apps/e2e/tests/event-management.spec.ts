@@ -53,7 +53,6 @@ test.describe('予定管理', () => {
     await expect(page.getByRole('table')).toBeVisible()
     await expect(page.getByText('キャンセルした予定')).toHaveCount(0)
 
-    // 開き直したフォームに前回の入力が残っていない
     await page.getByRole('button', { name: '新規作成', exact: true }).click()
     await expect(form.getByLabel('タイトル')).toHaveValue('')
   })
@@ -185,7 +184,6 @@ test.describe('予定管理', () => {
       name: 'この予定を削除しますか？',
     })
 
-    // キャンセルすると確認ダイアログだけが閉じ、詳細モーダルに戻る
     await confirm
       .getByRole('button', { name: 'キャンセル', exact: true })
       .click()

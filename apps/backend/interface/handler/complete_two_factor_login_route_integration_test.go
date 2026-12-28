@@ -30,7 +30,6 @@ type twoFactorLoginSetup struct {
 	enabled enabledTwoFactor
 }
 
-// setupTwoFactorLogin signs up a user with two-factor authentication enabled.
 func setupTwoFactorLogin(t *testing.T) twoFactorLoginSetup {
 	t.Helper()
 	setupRouteTest(t)
@@ -140,7 +139,6 @@ func TestRoute_CompleteTwoFactorLogin_correctCode_issuesPasswordSession(t *testi
 	if got := userLockState(t, twoFactorLoginEmail).failedCount; got != 0 {
 		t.Errorf("failed_login_count = %d, want 0", got)
 	}
-	// The other account is left as it was.
 	if n := challengeCount(t, otherCookie); n != 1 {
 		t.Errorf("other user's challenges = %d, want 1", n)
 	}
@@ -300,7 +298,7 @@ func TestRoute_CompleteTwoFactorLogin_bothCodes_returns400(t *testing.T) {
 }
 
 // Two devices sending the same code at once: the users row lock lets the
-// first one in, and the second sees the code as reused (SPEC-016).
+// first one in, and the second sees the code as reused.
 func TestRoute_CompleteTwoFactorLogin_sameCodeConcurrently_acceptsOnlyOne(t *testing.T) {
 	s := setupTwoFactorLogin(t)
 	cookies := []*http.Cookie{

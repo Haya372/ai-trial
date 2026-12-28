@@ -44,6 +44,9 @@ pre-commit:
       # Claude Code hook; it skips the files it does not cover.
       glob: "{apps,packages}/**/*"
       run: bash scripts/check-lint-suppression.sh {staged_files}
+    - name: comment-references
+      glob: "{apps,packages}/**/*"
+      run: bash scripts/check-comment-references.sh {staged_files}
     - name: go-release-age
       glob: "apps/backend/go.{mod,sum}"
       run: bash scripts/check-go-release-age.sh

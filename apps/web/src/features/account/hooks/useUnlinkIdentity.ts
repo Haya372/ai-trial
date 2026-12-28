@@ -48,7 +48,7 @@ export function useUnlinkIdentity({
       onReauthRequired()
       return
     }
-    // SPEC-014: refetch after every response, since another tab may have
+    // Refetch after every response, since another tab may have
     // changed the account.
     onAccountStale()
     if (res.status === 204) {

@@ -272,8 +272,8 @@ func TestRoute_IssueFreeBusyLink_issuedLinkIsListedOnlyForTheIssuer(t *testing.T
 	}
 }
 
-// A weekdays array past the body limit is rejected before it is decoded
-// (ADR-054), so no link is stored.
+// A weekdays array past the body limit is rejected before it is decoded,
+// so no link is stored.
 func TestRoute_IssueFreeBusyLink_bodyOverLimit_returns413(t *testing.T) {
 	setupRouteTest(t)
 	router := buildFreeBusyLinksTestRouter()

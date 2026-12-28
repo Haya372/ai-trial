@@ -19,7 +19,6 @@ func TestRedisLimiter_CheckAllowedBeforeLimit(t *testing.T) {
 	policy := ratelimit.Policy{Name: testPolicyName, Limit: 3, Window: time.Minute}
 	now := time.Now()
 
-	// Record 2 times (below limit of 3)
 	for range 2 {
 		if err := limiter.Record(context.Background(), policy, "key1", now); err != nil {
 			t.Fatalf("Record: %v", err)
@@ -44,7 +43,6 @@ func TestRedisLimiter_CheckDeniedAtLimit(t *testing.T) {
 	policy := ratelimit.Policy{Name: testPolicyName, Limit: 3, Window: time.Minute}
 	now := time.Now()
 
-	// Record exactly limit times
 	for i := range 3 {
 		if err := limiter.Record(
 			context.Background(), policy, "key2", now.Add(time.Duration(i)*time.Millisecond),
@@ -71,7 +69,6 @@ func TestRedisLimiter_CheckRemovesOldRecords(t *testing.T) {
 	policy := ratelimit.Policy{Name: testPolicyName, Limit: 3, Window: time.Minute}
 	past := time.Now().Add(-2 * time.Minute) // outside the window
 
-	// Record in the past (outside the window)
 	for range 5 {
 		if err := limiter.Record(context.Background(), policy, "key3", past); err != nil {
 			t.Fatalf("Record: %v", err)
@@ -94,7 +91,6 @@ func TestRedisLimiter_CheckDoesNotRecord(t *testing.T) {
 	policy := ratelimit.Policy{Name: testPolicyName, Limit: 1, Window: time.Minute}
 	now := time.Now()
 
-	// First check: no records yet
 	d, err := limiter.Check(context.Background(), policy, "key4", now)
 	if err != nil {
 		t.Fatalf("Check: %v", err)
@@ -103,7 +99,6 @@ func TestRedisLimiter_CheckDoesNotRecord(t *testing.T) {
 		t.Error("Allowed should be true (nothing recorded yet)")
 	}
 
-	// Second check: still no records (Check must not record)
 	d, err = limiter.Check(context.Background(), policy, "key4", now)
 	if err != nil {
 		t.Fatalf("second Check: %v", err)
@@ -124,7 +119,6 @@ func TestRedisLimiter_RetryAfterCalculation(t *testing.T) {
 		t.Fatalf("Record: %v", err)
 	}
 
-	// Check 2 seconds after the first record
 	now := start.Add(2 * time.Second)
 	d, err := limiter.Check(context.Background(), policy, "key5", now)
 	if err != nil {

@@ -9,7 +9,7 @@ const (
 )
 
 // A wrong code is twofactorcredential.ErrTotpCodeMismatch, shared with
-// sign-in. The messages never include the secret (data-handling-guidelines).
+// sign-in. The messages never include the secret.
 var (
 	ErrTotpRegistrationNotFound = domain.NewDomainError(
 		CodeTotpRegistrationNotFound,
@@ -27,9 +27,8 @@ var (
 
 const CodePasswordRequired = "PASSWORD_REQUIRED"
 
-// ErrPasswordRequired rejects starting a registration on an account without
-// a password: only users with a password can enable two-factor
-// authentication (SPEC-016).
+// ErrPasswordRequired rejects starting a registration on an account without a
+// password: only users with a password can enable two-factor authentication.
 var ErrPasswordRequired = domain.NewDomainError(
 	CodePasswordRequired,
 	"a password is required to enable two-factor authentication",

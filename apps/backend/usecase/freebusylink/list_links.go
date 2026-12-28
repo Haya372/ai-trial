@@ -12,7 +12,7 @@ import (
 )
 
 // LinkReadModel holds no token hash: the plain token and the view URL are
-// returned only once, on issuance (SPEC-015).
+// returned only once, on issuance.
 type LinkReadModel struct {
 	ID            uuid.UUID
 	RecipientNote string

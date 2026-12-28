@@ -6,7 +6,7 @@ import CalendarNavigation from './CalendarNavigation'
 describe('CalendarNavigation', () => {
   const defaultProps = {
     view: CALENDAR_VIEW.MONTH,
-    currentDate: new Date(2026, 8, 13), // 2026年9月13日
+    currentDate: new Date(2026, 8, 13),
     onPrev: vi.fn(),
     onNext: vi.fn(),
     onToday: vi.fn(),
@@ -26,7 +26,6 @@ describe('CalendarNavigation', () => {
           currentDate={new Date(2026, 8, 13)} // 2026-09-13 (日曜始まりの週: 9/13-9/19)
         />,
       )
-      // 週の範囲が表示されること（フォーマットは実装次第）
       expect(screen.getByText(/2026年9月/)).toBeInTheDocument()
     })
 

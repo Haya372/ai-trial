@@ -48,7 +48,7 @@ function formatLocalDate(d: Date): string {
 }
 
 function addLocalDays(date: Date, n: number): Date {
-  // Use local year/month/day to avoid DST-day 23/25-hour shifts (design §初期値).
+  // Use local year/month/day to avoid DST-day 23/25-hour shifts.
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + n)
 }
 
@@ -78,7 +78,6 @@ export function expiresAtForEndDate(endDate: string): string | null {
   if (parts.length !== 3 || parts.some(isNaN)) return null
   const [y, m, d] = parts
   const next = new Date(y, m - 1, d + 1)
-  // Sanity-check: the resulting date must be valid.
   if (isNaN(next.getTime())) return null
   const ny = next.getFullYear()
   const nm = next.getMonth() + 1
@@ -98,7 +97,6 @@ function localDateString(d: Date): string {
   return formatLocalDate(d)
 }
 
-/** Check whether the period contains at least one day matching weekdays. */
 function hasMatchingDay(
   startDate: string,
   endDate: string,
@@ -111,7 +109,6 @@ function hasMatchingDay(
   // Walk the period day by day (at most 60 days per constraint).
   for (let ms = startUtc; ms <= endUtc; ms += 86_400_000) {
     const d = new Date(ms)
-    // ISO weekday from UTC date.
     const isoDay = d.getUTCDay() === 0 ? 7 : d.getUTCDay()
     if (weekdays.includes(isoDay)) return true
   }
@@ -121,7 +118,6 @@ function hasMatchingDay(
 /**
  * Determine whether any future window exists in the period for the given
  * time window and expiry.  Returns true when unsure (DST transition day).
- * Design §hasFutureWindow.
  */
 function hasFutureWindow(
   values: IssueFormValues,
@@ -129,7 +125,6 @@ function hasFutureWindow(
   expiresAt: Date,
 ): boolean {
   const { startDate, endDate, weekdays, startMinute, endMinute } = values
-  // Ceil now to the next whole minute.
   const nowCeil =
     now.getSeconds() !== 0 || now.getMilliseconds() !== 0
       ? new Date(
@@ -151,7 +146,6 @@ function hasFutureWindow(
     const year = d.getUTCFullYear()
     const month = d.getUTCMonth()
     const day = d.getUTCDate()
-    // ISO weekday from UTC date.
     const isoDay = d.getUTCDay() === 0 ? 7 : d.getUTCDay()
     if (!weekdays.includes(isoDay)) continue
 
@@ -159,7 +153,6 @@ function hasFutureWindow(
     const dayStart = new Date(year, month, day, 0, 0)
     const nextDayStart = new Date(year, month, day + 1, 0, 0)
     if (dayStart.getTimezoneOffset() !== nextDayStart.getTimezoneOffset()) {
-      // D1: include this day without rejection.
       return true
     }
 
@@ -179,12 +172,10 @@ export function validateIssueForm(
 ): IssueFieldErrors {
   const errors: IssueFieldErrors = {}
 
-  // recipientNote
   if ([...values.recipientNote.trim()].length > 50) {
     errors.recipientNote = 'noteTooLong'
   }
 
-  // startDate
   if (!values.startDate) {
     errors.startDate = 'periodRequired'
   } else {
@@ -194,14 +185,12 @@ export function validateIssueForm(
     }
   }
 
-  // endDate
   if (!values.endDate) {
     errors.endDate = 'periodRequired'
   } else if (values.startDate && values.endDate < values.startDate) {
     errors.endDate = 'endBeforeStart'
   }
 
-  // period (days count)
   if (
     values.startDate &&
     values.endDate &&
@@ -211,7 +200,6 @@ export function validateIssueForm(
     errors.period = 'periodTooLong'
   }
 
-  // weekdays
   if (values.weekdays.length === 0) {
     errors.weekdays = 'noWeekday'
   } else if (
@@ -224,12 +212,10 @@ export function validateIssueForm(
     errors.weekdays = 'noMatchingDay'
   }
 
-  // timeWindow
   if (values.startMinute >= values.endMinute) {
     errors.timeWindow = 'invalidTimeWindow'
   }
 
-  // expiresAt
   if (!values.expiresAt) {
     errors.expiresAt = 'expiresAtRequired'
   } else {
@@ -283,7 +269,6 @@ export function toIssueRequest(
 
 /**
  * Map order: earlier rows win when multiple codes hit the same field.
- * This order matches the table in the design doc (details §mapIssueDetails).
  */
 const DETAIL_MAP: Array<{
   code: string

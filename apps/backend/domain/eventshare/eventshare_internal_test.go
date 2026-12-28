@@ -19,7 +19,7 @@ func TestIsExpired_beforeExpiry(t *testing.T) {
 }
 
 func TestIsExpired_exactlyAtExpiry(t *testing.T) {
-	// SPEC-004: expiresAt itself counts as expired (boundary is inclusive).
+	// expiresAt itself counts as expired (boundary is inclusive).
 	expiresAt := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	if !isExpired(expiresAt, expiresAt) {

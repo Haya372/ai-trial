@@ -56,9 +56,6 @@ func TestRoute_PostEvent_utcDatetime_returns201(t *testing.T) {
 	}
 }
 
-// TestRoute_PostEvent_withRecurrence_Daily_Count3_returns201
-// POST /events with a daily/count=3 recurrence → 201 with recurringSeries in
-// the response body. GET /events covering that range returns all 3 occurrences.
 func TestRoute_PostEvent_withRecurrence_Daily_Count3_returns201(t *testing.T) {
 	setupRouteTest(t)
 	router := buildEventTestRouter()
@@ -113,7 +110,6 @@ func TestRoute_PostEvent_withRecurrence_Daily_Count3_returns201(t *testing.T) {
 		t.Errorf("timezone mismatch: got %q", createResp.RecurringSeries.Timezone)
 	}
 
-	// GET /events covering all 3 occurrences (day 1–3)
 	rangeStart := start.Add(-time.Hour)
 	rangeEnd := start.Add(3*24*time.Hour + time.Hour)
 	getReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, eventsRangePath(rangeStart, rangeEnd), nil)
@@ -142,9 +138,6 @@ func TestRoute_PostEvent_withRecurrence_Daily_Count3_returns201(t *testing.T) {
 	}
 }
 
-// TestRoute_PostEvent_withRecurrence_InvalidTimezone_returns400
-// POST /events with an invalid timezone → 400 VALIDATION_ERROR.
-// No events or series must be persisted.
 func TestRoute_PostEvent_withRecurrence_InvalidTimezone_returns400(t *testing.T) {
 	setupRouteTest(t)
 	router := buildEventTestRouter()
@@ -193,7 +186,6 @@ func TestRoute_PostEvent_withRecurrence_InvalidTimezone_returns400(t *testing.T)
 		t.Errorf("detail[0].field mismatch: got %q", respBody.Details[0].Field)
 	}
 
-	// No events must have been created: list in a wide range returns nothing.
 	rangeStart := start.Add(-time.Hour)
 	rangeEnd := start.Add(10 * 24 * time.Hour)
 	getReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, eventsRangePath(rangeStart, rangeEnd), nil)

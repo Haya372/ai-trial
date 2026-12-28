@@ -115,7 +115,7 @@ func inTxValue[T any](t *testing.T, fn func(ctx context.Context) (T, error)) T {
 }
 
 // runTx runs fn in a transaction and returns fn's error, for tests that
-// assert on the error a write returns (ADR-047).
+// assert on the error a write returns.
 func runTx(fn func(ctx context.Context) error) error {
 	return db.NewPgxTxManager(testPool).RunInTx(context.Background(), fn)
 }

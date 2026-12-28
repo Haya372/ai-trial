@@ -20,10 +20,6 @@ import (
 	"github.com/Haya372/ai-trial/backend/usecase/testutil"
 )
 
-// Recurrence-specific constants for this test file.
-// patternWeekly, endCount, endUntilDate, timezoneUTC, codeRequired,
-// codeInvalidFormat, codeOutOfRange, codeTooFewOccurrences, fieldUntilDateEnd
-// are shared from testhelper_test.go.
 const (
 	patternMonthlyDay = "monthly_day"
 	patternMonthlyNth = "monthly_nth_weekday"
@@ -79,7 +75,6 @@ func TestCreateEventCommand_Execute_WithRecurrence_Weekly_Count3(t *testing.T) {
 		},
 	)
 	expectReadBack(t, eventRepo, &capturedOccs)
-	// eventRepo.Create must NOT be called for a recurring event
 	eventRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Times(0)
 
 	cmd := eventuc.NewCreateEventCommand(eventRepo, seriesRepo, tagRepo, &testutil.StubTxManager{})
@@ -105,12 +100,10 @@ func TestCreateEventCommand_Execute_WithRecurrence_Weekly_Count3(t *testing.T) {
 		t.Fatal("expected series passed to repository, got nil")
 	}
 
-	// 3 occurrences created
 	if len(capturedOccs) != 3 {
 		t.Fatalf("expected 3 occurrences, got %d", len(capturedOccs))
 	}
 
-	// All share the same SeriesID
 	seriesID := out.Series.ID()
 	for i, occ := range capturedOccs {
 		sid, ok := occ.SeriesID()
@@ -127,25 +120,20 @@ func TestCreateEventCommand_Execute_WithRecurrence_Weekly_Count3(t *testing.T) {
 		}
 	}
 
-	// First occurrence's startAt equals the request startAt
 	if !capturedOccs[0].StartAt().Equal(startAt) {
 		t.Errorf("first occurrence startAt mismatch: got %v, want %v", capturedOccs[0].StartAt(), startAt)
 	}
 
-	// Second occurrence is 1 week later
 	wantSecond := startAt.Add(7 * 24 * time.Hour)
 	if !capturedOccs[1].StartAt().Equal(wantSecond) {
 		t.Errorf("second occurrence startAt mismatch: got %v, want %v", capturedOccs[1].StartAt(), wantSecond)
 	}
 
-	// Output event is the first occurrence
 	if !out.Event.StartAt().Equal(startAt) {
 		t.Errorf("output event StartAt mismatch: got %v, want %v", out.Event.StartAt(), startAt)
 	}
 }
 
-// TestCreateEventCommand_Execute_WithRecurrence_InTransaction verifies that
-// seriesRepo.Create and seriesRepo.CreateOccurrences are both called inside a tx.
 func TestCreateEventCommand_Execute_WithRecurrence_InTransaction(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	eventRepo := eventmock.NewMockRepository(ctrl)
@@ -192,8 +180,6 @@ func TestCreateEventCommand_Execute_WithRecurrence_InTransaction(t *testing.T) {
 	}
 }
 
-// TestCreateEventCommand_Execute_WithRecurrence_WithTags all occurrences receive
-// the same tags; a foreign tag returns tagIds/NOT_FOUND without saving the series.
 func TestCreateEventCommand_Execute_WithRecurrence_WithTags_AllOccurrencesTagged(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	eventRepo := eventmock.NewMockRepository(ctrl)
@@ -247,8 +233,6 @@ func TestCreateEventCommand_Execute_WithRecurrence_WithTags_AllOccurrencesTagged
 	}
 }
 
-// TestCreateEventCommand_Execute_WithRecurrence_ForeignTag returns NOT_FOUND
-// and must not save the series.
 func TestCreateEventCommand_Execute_WithRecurrence_ForeignTag_ReturnsNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	eventRepo := eventmock.NewMockRepository(ctrl)
@@ -263,7 +247,6 @@ func TestCreateEventCommand_Execute_WithRecurrence_ForeignTag_ReturnsNotFound(t 
 	tagRepo.EXPECT().FindByIDsForShare(gomock.Any(), []uuid.UUID{foreignTagID}).Return(
 		[]tag.Tag{newStoredTag(t, foreignTagID, uuid.New())}, nil, // different owner
 	)
-	// series Create and CreateOccurrences must NOT be called
 	seriesRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Times(0)
 	seriesRepo.EXPECT().CreateOccurrences(gomock.Any(), gomock.Any()).Times(0)
 
@@ -289,8 +272,6 @@ func TestCreateEventCommand_Execute_WithRecurrence_ForeignTag_ReturnsNotFound(t 
 	}
 }
 
-// TestCreateEventCommand_Execute_NilRecurrence_UsesExistingFlow confirms the
-// one-off creation path is unchanged when Recurrence is nil.
 func TestCreateEventCommand_Execute_NilRecurrence_UsesExistingFlow(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	eventRepo := eventmock.NewMockRepository(ctrl)
@@ -301,7 +282,6 @@ func TestCreateEventCommand_Execute_NilRecurrence_UsesExistingFlow(t *testing.T)
 	eventRepo.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, e domainevent.Event) (domainevent.Event, error) { return e, nil },
 	)
-	// Series-related calls must NOT happen
 	seriesRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Times(0)
 	seriesRepo.EXPECT().CreateOccurrences(gomock.Any(), gomock.Any()).Times(0)
 
@@ -320,8 +300,6 @@ func TestCreateEventCommand_Execute_NilRecurrence_UsesExistingFlow(t *testing.T)
 	}
 }
 
-// TestCreateEventCommand_Execute_RecurrenceValidation is a table-driven test
-// that verifies the validation order and error codes per the design document.
 func TestCreateEventCommand_Execute_RecurrenceValidation(t *testing.T) {
 	startAt := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
 	endAt := startAt.Add(time.Hour)
@@ -498,7 +476,6 @@ func TestCreateEventCommand_Execute_RecurrenceValidation(t *testing.T) {
 			seriesRepo := rsmock.NewMockRepository(ctrl)
 			tagRepo := tagmock.NewMockRepository(ctrl)
 
-			// No repository calls should happen during validation
 			eventRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Times(0)
 			seriesRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Times(0)
 			seriesRepo.EXPECT().CreateOccurrences(gomock.Any(), gomock.Any()).Times(0)
@@ -531,8 +508,6 @@ func TestCreateEventCommand_Execute_RecurrenceValidation(t *testing.T) {
 	}
 }
 
-// TestCreateEventCommand_Execute_SeriesRepoError_PropagatesError verifies that
-// errors from seriesRepo.Create are propagated to the caller.
 func TestCreateEventCommand_Execute_SeriesRepoError_PropagatesError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	eventRepo := eventmock.NewMockRepository(ctrl)
@@ -564,8 +539,6 @@ func TestCreateEventCommand_Execute_SeriesRepoError_PropagatesError(t *testing.T
 	}
 }
 
-// TestCreateEventCommand_Execute_CreateOccurrencesError_PropagatesError verifies that
-// errors from seriesRepo.CreateOccurrences are propagated to the caller.
 func TestCreateEventCommand_Execute_CreateOccurrencesError_PropagatesError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	eventRepo := eventmock.NewMockRepository(ctrl)

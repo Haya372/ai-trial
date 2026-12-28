@@ -117,7 +117,6 @@ describe('login routes', () => {
         target: { value: '123456' },
       })
       fireEvent.click(screen.getByRole('button', { name: 'ログイン' }))
-      // Navigates to /login with the notice
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'ログインの有効期限が切れました。もう一度メールアドレスとパスワードを入力してください。',
       )

@@ -339,8 +339,7 @@ func TestUserRepository_FindByID_InvalidStoredEmail_ReturnsPlainErrorWithoutEmai
 	if err == nil {
 		t.Fatal("expected an error for an invalid stored email")
 	}
-	// Errors are logged by callers, so the email must not appear in them
-	// (data-handling-guidelines).
+	// Errors are logged by callers, so the email must not appear in them.
 	if strings.Contains(err.Error(), storedEmail) {
 		t.Errorf("error must not contain the stored email: %v", err)
 	}
@@ -530,7 +529,7 @@ func TestUserRepository_Delete_UnknownUser_ReturnsErrUserNotFound(t *testing.T) 
 }
 
 // Deleting an account relies on every table reachable from users cascading,
-// so a new table that forgets ON DELETE CASCADE must fail here (SPEC-014).
+// so a new table that forgets ON DELETE CASCADE must fail here.
 func TestUsersTable_ForeignKeysReachableFromUsers_AllCascadeOnDelete(t *testing.T) {
 	rows, err := testPool.Query(context.Background(),
 		`WITH RECURSIVE reachable(rel) AS (
