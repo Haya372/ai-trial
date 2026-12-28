@@ -20,7 +20,7 @@ describe('DEFAULT_EVENT_DURATION_MS', () => {
 
 describe('toDateTimeLocalValue', () => {
   it('ISO文字列をdatetime-local形式（YYYY-MM-DDTHH:mm）に変換する', () => {
-    const date = new Date(2026, 8, 22, 9, 5) // 2026-09-22 09:05 ローカル時刻
+    const date = new Date(2026, 8, 22, 9, 5)
     expect(toDateTimeLocalValue(date.toISOString())).toBe('2026-09-22T09:05')
   })
 })

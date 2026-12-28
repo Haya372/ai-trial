@@ -60,7 +60,6 @@ describe('useViewerAuthQuery', () => {
       headers: new Headers(),
     } as never)
 
-    // 401 前にストアに古いユーザー情報があった状態を再現
     useAuthStore.setState({ user: mockUser })
 
     const { result } = renderHook(() => useViewerAuthQuery(), {
@@ -69,7 +68,6 @@ describe('useViewerAuthQuery', () => {
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
     expect(result.current.data).toBeNull()
-    // セッション切れ時に古いユーザー情報が残り続けないこと
     expect(useAuthStore.getState().user).toBeNull()
   })
 
@@ -77,7 +75,6 @@ describe('useViewerAuthQuery', () => {
     const { getMe } = await import('../../../api/generated')
     vi.mocked(getMe).mockRejectedValueOnce(new Error('Network error'))
 
-    // ネットワークエラー前にログイン済み状態を再現
     useAuthStore.setState({ user: mockUser })
 
     const { result } = renderHook(() => useViewerAuthQuery(), {
@@ -85,7 +82,6 @@ describe('useViewerAuthQuery', () => {
     })
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
-    // ネットワークエラーはセッション切れではないのでストアを消去しない
     expect(useAuthStore.getState().user).toEqual(mockUser)
   })
 

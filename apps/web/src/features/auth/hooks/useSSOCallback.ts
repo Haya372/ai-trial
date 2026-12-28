@@ -31,7 +31,7 @@ export function useSSOCallback(
     startedRef.current = true
     const params = readSSOCallbackParams(window.location.search)
     // Remove the code and state so that reloading or going back to this page
-    // does not resend them (SPEC-012).
+    // does not resend them.
     window.history.replaceState(
       window.history.state,
       '',
@@ -39,9 +39,9 @@ export function useSSOCallback(
     )
 
     // Taken before any early return so that every outcome, including
-    // a cancel or an error, leaves no purpose or operation behind (SPEC-014).
+    // a cancel or an error, leaves no purpose or operation behind.
     const reauth = takeReauthState()
-    // Taken and removed for every outcome as well (SPEC-015). A
+    // Taken and removed for every outcome as well. A
     // reauthentication starts from the account settings page, so a path
     // left behind by an earlier login is not its destination.
     const savedRedirect = takeSSORedirect()

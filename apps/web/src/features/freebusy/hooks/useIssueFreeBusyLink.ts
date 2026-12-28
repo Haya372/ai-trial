@@ -45,7 +45,6 @@ export function useIssueFreeBusyLink(params: {
     fullUrl: string
   } | null>(null)
 
-  // Track whether the user has manually edited the expiresAt field.
   const expiresAtEditedRef = useRef(false)
 
   // Discard the previous visit's errors and result on open. Adjusting state
@@ -70,7 +69,6 @@ export function useIssueFreeBusyLink(params: {
     if (open) resetForm()
   }, [open])
 
-  // Auto-update expiresAt when endDate changes (unless the user has edited it).
   const endDate = useWatch({ control: form.control, name: 'endDate' })
   useEffect(() => {
     if (expiresAtEditedRef.current) return
@@ -91,14 +89,12 @@ export function useIssueFreeBusyLink(params: {
     const currentNow = now()
     const values = form.getValues()
 
-    // Client-side validation
     const errors = validateIssueForm(values, currentNow)
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors)
       return
     }
 
-    // Timezone check
     const timezone = getDeviceTimeZone()
     if (timezone === undefined) {
       setFormError('timezoneUnavailable')
@@ -135,7 +131,6 @@ export function useIssueFreeBusyLink(params: {
       }
 
       if (res.status === 413) {
-        // D3: treat as validation error (SPEC-015 has no specific details for this)
         setFormError('validation')
         return
       }

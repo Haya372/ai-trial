@@ -3,10 +3,9 @@ import { useCalendarStore } from './calendarStore'
 
 describe('calendarStore', () => {
   beforeEach(() => {
-    // Zustandのストアをリセットする
     useCalendarStore.setState({
       view: 'month',
-      currentDate: new Date(2026, 8, 1), // 2026-09-01
+      currentDate: new Date(2026, 8, 1),
     })
   })
 
@@ -17,7 +16,6 @@ describe('calendarStore', () => {
     })
 
     it('currentDate の初期値は本日の日付である', () => {
-      // ストアをデフォルト状態にリセット
       useCalendarStore.setState({
         view: 'month',
         currentDate: new Date(),
@@ -48,7 +46,7 @@ describe('calendarStore', () => {
   describe('setCurrentDate', () => {
     it('新しい日付を渡すと currentDate が更新される', () => {
       const { setCurrentDate } = useCalendarStore.getState()
-      const newDate = new Date(2026, 10, 15) // 2026-11-15
+      const newDate = new Date(2026, 10, 15)
       setCurrentDate(newDate)
       expect(useCalendarStore.getState().currentDate).toEqual(newDate)
     })

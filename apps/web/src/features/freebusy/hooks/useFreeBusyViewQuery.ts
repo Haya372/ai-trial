@@ -6,7 +6,7 @@ import { useAuthStore } from '../../../stores/auth'
 
 export type FreeBusyViewError =
   | { kind: 'unauthorized' }
-  // 404 and 410 show the same page (SPEC-015).
+  // 404 and 410 show the same page.
   | { kind: 'invalid' }
   | { kind: 'unknown' }
 
@@ -37,14 +37,14 @@ export function useFreeBusyViewQuery(token: string) {
       }
       throw { kind: 'unknown' } satisfies FreeBusyViewError
     },
-    // The failure state offers a reload button instead (SPEC-015), and
+    // The failure state offers a reload button instead, and
     // retries would delay the redirect on 401.
     retry: false,
-    // Reopening the page must judge the publisher's events again (SPEC-015)
+    // Reopening the page must judge the publisher's events again
     // instead of showing the result of a previous visit.
     gcTime: 0,
     // What is shown stays until a reload even after the link expires or the
-    // publisher's events change (SPEC-015).
+    // publisher's events change.
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })

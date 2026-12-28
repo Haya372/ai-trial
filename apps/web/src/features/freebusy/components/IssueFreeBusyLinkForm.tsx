@@ -32,7 +32,6 @@ interface IssueFreeBusyLinkFormProps {
 
 const WEEKDAY_KEYS = [1, 2, 3, 4, 5, 6, 7] as const
 
-// 0, 30, 60, ... 1440 (49 items)
 const TIME_OPTIONS = Array.from({ length: 49 }, (_, i) => i * 30)
 
 // Without items, Select shows the raw minute value instead of the label.
@@ -82,7 +81,6 @@ export default function IssueFreeBusyLinkForm({
         </Alert>
       )}
 
-      {/* recipientNote */}
       <div className="flex flex-col gap-1">
         <Label htmlFor="recipientNote">{t('issue.recipientNote')}</Label>
         <Textarea
@@ -100,7 +98,6 @@ export default function IssueFreeBusyLinkForm({
         )}
       </div>
 
-      {/* Period (startDate / endDate) */}
       <div className="flex flex-col gap-1">
         <Label>{t('issue.period')}</Label>
         <div className="flex items-center gap-2">
@@ -149,7 +146,6 @@ export default function IssueFreeBusyLinkForm({
         )}
       </div>
 
-      {/* Weekdays */}
       <div className="flex flex-col gap-1">
         <Label>{t('issue.weekdays')}</Label>
         <Controller
@@ -191,7 +187,6 @@ export default function IssueFreeBusyLinkForm({
         )}
       </div>
 
-      {/* Time window */}
       <div className="flex flex-col gap-1">
         <Label>{t('issue.timeWindow')}</Label>
         <div className="flex items-center gap-2">
@@ -260,7 +255,6 @@ export default function IssueFreeBusyLinkForm({
         )}
       </div>
 
-      {/* expiresAt */}
       <div className="flex flex-col gap-1">
         <Label htmlFor="expiresAt">{t('issue.expiresAt')}</Label>
         <Input

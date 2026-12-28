@@ -38,10 +38,10 @@ export function useFreeBusyLinkRevoke({
     try {
       const res = await deleteFreeBusyLink(target.id)
       // 404 means another tab or device already revoked it, so the link is
-      // gone either way (SPEC-015).
+      // gone either way.
       if (res.status === 204 || res.status === 404) {
         // Removed from the cache instead of refetched: links that expired
-        // after the page loaded stay listed until a reload (SPEC-015).
+        // after the page loaded stay listed until a reload.
         // A fetch that started before the delete would put the row back.
         await queryClient.cancelQueries({ queryKey: freeBusyLinksKeys.list })
         queryClient.setQueryData<FreeBusyLinkSummary[]>(

@@ -16,7 +16,7 @@ export default function TodayTimelinePanel({
   const { t } = useTranslation('calendar')
   const now = useNow()
   // now の日付が変わるとクエリキーが変わり、新しい日の予定を取得する。
-  // タグの絞り込みはパネルに適用しない（SPEC-007）
+  // タグの絞り込みはパネルに適用しない
   const { startAt, endAt } = getDayRange(now)
   const { data, isPending, isError } = useEventsQuery(startAt, endAt)
 

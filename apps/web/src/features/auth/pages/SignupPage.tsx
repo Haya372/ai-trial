@@ -17,7 +17,7 @@ import { useSignupForm } from '../hooks/useSignupForm'
 
 interface SignupPageProps {
   onSuccess?: () => void
-  // Only a value to follow (SPEC-015); the route drops any other.
+  // Only a value to follow; the route drops any other.
   redirect?: string
 }
 

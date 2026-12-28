@@ -39,7 +39,7 @@ export default function RecoveryCodesReissueDialog({
         // Same as TwoFactorEnableDialog: ignore Escape and outside clicks
         // while sending (the request could still succeed) and while the
         // recovery codes are shown, so that they are not dismissed before
-        // being saved (SPEC-016).
+        // being saved.
         if (!next && !busy && !showingRecoveryCodes) contentProps.onClose()
       }}
     >

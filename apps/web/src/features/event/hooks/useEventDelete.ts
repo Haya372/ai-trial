@@ -21,7 +21,7 @@ export function useEventDelete(
     onDeleted,
   )
 
-  // SPEC-009: errors for a recurring event's delete are shown inside the
+  // Errors for a recurring event's delete are shown inside the
   // scope dialog, which stays open, rather than as a toast.
   const [scopeError, setScopeError] = useState<string | null>(null)
   const [pendingScope, setPendingScope] = useState<DeleteEventScope | null>(

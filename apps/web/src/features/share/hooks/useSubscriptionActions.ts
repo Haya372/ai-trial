@@ -22,7 +22,6 @@ export function useSubscriptionActions(
     initialIsSubscribed ? 'subscribed' : 'notSubscribed',
   )
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  // POST 成功時に取得した subscriptionId を保持する ref
   const subscriptionIdRef = useRef<string | null>(null)
 
   async function onSubscribe(): Promise<void> {

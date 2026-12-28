@@ -383,7 +383,7 @@ export function useEventForm(
         if (!save.isStale()) setScopeValues(null)
         if (save.shouldClose()) onSaved()
       },
-      // SPEC-009: every error stays inside the open scope dialog.
+      // Every error stays inside the open scope dialog.
       handleError: (data) => {
         if (save.isStale()) return handleStaleError(data)
         setScopeError(scopeErrorMessage(data))

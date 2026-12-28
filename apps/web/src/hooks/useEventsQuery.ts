@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getEvents } from '../api/generated'
 import { eventsKeys } from '../lib/queryKeys'
 
-// 検索範囲 [startAt, endAt) をUTCで送る（ADR-036）
+// 検索範囲 [startAt, endAt) をUTCで送る
 export function useEventsQuery(
   startAt: Date,
   endAt: Date,
@@ -32,6 +32,6 @@ export function useEventsQuery(
         ? previousData
         : undefined
     },
-    staleTime: 5 * 60 * 1000, // 5分キャッシュ
+    staleTime: 5 * 60 * 1000,
   })
 }

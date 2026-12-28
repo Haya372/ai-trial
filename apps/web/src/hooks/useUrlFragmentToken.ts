@@ -11,8 +11,8 @@ export function useUrlFragmentToken(): string | null {
 
   useEffect(() => {
     if (readFragmentToken(window.location.hash) === null) return
-    // Keep the address bar and browser history free of the token (SPEC-011,
-    // SPEC-014). Passing the current state keeps TanStack Router's history
+    // Keep the address bar and browser history free of the token. Passing
+    // the current state keeps TanStack Router's history
     // entry intact.
     const { pathname, search } = window.location
     window.history.replaceState(window.history.state, '', pathname + search)

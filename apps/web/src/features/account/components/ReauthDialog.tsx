@@ -30,7 +30,7 @@ interface ReauthDialogProps {
   onReauthenticated: () => void
   /**
    * Called on PASSWORD_NOT_SET or PASSWORD_SET: hasPassword is stale (changed
-   * in another tab), and the body must switch to match the server (SPEC-014).
+   * in another tab), and the body must switch to match the server.
    */
   onAccountStale: () => void
   onUnauthorized: () => void

@@ -25,7 +25,7 @@ interface LoginPageProps {
   onTwoFactorRequired?: () => void
   initialSSOError?: SSOErrorKind
   initialNotice?: LoginNoticeKind
-  // Only a value to follow (SPEC-015); the route drops any other.
+  // Only a value to follow; the route drops any other.
   redirect?: string
 }
 

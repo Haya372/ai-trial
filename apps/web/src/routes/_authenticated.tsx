@@ -8,7 +8,7 @@ export const Route = createFileRoute('/_authenticated')({
       return
     }
     // 再読み込み・直接アクセスではストアが空になるため、セッションCookieが
-    // 有効かをサーバーに確認してユーザーを復元する（SPEC-001）
+    // 有効かをサーバーに確認してユーザーを復元する
     const res = await getMe()
     if (res.status === 200) {
       useAuthStore.getState().setUser(res.data)

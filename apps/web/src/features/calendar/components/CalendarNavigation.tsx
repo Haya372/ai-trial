@@ -23,7 +23,6 @@ function formatPeriodLabel(
     return t('navigation.monthLabel', { year, month })
   }
 
-  // 週ビュー: 週の開始日(日曜)と終了日(土曜)を表示
   const dayOfWeek = date.getDay()
   const weekStart = new Date(date)
   weekStart.setDate(date.getDate() - dayOfWeek)

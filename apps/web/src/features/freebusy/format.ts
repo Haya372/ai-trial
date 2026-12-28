@@ -43,8 +43,7 @@ function resolveDateTimeFormat(
     return { format: dateTimeFormat(linkTimeZone), unsupported: false }
   } catch (e) {
     // Browsers ship different tz databases than the server's embedded
-    // time/tzdata, so a name the server accepted can still be unknown here
-    // (SPEC-015).
+    // time/tzdata, so a name the server accepted can still be unknown here.
     if (!(e instanceof RangeError)) throw e
     return { format: dateTimeFormat(deviceTimeZone), unsupported: true }
   }
