@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { expect, test } from '../fixtures'
+import { openAccountSettings, reauthWithPassword } from '../support/account'
 import { submitLogin } from '../support/auth'
 import { atFixedDay, nextDayAt } from '../support/clock'
 import { getGetMeUrl } from '../support/generated/api'
@@ -13,23 +14,6 @@ import { loginAtMockIdp, signInWithSSO } from '../support/sso'
 const NEW_PASSWORD = 'NewPassw0rd!5678'
 
 const newEmail = (prefix: string) => `e2e-${prefix}-${randomUUID()}@example.com`
-
-/** カレンダー画面のヘッダーからアカウント設定画面を開く */
-async function openAccountSettings(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'アカウント設定' }).click()
-  await expect(page).toHaveURL('/settings/account')
-  await expect(
-    page.getByRole('heading', { name: 'アカウント設定' }),
-  ).toBeVisible()
-}
-
-/** 「本人確認」ダイアログで現在のパスワードを入力して本人確認する */
-async function reauthWithPassword(page: Page, password: string): Promise<void> {
-  const dialog = page.getByRole('dialog', { name: '本人確認' })
-  await dialog.getByLabel('パスワード').fill(password)
-  await dialog.getByRole('button', { name: '確認' }).click()
-  await expect(dialog).toBeHidden()
-}
 
 /** 「本人確認」ダイアログから mock IdP でログインし直し、アカウント設定画面に戻る */
 async function reauthWithIdp(page: Page, email: string): Promise<void> {

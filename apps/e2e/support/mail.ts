@@ -1,7 +1,10 @@
 import pg from 'pg'
 
 type EmailKind =
-  'password_reset' | 'email_change_confirmation' | 'email_change_notification'
+  | 'password_reset'
+  | 'email_change_confirmation'
+  | 'email_change_notification'
+  | 'two_factor_enabled'
 
 // 送信ワーカー（EMAIL_SENDER_WORKER_ENABLED）は E2E では動かさないため、メールは pending のまま
 // template_params にリンクなどの差し込み値が残る。送信の実装（#465）が入るまでは、受信の代わりにここから読む
@@ -70,4 +73,9 @@ export function readEmailChangeConfirmationUrl(email: string): Promise<string> {
 /** 変更前のメールアドレスに送信待ちの変更通知メールがあれば、その変更日時を返す */
 export function readEmailChangeNotifiedAt(email: string): Promise<string> {
   return readPendingEmailParam(email, 'email_change_notification', 'changedAt')
+}
+
+/** 登録メールアドレスに送信待ちの有効化の通知メールがあれば、その有効化日時（日本時間の表示用文字列）を返す */
+export function readTwoFactorEnabledAt(email: string): Promise<string> {
+  return readPendingEmailParam(email, 'two_factor_enabled', 'activatedAt')
 }
