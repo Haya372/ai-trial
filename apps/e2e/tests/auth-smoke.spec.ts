@@ -28,7 +28,6 @@ test('サインアップ後、同じ認証情報でログインし、ログア�
   const me = await page.request.get('/api/auth/me')
   expect(me.status()).toBe(401)
 
-  // 認証必須ページには戻れない
   await page.goto('/')
   await expect(page).toHaveURL('/login')
 })

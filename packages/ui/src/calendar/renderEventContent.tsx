@@ -7,7 +7,6 @@ export interface RenderEventContentOptions {
   recurringLabel?: string
 }
 
-// Shared eventContent renderer for MonthCalendar and WeekCalendar.
 // Returns true (FullCalendar default rendering) for plain events. Custom content
 // keeps the month view's list-item dot, which the theme draws outside of it.
 export function renderEventContent(

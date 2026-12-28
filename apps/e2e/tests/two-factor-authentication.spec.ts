@@ -8,7 +8,7 @@ import { signInWithSSO } from '../support/sso'
 import { Authenticator } from '../support/totp'
 
 const CODE_MISMATCH_MESSAGE = 'コードが正しくありません'
-// Crockford の Base32 の小文字（i・l・o・u を除く）10文字を、5文字ごとに `-` で区切る（SPEC-016「リカバリーコード」）
+// Crockford の Base32 の小文字（i・l・o・u を除く）10文字を、5文字ごとに `-` で区切る
 const RECOVERY_CODE_FORMAT = /^[0-9a-hjkmnp-tv-z]{5}-[0-9a-hjkmnp-tv-z]{5}$/
 
 type EnabledTwoFactor = {
@@ -37,7 +37,7 @@ async function enableTwoFactor(
 ): Promise<EnabledTwoFactor> {
   await openAccountSettings(page)
   await page.getByRole('button', { name: '2要素認証を有効にする' }).click()
-  // ログインでは本人確認済みにならないため、本人確認ダイアログは必ず開く（SPEC-014）
+  // ログインでは本人確認済みにならないため、本人確認ダイアログは必ず開く
   await reauthWithPassword(page, user.password)
 
   const dialog = page.getByRole('dialog', { name: '2要素認証を有効にする' })

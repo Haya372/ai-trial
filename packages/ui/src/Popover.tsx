@@ -3,11 +3,9 @@
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { cn } from 'cn'
 
-// Re-export primitive parts
 const Popover = PopoverPrimitive.Root
 const PopoverTrigger = PopoverPrimitive.Trigger
 
-// PopoverContent: Portal + Positioner + Popup
 type PopoverContentProps = Omit<
   PopoverPrimitive.Positioner.Props,
   'className'

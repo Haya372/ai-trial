@@ -3,11 +3,9 @@
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
 import { cn } from 'cn'
 
-// Re-export primitive parts directly
 const AlertDialog = AlertDialogPrimitive.Root
 const AlertDialogTrigger = AlertDialogPrimitive.Trigger
 
-// AlertDialogContent: Portal + Backdrop + Popup wrapper
 type AlertDialogContentProps = Omit<
   AlertDialogPrimitive.Popup.Props,
   'className'
@@ -45,7 +43,6 @@ function AlertDialogContent({ children, ...props }: AlertDialogContentProps) {
   )
 }
 
-// AlertDialogHeader
 type AlertDialogHeaderProps = Omit<
   React.HTMLAttributes<HTMLDivElement>,
   'className'
@@ -61,7 +58,6 @@ function AlertDialogHeader({ ...props }: AlertDialogHeaderProps) {
   )
 }
 
-// AlertDialogFooter
 type AlertDialogFooterProps = Omit<
   React.HTMLAttributes<HTMLDivElement>,
   'className'
@@ -77,7 +73,6 @@ function AlertDialogFooter({ ...props }: AlertDialogFooterProps) {
   )
 }
 
-// AlertDialogTitle
 type AlertDialogTitleProps = Omit<AlertDialogPrimitive.Title.Props, 'className'>
 
 function AlertDialogTitle({ ...props }: AlertDialogTitleProps) {
@@ -90,7 +85,6 @@ function AlertDialogTitle({ ...props }: AlertDialogTitleProps) {
   )
 }
 
-// AlertDialogDescription
 type AlertDialogDescriptionProps = Omit<
   AlertDialogPrimitive.Description.Props,
   'className'
@@ -106,7 +100,6 @@ function AlertDialogDescription({ ...props }: AlertDialogDescriptionProps) {
   )
 }
 
-// AlertDialogAction — destructive confirm button
 type AlertDialogActionProps = Omit<
   AlertDialogPrimitive.Close.Props,
   'className'
@@ -129,7 +122,6 @@ function AlertDialogAction({ ...props }: AlertDialogActionProps) {
   )
 }
 
-// AlertDialogCancel — cancel button (outline style)
 type AlertDialogCancelProps = Omit<
   AlertDialogPrimitive.Close.Props,
   'className'

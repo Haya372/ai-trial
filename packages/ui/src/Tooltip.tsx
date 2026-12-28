@@ -3,11 +3,9 @@
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip'
 import { cn } from 'cn'
 
-// Re-export primitive parts
 const Tooltip = TooltipPrimitive.Root
 const TooltipTrigger = TooltipPrimitive.Trigger
 
-// TooltipContent: Portal + Positioner + Popup
 type TooltipContentProps = Omit<
   TooltipPrimitive.Positioner.Props,
   'className'

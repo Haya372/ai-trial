@@ -36,7 +36,6 @@ test.describe('カレンダー表示', () => {
     ).toBeVisible()
     await expect(calendar.getByText('固定日の定例')).toBeVisible()
 
-    // 直前に表示していた日付を含む月に戻る
     await page.getByRole('tab', { name: '月', exact: true }).click()
     await expect(page.getByText(JUNE, { exact: true })).toBeVisible()
     await expect(calendar.getByText('固定日の定例')).toBeVisible()

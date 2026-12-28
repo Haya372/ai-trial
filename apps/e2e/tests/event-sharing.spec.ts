@@ -49,7 +49,6 @@ test.describe('予定共有', () => {
       .click()
 
     const dialog = page.getByRole('dialog', { name: '共有リンクを生成' })
-    // 生成前に、メモも共有されることが明示される
     await expect(
       dialog.getByText('メモ欄の内容もリンクで共有されます', { exact: false }),
     ).toBeVisible()
@@ -159,7 +158,6 @@ test.describe('予定共有', () => {
     await expect(calendar.getByText(SHARED_EVENT.title)).toHaveCount(0)
     await expect(calendar.getByText('残す予定')).toBeVisible()
 
-    // 取り消しは共有元に影響しない
     const ownerEvents = await owner.api.listEvents(
       fixedDayRange(NEXT_DAY_OFFSET),
     )

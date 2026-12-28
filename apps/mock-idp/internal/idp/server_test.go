@@ -122,7 +122,6 @@ func redirectQuery(t *testing.T, rec *httptest.ResponseRecorder) url.Values {
 	return loc.Query()
 }
 
-// login submits the authorization form and returns the issued code.
 func (s *testServer) login(t *testing.T, form url.Values) string {
 	t.Helper()
 

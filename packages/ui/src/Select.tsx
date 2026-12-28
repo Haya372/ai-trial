@@ -2,8 +2,6 @@ import { Select as SelectPrimitive } from '@base-ui/react/select'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from 'cn'
 
-// ─── Trigger ─────────────────────────────────────────────────────────────────
-
 const selectTriggerVariants = cva(
   'flex w-full items-center justify-between rounded-lg border border-input bg-background text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-[placeholder]:text-muted-foreground',
   {
@@ -51,8 +49,6 @@ function SelectTrigger({ size, children, ...props }: SelectTriggerProps) {
   )
 }
 
-// ─── Content ──────────────────────────────────────────────────────────────────
-
 type SelectContentProps = Omit<SelectPrimitive.Positioner.Props, 'className'>
 
 function SelectContent({ children, ...props }: SelectContentProps) {
@@ -78,8 +74,6 @@ function SelectContent({ children, ...props }: SelectContentProps) {
     </SelectPrimitive.Portal>
   )
 }
-
-// ─── Item ─────────────────────────────────────────────────────────────────────
 
 type SelectItemProps = Omit<SelectPrimitive.Item.Props, 'className'>
 
@@ -117,8 +111,6 @@ function SelectItem({ children, ...props }: SelectItemProps) {
     </SelectPrimitive.Item>
   )
 }
-
-// ─── Re-exports ───────────────────────────────────────────────────────────────
 
 const Select = SelectPrimitive.Root
 const SelectValue = SelectPrimitive.Value
